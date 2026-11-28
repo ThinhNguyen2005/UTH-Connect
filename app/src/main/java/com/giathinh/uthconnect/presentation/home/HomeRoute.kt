@@ -36,7 +36,7 @@ fun HomeRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    HomeScreen(
+    HomeSegments(
         uiState = uiState,
         onAction = { action ->
             when (action) {
