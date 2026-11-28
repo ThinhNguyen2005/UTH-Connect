@@ -3,6 +3,7 @@ package com.giathinh.uthconnect.domain.repository
 import com.giathinh.uthconnect.domain.model.NotificationCategory
 import com.giathinh.uthconnect.domain.model.PostNotification
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * Interface Repository quản lý Bảng tin & Thông báo Nhà trường.
@@ -17,6 +18,10 @@ interface NotificationRepository {
 
     /** Loads the signed-in user's persistent notification inbox. */
     fun getInbox(): Flow<List<PostNotification>> = getNewsfeed(NotificationCategory.ALL)
+
+    /** Emits synchronization errors while the local inbox cache remains observed. */
+    val inboxSyncErrors: Flow<String?>
+        get() = emptyFlow()
 
     /** Marks one inbox notification as read. */
     suspend fun markInboxNotificationRead(notificationId: String): Result<Unit>

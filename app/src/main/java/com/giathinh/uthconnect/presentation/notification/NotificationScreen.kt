@@ -2,6 +2,7 @@
 
 package com.giathinh.uthconnect.presentation.notification
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -84,6 +86,15 @@ fun NotificationScreen(
     modifier: Modifier = Modifier,
     onOpenSource: (String, String) -> Unit = { _, _ -> },
 ) {
+    val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    val openAttachment: (String) -> Unit = { attachmentUrl ->
+        try {
+            uriHandler.openUri(attachmentUrl)
+        } catch (_: IllegalArgumentException) {
+            Toast.makeText(context, R.string.notification_attachment_unavailable, Toast.LENGTH_SHORT).show()
+        }
+    }
     Column(modifier = modifier.fillMaxSize()) {
         NotificationTopBar(
             onBack = { onAction(NotificationAction.Back) },
@@ -91,7 +102,14 @@ fun NotificationScreen(
         )
         PullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
-            onRefresh = { onAction(NotificationAction.Refresh) },
+            onRefresh = {
+                val detailId = uiState.detailId
+                if (detailId == null) {
+                    onAction(NotificationAction.Refresh)
+                } else {
+                    onAction(NotificationAction.LoadDetail(detailId))
+                }
+            },
             modifier = Modifier.weight(1f),
         ) {
             Column(
@@ -119,6 +137,7 @@ fun NotificationScreen(
                             NotificationDetailContent(
                                 item = uiState.detail,
                                 onOpenSource = onOpenSource,
+                                onOpenAttachment = openAttachment,
                             )
                         }
 
@@ -175,6 +194,7 @@ fun NotificationScreen(
                         uiState = uiState,
                         onItemClick = { onAction(NotificationAction.ClickNotification(it)) },
                         onDismiss = { onAction(NotificationAction.DismissNotification(it)) },
+                        onOpenAttachment = openAttachment,
                     )
                 }
             }
@@ -370,8 +390,8 @@ private fun NotificationInlineError(
 private fun NotificationDetailContent(
     item: PostNotification,
     onOpenSource: (String, String) -> Unit,
+    onOpenAttachment: (String) -> Unit,
 ) {
-    val uriHandler = LocalUriHandler.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -413,7 +433,7 @@ private fun NotificationDetailContent(
             )
         }
         item.attachmentUrl?.let { attachmentUrl ->
-            TextButton(onClick = { uriHandler.openUri(attachmentUrl) }) {
+            TextButton(onClick = { onOpenAttachment(attachmentUrl) }) {
                 Text(stringResource(R.string.notification_open_attachment))
             }
         }
@@ -504,6 +524,7 @@ private fun NotificationFeed(
     uiState: NotificationUiState,
     onItemClick: (String) -> Unit,
     onDismiss: (String) -> Unit,
+    onOpenAttachment: (String) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -536,6 +557,7 @@ private fun NotificationFeed(
                     isUnread = isUnread,
                     onClick = { onItemClick(item.id) },
                     onDismiss = { onDismiss(item.id) },
+                    onOpenAttachment = onOpenAttachment,
                 )
             }
         }
@@ -568,6 +590,7 @@ private fun NotificationFeed(
                     isUnread = isUnread,
                     onClick = { onItemClick(item.id) },
                     onDismiss = { onDismiss(item.id) },
+                    onOpenAttachment = onOpenAttachment,
                 )
             }
         }
@@ -626,8 +649,8 @@ private fun NotificationCardItem(
     isUnread: Boolean,
     onClick: () -> Unit,
     onDismiss: () -> Unit,
+    onOpenAttachment: (String) -> Unit,
 ) {
-    val uriHandler = LocalUriHandler.current
     val pinnedLabel = stringResource(R.string.notification_pinned)
     var confirmDismiss by rememberSaveable(item.id) { mutableStateOf(false) }
     val isSuccessEvent = item.category == NotificationCategory.ACTIVITIES ||
@@ -747,7 +770,7 @@ private fun NotificationCardItem(
                     )
                 }
                 item.attachmentUrl?.let { attachmentUrl ->
-                    TextButton(onClick = { uriHandler.openUri(attachmentUrl) }) {
+                    TextButton(onClick = { onOpenAttachment(attachmentUrl) }) {
                         Text(stringResource(R.string.notification_open_attachment))
                     }
                 }
@@ -887,34 +910,36 @@ private fun NotificationCategoryTag(
  */
 @Composable
 private fun NotificationEmptyState() {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(UthDimens.Spacing.Xl),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Notifications,
-                contentDescription = null,
-                modifier = Modifier.size(UthDimens.Size.AvatarLarge),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            )
-            Spacer(modifier = Modifier.height(UthDimens.Spacing.Lg))
-            Text(
-                text = stringResource(R.string.notification_empty_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
-            Text(
-                text = stringResource(R.string.notification_empty_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        item {
+            Box(
+                modifier = Modifier.fillParentMaxSize().padding(UthDimens.Spacing.Xl),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Notifications,
+                        contentDescription = null,
+                        modifier = Modifier.size(UthDimens.Size.AvatarLarge),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    )
+                    Spacer(modifier = Modifier.height(UthDimens.Spacing.Lg))
+                    Text(
+                        text = stringResource(R.string.notification_empty_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
+                    Text(
+                        text = stringResource(R.string.notification_empty_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }

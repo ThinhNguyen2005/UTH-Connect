@@ -1045,6 +1045,7 @@
     <string name="notification_pinned">Được ghim</string>
     <string name="notification_author">Tác giả: %1$s</string>
     <string name="notification_open_attachment">Mở tệp đính kèm</string>
+    <string name="notification_attachment_unavailable">Không thể mở tệp đính kèm trên thiết bị này.</string>
     <string name="notification_error_title">Không thể tải thông báo</string>
     <string name="notification_read_update_failed">Không thể cập nhật trạng thái đã đọc. Vui lòng thử lại.</string>
     <string name="notification_retry">Thử lại</string>

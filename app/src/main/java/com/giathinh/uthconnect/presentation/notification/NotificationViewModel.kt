@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -59,6 +60,17 @@ class NotificationViewModel @Inject constructor(
     private var currentAccountId: String? = userNotificationRepository.currentUserId
 
     init {
+        viewModelScope.launch {
+            notificationRepository.inboxSyncErrors.collect { message ->
+                _uiState.update {
+                    it.copy(
+                        inboxErrorMessage = message,
+                        isLoading = if (message == null) it.isLoading else false,
+                        isRefreshing = if (message == null) it.isRefreshing else false,
+                    )
+                }
+            }
+        }
         loadNotifications()
     }
 

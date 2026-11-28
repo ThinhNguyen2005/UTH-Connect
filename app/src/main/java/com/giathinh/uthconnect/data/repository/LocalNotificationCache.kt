@@ -30,21 +30,38 @@ class LocalNotificationCache @Inject constructor(
         stateFor(userId).value
     }
 
-    fun replaceFromServer(userId: String, remote: List<PostNotification>) {
+    fun replaceFromServer(
+        userId: String,
+        remote: List<PostNotification>,
+        serverDismissedKeys: Set<String> = emptySet(),
+    ) {
         synchronized(lock) {
             val state = stateFor(userId)
             val existing = state.value.associateBy { it.cacheKey() }
             val remoteKeys = remote.mapTo(mutableSetOf()) { it.cacheKey() }
             val hiddenIds = dismissedIds(userId)
             val merged = (
-                remote.filterNot { it.id in hiddenIds }.map { serverItem ->
+                remote.filterNot { item ->
+                    item.id in hiddenIds || item.cacheKey() in serverDismissedKeys
+                }.map { serverItem ->
                     val cached = existing[serverItem.cacheKey()]
-                    if (cached?.readAt != null && serverItem.readAt == null) {
-                        serverItem.copy(readAt = cached.readAt)
+                    val cachedSource = serverItem.sourceId
+                        ?.takeIf {
+                            serverItem.sourceTable == INBOX_TABLE && serverItem.sourceOriginTable == "notifications"
+                        }
+                        ?.let { sourceId -> existing["notifications:$sourceId"] }
+                    val cachedReadAt = cached?.readAt ?: cachedSource?.readAt
+                    if (cachedReadAt != null && serverItem.readAt == null) {
+                        serverItem.copy(readAt = cachedReadAt)
                     } else {
                         serverItem
                     }
-                } + state.value.filter { it.sourceTable == INBOX_TABLE && it.cacheKey() !in remoteKeys }
+                } + state.value.filter { item ->
+                    item.sourceTable == INBOX_TABLE &&
+                        item.cacheKey() !in remoteKeys &&
+                        item.cacheKey() !in serverDismissedKeys &&
+                        !item.isDismissedBySource(serverDismissedKeys)
+                }
                 )
                 .distinctBy { it.cacheKey() }
                 .sortedByDescending(PostNotification::publishedAt)
@@ -57,7 +74,9 @@ class LocalNotificationCache @Inject constructor(
         synchronized(lock) {
             val state = stateFor(userId)
             if (item.id in dismissedIds(userId)) return
-            val updated = (listOf(item) + state.value.filterNot { it.cacheKey() == item.cacheKey() })
+            val existing = state.value.firstOrNull { it.cacheKey() == item.cacheKey() }
+            val cachedItem = existing?.copy(readAt = existing.readAt ?: item.readAt) ?: item
+            val updated = (listOf(cachedItem) + state.value.filterNot { it.cacheKey() == item.cacheKey() })
                 .sortedByDescending(PostNotification::publishedAt)
                 .take(MAX_CACHED_ITEMS)
             publish(userId, state, updated)
@@ -198,6 +217,13 @@ class LocalNotificationCache @Inject constructor(
     )
 
     private fun PostNotification.cacheKey(): String = "$sourceTable:$id"
+
+    private fun PostNotification.isDismissedBySource(dismissedKeys: Set<String>): Boolean {
+        val isInboxNotification = sourceTable == INBOX_TABLE
+        val isAnnouncementSource = sourceOriginTable == "notifications"
+        val sourceIsDismissed = sourceId?.let { "notifications:$it" in dismissedKeys } == true
+        return isInboxNotification && isAnnouncementSource && sourceIsDismissed
+    }
 
     private fun cacheKey(userId: String) = "items_$userId"
 
