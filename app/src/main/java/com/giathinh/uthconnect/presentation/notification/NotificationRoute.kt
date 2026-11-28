@@ -23,8 +23,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun NotificationRoute(
     onBack: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenProfile: () -> Unit,
     onOpenDetail: (String) -> Unit,
     notificationId: String? = null,
     onOpenSource: (String, String) -> Unit = { _, _ -> },
@@ -59,8 +57,6 @@ fun NotificationRoute(
         viewModel.events.collect { event ->
             when (event) {
                 is NotificationNavigationEvent.Back -> onBack()
-                is NotificationNavigationEvent.OpenSettings -> onOpenSettings()
-                is NotificationNavigationEvent.OpenProfile -> onOpenProfile()
                 is NotificationNavigationEvent.OpenDetail -> onOpenDetail(event.notificationId)
             }
         }

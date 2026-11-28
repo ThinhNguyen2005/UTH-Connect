@@ -234,8 +234,14 @@ private fun UthNavHost(
         }
         composable<UserNotificationsDestination> {
             UserNotificationsRoute(
-                onOpenHousing = { navController.navigate(MyListingsDestination) },
-                onOpenEvents = { navController.navigate(EventsDestination) },
+                onBack = { navController.popBackStack() },
+                onOpenDetail = { id -> navController.navigate(NotificationDetailDestination(id)) },
+                onOpenSource = { type, id ->
+                    when (type) {
+                        "EVENT" -> navController.navigate(EventSourceDestination(id))
+                        "HOUSING" -> navController.navigate(HousingDetailDestination(listingId = id))
+                    }
+                },
             )
         }
         attendanceGraph(navController)

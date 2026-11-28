@@ -23,10 +23,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.floatOrNull
@@ -147,17 +152,44 @@ class SupabaseScheduleRepository @Inject constructor(
     }
 }
 
-internal fun JsonObject.toUniversityNotification(): PostNotification = PostNotification(
+@Suppress("CyclomaticComplexMethod")
+internal fun JsonObject.toUniversityNotification(
+    sourceTable: String = "notifications",
+): PostNotification = PostNotification(
     id = requireNotNull(string("id")),
     title = string("title").orEmpty(),
     summary = string("summary").orEmpty(),
     content = string("content").orEmpty(),
-    category = NotificationCategory.fromString(string("category")),
-    author = string("author").orEmpty(),
-    publishedAt = Instant.parse(requireNotNull(string("published_at"))).toEpochMilli(),
+    category = NotificationCategory.fromString(
+        string("category") ?: when (string("type")) {
+            "HOUSING_APPROVED", "HOUSING_REJECTED" -> "GENERAL"
+            "EVENT_REMINDER" -> "ACTIVITIES"
+            else -> "GENERAL"
+        },
+    ),
+    author = string("author") ?: "UTH Connect",
+    publishedAt = Instant.parse(
+        requireNotNull(string("published_at") ?: string("created_at")),
+    ).toEpochMilli(),
     isPinned = bool("is_pinned"),
     attachmentUrl = string("attachment_url"),
     imageUrl = string("image_url"),
+    targetType = when (string("type")) {
+        "HOUSING_APPROVED", "HOUSING_REJECTED" -> "HOUSING"
+        "EVENT_REMINDER" -> "EVENT"
+        else -> null
+    },
+    targetId = string("target_id"),
+    readAt = if (bool("is_read") && (string("user_id") != null || string("recipient_id") != null)) {
+        string("created_at")?.let { Instant.parse(it).toEpochMilli() }
+    } else {
+        null
+    },
+    sourceTable = sourceTable,
+    recipientId = string("recipient_id") ?: string("user_id"),
+    isCampusWide = string("user_id") == null && string("recipient_id") == null,
+    sourceId = string("source_id"),
+    sourceOriginTable = string("source_table"),
 )
 
 private fun JsonObject.toInboxNotification(): PostNotification = PostNotification(
@@ -171,11 +203,16 @@ private fun JsonObject.toInboxNotification(): PostNotification = PostNotificatio
     targetType = string("target_type"),
     targetId = string("target_id"),
     readAt = string("read_at")?.let { Instant.parse(it).toEpochMilli() },
+    sourceTable = "notification_inbox",
+    recipientId = string("recipient_id"),
+    sourceId = string("source_id"),
+    sourceOriginTable = string("source_table"),
 )
 
 @Singleton
 class SupabaseNotificationRepository @Inject constructor(
     private val client: SupabaseRestClient,
+    private val localCache: LocalNotificationCache,
 ) : NotificationRepository {
     private val readMutationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -190,42 +227,114 @@ class SupabaseNotificationRepository @Inject constructor(
             .jsonArray.singleOrNull()?.jsonObject?.toUniversityNotification()
     }
 
-    override fun getInbox(): Flow<List<PostNotification>> = flow {
-        val userId = urlEncode(uuid(client.userId))
-        val rows = buildList {
-            var cursorPublishedAt: String? = null
-            var cursorId: String? = null
-            while (true) {
-                val cursorFilter = if (cursorPublishedAt != null && cursorId != null) {
-                    val publishedAtCursor = requireNotNull(cursorPublishedAt)
-                    val idCursor = requireNotNull(cursorId)
-                    val publishedAt = urlEncode(publishedAtCursor)
-                    val id = urlEncode(idCursor)
-                    "&or=(published_at.lt.$publishedAt,and(published_at.eq.$publishedAt,id.lt.$id))"
-                } else {
-                    ""
-                }
-                val page = client.table(
-                    "notification_inbox?select=id,title,summary,category,author,published_at," +
-                        "target_type,target_id,read_at&recipient_id=eq.$userId" +
-                        "&order=published_at.desc,id.desc&limit=$NOTIFICATION_INBOX_PAGE_SIZE$cursorFilter",
-                ).jsonArray
-                addAll(page.map { it.jsonObject.toInboxNotification() })
-                if (page.size < NOTIFICATION_INBOX_PAGE_SIZE) break
-                val last = page.last().jsonObject
-                cursorPublishedAt = requireNotNull(last.string("published_at"))
-                cursorId = requireNotNull(last.string("id"))
-            }
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Suppress("LongMethod")
+    override fun getInbox(): Flow<List<PostNotification>> = channelFlow {
+        val rawUserId = uuid(client.userId)
+        val userId = urlEncode(rawUserId)
+        val cacheJob = launch {
+            localCache.observe(rawUserId).distinctUntilChanged().collect { send(it) }
         }
-        emit(rows)
+        try {
+            val inboxRows = buildList {
+                var cursorPublishedAt: String? = null
+                var cursorId: String? = null
+                while (true) {
+                    val cursorFilter = if (cursorPublishedAt != null && cursorId != null) {
+                        val publishedAtCursor = requireNotNull(cursorPublishedAt)
+                        val idCursor = requireNotNull(cursorId)
+                        val publishedAt = urlEncode(publishedAtCursor)
+                        val id = urlEncode(idCursor)
+                        "&or=(published_at.lt.$publishedAt,and(published_at.eq.$publishedAt,id.lt.$id))"
+                    } else {
+                        ""
+                    }
+                    val page = client.table(
+                        "notification_inbox?select=id,title,summary,category,author,published_at," +
+                            "source_table,source_id,target_type,target_id,read_at&recipient_id=eq.$userId" +
+                            "&order=published_at.desc,id.desc&limit=$NOTIFICATION_INBOX_PAGE_SIZE$cursorFilter",
+                    ).jsonArray
+                    addAll(page.map { it.jsonObject.toInboxNotification() })
+                    if (page.size < NOTIFICATION_INBOX_PAGE_SIZE) break
+                    val last = page.last().jsonObject
+                    cursorPublishedAt = requireNotNull(last.string("published_at"))
+                    cursorId = requireNotNull(last.string("id"))
+                }
+            }
+            val personalRows = client.table(
+                "notifications?select=*&or=(user_id.eq.$userId,recipient_id.eq.$userId," +
+                    "and(user_id.is.null,recipient_id.is.null))&order=is_pinned.desc,published_at.desc&limit=500",
+            ).jsonArray.map { it.jsonObject.toUniversityNotification() }
+            val personalById = personalRows.associateBy(PostNotification::id)
+            val joinedInbox = inboxRows.map { inbox ->
+                val sourceNotification = inbox.sourceId?.let(personalById::get)
+                if (inbox.sourceOriginTable == "notifications" && sourceNotification != null) {
+                    sourceNotification.copy(
+                        id = inbox.id,
+                        targetType = inbox.targetType ?: sourceNotification.targetType,
+                        targetId = inbox.targetId ?: sourceNotification.targetId,
+                        readAt = inbox.readAt ?: sourceNotification.readAt,
+                        sourceTable = "notification_inbox",
+                        recipientId = inbox.recipientId,
+                        sourceId = inbox.sourceId,
+                        sourceOriginTable = inbox.sourceOriginTable,
+                    )
+                } else {
+                    inbox
+                }
+            }
+            val representedSourceIds = inboxRows.mapNotNullTo(mutableSetOf()) { inbox ->
+                inbox.sourceId.takeIf { inbox.sourceOriginTable == "notifications" }
+            }
+            val standaloneNotifications = personalRows.filterNot { it.id in representedSourceIds }
+            val dismissedRows = client.table(
+                "notification_dismissals?select=source_table,source_id&user_id=eq.$userId",
+            ).jsonArray.map { it.jsonObject }
+            val dismissed = dismissedRows.mapTo(mutableSetOf()) {
+                "${it.string("source_table")}:${it.string("source_id")}"
+            }
+            val merged = (joinedInbox + standaloneNotifications)
+                .distinctBy { "${it.sourceTable}:${it.id}" }
+                .filterNot { item ->
+                    "${item.sourceTable}:${item.id}" in dismissed ||
+                        (
+                            item.sourceTable == "notification_inbox" &&
+                                item.sourceOriginTable == "notifications" &&
+                                "notifications:${item.sourceId}" in dismissed
+                            )
+                }
+            localCache.replaceFromServer(rawUserId, merged)
+            awaitCancellation()
+        } finally {
+            cacheJob.cancel()
+        }
     }
 
     override suspend fun markInboxNotificationRead(notificationId: String): Result<Unit> {
         val userId = client.userIdOrNull
             ?: return Result.failure(IllegalStateException("Supabase sign-in required"))
-        return readMutationScope.async {
-            markInboxNotificationReadUntilComplete(notificationId, userId)
-        }.await()
+        val cached = localCache.current(userId).firstOrNull { it.id == notificationId }
+        if (cached != null) localCache.markRead(userId, notificationId)
+        val result = when {
+            cached?.sourceTable == "notifications" && cached.isCampusWide -> Result.success(Unit)
+
+            cached?.sourceTable == "notifications" -> suspendResult {
+                client.patchTable(
+                    "notifications?id=eq.${urlEncode(uuid(notificationId))}&is_read=eq.false" +
+                        "&or=(user_id.eq.${urlEncode(uuid(userId))},recipient_id.eq.${urlEncode(uuid(userId))})",
+                    buildJsonObject { put("is_read", true) },
+                )
+                Unit
+            }
+
+            else -> readMutationScope.async {
+                markInboxNotificationReadUntilComplete(notificationId, userId)
+            }.await()
+        }
+        if (result.isFailure && cached != null) {
+            localCache.restoreReadState(userId, notificationId, cached.readAt)
+        }
+        return result
     }
 
     private suspend fun markInboxNotificationReadUntilComplete(
@@ -261,21 +370,57 @@ class SupabaseNotificationRepository @Inject constructor(
             ?: Result.failure(IllegalStateException("Supabase session changed before notification was marked read"))
     }
 
-    override suspend fun markAllInboxNotificationsRead(): Result<Unit> = suspendResult {
-        val userId = urlEncode(uuid(client.userId))
-        client.patchTable(
-            "notification_inbox?recipient_id=eq.$userId&read_at=is.null",
-            buildJsonObject { put("read_at", Instant.now().toString()) },
-        )
-        Unit
+    override suspend fun markAllInboxNotificationsRead(): Result<Unit> {
+        val rawUserId = uuid(client.userId)
+        val userId = urlEncode(rawUserId)
+        val previous = localCache.current(rawUserId)
+        localCache.markAllRead(rawUserId)
+        val result = suspendResult {
+            client.patchTable(
+                "notification_inbox?recipient_id=eq.$userId&read_at=is.null",
+                buildJsonObject { put("read_at", Instant.now().toString()) },
+            )
+            client.patchTable(
+                "notifications?is_read=eq.false&or=(user_id.eq.$userId,recipient_id.eq.$userId)",
+                buildJsonObject { put("is_read", true) },
+            )
+            Unit
+        }
+        if (result.isFailure) previous.forEach { localCache.restoreReadState(rawUserId, it.id, it.readAt) }
+        return result
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    override suspend fun dismissNotification(notificationId: String): Result<Unit> = suspendResult {
+        val rawUserId = uuid(client.userId)
+        val item = localCache.current(rawUserId).firstOrNull { it.id == notificationId }
+            ?: error("Notification is no longer available")
+        localCache.dismiss(rawUserId, notificationId)
+        try {
+            client.upsertTable(
+                "notification_dismissals?on_conflict=user_id,source_table,source_id",
+                buildJsonObject {
+                    put("user_id", rawUserId)
+                    put("source_table", item.sourceTable)
+                    put("source_id", notificationId)
+                },
+            )
+        } catch (error: Exception) {
+            localCache.restore(rawUserId, item)
+            throw error
+        }
     }
 
     override suspend fun getInboxNotification(notificationId: String): Result<PostNotification?> = suspendResult {
+        val rawUserId = uuid(client.userId)
+        localCache.current(rawUserId).firstOrNull { it.id == notificationId }?.let { return@suspendResult it }
         val userId = urlEncode(uuid(client.userId))
         val id = urlEncode(uuid(notificationId))
         client.table(
             "notification_inbox?select=*&id=eq.$id&recipient_id=eq.$userId&limit=1",
         ).jsonArray.singleOrNull()?.jsonObject?.toInboxNotification()
+            ?: client.table("notifications?select=*&id=eq.$id&limit=1")
+                .jsonArray.singleOrNull()?.jsonObject?.toUniversityNotification()
     }
 }
 
@@ -298,7 +443,10 @@ class SupabaseAnnouncementRepository @Inject constructor(
     )
 
     override suspend fun homeFeed(): Result<HomeFeed> = suspendResult {
-        val notices = client.table("notifications?select=*&order=is_pinned.desc,published_at.desc&limit=50")
+        val notices = client.table(
+            "notifications?select=*&user_id=is.null&recipient_id=is.null&" +
+                "order=is_pinned.desc,published_at.desc&limit=50",
+        )
             .jsonArray.map { it.jsonObject.toUniversityNotification() }
         HomeFeed(
             banners = notices.filter { it.isPinned }.take(5).map { HomeBanner(it.asAnnouncement()) },

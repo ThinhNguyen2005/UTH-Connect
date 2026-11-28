@@ -3,7 +3,6 @@
 package com.giathinh.uthconnect.presentation.notification
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,34 +22,43 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.theme.SuccessContainerLight
@@ -76,121 +84,112 @@ fun NotificationScreen(
     modifier: Modifier = Modifier,
     onOpenSource: (String, String) -> Unit = { _, _ -> },
 ) {
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            NotificationTopBar(
-                onBack = { onAction(NotificationAction.Back) },
-                onMarkAllRead = { onAction(NotificationAction.MarkAllAsRead) },
-                onRefresh = {
-                    uiState.detailId?.let { onAction(NotificationAction.LoadDetail(it)) }
-                        ?: onAction(NotificationAction.Refresh)
-                },
-                onOpenSettings = { onAction(NotificationAction.OpenSettings) },
-                onOpenProfile = { onAction(NotificationAction.OpenProfile) },
-            )
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+    Column(modifier = modifier.fillMaxSize()) {
+        NotificationTopBar(
+            onBack = { onAction(NotificationAction.Back) },
+            onMarkAllRead = { onAction(NotificationAction.MarkAllAsRead) },
+        )
+        PullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = { onAction(NotificationAction.Refresh) },
+            modifier = Modifier.weight(1f),
         ) {
-            if (uiState.detailId == null) {
-                // Thanh bộ lọc dạng Chip ngang
-                NotificationFilterChipsRow(
-                    uiState = uiState,
-                    onSelectCategory = { onAction(NotificationAction.SelectCategory(it)) },
-                )
-            }
+            Column(
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                if (uiState.detailId == null) {
+                    // Thanh bộ lọc dạng Chip ngang
+                    NotificationFilterChipsRow(
+                        uiState = uiState,
+                        onSelectCategory = { onAction(NotificationAction.SelectCategory(it)) },
+                    )
+                }
 
-            if (uiState.detailId != null) {
-                when {
-                    uiState.isDetailLoading -> NotificationLoadingState(detail = true)
+                if (uiState.detailId != null) {
+                    when {
+                        uiState.isDetailLoading -> NotificationLoadingState(detail = true)
 
-                    uiState.detail != null -> {
-                        if (uiState.readMutationFailed) {
-                            NotificationInlineError(
-                                message = stringResource(R.string.notification_read_update_failed),
-                                onRetry = { onAction(NotificationAction.RetryReadMutations) },
+                        uiState.detail != null -> {
+                            if (uiState.readMutationFailed) {
+                                NotificationInlineError(
+                                    message = stringResource(R.string.notification_read_update_failed),
+                                    onRetry = { onAction(NotificationAction.RetryReadMutations) },
+                                )
+                            }
+                            NotificationDetailContent(
+                                item = uiState.detail,
+                                onOpenSource = onOpenSource,
                             )
                         }
-                        NotificationDetailContent(
-                            item = uiState.detail,
-                            onOpenSource = onOpenSource,
+
+                        uiState.errorMessage != null -> NotificationErrorState(
+                            message = uiState.errorMessage,
+                            onRetry = { onAction(NotificationAction.LoadDetail(uiState.detailId)) },
+                        )
+
+                        else -> NotificationDetailUnavailable(
+                            onRetry = { onAction(NotificationAction.LoadDetail(uiState.detailId)) },
                         )
                     }
-
-                    uiState.errorMessage != null -> NotificationErrorState(
-                        message = uiState.errorMessage,
-                        onRetry = { onAction(NotificationAction.LoadDetail(uiState.detailId)) },
-                    )
-
-                    else -> NotificationDetailUnavailable(
-                        onRetry = { onAction(NotificationAction.LoadDetail(uiState.detailId)) },
-                    )
-                }
-            } else if ((uiState.isLoading || uiState.isRefreshing) && uiState.notifications.isEmpty()) {
-                NotificationLoadingState()
-            } else if (uiState.inboxErrorMessage != null && uiState.notifications.isEmpty()) {
-                if (uiState.readMutationFailed) {
-                    NotificationInlineError(
-                        message = stringResource(R.string.notification_read_update_failed),
-                        onRetry = { onAction(NotificationAction.RetryReadMutations) },
-                    )
-                }
-                NotificationErrorState(
-                    message = uiState.inboxErrorMessage,
-                    onRetry = { onAction(NotificationAction.Refresh) },
-                )
-            } else if (uiState.filteredNotifications.isEmpty()) {
-                if (uiState.readMutationFailed) {
-                    NotificationInlineError(
-                        message = stringResource(R.string.notification_read_update_failed),
-                        onRetry = { onAction(NotificationAction.RetryReadMutations) },
-                    )
-                }
-                if (uiState.inboxErrorMessage != null) {
-                    NotificationInlineError(
+                } else if ((uiState.isLoading || uiState.isRefreshing) && uiState.notifications.isEmpty()) {
+                    NotificationLoadingState()
+                } else if (uiState.inboxErrorMessage != null && uiState.notifications.isEmpty()) {
+                    if (uiState.readMutationFailed) {
+                        NotificationInlineError(
+                            message = stringResource(R.string.notification_read_update_failed),
+                            onRetry = { onAction(NotificationAction.RetryReadMutations) },
+                        )
+                    }
+                    NotificationErrorState(
                         message = uiState.inboxErrorMessage,
                         onRetry = { onAction(NotificationAction.Refresh) },
                     )
-                }
-                NotificationEmptyState(onRefresh = { onAction(NotificationAction.Refresh) })
-            } else {
-                if (uiState.readMutationFailed) {
-                    NotificationInlineError(
-                        message = stringResource(R.string.notification_read_update_failed),
-                        onRetry = { onAction(NotificationAction.RetryReadMutations) },
+                } else if (uiState.filteredNotifications.isEmpty()) {
+                    if (uiState.readMutationFailed) {
+                        NotificationInlineError(
+                            message = stringResource(R.string.notification_read_update_failed),
+                            onRetry = { onAction(NotificationAction.RetryReadMutations) },
+                        )
+                    }
+                    if (uiState.inboxErrorMessage != null) {
+                        NotificationInlineError(
+                            message = uiState.inboxErrorMessage,
+                            onRetry = { onAction(NotificationAction.Refresh) },
+                        )
+                    }
+                    NotificationEmptyState()
+                } else {
+                    if (uiState.readMutationFailed) {
+                        NotificationInlineError(
+                            message = stringResource(R.string.notification_read_update_failed),
+                            onRetry = { onAction(NotificationAction.RetryReadMutations) },
+                        )
+                    }
+                    if (uiState.inboxErrorMessage != null) {
+                        NotificationInlineError(
+                            message = uiState.inboxErrorMessage,
+                            onRetry = { onAction(NotificationAction.Refresh) },
+                        )
+                    }
+                    NotificationFeed(
+                        uiState = uiState,
+                        onItemClick = { onAction(NotificationAction.ClickNotification(it)) },
+                        onDismiss = { onAction(NotificationAction.DismissNotification(it)) },
                     )
                 }
-                if (uiState.inboxErrorMessage != null) {
-                    NotificationInlineError(
-                        message = uiState.inboxErrorMessage,
-                        onRetry = { onAction(NotificationAction.Refresh) },
-                    )
-                }
-                NotificationFeed(
-                    uiState = uiState,
-                    onItemClick = { onAction(NotificationAction.ClickNotification(it)) },
-                )
             }
         }
     }
 }
 
 /**
- * Top App Bar với nút Quay lại, Tiêu đề, Đánh dấu đã đọc, Cài đặt và Avatar tròn.
+ * Top App Bar với nút quay lại và thao tác đánh dấu đã đọc.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotificationTopBar(
     onBack: () -> Unit,
     onMarkAllRead: () -> Unit,
-    onRefresh: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenProfile: () -> Unit,
 ) {
     TopAppBar(
         title = {
@@ -215,16 +214,6 @@ private fun NotificationTopBar(
         },
         actions = {
             IconButton(
-                onClick = onRefresh,
-                modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Refresh,
-                    contentDescription = stringResource(R.string.notification_refresh),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(
                 onClick = onMarkAllRead,
                 modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
             ) {
@@ -232,33 +221,6 @@ private fun NotificationTopBar(
                     imageVector = Icons.Filled.CheckCircle,
                     contentDescription = stringResource(R.string.notification_mark_all_read),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(
-                onClick = onOpenSettings,
-                modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Build,
-                    contentDescription = stringResource(R.string.notification_settings),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            // User Avatar Profile Pill
-            Box(
-                modifier = Modifier
-                    .padding(end = UthDimens.Spacing.Sm)
-                    .size(UthDimens.Spacing.Xxl)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-                    .clickable(onClick = onOpenProfile),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Person,
-                    contentDescription = stringResource(R.string.notification_profile),
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(UthDimens.Size.IconInline),
                 )
             }
         },
@@ -409,6 +371,7 @@ private fun NotificationDetailContent(
     item: PostNotification,
     onOpenSource: (String, String) -> Unit,
 ) {
+    val uriHandler = LocalUriHandler.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -417,7 +380,21 @@ private fun NotificationDetailContent(
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
     ) {
         NotificationCategoryTag(category = item.category, isSuccess = false)
+        if (item.isPinned) {
+            Text(
+                stringResource(R.string.notification_pinned),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        if (item.author.isNotBlank()) {
+            Text(
+                stringResource(R.string.notification_author, item.author),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Text(
             text = formatNotificationTime(item.publishedAt),
             style = MaterialTheme.typography.labelMedium,
@@ -427,6 +404,19 @@ private fun NotificationDetailContent(
             Text(item.summary, style = MaterialTheme.typography.titleMedium)
         }
         Text(item.content, style = MaterialTheme.typography.bodyLarge)
+        item.imageUrl?.let { imageUrl ->
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = item.title,
+                modifier = Modifier.fillMaxWidth().height(220.dp),
+                contentScale = ContentScale.Crop,
+            )
+        }
+        item.attachmentUrl?.let { attachmentUrl ->
+            TextButton(onClick = { uriHandler.openUri(attachmentUrl) }) {
+                Text(stringResource(R.string.notification_open_attachment))
+            }
+        }
         val sourceTarget = item.targetType
             ?.takeIf { it == "EVENT" || it == "HOUSING" }
             ?.let { type -> item.targetId?.takeIf(String::isNotBlank)?.let { id -> type to id } }
@@ -513,6 +503,7 @@ private fun NotificationFilterChip(
 private fun NotificationFeed(
     uiState: NotificationUiState,
     onItemClick: (String) -> Unit,
+    onDismiss: (String) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -544,6 +535,7 @@ private fun NotificationFeed(
                     item = item,
                     isUnread = isUnread,
                     onClick = { onItemClick(item.id) },
+                    onDismiss = { onDismiss(item.id) },
                 )
             }
         }
@@ -575,6 +567,7 @@ private fun NotificationFeed(
                     item = item,
                     isUnread = isUnread,
                     onClick = { onItemClick(item.id) },
+                    onDismiss = { onDismiss(item.id) },
                 )
             }
         }
@@ -632,7 +625,11 @@ private fun NotificationCardItem(
     item: PostNotification,
     isUnread: Boolean,
     onClick: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
+    val uriHandler = LocalUriHandler.current
+    val pinnedLabel = stringResource(R.string.notification_pinned)
+    var confirmDismiss by rememberSaveable(item.id) { mutableStateOf(false) }
     val isSuccessEvent = item.category == NotificationCategory.ACTIVITIES ||
         item.title.contains("Check-in", ignoreCase = true)
     val cardBackground = if (isUnread) {
@@ -705,6 +702,18 @@ private fun NotificationCardItem(
                     }
                 }
 
+                if (item.author.isNotBlank() || item.isPinned) {
+                    Text(
+                        text = buildString {
+                            if (item.isPinned) append(pinnedLabel)
+                            if (item.isPinned && item.author.isNotBlank()) append(" · ")
+                            if (item.author.isNotBlank()) append(item.author)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(UthDimens.Spacing.Xs))
 
                 // Tiêu đề thông báo
@@ -728,8 +737,52 @@ private fun NotificationCardItem(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+
+                item.imageUrl?.let { imageUrl ->
+                    AsyncImage(
+                        model = imageUrl,
+                        contentDescription = item.title,
+                        modifier = Modifier.fillMaxWidth().height(132.dp),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                item.attachmentUrl?.let { attachmentUrl ->
+                    TextButton(onClick = { uriHandler.openUri(attachmentUrl) }) {
+                        Text(stringResource(R.string.notification_open_attachment))
+                    }
+                }
+            }
+
+            IconButton(onClick = { confirmDismiss = true }) {
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = stringResource(R.string.notification_delete),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
+    }
+    if (confirmDismiss) {
+        AlertDialog(
+            onDismissRequest = { confirmDismiss = false },
+            title = { Text(stringResource(R.string.notification_delete_title)) },
+            text = { Text(stringResource(R.string.notification_delete_confirmation)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDismiss = false
+                        onDismiss()
+                    },
+                ) {
+                    Text(stringResource(R.string.notification_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDismiss = false }) {
+                    Text(stringResource(R.string.notification_cancel))
+                }
+            },
+        )
     }
 }
 
@@ -833,7 +886,7 @@ private fun NotificationCategoryTag(
  * Màn hình rỗng khi không có thông báo nào.
  */
 @Composable
-private fun NotificationEmptyState(onRefresh: () -> Unit) {
+private fun NotificationEmptyState() {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -862,16 +915,6 @@ private fun NotificationEmptyState(onRefresh: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
-            Button(onClick = onRefresh) {
-                Icon(
-                    imageVector = Icons.Filled.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier.size(UthDimens.Size.IconBadge),
-                )
-                Spacer(modifier = Modifier.size(UthDimens.Spacing.Xs))
-                Text(text = stringResource(R.string.notification_retry))
-            }
         }
     }
 }

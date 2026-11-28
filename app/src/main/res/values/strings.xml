@@ -1038,6 +1038,13 @@
     <string name="notification_empty_desc">Bạn sẽ nhận được các thông báo cập nhật về học tập, sự kiện tại đây.</string>
     <string name="notification_detail_unavailable">Không tìm thấy thông báo này.</string>
     <string name="notification_open_source">Mở nội dung liên quan</string>
+    <string name="notification_delete">Xóa thông báo</string>
+    <string name="notification_delete_title">Xóa thông báo này?</string>
+    <string name="notification_delete_confirmation">Thông báo sẽ được ẩn khỏi hộp thư của bạn.</string>
+    <string name="notification_cancel">Hủy</string>
+    <string name="notification_pinned">Được ghim</string>
+    <string name="notification_author">Tác giả: %1$s</string>
+    <string name="notification_open_attachment">Mở tệp đính kèm</string>
     <string name="notification_error_title">Không thể tải thông báo</string>
     <string name="notification_read_update_failed">Không thể cập nhật trạng thái đã đọc. Vui lòng thử lại.</string>
     <string name="notification_retry">Thử lại</string>

@@ -1,0 +1,211 @@
+package com.giathinh.uthconnect.data.repository
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.giathinh.uthconnect.domain.model.NotificationCategory
+import com.giathinh.uthconnect.domain.model.PostNotification
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Persistent, account-scoped inbox cache shared by the UI and Firebase service. */
+@Singleton
+@Suppress("TooManyFunctions")
+class LocalNotificationCache @Inject constructor(
+    @ApplicationContext context: Context,
+) {
+    private val preferences: SharedPreferences =
+        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    private val lock = Any()
+    private val states = mutableMapOf<String, MutableStateFlow<List<PostNotification>>>()
+
+    fun observe(userId: String): Flow<List<PostNotification>> = stateFor(userId).asStateFlow()
+
+    fun current(userId: String): List<PostNotification> = synchronized(lock) {
+        stateFor(userId).value
+    }
+
+    fun replaceFromServer(userId: String, remote: List<PostNotification>) {
+        synchronized(lock) {
+            val state = stateFor(userId)
+            val existing = state.value.associateBy { it.cacheKey() }
+            val remoteKeys = remote.mapTo(mutableSetOf()) { it.cacheKey() }
+            val hiddenIds = dismissedIds(userId)
+            val merged = (
+                remote.filterNot { it.id in hiddenIds }.map { serverItem ->
+                    val cached = existing[serverItem.cacheKey()]
+                    if (cached?.readAt != null && serverItem.readAt == null) {
+                        serverItem.copy(readAt = cached.readAt)
+                    } else {
+                        serverItem
+                    }
+                } + state.value.filter { it.sourceTable == INBOX_TABLE && it.cacheKey() !in remoteKeys }
+                )
+                .distinctBy { it.cacheKey() }
+                .sortedByDescending(PostNotification::publishedAt)
+                .take(MAX_CACHED_ITEMS)
+            publish(userId, state, merged)
+        }
+    }
+
+    fun upsertFromPush(userId: String, item: PostNotification) {
+        synchronized(lock) {
+            val state = stateFor(userId)
+            if (item.id in dismissedIds(userId)) return
+            val updated = (listOf(item) + state.value.filterNot { it.cacheKey() == item.cacheKey() })
+                .sortedByDescending(PostNotification::publishedAt)
+                .take(MAX_CACHED_ITEMS)
+            publish(userId, state, updated)
+        }
+    }
+
+    fun markRead(userId: String, notificationId: String) {
+        synchronized(lock) {
+            val state = stateFor(userId)
+            publish(
+                userId,
+                state,
+                state.value.map { item ->
+                    if (item.id == notificationId) {
+                        item.copy(readAt = item.readAt ?: System.currentTimeMillis())
+                    } else {
+                        item
+                    }
+                },
+            )
+        }
+    }
+
+    fun markAllRead(userId: String) {
+        synchronized(lock) {
+            val now = System.currentTimeMillis()
+            val state = stateFor(userId)
+            publish(userId, state, state.value.map { it.copy(readAt = it.readAt ?: now) })
+        }
+    }
+
+    fun restoreReadState(userId: String, notificationId: String, readAt: Long?) {
+        synchronized(lock) {
+            val state = stateFor(userId)
+            publish(
+                userId,
+                state,
+                state.value.map { item -> if (item.id == notificationId) item.copy(readAt = readAt) else item },
+            )
+        }
+    }
+
+    fun dismiss(userId: String, notificationId: String) {
+        synchronized(lock) {
+            val state = stateFor(userId)
+            val dismissed = dismissedIds(userId) + notificationId
+            preferences.edit().putString(dismissedKey(userId), JSONArray(dismissed.toList()).toString()).apply()
+            publish(userId, state, state.value.filterNot { it.id == notificationId })
+        }
+    }
+
+    fun restore(userId: String, item: PostNotification) {
+        synchronized(lock) {
+            val dismissed = dismissedIds(userId) - item.id
+            preferences.edit().putString(dismissedKey(userId), JSONArray(dismissed.toList()).toString()).apply()
+            val state = stateFor(userId)
+            publish(
+                userId,
+                state,
+                (listOf(item) + state.value.filterNot { it.cacheKey() == item.cacheKey() })
+                    .sortedByDescending(PostNotification::publishedAt),
+            )
+        }
+    }
+
+    fun dismissedIds(userId: String): Set<String> = synchronized(lock) {
+        runCatching {
+            val array = JSONArray(preferences.getString(dismissedKey(userId), "[]"))
+            (0 until array.length()).mapTo(mutableSetOf()) { array.getString(it) }
+        }.getOrDefault(emptySet())
+    }
+
+    private fun stateFor(userId: String): MutableStateFlow<List<PostNotification>> = synchronized(lock) {
+        states.getOrPut(userId) { MutableStateFlow(readItems(userId)) }
+    }
+
+    private fun publish(
+        userId: String,
+        state: MutableStateFlow<List<PostNotification>>,
+        items: List<PostNotification>,
+    ) {
+        state.value = items
+        preferences.edit().putString(
+            cacheKey(userId),
+            JSONArray().apply {
+                items.forEach { put(it.toJson()) }
+            }.toString(),
+        ).apply()
+    }
+
+    private fun readItems(userId: String): List<PostNotification> = runCatching {
+        val array = JSONArray(preferences.getString(cacheKey(userId), "[]"))
+        (0 until array.length()).mapNotNull { index ->
+            runCatching { array.getJSONObject(index).toPostNotification() }.getOrNull()
+        }.filterNot { it.id in dismissedIds(userId) }
+    }.getOrDefault(emptyList())
+
+    private fun PostNotification.toJson() = JSONObject().apply {
+        put("id", id)
+        put("title", title)
+        put("summary", summary)
+        put("content", content)
+        put("category", category.name)
+        put("author", author)
+        put("publishedAt", publishedAt)
+        put("isPinned", isPinned)
+        put("attachmentUrl", attachmentUrl)
+        put("imageUrl", imageUrl)
+        put("targetType", targetType)
+        put("targetId", targetId)
+        put("readAt", readAt)
+        put("sourceTable", sourceTable)
+        put("recipientId", recipientId)
+        put("isCampusWide", isCampusWide)
+        put("sourceId", sourceId)
+        put("sourceOriginTable", sourceOriginTable)
+    }
+
+    private fun JSONObject.toPostNotification() = PostNotification(
+        id = getString("id"),
+        title = optString("title"),
+        summary = optString("summary"),
+        content = optString("content"),
+        category = NotificationCategory.fromString(optString("category")),
+        author = optString("author"),
+        publishedAt = optLong("publishedAt"),
+        isPinned = optBoolean("isPinned"),
+        attachmentUrl = optString("attachmentUrl").takeUnless(String::isBlank),
+        imageUrl = optString("imageUrl").takeUnless(String::isBlank),
+        targetType = optString("targetType").takeUnless(String::isBlank),
+        targetId = optString("targetId").takeUnless(String::isBlank),
+        readAt = if (isNull("readAt")) null else optLong("readAt").takeIf { it > 0 },
+        sourceTable = optString("sourceTable", INBOX_TABLE),
+        recipientId = optString("recipientId").takeUnless(String::isBlank),
+        isCampusWide = optBoolean("isCampusWide"),
+        sourceId = optString("sourceId").takeUnless(String::isBlank),
+        sourceOriginTable = optString("sourceOriginTable").takeUnless(String::isBlank),
+    )
+
+    private fun PostNotification.cacheKey(): String = "$sourceTable:$id"
+
+    private fun cacheKey(userId: String) = "items_$userId"
+
+    private fun dismissedKey(userId: String) = "dismissed_$userId"
+
+    private companion object {
+        const val PREFERENCES_NAME = "uth_notification_cache"
+        const val INBOX_TABLE = "notification_inbox"
+        const val MAX_CACHED_ITEMS = 1_000
+    }
+}

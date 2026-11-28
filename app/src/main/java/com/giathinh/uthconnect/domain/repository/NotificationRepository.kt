@@ -24,6 +24,9 @@ interface NotificationRepository {
     /** Marks all inbox notifications as read. */
     suspend fun markAllInboxNotificationsRead(): Result<Unit>
 
+    /** Hides one notification for the signed-in user without deleting a shared source row. */
+    suspend fun dismissNotification(notificationId: String): Result<Unit> = Result.success(Unit)
+
     /** Loads one persistent inbox item for notification-tap navigation. */
     @Suppress("MaxLineLength")
     suspend fun getInboxNotification(notificationId: String): Result<PostNotification?> = getNotificationDetail(notificationId)

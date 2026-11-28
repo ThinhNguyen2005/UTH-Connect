@@ -21,6 +21,12 @@ data class PostNotification(
     val targetId: String? = null,
     /** Null means unread; inbox rows persist this value on the server. */
     val readAt: Long? = null,
+    /** Backing table used to route read and dismiss mutations safely. */
+    val sourceTable: String = "notification_inbox",
+    val recipientId: String? = null,
+    val isCampusWide: Boolean = false,
+    val sourceId: String? = null,
+    val sourceOriginTable: String? = null,
 )
 
 enum class NotificationCategory {

@@ -6,8 +6,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.giathinh.uthconnect.presentation.events.EventSourceDestination
 import com.giathinh.uthconnect.presentation.housing.HousingDetailDestination
-import com.giathinh.uthconnect.presentation.navigation.ProfileDestination
-import com.giathinh.uthconnect.presentation.navigation.SettingsDestination
 import kotlinx.serialization.Serializable
 
 /**
@@ -29,12 +27,6 @@ fun NavGraphBuilder.notificationGraph(
     composable<NotificationDestination> {
         NotificationRoute(
             onBack = { navController.popBackStack() },
-            onOpenSettings = {
-                navController.navigate(SettingsDestination)
-            },
-            onOpenProfile = {
-                navController.navigate(ProfileDestination)
-            },
             onOpenDetail = { notificationId -> navController.navigate(NotificationDetailDestination(notificationId)) },
             onOpenSource = { type, id -> navController.openNotificationSource(type, id) },
         )
@@ -43,8 +35,6 @@ fun NavGraphBuilder.notificationGraph(
         val args = entry.toRoute<NotificationDetailDestination>()
         NotificationRoute(
             onBack = { navController.popBackStack() },
-            onOpenSettings = { navController.navigate(SettingsDestination) },
-            onOpenProfile = { navController.navigate(ProfileDestination) },
             onOpenDetail = { notificationId -> navController.navigate(NotificationDetailDestination(notificationId)) },
             notificationId = args.notificationId,
             onOpenSource = { type, id -> navController.openNotificationSource(type, id) },

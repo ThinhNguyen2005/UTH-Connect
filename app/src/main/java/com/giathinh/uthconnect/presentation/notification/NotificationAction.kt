@@ -12,12 +12,6 @@ sealed interface NotificationAction {
     /** Đánh dấu tất cả thông báo là đã đọc. */
     data object MarkAllAsRead : NotificationAction
 
-    /** Mở cài đặt thông báo. */
-    data object OpenSettings : NotificationAction
-
-    /** Mở trang cá nhân. */
-    data object OpenProfile : NotificationAction
-
     /** Chọn một tab danh mục bộ lọc. Null = Tất cả. */
     data class SelectCategory(val category: NotificationCategory?) : NotificationAction
 
@@ -32,4 +26,7 @@ sealed interface NotificationAction {
 
     /** Retries inbox read-status updates that previously failed. */
     data object RetryReadMutations : NotificationAction
+
+    /** Dismisses a notification for the current account. */
+    data class DismissNotification(val notificationId: String) : NotificationAction
 }

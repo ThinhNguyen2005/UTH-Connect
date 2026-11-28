@@ -21,12 +21,11 @@ import javax.inject.Inject
 
 sealed interface NotificationNavigationEvent {
     data object Back : NotificationNavigationEvent
-    data object OpenSettings : NotificationNavigationEvent
-    data object OpenProfile : NotificationNavigationEvent
     data class OpenDetail(val notificationId: String) : NotificationNavigationEvent
 }
 
 @HiltViewModel
+@Suppress("TooManyFunctions")
 class NotificationViewModel @Inject constructor(
     private val notificationRepository: NotificationRepository,
     private val userNotificationRepository: UserNotificationRepository,
@@ -57,6 +56,7 @@ class NotificationViewModel @Inject constructor(
     private var inboxLoadGeneration = 0L
     private var inboxLoadJob: Job? = null
     private var detailLoadGeneration = 0L
+    private var currentAccountId: String? = userNotificationRepository.currentUserId
 
     init {
         loadNotifications()
@@ -66,14 +66,6 @@ class NotificationViewModel @Inject constructor(
         when (action) {
             is NotificationAction.Back -> {
                 viewModelScope.launch { _events.emit(NotificationNavigationEvent.Back) }
-            }
-
-            is NotificationAction.OpenSettings -> {
-                viewModelScope.launch { _events.emit(NotificationNavigationEvent.OpenSettings) }
-            }
-
-            is NotificationAction.OpenProfile -> {
-                viewModelScope.launch { _events.emit(NotificationNavigationEvent.OpenProfile) }
             }
 
             is NotificationAction.SelectCategory -> {
@@ -107,10 +99,40 @@ class NotificationViewModel @Inject constructor(
             is NotificationAction.LoadDetail -> loadDetail(action.notificationId)
 
             NotificationAction.RetryReadMutations -> retryFailedReadMutations()
+
+            is NotificationAction.DismissNotification -> dismissNotification(action.notificationId)
         }
     }
 
+    private fun dismissNotification(notificationId: String) {
+        if (_uiState.value.notifications.none { it.id == notificationId }) return
+        _uiState.update { state ->
+            state.copy(notifications = state.notifications.filterNot { it.id == notificationId })
+        }
+        viewModelScope.launch {
+            notificationRepository.dismissNotification(notificationId).onFailure { error ->
+                _uiState.update { state ->
+                    state.copy(
+                        inboxErrorMessage = error.localizedMessage ?: "Không thể xóa thông báo. Vui lòng thử lại.",
+                    )
+                }
+            }
+        }
+    }
+
+    @Suppress("LongMethod")
     private fun loadNotifications(isRefresh: Boolean = false) {
+        val latestAccountId = userNotificationRepository.currentUserId
+        if (latestAccountId != currentAccountId) {
+            currentAccountId = latestAccountId
+            pendingReadIds.clear()
+            readMutationVersions.clear()
+            readMutationPreviousStates.clear()
+            serverConfirmedReadIds.clear()
+            completedReadMutations.clear()
+            failedReadMutations.clear()
+            _uiState.value = NotificationUiState(isLoading = true)
+        }
         val generation = ++inboxLoadGeneration
         inboxLoadJob?.cancel()
         val requestReadVersion = nextReadMutationVersion
