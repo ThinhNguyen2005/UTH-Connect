@@ -169,9 +169,10 @@ class LocalNotificationCache @Inject constructor(
 
     private fun readItems(userId: String): List<PostNotification> = runCatching {
         val array = JSONArray(preferences.getString(cacheKey(userId), "[]"))
+        val hiddenIds = dismissedIds(userId)
         (0 until array.length()).mapNotNull { index ->
             runCatching { array.getJSONObject(index).toPostNotification() }.getOrNull()
-        }.filterNot { it.id in dismissedIds(userId) }
+        }.filterNot { it.id in hiddenIds }
     }.getOrDefault(emptyList())
 
     private fun PostNotification.toJson() = JSONObject().apply {

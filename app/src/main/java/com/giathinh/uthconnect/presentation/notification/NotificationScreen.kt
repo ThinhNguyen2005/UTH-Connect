@@ -2,6 +2,8 @@
 
 package com.giathinh.uthconnect.presentation.notification
 
+import android.content.ActivityNotFoundException
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -89,10 +91,18 @@ fun NotificationScreen(
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val openAttachment: (String) -> Unit = { attachmentUrl ->
-        try {
-            uriHandler.openUri(attachmentUrl)
-        } catch (_: IllegalArgumentException) {
+        val uri = Uri.parse(attachmentUrl)
+        val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        if ((scheme != "http" && scheme != "https") || uri.host.isNullOrBlank()) {
             Toast.makeText(context, R.string.notification_attachment_unavailable, Toast.LENGTH_SHORT).show()
+        } else {
+            try {
+                uriHandler.openUri(uri.toString())
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(context, R.string.notification_attachment_unavailable, Toast.LENGTH_SHORT).show()
+            } catch (_: IllegalArgumentException) {
+                Toast.makeText(context, R.string.notification_attachment_unavailable, Toast.LENGTH_SHORT).show()
+            }
         }
     }
     Column(modifier = modifier.fillMaxSize()) {

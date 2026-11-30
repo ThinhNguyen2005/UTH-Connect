@@ -246,11 +246,13 @@ class SupabaseNotificationRepository @Inject constructor(
             localCache.observe(rawUserId).distinctUntilChanged().collect { send(it) }
         }
         try {
-            syncInbox(rawUserId, userId)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            _inboxSyncErrors.value = error.localizedMessage ?: "Không thể đồng bộ thông báo. Vui lòng thử lại."
+            try {
+                syncInbox(rawUserId, userId)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _inboxSyncErrors.value = error.localizedMessage ?: "Không thể đồng bộ thông báo. Vui lòng thử lại."
+            }
             awaitCancellation()
         } finally {
             cacheJob.cancel()
