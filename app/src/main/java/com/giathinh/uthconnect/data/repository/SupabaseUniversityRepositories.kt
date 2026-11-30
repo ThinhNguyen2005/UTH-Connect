@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.data.repository
 
 import com.giathinh.uthconnect.domain.model.Announcement
+import com.giathinh.uthconnect.domain.model.AnnouncementAttachment
 import com.giathinh.uthconnect.domain.model.AnnouncementBlock
 import com.giathinh.uthconnect.domain.model.AnnouncementCategory
 import com.giathinh.uthconnect.domain.model.AnnouncementDetail
@@ -484,6 +485,7 @@ class SupabaseAnnouncementRepository @Inject constructor(
         summary = summary.ifBlank { null },
         publisher = author,
         publishedAt = Instant.ofEpochMilli(publishedAt).atZone(universityZone).toLocalDateTime(),
+        imageUrl = imageUrl,
     )
 
     override suspend fun homeFeed(): Result<HomeFeed> = suspendResult {
@@ -510,6 +512,11 @@ class SupabaseAnnouncementRepository @Inject constructor(
             publishedAt = announcement.publishedAt,
             lead = notice.summary.ifBlank { null },
             blocks = notice.content.takeIf { it.isNotBlank() }?.let { listOf(AnnouncementBlock.Paragraph(it)) }.orEmpty(),
+            imageUrl = notice.imageUrl,
+            attachmentUrl = notice.attachmentUrl,
+            attachments = notice.attachmentUrl?.let { url ->
+                listOf(AnnouncementAttachment(url.substringAfterLast('/'), "", url = url))
+            }.orEmpty(),
         )
     }
 }
