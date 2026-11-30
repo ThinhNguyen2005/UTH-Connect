@@ -88,6 +88,38 @@ class ReelsViewModelTest {
         assertEquals(null, vm.uiState.value.message)
     }
 
+    @Test fun `lost toggle response reconciles committed server state without a second toggle`() = runTest {
+        val repository = FakeReelsRepository(listOf(reel))
+        val vm = ReelsViewModel(repository, SavedStateHandle())
+        vm.onAction(ReelsAction.ToggleLike("one"))
+        repository.rows = listOf(reel.copy(isLiked = true, likeCount = 5))
+        repository.like.complete(Result.failure(IllegalStateException("response lost")))
+        assertTrue(vm.uiState.value.videos.single().isLiked)
+        assertEquals(5L, vm.uiState.value.videos.single().likeCount)
+        assertEquals(1, repository.calls)
+    }
+
+    @Test fun `failed reconciliation blocks further toggles until a successful read`() = runTest {
+        val repository = FakeReelsRepository(listOf(reel))
+        val vm = ReelsViewModel(repository, SavedStateHandle())
+        vm.onAction(ReelsAction.ToggleLike("one"))
+        repository.failLoad = true
+        repository.like.complete(Result.failure(IllegalStateException("timeout")))
+        vm.onAction(ReelsAction.ToggleLike("one"))
+        assertEquals(1, repository.calls)
+        assertTrue(vm.uiState.value.failed)
+        repository.failLoad = false
+        vm.onAction(ReelsAction.Retry)
+        assertFalse(vm.uiState.value.failed)
+    }
+
+    @Test fun `sign in action returns to the existing authentication gate`() = runTest {
+        var called = false
+        val vm = ReelsViewModel(FakeReelsRepository(listOf(reel)), SavedStateHandle()) { called = true }
+        vm.onAction(ReelsAction.SignIn)
+        assertTrue(called)
+    }
+
     @Test fun `mute preference survives VM recreation`() {
         val saved = SavedStateHandle()
         val repository = FakeReelsRepository(listOf(reel))

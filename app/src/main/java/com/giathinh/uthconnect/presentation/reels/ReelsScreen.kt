@@ -12,23 +12,31 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -60,14 +68,30 @@ fun ReelsScreen(state: ReelsUiState, onAction: (ReelsAction) -> Unit, modifier: 
     }
     LaunchedEffect(message) {
         if (message != null) {
-            snackbar.showSnackbar(message)
+            val login = state.message == ReelsMessage.LOGIN_REQUIRED
+            val label = context.getString(if (login) R.string.reels_sign_in else R.string.reels_retry)
+            if (snackbar.showSnackbar(message, actionLabel = label) == SnackbarResult.ActionPerformed) {
+                onAction(if (login) ReelsAction.SignIn else ReelsAction.Retry)
+            }
             onAction(ReelsAction.MessageShown)
+        }
+    }
+    LaunchedEffect(state.failed) {
+        if (state.failed) {
+            val result = snackbar.showSnackbar(
+                context.getString(R.string.reels_error_body),
+                actionLabel = context.getString(R.string.reels_retry),
+            )
+            if (result == SnackbarResult.ActionPerformed) onAction(ReelsAction.Retry)
         }
     }
     Scaffold(modifier = modifier, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
-                state.isLoading -> UthSkeletonBlock(rememberUthSkeletonProgress(), Modifier.fillMaxSize())
+                state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    UthSkeletonBlock(rememberUthSkeletonProgress(), Modifier.fillMaxSize())
+                    CircularProgressIndicator()
+                }
 
                 state.failed -> UthEmptyState(
                     title = stringResource(R.string.reels_error),
@@ -79,6 +103,8 @@ fun ReelsScreen(state: ReelsUiState, onAction: (ReelsAction) -> Unit, modifier: 
                 state.videos.isEmpty() -> UthEmptyState(
                     title = stringResource(R.string.reels_empty),
                     body = stringResource(R.string.reels_empty_body),
+                    actionLabel = stringResource(R.string.reels_retry),
+                    onAction = { onAction(ReelsAction.Retry) },
                 )
 
                 else -> ReelsPager(
@@ -134,7 +160,18 @@ private fun ReelsPager(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(listOfNotNull(reel.authorName.takeIf { it.isNotBlank() }, reel.campus).joinToString(" · "))
-            if (reel.description.isNotBlank()) Text(reel.description, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (reel.description.isNotBlank()) {
+                var expanded by rememberSaveable(reel.id) { mutableStateOf(false) }
+                Text(
+                    reel.description,
+                    modifier = Modifier.heightIn(max = 150.dp).verticalScroll(rememberScrollState()),
+                    maxLines = if (expanded) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(stringResource(if (expanded) R.string.reels_less else R.string.reels_more))
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(
                     onClick = { onAction(ReelsAction.ToggleLike(reel.id)) },

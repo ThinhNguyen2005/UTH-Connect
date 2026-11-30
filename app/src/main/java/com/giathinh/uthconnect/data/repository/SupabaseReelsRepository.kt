@@ -4,6 +4,8 @@ import com.giathinh.uthconnect.domain.model.ReelLikeResult
 import com.giathinh.uthconnect.domain.model.ReelVideo
 import com.giathinh.uthconnect.domain.repository.ReelsRepository
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -15,16 +17,24 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class SupabaseReelsRepository @Inject constructor(
-    private val client: SupabaseRestClient,
+class SupabaseReelsRepository internal constructor(
+    private val userId: () -> String?,
+    private val query: suspend (String) -> JsonElement,
+    private val invoke: suspend (String, JsonObject, String) -> JsonElement,
 ) : ReelsRepository {
+    @Inject constructor(client: SupabaseRestClient) : this(
+        userId = { client.userIdOrNull },
+        query = { client.table(it) },
+        invoke = { name, params, owner -> client.rpc(name, params, expectedUserId = owner) },
+    )
+
     private val json = Json { ignoreUnknownKeys = true }
-    override val currentUserId: String? get() = client.userIdOrNull
+    override val currentUserId: String? get() = userId()
 
     override suspend fun loadPublished(): Result<List<ReelVideo>> = suspendResult {
         val owner = currentUserId ?: error("Sign-in required")
         // RLS restricts the embedded relation to this user's likes. One request, no N+1.
-        val response = client.table(
+        val response = query(
             "reels_videos?select=*,reels_likes(user_id)&is_published=eq.true" +
                 "&order=sort_order.asc,created_at.desc,id.asc&limit=100",
         )
@@ -34,10 +44,10 @@ class SupabaseReelsRepository @Inject constructor(
 
     override suspend fun toggleLike(reelId: String): Result<ReelLikeResult> = suspendResult {
         val owner = currentUserId ?: error("Sign-in required")
-        val response = client.rpc(
+        val response = invoke(
             "toggle_reel_like",
             buildJsonObject { put("p_reel_id", uuid(reelId)) },
-            expectedUserId = owner,
+            owner,
         ).jsonObject
         check(currentUserId == owner) { "Session changed" }
         ReelLikeResult(

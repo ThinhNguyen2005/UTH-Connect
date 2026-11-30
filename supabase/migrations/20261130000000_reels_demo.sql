@@ -82,12 +82,4 @@ begin
 end $$;
 revoke all on function public.toggle_reel_like(uuid) from public, anon, authenticated;
 grant execute on function public.toggle_reel_like(uuid) to authenticated;
--- Seed 3 real, verified, embeddable YouTube Shorts demo videos
-insert into public.reels_videos (
-  id, youtube_video_id, title, description, author_name, campus, aspect_ratio, is_published, sort_order
-) values
-  ('11111111-1111-1111-1111-111111111111', 'M7lc1UVf-VE', 'Giới thiệu UTH Connect & YouTube Shorts Demo', 'Trải nghiệm video ngắn học đường UTH', 'Ban Truyền Thông UTH', 'Cơ sở 1', '9:16', true, 1),
-  ('22222222-2222-2222-2222-222222222222', 'dQw4w9WgXcQ', 'Chào mừng Tân Sinh Viên Khóa Mới UTH', 'Hướng dẫn tân sinh viên nhập học và sinh hoạt đầu khóa', 'Đoàn Thanh Niên UTH', 'Cơ sở 2', '9:16', true, 2),
-  ('33333333-3333-3333-3333-333333333333', 'jNQXAC9IVRw', 'Hoạt động CLB & Phong trào Sinh viên UTH', 'Tổng kết phong trào tình nguyện mùa hè xanh UTH', 'CLB Kỹ Năng UTH', 'Cơ sở 3', '9:16', true, 3)
-on conflict (youtube_video_id) do nothing;
 commit;

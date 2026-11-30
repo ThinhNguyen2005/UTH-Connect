@@ -1,7 +1,10 @@
 package com.giathinh.uthconnect.presentation.reels
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -13,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -39,14 +43,22 @@ internal fun ReelPlayer(
     modifier: Modifier = Modifier,
 ) {
     var failed by remember(reel.id) { mutableStateOf(false) }
-    Box(modifier) {
+    BoxWithConstraints(modifier) {
+        val playerFits = maxWidth >= 200.dp && maxHeight >= 200.dp
         when {
-            failed || !reel.hasValidVideoId -> UthEmptyState(
-                title = stringResource(R.string.reels_player_error),
-                body = stringResource(R.string.reels_player_error_body),
-                actionLabel = stringResource(R.string.reels_open),
-                onAction = onOpen,
-            )
+            failed || !reel.hasValidVideoId || !playerFits -> Column {
+                UthEmptyState(
+                    title = stringResource(R.string.reels_player_error),
+                    body = stringResource(R.string.reels_player_error_body),
+                    actionLabel = stringResource(R.string.reels_open),
+                    onAction = onOpen,
+                )
+                if (reel.hasValidVideoId) {
+                    TextButton(onClick = { failed = false }) {
+                        Text(stringResource(R.string.reels_retry))
+                    }
+                }
+            }
 
             active -> ActiveReelPlayer(reel.youtubeVideoId, muted, onError = { failed = true })
 
@@ -72,6 +84,7 @@ private fun ActiveReelPlayer(videoId: String, muted: Boolean, onError: () -> Uni
         ReelPlayerHolder(playerView)
     }
     var ready by remember(holder) { mutableStateOf(false) }
+    var waitingForPlayback by remember(holder) { mutableStateOf(true) }
     DisposableEffect(holder, lifecycle) {
         val listener = object : AbstractYouTubePlayerListener() {
             override fun onReady(youTubePlayer: YouTubePlayer) {
@@ -81,12 +94,36 @@ private fun ActiveReelPlayer(videoId: String, muted: Boolean, onError: () -> Uni
                 if (latestMuted) youTubePlayer.mute() else youTubePlayer.unMute()
                 youTubePlayer.loadVideo(videoId, 0f)
             }
+            override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
+                if (holder.disposed || lifecycle.currentState != Lifecycle.State.RESUMED) {
+                    youTubePlayer.pause()
+                    return
+                }
+                waitingForPlayback = when (state) {
+                    PlayerConstants.PlayerState.PLAYING,
+                    PlayerConstants.PlayerState.PAUSED,
+                    PlayerConstants.PlayerState.ENDED,
+                    -> false
+
+                    else -> true
+                }
+                if (state == PlayerConstants.PlayerState.ENDED) {
+                    youTubePlayer.seekTo(0f)
+                    youTubePlayer.play()
+                }
+            }
             override fun onError(youTubePlayer: YouTubePlayer, error: PlayerConstants.PlayerError) {
                 if (!holder.disposed) latestError()
             }
         }
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) holder.player?.pause()
+        // Forward lifecycle events, but own destruction here to release the WebView exactly once.
+        val observer = LifecycleEventObserver { owner, event ->
+            if (event == Lifecycle.Event.ON_DESTROY) {
+                holder.release()
+            } else if (!holder.disposed) {
+                holder.view.onStateChanged(owner, event)
+                if (event == Lifecycle.Event.ON_PAUSE) holder.player?.pause()
+            }
         }
         lifecycle.addObserver(observer)
         holder.view.initialize(
@@ -95,20 +132,19 @@ private fun ActiveReelPlayer(videoId: String, muted: Boolean, onError: () -> Uni
             IFramePlayerOptions.Builder(context).controls(1).fullscreen(0).rel(0).mute(if (muted) 1 else 0).build(),
         )
         onDispose {
-            holder.disposed = true
             lifecycle.removeObserver(observer)
-            holder.player?.pause()
             holder.player?.removeListener(listener)
-            holder.player = null
-            holder.view.release()
+            holder.release()
         }
     }
     LaunchedEffect(holder, muted, ready) {
         if (muted) holder.player?.mute() else holder.player?.unMute()
     }
-    LaunchedEffect(holder) {
-        delay(PLAYER_TIMEOUT_MS)
-        if (!ready && !holder.disposed) latestError()
+    LaunchedEffect(holder, ready, waitingForPlayback) {
+        if (!ready || waitingForPlayback) {
+            delay(PLAYER_TIMEOUT_MS)
+            if (!holder.disposed) latestError()
+        }
     }
     AndroidView(factory = { holder.view }, modifier = Modifier.fillMaxSize())
 }
@@ -116,4 +152,13 @@ private fun ActiveReelPlayer(videoId: String, muted: Boolean, onError: () -> Uni
 private class ReelPlayerHolder(val view: YouTubePlayerView) {
     var player: YouTubePlayer? = null
     var disposed: Boolean = false
+        private set
+
+    fun release() {
+        if (disposed) return
+        disposed = true
+        player?.pause()
+        player = null
+        view.release()
+    }
 }

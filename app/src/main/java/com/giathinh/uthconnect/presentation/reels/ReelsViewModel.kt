@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.domain.repository.ReelsRepository
+import com.giathinh.uthconnect.domain.repository.SessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,10 +14,15 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class ReelsViewModel @Inject constructor(
+class ReelsViewModel internal constructor(
     private val repository: ReelsRepository,
     private val savedState: SavedStateHandle,
+    private val requestSignIn: suspend () -> Unit = {},
 ) : ViewModel() {
+    @Inject constructor(repository: ReelsRepository, savedState: SavedStateHandle, sessions: SessionRepository) :
+        this(repository, savedState, { sessions.signOut() })
+
+    private var needsReconcile = false
     private val mutableState = MutableStateFlow(ReelsUiState(muted = savedState["reels_muted"] ?: true))
     val uiState = mutableState.asStateFlow()
     private var loadJob: Job? = null
@@ -28,6 +34,8 @@ class ReelsViewModel @Inject constructor(
     fun onAction(action: ReelsAction) {
         when (action) {
             ReelsAction.Retry -> load()
+
+            ReelsAction.SignIn -> viewModelScope.launch { requestSignIn() }
 
             is ReelsAction.ToggleLike -> toggleLike(action.reelId)
 
@@ -46,7 +54,10 @@ class ReelsViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             mutableState.update { it.copy(isLoading = true, failed = false) }
             repository.loadPublished().fold(
-                onSuccess = { videos -> mutableState.update { it.copy(isLoading = false, videos = videos) } },
+                onSuccess = { videos ->
+                    needsReconcile = false
+                    mutableState.update { it.copy(isLoading = false, videos = videos) }
+                },
                 onFailure = { mutableState.update { it.copy(isLoading = false, failed = true) } },
             )
         }
@@ -58,7 +69,8 @@ class ReelsViewModel @Inject constructor(
             return
         }
         val state = uiState.value
-        if (state.isLoading || id in state.pendingLikes || state.videos.none { it.id == id }) {
+        val feedUnavailable = state.isLoading || state.failed || needsReconcile
+        if (feedUnavailable || id in state.pendingLikes || state.videos.none { it.id == id }) {
             return
         }
         mutableState.update { it.copy(pendingLikes = it.pendingLikes + id) }
@@ -78,10 +90,15 @@ class ReelsViewModel @Inject constructor(
                             )
                         }
                     },
-                    onFailure = { mutableState.update { it.copy(message = ReelsMessage.LIKE_FAILED) } },
+                    onFailure = {
+                        // A lost response may already have committed. Read state; never replay the toggle.
+                        needsReconcile = true
+                        mutableState.update { it.copy(message = ReelsMessage.LIKE_FAILED) }
+                    },
                 )
             } finally {
                 mutableState.update { it.copy(pendingLikes = it.pendingLikes - id) }
+                if (needsReconcile && uiState.value.pendingLikes.isEmpty()) load()
             }
         }
     }

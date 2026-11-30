@@ -21,4 +21,7 @@
     <string name="reels_player_error_body">Video có thể bị giới hạn nhúng. Mở YouTube hoặc vuốt sang video khác.</string>
     <string name="reels_copied">Đã sao chép liên kết</string>
     <string name="reels_no_handler">Không tìm thấy ứng dụng để mở liên kết.</string>
+    <string name="reels_sign_in">Đăng nhập</string>
+    <string name="reels_more">Xem thêm</string>
+    <string name="reels_less">Thu gọn</string>
 </resources>
