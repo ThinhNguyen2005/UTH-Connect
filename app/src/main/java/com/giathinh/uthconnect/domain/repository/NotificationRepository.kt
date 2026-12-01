@@ -10,6 +10,12 @@ data class InboxReadSnapshot(
     val readIds: Set<String>,
 )
 
+data class InboxSyncStatus(
+    val userId: String,
+    val requestId: Long,
+    val isSyncing: Boolean,
+)
+
 /**
  * Interface Repository quản lý Bảng tin & Thông báo Nhà trường.
  * Phục vụ KAN-28 (Đức Dịch Viết).
@@ -30,6 +36,10 @@ interface NotificationRepository {
 
     /** Emits read IDs confirmed by a successful remote sync or write, never optimistic cache state. */
     val inboxReadSnapshots: Flow<InboxReadSnapshot>
+        get() = emptyFlow()
+
+    /** Reports completion of the initial/refresh sync independently of immediate cache emissions. */
+    val inboxSyncStatus: Flow<InboxSyncStatus?>
         get() = emptyFlow()
 
     /** Marks one inbox notification as read. */

@@ -159,11 +159,11 @@ fun NotificationScreen(
 
                         uiState.errorMessage != null -> NotificationErrorState(
                             message = uiState.errorMessage,
-                            onRetry = { onAction(NotificationAction.LoadDetail(uiState.detailId)) },
+                            onRetry = { onAction(NotificationAction.RefreshDetail(uiState.detailId)) },
                         )
 
                         else -> NotificationDetailUnavailable(
-                            onRetry = { onAction(NotificationAction.LoadDetail(uiState.detailId)) },
+                            onRetry = { onAction(NotificationAction.RefreshDetail(uiState.detailId)) },
                         )
                     }
                 } else if ((uiState.isLoading || uiState.isRefreshing) && uiState.notifications.isEmpty()) {

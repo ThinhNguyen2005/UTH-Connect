@@ -5,6 +5,7 @@ import com.giathinh.uthconnect.domain.model.NotificationItem
 import com.giathinh.uthconnect.domain.model.PostNotification
 import com.giathinh.uthconnect.domain.model.UserNotificationType
 import com.giathinh.uthconnect.domain.repository.InboxReadSnapshot
+import com.giathinh.uthconnect.domain.repository.InboxSyncStatus
 import com.giathinh.uthconnect.domain.repository.NotificationRepository
 import com.giathinh.uthconnect.domain.repository.UserNotificationRepository
 import com.giathinh.uthconnect.testing.MainDispatcherRule
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -86,6 +88,36 @@ class NotificationViewModelTest {
         advanceUntilIdle()
 
         assertEquals("Updated from server", viewModel.uiState.value.detail?.title)
+    }
+
+    @Test
+    fun `missing refreshed detail clears stale content and retries from server`() = runTest {
+        val notification = notification("detail-dismissed-remotely")
+        val repository = FakeNotificationRepository(
+            detail = notification,
+            refreshDetailResults = ArrayDeque(
+                listOf(
+                    Result.success(null),
+                    Result.success(notification.copy(title = "Fetched again")),
+                ),
+            ),
+        )
+        val viewModel = createViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.onAction(NotificationAction.LoadDetail(notification.id))
+        advanceUntilIdle()
+        viewModel.onAction(NotificationAction.RefreshDetail(notification.id))
+        advanceUntilIdle()
+
+        assertEquals(null, viewModel.uiState.value.detail)
+        assertTrue(viewModel.uiState.value.errorMessage != null)
+
+        viewModel.onAction(NotificationAction.RefreshDetail(notification.id))
+        advanceUntilIdle()
+
+        assertEquals("Fetched again", viewModel.uiState.value.detail?.title)
+        assertEquals(2, repository.refreshDetailCallCount)
     }
 
     @Test
@@ -381,11 +413,10 @@ class NotificationViewModelTest {
 
         viewModel.onAction(NotificationAction.ClickNotification(notification.id))
         advanceUntilIdle()
-        repository.emitConfirmedReads(setOf(notification.id))
-        advanceUntilIdle()
         viewModel.onAction(NotificationAction.LoadDetail(notification.id))
         advanceUntilIdle()
 
+        assertEquals(1, repository.detailCallCount)
         assertTrue(notification.id in viewModel.uiState.value.readNotificationIds)
         assertTrue(!viewModel.uiState.value.readMutationFailed)
         assertTrue(repository.markCallCount == 1)
@@ -407,14 +438,49 @@ class NotificationViewModelTest {
 
         viewModel.onAction(NotificationAction.Refresh)
         advanceUntilIdle()
-        repository.emitConfirmedReads(setOf(notification.id))
-        advanceUntilIdle()
         viewModel.onAction(NotificationAction.LoadDetail(notification.id))
         advanceUntilIdle()
+        assertEquals(1, repository.detailCallCount)
         repository.emit(listOf(notification))
         advanceUntilIdle()
 
         assertTrue(notification.id in viewModel.uiState.value.readNotificationIds)
+    }
+
+    @Test
+    fun `snapshot for another account is applied after that account inbox loads`() = runTest {
+        val repository = FakeNotificationRepository()
+        val userRepository = FakeUserNotificationRepository()
+        val viewModel = NotificationViewModel(repository, userRepository)
+        advanceUntilIdle()
+
+        repository.emitConfirmedReads(setOf("user-2-read"), userId = "user-2")
+        advanceUntilIdle()
+        assertTrue("user-2-read" !in viewModel.uiState.value.readNotificationIds)
+
+        userRepository.currentUserId = "user-2"
+        viewModel.onAction(NotificationAction.Refresh)
+        advanceUntilIdle()
+        assertTrue("user-2-read" in viewModel.uiState.value.readNotificationIds)
+    }
+
+    @Test
+    fun `refresh spinner waits for inbox sync after cached emission`() = runTest {
+        val repository = FakeNotificationRepository()
+        val viewModel = createViewModel(repository)
+        advanceUntilIdle()
+        repository.emit(listOf(notification("cached-inbox")))
+        advanceUntilIdle()
+
+        viewModel.onAction(NotificationAction.Refresh)
+        advanceUntilIdle()
+        repository.emit(listOf(notification("cached-inbox")))
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.isRefreshing)
+        repository.completeSync(userId = "user-1", requestId = 1)
+        advanceUntilIdle()
+        assertTrue(!viewModel.uiState.value.isRefreshing)
     }
 
     @Test
@@ -556,6 +622,11 @@ class NotificationViewModelTest {
     ) : NotificationRepository {
         private val inbox = MutableSharedFlow<List<PostNotification>>(extraBufferCapacity = 8)
         private val readSnapshots = MutableSharedFlow<InboxReadSnapshot>(extraBufferCapacity = 8)
+        private val syncStatuses = MutableStateFlow<InboxSyncStatus?>(null)
+        var detailCallCount = 0
+            private set
+        var refreshDetailCallCount = 0
+            private set
         var markCallCount = 0
             private set
         var markAllCallCount = 0
@@ -569,6 +640,10 @@ class NotificationViewModelTest {
             readSnapshots.emit(InboxReadSnapshot(userId, ids))
         }
 
+        suspend fun completeSync(userId: String, requestId: Long) {
+            syncStatuses.emit(InboxSyncStatus(userId, requestId, isSyncing = false))
+        }
+
         override fun getNewsfeed(
             category: NotificationCategory,
         ): Flow<List<PostNotification>> = inbox
@@ -580,6 +655,8 @@ class NotificationViewModelTest {
         override fun getInbox(): Flow<List<PostNotification>> = inbox
 
         override val inboxReadSnapshots: Flow<InboxReadSnapshot> = readSnapshots
+
+        override val inboxSyncStatus: Flow<InboxSyncStatus?> = syncStatuses
 
         override suspend fun markInboxNotificationRead(
             notificationId: String,
@@ -602,11 +679,22 @@ class NotificationViewModelTest {
 
         override suspend fun getInboxNotification(
             notificationId: String,
-        ): Result<PostNotification?> = detailResults.removeFirstOrNull()?.await() ?: Result.success(detail)
+        ): Result<PostNotification?> {
+            detailCallCount++
+            val result = detailResults.removeFirstOrNull()?.await() ?: Result.success(detail)
+            result.getOrNull()?.takeIf { it.readAt != null }?.let { item ->
+                readSnapshots.emit(InboxReadSnapshot("user-1", setOf(item.id)))
+                yield()
+            }
+            return result
+        }
 
         override suspend fun refreshInboxNotification(
             notificationId: String,
-        ): Result<PostNotification?> = refreshDetailResults.removeFirstOrNull() ?: Result.success(detail)
+        ): Result<PostNotification?> {
+            refreshDetailCallCount++
+            return refreshDetailResults.removeFirstOrNull() ?: Result.success(detail)
+        }
 
         val checkedUserIds = mutableListOf<String>()
     }

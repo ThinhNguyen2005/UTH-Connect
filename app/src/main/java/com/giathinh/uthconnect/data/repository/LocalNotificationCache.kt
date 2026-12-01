@@ -23,6 +23,7 @@ class LocalNotificationCache @Inject constructor(
         context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     private val lock = Any()
     private val states = mutableMapOf<String, MutableStateFlow<List<PostNotification>>>()
+    private val pendingReadIds = mutableMapOf<String, MutableSet<String>>()
 
     fun observe(userId: String): Flow<List<PostNotification>> = stateFor(userId).asStateFlow()
 
@@ -51,7 +52,9 @@ class LocalNotificationCache @Inject constructor(
                             serverItem.sourceTable == INBOX_TABLE && serverItem.sourceOriginTable == "notifications"
                         }
                         ?.let { sourceId -> existing["notifications:$sourceId"] }
-                    val cachedReadAt = cached?.readAt ?: cachedSource?.readAt
+                    val pendingForUser = pendingReadIds[userId].orEmpty()
+                    val cachedReadAt = cached?.takeIf { it.id in pendingForUser }?.readAt
+                        ?: cachedSource?.takeIf { it.id in pendingForUser }?.readAt
                     if (cachedReadAt != null && serverItem.readAt == null) {
                         serverItem.copy(readAt = cachedReadAt)
                     } else {
@@ -69,6 +72,11 @@ class LocalNotificationCache @Inject constructor(
                 .distinctBy { it.cacheKey() }
                 .sortedByDescending(PostNotification::publishedAt)
                 .take(MAX_CACHED_ITEMS)
+            val visibleCacheIds = merged.mapTo(mutableSetOf()) { it.id }
+            retainConfirmedReadIds(
+                userId,
+                remote.filter { it.readAt != null && it.id in visibleCacheIds }.mapTo(mutableSetOf()) { it.id },
+            )
             publish(userId, state, merged)
         }
     }
@@ -76,7 +84,8 @@ class LocalNotificationCache @Inject constructor(
     fun upsertFromPush(userId: String, item: PostNotification) {
         synchronized(lock) {
             val state = stateFor(userId)
-            if (item.id in dismissedIds(userId)) return
+            val hiddenIds = dismissedIds(userId)
+            if (item.id in hiddenIds || item.isDismissedBySourceIds(hiddenIds)) return
             val existing = state.value.firstOrNull { it.cacheKey() == item.cacheKey() }
             val cachedItem = existing?.copy(readAt = existing.readAt ?: item.readAt) ?: item
             val updated = (listOf(cachedItem) + state.value.filterNot { it.cacheKey() == item.cacheKey() })
@@ -86,9 +95,25 @@ class LocalNotificationCache @Inject constructor(
         }
     }
 
+    fun replaceFromServerItem(userId: String, item: PostNotification) {
+        synchronized(lock) {
+            val state = stateFor(userId)
+            val hiddenIds = dismissedIds(userId)
+            if (item.id in hiddenIds || item.isDismissedBySourceIds(hiddenIds)) return
+            val existing = state.value.firstOrNull { it.cacheKey() == item.cacheKey() }
+            val pendingRead = item.id in pendingReadIds[userId].orEmpty()
+            val freshItem = item.copy(readAt = existing?.readAt?.takeIf { pendingRead } ?: item.readAt)
+            val updated = (listOf(freshItem) + state.value.filterNot { it.cacheKey() == item.cacheKey() })
+                .sortedByDescending(PostNotification::publishedAt)
+                .take(MAX_CACHED_ITEMS)
+            publish(userId, state, updated)
+        }
+    }
+
     fun markRead(userId: String, notificationId: String) {
         synchronized(lock) {
             val state = stateFor(userId)
+            pendingReadIds.getOrPut(userId) { mutableSetOf() }.add(notificationId)
             publish(
                 userId,
                 state,
@@ -107,12 +132,14 @@ class LocalNotificationCache @Inject constructor(
         synchronized(lock) {
             val now = System.currentTimeMillis()
             val state = stateFor(userId)
+            pendingReadIds.getOrPut(userId) { mutableSetOf() }.addAll(state.value.map { it.id })
             publish(userId, state, state.value.map { it.copy(readAt = it.readAt ?: now) })
         }
     }
 
     fun restoreReadState(userId: String, notificationId: String, readAt: Long?) {
         synchronized(lock) {
+            pendingReadIds[userId]?.remove(notificationId)
             val state = stateFor(userId)
             publish(
                 userId,
@@ -127,7 +154,13 @@ class LocalNotificationCache @Inject constructor(
             val state = stateFor(userId)
             val dismissed = dismissedIds(userId) + notificationId
             preferences.edit().putString(dismissedKey(userId), JSONArray(dismissed.toList()).toString()).apply()
-            publish(userId, state, state.value.filterNot { it.id == notificationId })
+            publish(
+                userId,
+                state,
+                state.value.filterNot {
+                    it.id == notificationId || it.isDismissedBySourceIds(dismissed)
+                },
+            )
         }
     }
 
@@ -152,6 +185,11 @@ class LocalNotificationCache @Inject constructor(
         }.getOrDefault(emptySet())
     }
 
+    fun isLocallyDismissed(userId: String, item: PostNotification): Boolean = synchronized(lock) {
+        val hiddenIds = dismissedIds(userId)
+        item.id in hiddenIds || item.isDismissedBySourceIds(hiddenIds)
+    }
+
     fun confirmedReadIds(userId: String): Set<String> = synchronized(lock) {
         runCatching {
             val array = JSONArray(preferences.getString(confirmedReadKey(userId), "[]"))
@@ -162,8 +200,21 @@ class LocalNotificationCache @Inject constructor(
     fun confirmRead(userId: String, notificationIds: Set<String>) {
         if (notificationIds.isEmpty()) return
         synchronized(lock) {
-            val confirmed = confirmedReadIds(userId) + notificationIds
-            preferences.edit().putString(confirmedReadKey(userId), JSONArray(confirmed.toList()).toString()).apply()
+            val visibleIds = stateFor(userId).value.mapTo(mutableSetOf(), PostNotification::id)
+            val current = confirmedReadIds(userId)
+            val confirmed = (current + notificationIds).intersect(visibleIds)
+            pendingReadIds[userId]?.removeAll(notificationIds)
+            if (confirmed != current) {
+                preferences.edit().putString(confirmedReadKey(userId), JSONArray(confirmed.toList()).toString()).apply()
+            }
+        }
+    }
+
+    private fun retainConfirmedReadIds(userId: String, visibleServerReadIds: Set<String>) {
+        val current = confirmedReadIds(userId)
+        val retained = current.intersect(visibleServerReadIds)
+        if (retained != current) {
+            preferences.edit().putString(confirmedReadKey(userId), JSONArray(retained.toList()).toString()).apply()
         }
     }
 
@@ -190,7 +241,7 @@ class LocalNotificationCache @Inject constructor(
         val hiddenIds = dismissedIds(userId)
         (0 until array.length()).mapNotNull { index ->
             runCatching { array.getJSONObject(index).toPostNotification() }.getOrNull()
-        }.filterNot { it.id in hiddenIds }
+        }.filterNot { it.id in hiddenIds || it.isDismissedBySourceIds(hiddenIds) }
     }.getOrDefault(emptyList())
 
     private fun PostNotification.toJson() = JSONObject().apply {

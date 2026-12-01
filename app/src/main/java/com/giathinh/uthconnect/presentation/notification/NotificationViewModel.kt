@@ -44,6 +44,7 @@ class NotificationViewModel @Inject constructor(
     private val readMutationVersions = mutableMapOf<String, Long>()
     private val readMutationPreviousStates = mutableMapOf<Long, Set<String>>()
     private val serverConfirmedReadIds = mutableSetOf<String>()
+    private val readSnapshotsByUser = mutableMapOf<String, Set<String>>()
     private data class CompletedReadMutation(
         val ids: Set<String>,
         val succeeded: Boolean,
@@ -59,6 +60,7 @@ class NotificationViewModel @Inject constructor(
     private var inboxLoadGeneration = 0L
     private var inboxLoadJob: Job? = null
     private var detailLoadGeneration = 0L
+    private var lastCompletedInboxSyncRequestId = 0L
     private var currentAccountId: String? = userNotificationRepository.currentUserId
 
     init {
@@ -75,7 +77,9 @@ class NotificationViewModel @Inject constructor(
         }
         viewModelScope.launch {
             notificationRepository.inboxReadSnapshots.collect { snapshot ->
-                if (snapshot.userId != userNotificationRepository.currentUserId) return@collect
+                readSnapshotsByUser[snapshot.userId] = snapshot.readIds
+                if (snapshot.userId != currentAccountId) return@collect
+                serverConfirmedReadIds.clear()
                 serverConfirmedReadIds += snapshot.readIds
                 clearConfirmedReadFailures()
                 _uiState.update { state ->
@@ -84,6 +88,14 @@ class NotificationViewModel @Inject constructor(
                         readMutationFailed = failedReadMutations.isNotEmpty(),
                     )
                 }
+            }
+        }
+        viewModelScope.launch {
+            notificationRepository.inboxSyncStatus.collect { status ->
+                if (status == null || status.userId != currentAccountId || status.isSyncing) return@collect
+                if (status.requestId <= lastCompletedInboxSyncRequestId) return@collect
+                lastCompletedInboxSyncRequestId = status.requestId
+                _uiState.update { it.copy(isLoading = false, isRefreshing = false) }
             }
         }
         loadNotifications()
@@ -158,9 +170,13 @@ class NotificationViewModel @Inject constructor(
             readMutationVersions.clear()
             readMutationPreviousStates.clear()
             serverConfirmedReadIds.clear()
+            serverConfirmedReadIds += readSnapshotsByUser[latestAccountId].orEmpty()
             completedReadMutations.clear()
             failedReadMutations.clear()
-            _uiState.value = NotificationUiState(isLoading = true)
+            _uiState.value = NotificationUiState(
+                isLoading = true,
+                readNotificationIds = serverConfirmedReadIds.toSet(),
+            )
         }
         val generation = ++inboxLoadGeneration
         inboxLoadJob?.cancel()
@@ -205,7 +221,6 @@ class NotificationViewModel @Inject constructor(
                         }
                         it.copy(
                             isLoading = false,
-                            isRefreshing = false,
                             notifications = list,
                             readNotificationIds = readIds + pendingReadIds,
                             readMutationFailed = failedReadMutations.isNotEmpty(),
@@ -309,16 +324,11 @@ class NotificationViewModel @Inject constructor(
         viewModelScope.launch {
             notificationRepository.refreshInboxNotification(notificationId).fold(
                 onSuccess = { detail ->
-                    if (
-                        generation != detailLoadGeneration ||
-                        _uiState.value.detailId != notificationId ||
-                        expectedUserId != userNotificationRepository.currentUserId
-                    ) {
-                        return@fold
-                    }
+                    if (!isCurrentDetailRequest(notificationId, expectedUserId, generation)) return@fold
                     if (detail == null) {
                         _uiState.update {
                             it.copy(
+                                detail = null,
                                 isRefreshing = false,
                                 errorMessage = "Thông báo này không còn khả dụng trên máy chủ.",
                             )
@@ -344,13 +354,7 @@ class NotificationViewModel @Inject constructor(
                     }
                 },
                 onFailure = { error ->
-                    if (
-                        generation != detailLoadGeneration ||
-                        _uiState.value.detailId != notificationId ||
-                        expectedUserId != userNotificationRepository.currentUserId
-                    ) {
-                        return@fold
-                    }
+                    if (!isCurrentDetailRequest(notificationId, expectedUserId, generation)) return@fold
                     _uiState.update { it.copy(isRefreshing = false, errorMessage = error.localizedMessage) }
                 },
             )
