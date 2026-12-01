@@ -50,6 +50,7 @@ import com.giathinh.uthconnect.presentation.housing.HousingDestination
 import com.giathinh.uthconnect.presentation.housing.HousingDetailDestination
 import com.giathinh.uthconnect.presentation.housing.MyListingsDestination
 import com.giathinh.uthconnect.presentation.housing.housingGraph
+import com.giathinh.uthconnect.presentation.incidents.IncidentsDestination
 import com.giathinh.uthconnect.presentation.lostfound.LostFoundDestination
 import com.giathinh.uthconnect.presentation.lostfound.lostFoundGraph
 import com.giathinh.uthconnect.presentation.notification.NotificationDestination
@@ -240,6 +241,7 @@ private fun UthNavHost(
                     when (type) {
                         "EVENT" -> navController.navigate(EventSourceDestination(id))
                         "HOUSING" -> navController.navigate(HousingDetailDestination(listingId = id))
+                        "INCIDENT" -> navController.navigate(IncidentsDestination)
                     }
                 },
             )
