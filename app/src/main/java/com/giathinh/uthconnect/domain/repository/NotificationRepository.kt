@@ -5,6 +5,11 @@ import com.giathinh.uthconnect.domain.model.PostNotification
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
+data class InboxReadSnapshot(
+    val userId: String,
+    val readIds: Set<String>,
+)
+
 /**
  * Interface Repository quản lý Bảng tin & Thông báo Nhà trường.
  * Phục vụ KAN-28 (Đức Dịch Viết).
@@ -23,11 +28,15 @@ interface NotificationRepository {
     val inboxSyncErrors: Flow<String?>
         get() = emptyFlow()
 
+    /** Emits read IDs confirmed by a successful remote sync or write, never optimistic cache state. */
+    val inboxReadSnapshots: Flow<InboxReadSnapshot>
+        get() = emptyFlow()
+
     /** Marks one inbox notification as read. */
-    suspend fun markInboxNotificationRead(notificationId: String): Result<Unit>
+    suspend fun markInboxNotificationRead(notificationId: String, expectedUserId: String): Result<Unit>
 
     /** Marks all inbox notifications as read. */
-    suspend fun markAllInboxNotificationsRead(): Result<Unit>
+    suspend fun markAllInboxNotificationsRead(expectedUserId: String): Result<Unit>
 
     /** Hides one notification for the signed-in user without deleting a shared source row. */
     suspend fun dismissNotification(notificationId: String): Result<Unit> = Result.success(Unit)
@@ -35,4 +44,9 @@ interface NotificationRepository {
     /** Loads one persistent inbox item for notification-tap navigation. */
     @Suppress("MaxLineLength")
     suspend fun getInboxNotification(notificationId: String): Result<PostNotification?> = getNotificationDetail(notificationId)
+
+    /** Loads detail from the server, bypassing local cache for a user-requested refresh. */
+    suspend fun refreshInboxNotification(
+        notificationId: String,
+    ): Result<PostNotification?> = getInboxNotification(notificationId)
 }

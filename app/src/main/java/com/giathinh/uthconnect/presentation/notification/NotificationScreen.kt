@@ -117,7 +117,7 @@ fun NotificationScreen(
                 if (detailId == null) {
                     onAction(NotificationAction.Refresh)
                 } else {
-                    onAction(NotificationAction.LoadDetail(detailId))
+                    onAction(NotificationAction.RefreshDetail(detailId))
                 }
             },
             modifier = Modifier.weight(1f),
@@ -142,6 +142,12 @@ fun NotificationScreen(
                                 NotificationInlineError(
                                     message = stringResource(R.string.notification_read_update_failed),
                                     onRetry = { onAction(NotificationAction.RetryReadMutations) },
+                                )
+                            }
+                            if (uiState.errorMessage != null) {
+                                NotificationInlineError(
+                                    message = uiState.errorMessage,
+                                    onRetry = { onAction(NotificationAction.RefreshDetail(uiState.detailId)) },
                                 )
                             }
                             NotificationDetailContent(

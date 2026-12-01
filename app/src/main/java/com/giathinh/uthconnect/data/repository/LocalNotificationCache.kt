@@ -42,7 +42,8 @@ class LocalNotificationCache @Inject constructor(
             val hiddenIds = dismissedIds(userId)
             val merged = (
                 remote.filterNot { item ->
-                    item.id in hiddenIds || item.cacheKey() in serverDismissedKeys
+                    item.id in hiddenIds || item.cacheKey() in serverDismissedKeys ||
+                        item.isDismissedBySourceIds(hiddenIds)
                 }.map { serverItem ->
                     val cached = existing[serverItem.cacheKey()]
                     val cachedSource = serverItem.sourceId
@@ -60,7 +61,9 @@ class LocalNotificationCache @Inject constructor(
                     item.sourceTable == INBOX_TABLE &&
                         item.cacheKey() !in remoteKeys &&
                         item.cacheKey() !in serverDismissedKeys &&
-                        !item.isDismissedBySource(serverDismissedKeys)
+                        item.id !in hiddenIds &&
+                        !item.isDismissedBySource(serverDismissedKeys) &&
+                        !item.isDismissedBySourceIds(hiddenIds)
                 }
                 )
                 .distinctBy { it.cacheKey() }
@@ -149,6 +152,21 @@ class LocalNotificationCache @Inject constructor(
         }.getOrDefault(emptySet())
     }
 
+    fun confirmedReadIds(userId: String): Set<String> = synchronized(lock) {
+        runCatching {
+            val array = JSONArray(preferences.getString(confirmedReadKey(userId), "[]"))
+            (0 until array.length()).mapTo(mutableSetOf()) { array.getString(it) }
+        }.getOrDefault(emptySet())
+    }
+
+    fun confirmRead(userId: String, notificationIds: Set<String>) {
+        if (notificationIds.isEmpty()) return
+        synchronized(lock) {
+            val confirmed = confirmedReadIds(userId) + notificationIds
+            preferences.edit().putString(confirmedReadKey(userId), JSONArray(confirmed.toList()).toString()).apply()
+        }
+    }
+
     private fun stateFor(userId: String): MutableStateFlow<List<PostNotification>> = synchronized(lock) {
         states.getOrPut(userId) { MutableStateFlow(readItems(userId)) }
     }
@@ -226,9 +244,18 @@ class LocalNotificationCache @Inject constructor(
         return isInboxNotification && isAnnouncementSource && sourceIsDismissed
     }
 
+    private fun PostNotification.isDismissedBySourceIds(dismissedIds: Set<String>): Boolean {
+        val isInboxNotification = sourceTable == INBOX_TABLE
+        val isNotificationSource = sourceOriginTable == "notifications"
+        val sourceIdIsDismissed = sourceId?.let { it in dismissedIds } == true
+        return isInboxNotification && isNotificationSource && sourceIdIsDismissed
+    }
+
     private fun cacheKey(userId: String) = "items_$userId"
 
     private fun dismissedKey(userId: String) = "dismissed_$userId"
+
+    private fun confirmedReadKey(userId: String) = "confirmed_read_$userId"
 
     private companion object {
         const val PREFERENCES_NAME = "uth_notification_cache"

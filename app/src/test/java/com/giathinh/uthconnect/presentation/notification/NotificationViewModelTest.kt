@@ -4,6 +4,7 @@ import com.giathinh.uthconnect.domain.model.NotificationCategory
 import com.giathinh.uthconnect.domain.model.NotificationItem
 import com.giathinh.uthconnect.domain.model.PostNotification
 import com.giathinh.uthconnect.domain.model.UserNotificationType
+import com.giathinh.uthconnect.domain.repository.InboxReadSnapshot
 import com.giathinh.uthconnect.domain.repository.NotificationRepository
 import com.giathinh.uthconnect.domain.repository.UserNotificationRepository
 import com.giathinh.uthconnect.testing.MainDispatcherRule
@@ -53,6 +54,58 @@ class NotificationViewModelTest {
         advanceUntilIdle()
 
         assertTrue(notification.id in viewModel.uiState.value.readNotificationIds)
+    }
+
+    @Test
+    fun `cached read timestamp is not treated as server confirmation`() = runTest {
+        val item = notification("cached-read").copy(readAt = 1_700_000_000_000L)
+        val repository = FakeNotificationRepository()
+        val viewModel = createViewModel(repository)
+
+        advanceUntilIdle()
+        repository.emit(listOf(item))
+        advanceUntilIdle()
+
+        assertTrue(item.id !in viewModel.uiState.value.readNotificationIds)
+    }
+
+    @Test
+    fun `detail refresh replaces cached item with server result`() = runTest {
+        val oldDetail = notification("detail-refresh")
+        val refreshed = oldDetail.copy(title = "Updated from server")
+        val repository = FakeNotificationRepository(
+            detail = oldDetail,
+            refreshDetailResults = ArrayDeque(listOf(Result.success(refreshed))),
+        )
+        val viewModel = createViewModel(repository)
+
+        advanceUntilIdle()
+        viewModel.onAction(NotificationAction.LoadDetail(oldDetail.id))
+        advanceUntilIdle()
+        viewModel.onAction(NotificationAction.RefreshDetail(oldDetail.id))
+        advanceUntilIdle()
+
+        assertEquals("Updated from server", viewModel.uiState.value.detail?.title)
+    }
+
+    @Test
+    fun `read request queued for previous account is not sent for next account`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repository = FakeNotificationRepository(
+            markGates = ArrayDeque(listOf(gate)),
+        )
+        val userRepository = FakeUserNotificationRepository()
+        val viewModel = createViewModel(repository, userRepository)
+
+        advanceUntilIdle()
+        viewModel.onAction(NotificationAction.ClickNotification("first"))
+        advanceUntilIdle()
+        viewModel.onAction(NotificationAction.ClickNotification("second"))
+        userRepository.currentUserId = "user-2"
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("user-1"), repository.checkedUserIds)
     }
 
     @Test
@@ -305,6 +358,7 @@ class NotificationViewModelTest {
         viewModel.onAction(NotificationAction.Refresh)
         advanceUntilIdle()
         repository.emit(listOf(notification.copy(readAt = 1_700_000_000_000L)))
+        repository.emitConfirmedReads(setOf(notification.id))
         advanceUntilIdle()
 
         assertTrue(!viewModel.uiState.value.readMutationFailed)
@@ -314,15 +368,12 @@ class NotificationViewModelTest {
     @Test
     fun `read detail confirms state and skips a redundant patch`() = runTest {
         val notification = notification("notification-read-detail")
-        val patchGate = CompletableDeferred<Unit>()
         val repository = FakeNotificationRepository(
             markResults = ArrayDeque(
                 listOf(
                     Result.failure(IllegalStateException("temporary")),
-                    Result.success(Unit),
                 ),
             ),
-            markGates = ArrayDeque(listOf(patchGate)),
             detail = notification.copy(readAt = 1_700_000_000_000L),
         )
         val viewModel = createViewModel(repository)
@@ -330,15 +381,14 @@ class NotificationViewModelTest {
 
         viewModel.onAction(NotificationAction.ClickNotification(notification.id))
         advanceUntilIdle()
+        repository.emitConfirmedReads(setOf(notification.id))
+        advanceUntilIdle()
         viewModel.onAction(NotificationAction.LoadDetail(notification.id))
         advanceUntilIdle()
 
         assertTrue(notification.id in viewModel.uiState.value.readNotificationIds)
         assertTrue(!viewModel.uiState.value.readMutationFailed)
         assertTrue(repository.markCallCount == 1)
-
-        patchGate.complete(Unit)
-        advanceUntilIdle()
 
         assertTrue(notification.id in viewModel.uiState.value.readNotificationIds)
         assertTrue(!viewModel.uiState.value.readMutationFailed)
@@ -356,6 +406,8 @@ class NotificationViewModelTest {
         advanceUntilIdle()
 
         viewModel.onAction(NotificationAction.Refresh)
+        advanceUntilIdle()
+        repository.emitConfirmedReads(setOf(notification.id))
         advanceUntilIdle()
         viewModel.onAction(NotificationAction.LoadDetail(notification.id))
         advanceUntilIdle()
@@ -475,9 +527,12 @@ class NotificationViewModelTest {
         assertEquals(1, badgeRepository.scheduledRefreshCalls)
     }
 
-    private fun createViewModel(repository: NotificationRepository): NotificationViewModel = NotificationViewModel(
+    private fun createViewModel(
+        repository: NotificationRepository,
+        userRepository: FakeUserNotificationRepository = FakeUserNotificationRepository(),
+    ): NotificationViewModel = NotificationViewModel(
         notificationRepository = repository,
-        userNotificationRepository = FakeUserNotificationRepository(),
+        userNotificationRepository = userRepository,
     )
 
     private fun notification(id: String) = PostNotification(
@@ -491,14 +546,16 @@ class NotificationViewModelTest {
     )
 
     private class FakeNotificationRepository(
-        private val markResults: ArrayDeque<Result<Unit>>,
+        private val markResults: ArrayDeque<Result<Unit>> = ArrayDeque(listOf(Result.success(Unit))),
         private val markAllResults: ArrayDeque<Result<Unit>> = ArrayDeque(listOf(Result.success(Unit))),
         private val markGates: ArrayDeque<CompletableDeferred<Unit>> = ArrayDeque(),
         private val markAllGates: ArrayDeque<CompletableDeferred<Unit>> = ArrayDeque(),
         private val detail: PostNotification? = null,
         private val detailResults: ArrayDeque<CompletableDeferred<Result<PostNotification?>>> = ArrayDeque(),
+        private val refreshDetailResults: ArrayDeque<Result<PostNotification?>> = ArrayDeque(),
     ) : NotificationRepository {
         private val inbox = MutableSharedFlow<List<PostNotification>>(extraBufferCapacity = 8)
+        private val readSnapshots = MutableSharedFlow<InboxReadSnapshot>(extraBufferCapacity = 8)
         var markCallCount = 0
             private set
         var markAllCallCount = 0
@@ -506,6 +563,10 @@ class NotificationViewModelTest {
 
         suspend fun emit(items: List<PostNotification>) {
             inbox.emit(items)
+        }
+
+        suspend fun emitConfirmedReads(ids: Set<String>, userId: String = "user-1") {
+            readSnapshots.emit(InboxReadSnapshot(userId, ids))
         }
 
         override fun getNewsfeed(
@@ -518,15 +579,22 @@ class NotificationViewModelTest {
 
         override fun getInbox(): Flow<List<PostNotification>> = inbox
 
-        override suspend fun markInboxNotificationRead(notificationId: String): Result<Unit> {
+        override val inboxReadSnapshots: Flow<InboxReadSnapshot> = readSnapshots
+
+        override suspend fun markInboxNotificationRead(
+            notificationId: String,
+            expectedUserId: String,
+        ): Result<Unit> {
             markCallCount++
+            checkedUserIds += expectedUserId
             val result = markResults.removeFirst()
             markGates.removeFirstOrNull()?.await()
             return result
         }
 
-        override suspend fun markAllInboxNotificationsRead(): Result<Unit> {
+        override suspend fun markAllInboxNotificationsRead(expectedUserId: String): Result<Unit> {
             markAllCallCount++
+            checkedUserIds += expectedUserId
             val result = markAllResults.removeFirst()
             markAllGates.removeFirstOrNull()?.await()
             return result
@@ -535,11 +603,17 @@ class NotificationViewModelTest {
         override suspend fun getInboxNotification(
             notificationId: String,
         ): Result<PostNotification?> = detailResults.removeFirstOrNull()?.await() ?: Result.success(detail)
+
+        override suspend fun refreshInboxNotification(
+            notificationId: String,
+        ): Result<PostNotification?> = refreshDetailResults.removeFirstOrNull() ?: Result.success(detail)
+
+        val checkedUserIds = mutableListOf<String>()
     }
 
     private class FakeUserNotificationRepository : UserNotificationRepository {
         override val unreadCount = MutableStateFlow(0)
-        override val currentUserId: String = "user-1"
+        override var currentUserId: String? = "user-1"
         var scheduledRefreshCalls = 0
             private set
 
