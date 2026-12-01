@@ -111,7 +111,7 @@ fun NotificationScreen(
             onMarkAllRead = { onAction(NotificationAction.MarkAllAsRead) },
         )
         PullToRefreshBox(
-            isRefreshing = uiState.isRefreshing,
+            isRefreshing = if (uiState.detailId == null) uiState.isRefreshing else uiState.isDetailRefreshing,
             onRefresh = {
                 val detailId = uiState.detailId
                 if (detailId == null) {

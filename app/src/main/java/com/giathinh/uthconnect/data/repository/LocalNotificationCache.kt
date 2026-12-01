@@ -19,11 +19,29 @@ import javax.inject.Singleton
 class LocalNotificationCache @Inject constructor(
     @ApplicationContext context: Context,
 ) {
+    private data class ServerMergeContext(
+        val userId: String,
+        val existing: Map<String, PostNotification>,
+        val hiddenIds: Set<String>,
+        val serverDismissedKeys: Set<String>,
+        val confirmedReads: Set<String>,
+        val readVersionAtStart: Long,
+    )
+
+    private data class ServerSyncSnapshot(
+        val remoteKeys: Set<String>,
+        val remote: List<PostNotification>,
+        val visibleCacheIds: Set<String>,
+        val readVersionAtStart: Long,
+    )
+
     private val preferences: SharedPreferences =
         context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     private val lock = Any()
     private val states = mutableMapOf<String, MutableStateFlow<List<PostNotification>>>()
     private val pendingReadIds = mutableMapOf<String, MutableSet<String>>()
+    private val readVersions = mutableMapOf<String, Long>()
+    private val readVersionById = mutableMapOf<String, MutableMap<String, Long>>()
 
     fun observe(userId: String): Flow<List<PostNotification>> = stateFor(userId).asStateFlow()
 
@@ -35,50 +53,101 @@ class LocalNotificationCache @Inject constructor(
         userId: String,
         remote: List<PostNotification>,
         serverDismissedKeys: Set<String> = emptySet(),
+        readVersionAtStart: Long = currentReadVersion(userId),
     ) {
         synchronized(lock) {
             val state = stateFor(userId)
             val existing = state.value.associateBy { it.cacheKey() }
             val remoteKeys = remote.mapTo(mutableSetOf()) { it.cacheKey() }
+            val previouslyServerBackedKeys = serverBackedKeys(userId)
             val hiddenIds = dismissedIds(userId)
-            val merged = (
-                remote.filterNot { item ->
-                    item.id in hiddenIds || item.cacheKey() in serverDismissedKeys ||
-                        item.isDismissedBySourceIds(hiddenIds)
-                }.map { serverItem ->
-                    val cached = existing[serverItem.cacheKey()]
-                    val cachedSource = serverItem.sourceId
-                        ?.takeIf {
-                            serverItem.sourceTable == INBOX_TABLE && serverItem.sourceOriginTable == "notifications"
-                        }
-                        ?.let { sourceId -> existing["notifications:$sourceId"] }
-                    val pendingForUser = pendingReadIds[userId].orEmpty()
-                    val cachedReadAt = cached?.takeIf { it.id in pendingForUser }?.readAt
-                        ?: cachedSource?.takeIf { it.id in pendingForUser }?.readAt
-                    if (cachedReadAt != null && serverItem.readAt == null) {
-                        serverItem.copy(readAt = cachedReadAt)
-                    } else {
-                        serverItem
-                    }
-                } + state.value.filter { item ->
-                    item.sourceTable == INBOX_TABLE &&
-                        item.cacheKey() !in remoteKeys &&
-                        item.cacheKey() !in serverDismissedKeys &&
-                        item.id !in hiddenIds &&
-                        !item.isDismissedBySource(serverDismissedKeys) &&
-                        !item.isDismissedBySourceIds(hiddenIds)
-                }
-                )
+            val mergeContext = ServerMergeContext(
+                userId = userId,
+                existing = existing,
+                hiddenIds = hiddenIds,
+                serverDismissedKeys = serverDismissedKeys,
+                confirmedReads = confirmedReadIds(userId),
+                readVersionAtStart = readVersionAtStart,
+            )
+            val serverItems = mergeServerItems(remote, mergeContext)
+            val cachedPushItems = retainUnconfirmedInboxItems(
+                state.value,
+                remoteKeys,
+                previouslyServerBackedKeys,
+                hiddenIds,
+                serverDismissedKeys,
+            )
+            val merged = (serverItems + cachedPushItems)
                 .distinctBy { it.cacheKey() }
                 .sortedByDescending(PostNotification::publishedAt)
                 .take(MAX_CACHED_ITEMS)
             val visibleCacheIds = merged.mapTo(mutableSetOf()) { it.id }
-            retainConfirmedReadIds(
+            persistServerSyncState(
                 userId,
-                remote.filter { it.readAt != null && it.id in visibleCacheIds }.mapTo(mutableSetOf()) { it.id },
+                merged,
+                ServerSyncSnapshot(remoteKeys, remote, visibleCacheIds, readVersionAtStart),
             )
             publish(userId, state, merged)
         }
+    }
+
+    private fun mergeServerItems(
+        remote: List<PostNotification>,
+        context: ServerMergeContext,
+    ): List<PostNotification> = remote.filterNot { item ->
+        item.id in context.hiddenIds || item.cacheKey() in context.serverDismissedKeys ||
+            item.isDismissedBySourceIds(context.hiddenIds)
+    }.map { item -> mergeServerItem(item, context) }
+
+    private fun mergeServerItem(item: PostNotification, context: ServerMergeContext): PostNotification {
+        val cached = context.existing[item.cacheKey()]
+        val cachedSource = item.sourceId
+            ?.takeIf { item.sourceTable == INBOX_TABLE && item.sourceOriginTable == "notifications" }
+            ?.let { sourceId -> context.existing["notifications:$sourceId"] }
+        val pendingForUser = pendingReadIds[context.userId].orEmpty()
+        val readVersion = readVersionById[context.userId]?.get(item.id) ?: 0L
+        val newerConfirmedRead = item.id in context.confirmedReads && readVersion > context.readVersionAtStart
+        val confirmedReadAt = if (newerConfirmedRead) {
+            cached?.readAt ?: cachedSource?.readAt ?: System.currentTimeMillis()
+        } else {
+            null
+        }
+        val cachedReadAt = cached?.takeIf { it.id in pendingForUser }?.readAt
+            ?: cachedSource?.takeIf { it.id in pendingForUser }?.readAt
+        return item.copy(readAt = item.readAt ?: confirmedReadAt ?: cachedReadAt)
+    }
+
+    private fun retainUnconfirmedInboxItems(
+        cachedItems: List<PostNotification>,
+        remoteKeys: Set<String>,
+        previouslyServerBackedKeys: Set<String>,
+        hiddenIds: Set<String>,
+        serverDismissedKeys: Set<String>,
+    ): List<PostNotification> = cachedItems.filter { item ->
+        item.sourceTable == INBOX_TABLE &&
+            item.cacheKey() !in remoteKeys &&
+            item.cacheKey() !in previouslyServerBackedKeys &&
+            item.cacheKey() !in serverDismissedKeys &&
+            item.id !in hiddenIds &&
+            !item.isDismissedBySource(serverDismissedKeys) &&
+            !item.isDismissedBySourceIds(hiddenIds)
+    }
+
+    private fun persistServerSyncState(
+        userId: String,
+        merged: List<PostNotification>,
+        snapshot: ServerSyncSnapshot,
+    ) {
+        val visibleServerKeys = merged.mapTo(mutableSetOf()) { it.cacheKey() }
+            .intersect(snapshot.remoteKeys)
+        preferences.edit().putString(serverBackedKey(userId), JSONArray(visibleServerKeys.toList()).toString()).apply()
+        val recentlyConfirmed = confirmedReadIds(userId).filterTo(mutableSetOf()) { id ->
+            id in snapshot.visibleCacheIds &&
+                (readVersionById[userId]?.get(id) ?: 0L) > snapshot.readVersionAtStart
+        }
+        val visibleServerReads = snapshot.remote.filter { it.readAt != null && it.id in snapshot.visibleCacheIds }
+            .mapTo(mutableSetOf()) { it.id }
+        retainConfirmedReadIds(userId, visibleServerReads + recentlyConfirmed)
     }
 
     fun upsertFromPush(userId: String, item: PostNotification) {
@@ -95,24 +164,46 @@ class LocalNotificationCache @Inject constructor(
         }
     }
 
-    fun replaceFromServerItem(userId: String, item: PostNotification) {
+    fun replaceFromServerItem(
+        userId: String,
+        item: PostNotification,
+        readVersionAtStart: Long = currentReadVersion(userId),
+    ) {
         synchronized(lock) {
             val state = stateFor(userId)
             val hiddenIds = dismissedIds(userId)
             if (item.id in hiddenIds || item.isDismissedBySourceIds(hiddenIds)) return
             val existing = state.value.firstOrNull { it.cacheKey() == item.cacheKey() }
             val pendingRead = item.id in pendingReadIds[userId].orEmpty()
-            val freshItem = item.copy(readAt = existing?.readAt?.takeIf { pendingRead } ?: item.readAt)
+            val confirmedRead = item.id in confirmedReadIds(userId) &&
+                (readVersionById[userId]?.get(item.id) ?: 0L) > readVersionAtStart
+            val freshItem = item.copy(
+                readAt = existing?.readAt?.takeIf { pendingRead || confirmedRead } ?: item.readAt,
+            )
             val updated = (listOf(freshItem) + state.value.filterNot { it.cacheKey() == item.cacheKey() })
                 .sortedByDescending(PostNotification::publishedAt)
                 .take(MAX_CACHED_ITEMS)
             publish(userId, state, updated)
+            val serverBacked = serverBackedKeys(userId) + item.cacheKey()
+            preferences.edit().putString(serverBackedKey(userId), JSONArray(serverBacked.toList()).toString()).apply()
         }
     }
+
+    fun removeFromCache(userId: String, notificationId: String) {
+        synchronized(lock) {
+            val state = stateFor(userId)
+            publish(userId, state, state.value.filterNot { it.id == notificationId })
+        }
+    }
+
+    fun currentReadVersion(userId: String): Long = synchronized(lock) { readVersions[userId] ?: 0L }
 
     fun markRead(userId: String, notificationId: String) {
         synchronized(lock) {
             val state = stateFor(userId)
+            val version = (readVersions[userId] ?: 0L) + 1L
+            readVersions[userId] = version
+            readVersionById.getOrPut(userId) { mutableMapOf() }[notificationId] = version
             pendingReadIds.getOrPut(userId) { mutableSetOf() }.add(notificationId)
             publish(
                 userId,
@@ -132,19 +223,30 @@ class LocalNotificationCache @Inject constructor(
         synchronized(lock) {
             val now = System.currentTimeMillis()
             val state = stateFor(userId)
-            pendingReadIds.getOrPut(userId) { mutableSetOf() }.addAll(state.value.map { it.id })
+            val version = (readVersions[userId] ?: 0L) + 1L
+            readVersions[userId] = version
+            val ids = state.value.mapTo(mutableSetOf()) { it.id }
+            readVersionById.getOrPut(userId) { mutableMapOf() }.putAll(ids.associateWith { version })
+            pendingReadIds.getOrPut(userId) { mutableSetOf() }.addAll(ids)
             publish(userId, state, state.value.map { it.copy(readAt = it.readAt ?: now) })
         }
     }
 
     fun restoreReadState(userId: String, notificationId: String, readAt: Long?) {
+        restoreReadStates(userId, mapOf(notificationId to readAt))
+    }
+
+    fun restoreReadStates(userId: String, readAtById: Map<String, Long?>) {
+        if (readAtById.isEmpty()) return
         synchronized(lock) {
-            pendingReadIds[userId]?.remove(notificationId)
+            pendingReadIds[userId]?.removeAll(readAtById.keys)
             val state = stateFor(userId)
             publish(
                 userId,
                 state,
-                state.value.map { item -> if (item.id == notificationId) item.copy(readAt = readAt) else item },
+                state.value.map { item ->
+                    if (item.id in readAtById) item.copy(readAt = readAtById[item.id]) else item
+                },
             )
         }
     }
@@ -244,6 +346,11 @@ class LocalNotificationCache @Inject constructor(
         }.filterNot { it.id in hiddenIds || it.isDismissedBySourceIds(hiddenIds) }
     }.getOrDefault(emptyList())
 
+    private fun serverBackedKeys(userId: String): Set<String> = runCatching {
+        val array = JSONArray(preferences.getString(serverBackedKey(userId), "[]"))
+        (0 until array.length()).mapTo(mutableSetOf()) { array.getString(it) }
+    }.getOrDefault(emptySet())
+
     private fun PostNotification.toJson() = JSONObject().apply {
         put("id", id)
         put("title", title)
@@ -307,6 +414,8 @@ class LocalNotificationCache @Inject constructor(
     private fun dismissedKey(userId: String) = "dismissed_$userId"
 
     private fun confirmedReadKey(userId: String) = "confirmed_read_$userId"
+
+    private fun serverBackedKey(userId: String) = "server_backed_$userId"
 
     private companion object {
         const val PREFERENCES_NAME = "uth_notification_cache"

@@ -320,7 +320,7 @@ class NotificationViewModel @Inject constructor(
         }
         val expectedUserId = userNotificationRepository.currentUserId
         val generation = ++detailLoadGeneration
-        _uiState.update { it.copy(isRefreshing = true, errorMessage = null) }
+        _uiState.update { it.copy(isDetailRefreshing = true, errorMessage = null) }
         viewModelScope.launch {
             notificationRepository.refreshInboxNotification(notificationId).fold(
                 onSuccess = { detail ->
@@ -329,7 +329,7 @@ class NotificationViewModel @Inject constructor(
                         _uiState.update {
                             it.copy(
                                 detail = null,
-                                isRefreshing = false,
+                                isDetailRefreshing = false,
                                 errorMessage = "Thông báo này không còn khả dụng trên máy chủ.",
                             )
                         }
@@ -341,7 +341,7 @@ class NotificationViewModel @Inject constructor(
                         _uiState.update {
                             it.copy(
                                 detail = detail,
-                                isRefreshing = false,
+                                isDetailRefreshing = false,
                                 errorMessage = null,
                                 readNotificationIds = if (detail.readAt != null) {
                                     it.readNotificationIds + notificationId
@@ -355,7 +355,7 @@ class NotificationViewModel @Inject constructor(
                 },
                 onFailure = { error ->
                     if (!isCurrentDetailRequest(notificationId, expectedUserId, generation)) return@fold
-                    _uiState.update { it.copy(isRefreshing = false, errorMessage = error.localizedMessage) }
+                    _uiState.update { it.copy(isDetailRefreshing = false, errorMessage = error.localizedMessage) }
                 },
             )
         }

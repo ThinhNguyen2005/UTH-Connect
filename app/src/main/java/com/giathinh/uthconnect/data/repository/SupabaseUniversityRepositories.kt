@@ -230,6 +230,7 @@ class SupabaseNotificationRepository @Inject constructor(
     private val localCache: LocalNotificationCache,
 ) : NotificationRepository {
     private val readMutationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val cachedDetailValidationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _inboxSyncErrors = MutableStateFlow<String?>(null)
     private val _inboxReadSnapshots = MutableSharedFlow<InboxReadSnapshot>(replay = 1)
     private val _inboxSyncStatus = MutableStateFlow<InboxSyncStatus?>(null)
@@ -297,10 +298,19 @@ class SupabaseNotificationRepository @Inject constructor(
     }
 
     private suspend fun syncInbox(rawUserId: String, userId: String) {
+        val readVersionAtStart = localCache.currentReadVersion(rawUserId)
         val inboxRows = loadInboxRows(userId)
         val personalRows = loadPersonalNotifications(userId)
         val dismissed = loadDismissedNotificationKeys(userId)
-        val personalById = personalRows.associateBy(PostNotification::id)
+        val loadedSourceIds = personalRows.mapTo(mutableSetOf(), PostNotification::id)
+        val missingSourceIds = inboxRows.asSequence()
+            .filter { it.sourceOriginTable == "notifications" }
+            .mapNotNull { it.sourceId }
+            .filterNot { it in loadedSourceIds }
+            .toSet()
+        val missingSources = loadNotificationsByIds(userId, missingSourceIds)
+        val allNotifications = (personalRows + missingSources).distinctBy(PostNotification::id)
+        val personalById = allNotifications.associateBy(PostNotification::id)
         val joinedInbox = inboxRows.map { inbox ->
             val sourceNotification = inbox.sourceId?.let(personalById::get)
             if (inbox.sourceOriginTable == "notifications" && sourceNotification != null) {
@@ -321,7 +331,7 @@ class SupabaseNotificationRepository @Inject constructor(
         val representedSourceIds = inboxRows.mapNotNullTo(mutableSetOf()) { inbox ->
             inbox.sourceId.takeIf { inbox.sourceOriginTable == "notifications" }
         }
-        val standaloneNotifications = personalRows.filterNot { it.id in representedSourceIds }
+        val standaloneNotifications = allNotifications.filterNot { it.id in representedSourceIds }
         val merged = (joinedInbox + standaloneNotifications)
             .distinctBy { "${it.sourceTable}:${it.id}" }
             .filterNot { item ->
@@ -332,7 +342,7 @@ class SupabaseNotificationRepository @Inject constructor(
                             "notifications:${item.sourceId}" in dismissed
                         )
             }
-        localCache.replaceFromServer(rawUserId, merged, dismissed)
+        localCache.replaceFromServer(rawUserId, merged, dismissed, readVersionAtStart)
         localCache.confirmRead(rawUserId, merged.filter { it.readAt != null }.mapTo(mutableSetOf()) { it.id })
         publishReadSnapshot(rawUserId)
     }
@@ -384,6 +394,26 @@ class SupabaseNotificationRepository @Inject constructor(
             if (page.size < pageLimit) break
             offset += page.size
         }
+    }
+
+    private suspend fun loadNotificationsByIds(
+        userId: String,
+        notificationIds: Set<String>,
+    ): List<PostNotification> = buildList {
+        notificationIds.toList().chunked(NOTIFICATION_SOURCE_PAGE_SIZE).forEach { batch ->
+            addAll(loadNotificationsByIdBatch(userId, batch))
+        }
+    }
+
+    private suspend fun loadNotificationsByIdBatch(userId: String, batch: List<String>): List<PostNotification> {
+        val ids = batch.joinToString(",") { uuid(it) }
+        val rows = client.table(
+            "notifications?select=*&id=in.($ids)&or=(user_id.eq.$userId,recipient_id.eq.$userId," +
+                "and(user_id.is.null,recipient_id.is.null))",
+        ).jsonArray.map { it.jsonObject.toUniversityNotification() }
+        val campusIds = rows.filter(PostNotification::isCampusWide).mapTo(mutableSetOf()) { it.id }
+        val campusReadAt = loadCampusReadAt(userId, campusIds)
+        return rows.map { row -> campusReadAt[row.id]?.let { row.copy(readAt = it) } ?: row }
     }
 
     private suspend fun loadCampusReadAt(userId: String, notificationIds: Set<String>): Map<String, Long> {
@@ -556,18 +586,21 @@ class SupabaseNotificationRepository @Inject constructor(
         previous: List<PostNotification>,
         results: MarkAllReadResults,
     ) {
-        if (results.inbox.isFailure) {
-            previous.filter { it.sourceTable == "notification_inbox" }
-                .forEach { localCache.restoreReadState(userId, it.id, it.readAt) }
+        val restore = buildMap<String, Long?> {
+            if (results.inbox.isFailure) {
+                previous.filter { it.sourceTable == "notification_inbox" }
+                    .forEach { put(it.id, it.readAt) }
+            }
+            if (results.personal.isFailure) {
+                previous.filter { it.sourceTable == "notifications" && !it.isCampusWide }
+                    .forEach { put(it.id, it.readAt) }
+            }
+            if (results.campus.isFailure) {
+                previous.filter { it.sourceTable == "notifications" && it.isCampusWide }
+                    .forEach { put(it.id, it.readAt) }
+            }
         }
-        if (results.personal.isFailure) {
-            previous.filter { it.sourceTable == "notifications" && !it.isCampusWide }
-                .forEach { localCache.restoreReadState(userId, it.id, it.readAt) }
-        }
-        if (results.campus.isFailure) {
-            previous.filter { it.sourceTable == "notifications" && it.isCampusWide }
-                .forEach { localCache.restoreReadState(userId, it.id, it.readAt) }
-        }
+        localCache.restoreReadStates(userId, restore)
     }
 
     private suspend fun confirmSuccessfulMarkAll(
@@ -615,8 +648,24 @@ class SupabaseNotificationRepository @Inject constructor(
 
     override suspend fun getInboxNotification(notificationId: String): Result<PostNotification?> = suspendResult {
         val rawUserId = uuid(client.userId)
-        findCachedInboxNotification(rawUserId, notificationId)
-            ?: loadInboxNotificationFromServer(rawUserId, notificationId)
+        val cached = localCache.current(rawUserId).firstOrNull { it.id == notificationId }
+            ?.takeUnless { localCache.isLocallyDismissed(rawUserId, it) }
+        if (cached != null) {
+            cachedDetailValidationScope.launch {
+                try {
+                    if (client.userIdOrNull == rawUserId && isDismissed(rawUserId, cached)) {
+                        localCache.removeFromCache(rawUserId, cached.id)
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // Keep the cached detail visible when remote validation is unavailable.
+                }
+            }
+            cached
+        } else {
+            loadInboxNotificationFromServer(rawUserId, notificationId)
+        }
     }
 
     override suspend fun refreshInboxNotification(notificationId: String): Result<PostNotification?> = suspendResult {
@@ -624,24 +673,11 @@ class SupabaseNotificationRepository @Inject constructor(
         loadInboxNotificationFromServer(rawUserId, notificationId)
     }
 
-    private suspend fun findCachedInboxNotification(userId: String, notificationId: String): PostNotification? {
-        val cached = localCache.current(userId).firstOrNull { it.id == notificationId }
-        val visibleCached = cached?.takeUnless { localCache.isLocallyDismissed(userId, it) }
-        return visibleCached?.let { item ->
-            try {
-                if (isDismissed(userId, item)) null else item
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                item
-            }
-        }
-    }
-
     private suspend fun loadInboxNotificationFromServer(
         rawUserId: String,
         notificationId: String,
     ): PostNotification? {
+        val readVersionAtStart = localCache.currentReadVersion(rawUserId)
         val userId = urlEncode(rawUserId)
         val id = urlEncode(uuid(notificationId))
         val inboxItem = client.table(
@@ -667,9 +703,12 @@ class SupabaseNotificationRepository @Inject constructor(
         return item?.takeIf { candidate ->
             !localCache.isLocallyDismissed(rawUserId, candidate) &&
                 !isDismissed(rawUserId, candidate)
-        }?.also { notification ->
-            localCache.replaceFromServerItem(rawUserId, notification)
+        }?.let { notification ->
+            localCache.replaceFromServerItem(rawUserId, notification, readVersionAtStart)
             confirmServerRead(rawUserId, notification)
+            localCache.current(rawUserId).firstOrNull { cached ->
+                cached.sourceTable == notification.sourceTable && cached.id == notification.id
+            } ?: notification
         }
     }
 

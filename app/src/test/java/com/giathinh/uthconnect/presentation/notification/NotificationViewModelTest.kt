@@ -91,6 +91,31 @@ class NotificationViewModelTest {
     }
 
     @Test
+    fun `inbox sync completion does not stop detail refresh indicator`() = runTest {
+        val detail = notification("detail-refresh-independent")
+        val refreshGate = CompletableDeferred<Result<PostNotification?>>()
+        val repository = FakeNotificationRepository(detail = detail, refreshDetailGate = refreshGate)
+        val viewModel = createViewModel(repository)
+        advanceUntilIdle()
+
+        repository.completeSync(userId = "user-1", requestId = 1)
+        advanceUntilIdle()
+        viewModel.onAction(NotificationAction.LoadDetail(detail.id))
+        advanceUntilIdle()
+        viewModel.onAction(NotificationAction.RefreshDetail(detail.id))
+        advanceUntilIdle()
+
+        repository.completeSync(userId = "user-1", requestId = 2)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isDetailRefreshing)
+
+        refreshGate.complete(Result.success(detail.copy(title = "Latest detail")))
+        advanceUntilIdle()
+        assertTrue(!viewModel.uiState.value.isDetailRefreshing)
+        assertEquals("Latest detail", viewModel.uiState.value.detail?.title)
+    }
+
+    @Test
     fun `missing refreshed detail clears stale content and retries from server`() = runTest {
         val notification = notification("detail-dismissed-remotely")
         val repository = FakeNotificationRepository(
@@ -619,6 +644,7 @@ class NotificationViewModelTest {
         private val detail: PostNotification? = null,
         private val detailResults: ArrayDeque<CompletableDeferred<Result<PostNotification?>>> = ArrayDeque(),
         private val refreshDetailResults: ArrayDeque<Result<PostNotification?>> = ArrayDeque(),
+        private val refreshDetailGate: CompletableDeferred<Result<PostNotification?>>? = null,
     ) : NotificationRepository {
         private val inbox = MutableSharedFlow<List<PostNotification>>(extraBufferCapacity = 8)
         private val readSnapshots = MutableSharedFlow<InboxReadSnapshot>(extraBufferCapacity = 8)
@@ -693,6 +719,7 @@ class NotificationViewModelTest {
             notificationId: String,
         ): Result<PostNotification?> {
             refreshDetailCallCount++
+            refreshDetailGate?.let { return it.await() }
             return refreshDetailResults.removeFirstOrNull() ?: Result.success(detail)
         }
 

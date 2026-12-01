@@ -10,6 +10,7 @@ import java.util.Calendar
 data class NotificationUiState(
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
+    val isDetailRefreshing: Boolean = false,
     val selectedCategory: NotificationCategory? = null,
     val notifications: List<PostNotification> = emptyList(),
     val readNotificationIds: Set<String> = emptySet(),
