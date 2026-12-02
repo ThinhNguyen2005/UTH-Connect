@@ -16,6 +16,7 @@ import {
   Building2,
 } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
+import { announcementsPath, canComposeAnnouncements } from "@/utils/announcement-access";
 
 export default function PortalHomePage() {
   const [mounted, setMounted] = useState(false);
@@ -53,8 +54,7 @@ export default function PortalHomePage() {
     }
   }, []);
 
-  const role = user?.role || "student";
-  const canPublish = role === "admin" || role === "lecturer" || role === "organizer";
+  const canPublish = canComposeAnnouncements(user?.role);
 
   useEffect(() => {
     let isMounted = true;
@@ -134,7 +134,7 @@ export default function PortalHomePage() {
         <div className="flex items-center gap-2">
           {mounted && canPublish && (
             <Link
-              href="/notifications/create"
+              href={announcementsPath}
               className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-900 text-white rounded-lg text-xs font-medium hover:bg-slate-800 transition active:scale-[0.98]"
             >
               <Plus className="w-3.5 h-3.5" />

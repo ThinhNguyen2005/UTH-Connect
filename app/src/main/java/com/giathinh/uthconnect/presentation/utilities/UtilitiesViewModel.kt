@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -60,7 +61,9 @@ class UtilitiesViewModel @Inject constructor(
         )
 
     init {
-        loadModules()
+        viewModelScope.launch {
+            getUtilityModules.observePublishingAccess().collectLatest { loadModules() }
+        }
         loadTuition()
         loadTrainingPoint()
     }
@@ -68,7 +71,7 @@ class UtilitiesViewModel @Inject constructor(
     fun onAction(action: UtilitiesAction) {
         when (action) {
             UtilitiesAction.Retry -> {
-                loadModules()
+                viewModelScope.launch { loadModules() }
                 loadTuition()
                 loadTrainingPoint()
             }
@@ -109,20 +112,18 @@ class UtilitiesViewModel @Inject constructor(
         }
     }
 
-    private fun loadModules() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, failure = null) }
-            getUtilityModules().fold(
-                onSuccess = { modules ->
-                    _uiState.update { it.copy(isLoading = false, modules = modules, failure = null) }
-                },
-                onFailure = {
-                    _uiState.update {
-                        it.copy(isLoading = false, modules = emptyList(), failure = UtilitiesFailure.LoadFailed)
-                    }
-                },
-            )
-        }
+    private suspend fun loadModules() {
+        _uiState.update { it.copy(isLoading = true, failure = null) }
+        getUtilityModules().fold(
+            onSuccess = { modules ->
+                _uiState.update { it.copy(isLoading = false, modules = modules, failure = null) }
+            },
+            onFailure = {
+                _uiState.update {
+                    it.copy(isLoading = false, modules = emptyList(), failure = UtilitiesFailure.LoadFailed)
+                }
+            },
+        )
     }
 
     private fun loadTuition() {

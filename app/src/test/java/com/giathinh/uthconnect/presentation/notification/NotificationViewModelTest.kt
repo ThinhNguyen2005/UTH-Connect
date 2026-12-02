@@ -490,6 +490,30 @@ class NotificationViewModelTest {
     }
 
     @Test
+    fun `resuming inbox syncs again without showing pull to refresh`() = runTest {
+        val repository = FakeNotificationRepository()
+        val viewModel = createViewModel(repository)
+        advanceUntilIdle()
+        repository.emit(listOf(notification("cached")))
+        advanceUntilIdle()
+
+        viewModel.onInboxResumed()
+        advanceUntilIdle()
+        assertEquals(1, repository.inboxRequestCount)
+
+        viewModel.onInboxResumed()
+        advanceUntilIdle()
+        assertEquals(2, repository.inboxRequestCount)
+        assertTrue(!viewModel.uiState.value.isRefreshing)
+        assertTrue(!viewModel.uiState.value.isLoading)
+        assertEquals(listOf("cached"), viewModel.uiState.value.notifications.map { it.id })
+
+        repository.emit(listOf(notification("new"), notification("cached")))
+        advanceUntilIdle()
+        assertEquals(listOf("new", "cached"), viewModel.uiState.value.notifications.map { it.id })
+    }
+
+    @Test
     fun `refresh spinner waits for inbox sync after cached emission`() = runTest {
         val repository = FakeNotificationRepository()
         val viewModel = createViewModel(repository)
@@ -653,6 +677,8 @@ class NotificationViewModelTest {
             private set
         var refreshDetailCallCount = 0
             private set
+        var inboxRequestCount = 0
+            private set
         var markCallCount = 0
             private set
         var markAllCallCount = 0
@@ -678,7 +704,10 @@ class NotificationViewModelTest {
             notificationId: String,
         ): Result<PostNotification?> = Result.success(detail)
 
-        override fun getInbox(): Flow<List<PostNotification>> = inbox
+        override fun getInbox(): Flow<List<PostNotification>> {
+            inboxRequestCount++
+            return inbox
+        }
 
         override val inboxReadSnapshots: Flow<InboxReadSnapshot> = readSnapshots
 

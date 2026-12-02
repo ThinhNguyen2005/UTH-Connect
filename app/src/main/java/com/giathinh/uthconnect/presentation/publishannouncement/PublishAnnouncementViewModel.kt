@@ -1,0 +1,146 @@
+package com.giathinh.uthconnect.presentation.publishannouncement
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.giathinh.uthconnect.domain.model.AnnouncementAudience
+import com.giathinh.uthconnect.domain.model.AnnouncementDraft
+import com.giathinh.uthconnect.domain.usecase.PublishAnnouncementUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class PublishAnnouncementViewModel @Inject constructor(
+    private val publishing: PublishAnnouncementUseCase,
+) : ViewModel() {
+    private val state = MutableStateFlow(PublishAnnouncementUiState())
+    val uiState = state.asStateFlow()
+    private var publisherEmail: String? = null
+    private var lookupJob: Job? = null
+    private var publishJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            publishing.observeSession().map { session ->
+                val email = session.profile?.takeIf { it.role.canPublishAnnouncements }?.email
+                session.isRestoring to email
+            }.distinctUntilChanged().collect { (restoring, email) ->
+                lookupJob?.cancel()
+                publishJob?.cancel()
+                publisherEmail = email.takeUnless { restoring }
+                val access = when {
+                    restoring -> PublishAnnouncementAccess.LOADING
+                    email != null -> PublishAnnouncementAccess.ALLOWED
+                    else -> PublishAnnouncementAccess.DENIED
+                }
+                state.value = PublishAnnouncementUiState(access = access)
+            }
+        }
+    }
+
+    fun onAction(action: PublishAnnouncementAction) {
+        val current = state.value
+        if (current.access != PublishAnnouncementAccess.ALLOWED || current.isPublishing) return
+        when (action) {
+            is PublishAnnouncementAction.SelectScope -> selectScope(action.scope)
+
+            is PublishAnnouncementAction.EditTitle -> state.update { it.copy(title = action.value, published = false) }
+
+            is PublishAnnouncementAction.EditContent -> state.update {
+                it.copy(content = action.value, published = false)
+            }
+
+            is PublishAnnouncementAction.SelectCategory -> state.update {
+                it.copy(category = action.category, published = false)
+            }
+
+            is PublishAnnouncementAction.EditRecipient -> editRecipient(action.value)
+
+            PublishAnnouncementAction.FindRecipient -> findRecipient()
+
+            PublishAnnouncementAction.RequestConfirmation -> state.update {
+                it.copy(showConfirmation = it.canPublish)
+            }
+
+            PublishAnnouncementAction.CloseConfirmation -> state.update { it.copy(showConfirmation = false) }
+
+            PublishAnnouncementAction.Confirm -> publish()
+        }
+    }
+
+    private fun selectScope(scope: PublishAnnouncementScope) {
+        if (state.value.scope == scope) return
+        lookupJob?.cancel()
+        state.update {
+            it.copy(
+                scope = scope,
+                isLookingUp = false,
+                lookupFailure = null,
+                showConfirmation = false,
+                publishFailed = false,
+                published = false,
+            )
+        }
+    }
+
+    private fun editRecipient(query: String) {
+        lookupJob?.cancel()
+        state.update {
+            it.copy(
+                recipientQuery = query,
+                recipient = null,
+                isLookingUp = false,
+                lookupFailure = null,
+                published = false,
+            )
+        }
+    }
+
+    private fun findRecipient() {
+        val email = publisherEmail ?: return
+        val current = state.value
+        val query = current.recipientQuery.trim()
+        if (current.scope != PublishAnnouncementScope.PERSONAL || current.isLookingUp || query.isEmpty()) return
+        state.update { it.copy(recipient = null, isLookingUp = true, lookupFailure = null, published = false) }
+        lookupJob = viewModelScope.launch {
+            val result = publishing.findRecipient(email, query)
+            val match = result.getOrNull()
+            val error = when {
+                result.isFailure -> RecipientLookupFailure.UNAVAILABLE
+                match == null -> RecipientLookupFailure.NOT_FOUND
+                else -> null
+            }
+            state.update { it.copy(isLookingUp = false, recipient = match, lookupFailure = error) }
+        }
+    }
+
+    private fun publish() {
+        val email = publisherEmail ?: return
+        val current = state.value
+        if (!current.showConfirmation || !current.canPublish) return
+        val audience = when (current.scope) {
+            PublishAnnouncementScope.GENERAL -> AnnouncementAudience.Campus
+            PublishAnnouncementScope.PERSONAL -> AnnouncementAudience.Personal(requireNotNull(current.recipient))
+        }
+        val draft = AnnouncementDraft(current.title, current.content, current.category, audience)
+        state.update { it.copy(showConfirmation = false, isPublishing = true, publishFailed = false) }
+        publishJob = viewModelScope.launch {
+            publishing.publish(email, draft).fold(
+                onSuccess = {
+                    state.value = PublishAnnouncementUiState(
+                        access = PublishAnnouncementAccess.ALLOWED,
+                        scope = current.scope,
+                        published = true,
+                    )
+                },
+                onFailure = { state.update { it.copy(isPublishing = false, publishFailed = true) } },
+            )
+        }
+    }
+}

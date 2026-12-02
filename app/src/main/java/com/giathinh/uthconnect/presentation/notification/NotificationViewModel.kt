@@ -59,6 +59,7 @@ class NotificationViewModel @Inject constructor(
     private var nextReadMutationVersion = 0L
     private var inboxLoadGeneration = 0L
     private var inboxLoadJob: Job? = null
+    private var hasResumedInbox = false
     private var detailLoadGeneration = 0L
     private var lastCompletedInboxSyncRequestId = 0L
     private var currentAccountId: String? = userNotificationRepository.currentUserId
@@ -141,6 +142,12 @@ class NotificationViewModel @Inject constructor(
         }
     }
 
+    fun onInboxResumed() {
+        // The initial load is already started in init. Sync again when revisiting this entry.
+        if (hasResumedInbox) loadNotifications()
+        hasResumedInbox = true
+    }
+
     private fun clickNotification(notificationId: String) {
         if (notificationId !in pendingReadIds && notificationId != _uiState.value.detailId) {
             startReadMutation(listOf(notificationId), markAll = false)
@@ -185,7 +192,7 @@ class NotificationViewModel @Inject constructor(
         inboxLoadJob?.cancel()
         val requestReadVersion = nextReadMutationVersion
         val completedMutationsAtStart = completedReadMutations.size
-        _uiState.update { it.copy(isLoading = !isRefresh, isRefreshing = isRefresh) }
+        _uiState.update { it.copy(isLoading = !isRefresh && it.notifications.isEmpty(), isRefreshing = isRefresh) }
         inboxLoadJob = viewModelScope.launch {
             notificationRepository.getInbox()
                 .catch { error ->

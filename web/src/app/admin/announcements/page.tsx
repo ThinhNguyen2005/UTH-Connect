@@ -2,8 +2,10 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
+import { useGetIdentity } from "@refinedev/core";
 import { Pin, RefreshCw, Search, Send } from "lucide-react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
+import type { AppUserIdentity } from "@/providers/auth-provider";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 
 type Audience = "general" | "personal";
@@ -12,7 +14,6 @@ type Recipient = {
   id: string;
   display_name: string | null;
   student_id: string | null;
-  email: string | null;
 };
 
 type Announcement = {
@@ -50,17 +51,16 @@ const primaryButton =
 const secondaryButton =
   "inline-flex items-center justify-center gap-2 rounded-lg bg-slate-100 px-3 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-200 active:scale-[0.98] disabled:opacity-50";
 const historyLimit = 50;
-const recipientFields = "id, display_name, student_id, email";
-
 export default function AdminAnnouncementsPage() {
   return (
-    <AdminLayout>
+    <AdminLayout allowAnnouncementStaff>
       <AnnouncementsWorkspace />
     </AdminLayout>
   );
 }
 
 function AnnouncementsWorkspace() {
+  const { data: user } = useGetIdentity<AppUserIdentity>();
   const [audience, setAudience] = useState<Audience>("general");
   const [historyVersion, setHistoryVersion] = useState(0);
   const tabRefs = useRef<Partial<Record<Audience, HTMLButtonElement | null>>>({});
@@ -126,7 +126,9 @@ function AnnouncementsWorkspace() {
         >
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <AnnouncementComposer audience={tab.id} onPublished={() => setHistoryVersion((version) => version + 1)} />
-            {audience === tab.id && <AnnouncementHistory audience={tab.id} historyVersion={historyVersion} />}
+            {audience === tab.id && (tab.id === "general" || user?.role === "admin") && (
+              <AnnouncementHistory audience={tab.id} historyVersion={historyVersion} />
+            )}
           </div>
         </section>
       ))}
@@ -157,25 +159,24 @@ function AnnouncementComposer({ audience, onPublished }: { audience: Audience; o
     if (!identifier) return;
 
     const version = ++lookupVersion.current;
-    const isEmail = identifier.includes("@");
     setRecipient(null);
     setLookupError(null);
     setSearching(true);
 
     const { data, error } = await supabaseBrowserClient
-      .from("profiles")
-      .select(recipientFields)
-      .eq(isEmail ? "email" : "student_id", isEmail ? identifier.toLowerCase() : identifier)
-      .maybeSingle();
+      .rpc("find_announcement_recipient", { p_identifier: identifier })
+      .overrideTypes<Recipient[], { merge: false }>();
 
     if (version !== lookupVersion.current) return;
     setSearching(false);
-    if (error) {
-      setLookupError("Không thể xác định một tài khoản. Hãy kiểm tra lại hoặc thử dùng email.");
-    } else if (!data) {
+    if (error || !Array.isArray(data)) {
+      setLookupError("Không thể tra cứu người nhận. Hãy thử lại.");
+    } else if (data.length === 0) {
       setLookupError("Không tìm thấy người nhận. Hãy nhập chính xác MSSV hoặc email.");
+    } else if (data.length !== 1) {
+      setLookupError("Tìm thấy nhiều tài khoản. Hãy dùng email của người nhận.");
     } else {
-      setRecipient(data);
+      setRecipient(data[0]);
     }
   }
 
@@ -255,7 +256,7 @@ function AnnouncementComposer({ audience, onPublished }: { audience: Audience; o
             <div role="status" className="rounded-lg bg-slate-50 p-3 text-sm">
               <p className="font-semibold text-slate-900">{recipient.display_name || "Người nhận đã chọn"}</p>
               <p className="break-words text-xs text-slate-600">
-                {[recipient.student_id, recipient.email].filter(Boolean).join(" · ")}
+                {recipient.student_id || lookup.trim()}
               </p>
             </div>
           )}
