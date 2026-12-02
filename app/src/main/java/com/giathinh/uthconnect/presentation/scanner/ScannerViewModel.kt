@@ -43,7 +43,9 @@ class ScannerViewModel @Inject constructor(
             }
 
             is ScannedQrKind.StudentTicketQr -> {
-                if (state.value.role == UserRole.STUDENT) {
+                val canScanTickets =
+                    state.value.role == UserRole.ADMIN || state.value.role.hasOrganizerCapabilities
+                if (!canScanTickets) {
                     emitFailure(ServerErrorCode.WrongQrTypeForStudent, detail = null)
                 } else {
                     submitCheckIn { tickets.checkInTicketQr(kind.token) }
