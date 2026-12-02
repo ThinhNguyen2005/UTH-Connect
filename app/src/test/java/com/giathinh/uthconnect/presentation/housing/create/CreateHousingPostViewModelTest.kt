@@ -53,7 +53,10 @@ class CreateHousingPostViewModelTest {
 
         override suspend fun getMyListings(): Result<List<HousingListing>> = Result.success(emptyList())
 
-        override suspend fun getListingById(id: String): Result<HousingListing> = existingListing?.takeIf { it.id == id }?.let { Result.success(it) } ?: notFound
+        override suspend fun getListingById(id: String): Result<HousingListing> {
+            val item = existingListing?.takeIf { it.id == id }
+            return if (item != null) Result.success(item) else notFound
+        }
 
         override suspend fun createListing(listing: HousingListing): Result<HousingListing> {
             createCalls++
