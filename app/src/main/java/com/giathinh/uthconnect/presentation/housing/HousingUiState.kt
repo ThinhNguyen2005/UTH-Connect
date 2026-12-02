@@ -30,8 +30,15 @@ data class HousingUiState(
     val isLoading: Boolean = true,
     val listings: List<HousingListing> = emptyList(),
 
-    /** Từ khóa tìm nhanh theo tiêu đề / địa chỉ (không phân biệt hoa thường). Rỗng = không tìm. */
+    /** Từ khóa đã bấm Tìm để lọc (gửi lên server phân trang). Rỗng = không tìm. */
     val searchQuery: String = "",
+
+    /** Chuỗi nháp đang gõ trong ô tìm kiếm — chỉ lọc/gọi server khi bấm Tìm. */
+    val searchInput: String = "",
+
+    val isRefreshing: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val hasMore: Boolean = true,
 
     /**
      * Tin đã lưu tim — giữ trong phiên (in-memory) vì chưa có backend lưu tin.

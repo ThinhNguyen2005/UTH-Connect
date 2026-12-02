@@ -332,14 +332,115 @@ class HousingViewModelTest {
         assertEquals(HousingEvent.ReportAccepted, viewModel.events.first())
     }
 
+    @Test
+    fun `SearchInputChanged khong loc ngay khi dang go - chi tim khi SubmitSearch`() {
+        val repository = FakeHousingRepository(listings)
+        val viewModel = createViewModel(repository)
+        val callsAfterInit = repository.pageCalls.size
+
+        viewModel.onAction(HousingAction.SearchInputChanged("không tồn tại"))
+
+        val typingState = viewModel.uiState.value
+        assertEquals("không tồn tại", typingState.searchInput)
+        assertEquals("", typingState.searchQuery)
+        assertEquals(callsAfterInit, repository.pageCalls.size)
+        assertEquals(listOf("HS-1"), typingState.filteredListings.map { it.id })
+
+        viewModel.onAction(HousingAction.SubmitSearch)
+
+        val submittedState = viewModel.uiState.value
+        assertEquals("không tồn tại", submittedState.searchQuery)
+        assertEquals(callsAfterInit + 1, repository.pageCalls.size)
+        assertTrue(submittedState.filteredListings.isEmpty())
+    }
+
+    @Test
+    fun `ClearSearch - xoa ca input lan ket qua tim kiem`() {
+        val repository = FakeHousingRepository(listings)
+        val viewModel = createViewModel(repository)
+        viewModel.onAction(HousingAction.SearchInputChanged("không tồn tại"))
+        viewModel.onAction(HousingAction.SubmitSearch)
+        assertTrue(viewModel.uiState.value.filteredListings.isEmpty())
+
+        viewModel.onAction(HousingAction.ClearSearch)
+
+        val clearedState = viewModel.uiState.value
+        assertEquals("", clearedState.searchInput)
+        assertEquals("", clearedState.searchQuery)
+        assertEquals(listOf("HS-1"), clearedState.filteredListings.map { it.id })
+    }
+
+    @Test
+    fun `LoadMore - nap trang tiep theo khong trung id va tat hasMore khi het du lieu`() {
+        val firstPage = (1..HOUSING_PAGE_SIZE).map { idx ->
+            listings.first().copy(id = "HS-$idx", title = "Phòng $idx")
+        }
+        val extra = listings.first().copy(id = "HS-${HOUSING_PAGE_SIZE + 1}", title = "Phòng thêm")
+        val repository = FakeHousingRepository(firstPage + extra)
+        val viewModel = createViewModel(repository)
+
+        assertEquals(HOUSING_PAGE_SIZE, viewModel.uiState.value.listings.size)
+        assertTrue(viewModel.uiState.value.hasMore)
+
+        viewModel.onAction(HousingAction.LoadMore)
+
+        val loadedState = viewModel.uiState.value
+        assertEquals(HOUSING_PAGE_SIZE + 1, loadedState.listings.size)
+        assertEquals(loadedState.listings.size, loadedState.listings.map { it.id }.distinct().size)
+        assertFalse(loadedState.isLoadingMore)
+        assertFalse(loadedState.hasMore)
+    }
+
+    @Test
+    fun `formatHousingAddress loai bo HCM va Viet Nam nhung giu dia chi chi tiet`() {
+        assertEquals(
+            "123 Quang Trung, Phường 10, Gò Vấp",
+            formatHousingAddress("123 Quang Trung, Phường 10, Gò Vấp, Thành phố Hồ Chí Minh, Việt Nam"),
+        )
+        assertEquals(
+            "70 Tô Ký, Tân Chánh Hiệp, Quận 12",
+            formatHousingAddress("70 Tô Ký, Tân Chánh Hiệp, Quận 12, Hồ Chí Minh 700000, Việt Nam"),
+        )
+        assertEquals(
+            "138 Võ Oanh, Bình Thạnh",
+            formatHousingAddress("138 Võ Oanh, Bình Thạnh, TP.HCM, VN"),
+        )
+        assertEquals(
+            "45 Kha Vạn Cân, Thủ Đức",
+            formatHousingAddress("45 Kha Vạn Cân, Thủ Đức, Ho Chi Minh City, Vietnam"),
+        )
+        assertEquals("Quang Trung", formatHousingAddress("Quang Trung"))
+    }
+
+    @Test
+    fun `PullToRefresh - tai lai feed va tat trang thai isRefreshing`() {
+        val repository = FakeHousingRepository(listings)
+        val viewModel = createViewModel(repository)
+
+        viewModel.onAction(HousingAction.PullToRefresh)
+
+        assertFalse(viewModel.uiState.value.isRefreshing)
+        assertEquals(listOf("HS-1"), viewModel.uiState.value.listings.map { it.id })
+    }
+
     private class FakeHousingRepository(
         var listings: List<HousingListing>,
         var failLoad: Boolean = false,
         var failReport: Boolean = false,
     ) : HousingRepository {
+        val pageCalls = mutableListOf<Triple<Int, Int, String?>>()
         val reportCalls = mutableListOf<Pair<String, String>>()
         var loadGate: CompletableDeferred<Unit>? = null
         var reportGate: CompletableDeferred<Unit>? = null
+
+        override suspend fun getListingsPage(
+            limit: Int,
+            offset: Int,
+            searchQuery: String?,
+        ): Result<List<HousingListing>> {
+            pageCalls += Triple(limit, offset, searchQuery)
+            return super.getListingsPage(limit, offset, searchQuery)
+        }
 
         override suspend fun getListings(): Result<List<HousingListing>> {
             // Chụp dữ liệu TRƯỚC khi chờ gate: kết quả của lần tải phải là dữ liệu

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Phone
@@ -58,6 +59,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +73,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -83,8 +86,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
@@ -104,6 +111,12 @@ import com.giathinh.uthconnect.domain.model.HousingListingStatus
 import com.giathinh.uthconnect.domain.model.HousingListingType
 import com.giathinh.uthconnect.domain.model.RoomAmenity
 import com.giathinh.uthconnect.domain.model.UthCampus
+import com.giathinh.uthconnect.presentation.housing.HousingReportBottomSheet
+import com.giathinh.uthconnect.presentation.housing.formatHousingAddress
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsController
+import org.osmdroid.views.MapView
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -119,6 +132,7 @@ fun HousingDetailScreen(
     onAction: (HousingDetailAction) -> Unit,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onEditListing: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val listing = uiState.listing
@@ -199,6 +213,8 @@ fun HousingDetailScreen(
                     isActionLoading = uiState.isActionLoading,
                     onOpenMap = { onAction(HousingDetailAction.OpenMap) },
                     onCopyAddress = { onAction(HousingDetailAction.CopyAddress) },
+                    onOpenReport = { onAction(HousingDetailAction.OpenReport) },
+                    onEditListing = onEditListing,
                     onMarkFulfilled = { onAction(HousingDetailAction.MarkFulfilled) },
                     onDelete = { onAction(HousingDetailAction.Delete) },
                     modifier = Modifier
@@ -207,6 +223,15 @@ fun HousingDetailScreen(
                 )
             }
         }
+    }
+
+    if (uiState.isReportDialogOpen) {
+        HousingReportBottomSheet(
+            selectedReason = uiState.reportingReason,
+            onSelectReason = { onAction(HousingDetailAction.SelectReportReason(it)) },
+            onDismiss = { onAction(HousingDetailAction.CloseReport) },
+            onConfirm = { onAction(HousingDetailAction.ConfirmReport) },
+        )
     }
 }
 
@@ -218,43 +243,68 @@ private fun HousingDetailContent(
     isActionLoading: Boolean,
     onOpenMap: () -> Unit,
     onCopyAddress: () -> Unit,
+    onOpenReport: () -> Unit,
+    onEditListing: () -> Unit,
     onMarkFulfilled: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(
-            start = UthDimens.Spacing.Lg,
-            end = UthDimens.Spacing.Lg,
-            top = UthDimens.Spacing.Sm,
-            bottom = UthDimens.Spacing.Xxl,
-        ),
-        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg),
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface),
+        contentPadding = PaddingValues(bottom = UthDimens.Spacing.Xxl),
+        verticalArrangement = Arrangement.Top,
     ) {
         item {
-            DetailGallery(listing = listing)
+            DetailGallery(
+                listing = listing,
+                modifier = Modifier.padding(
+                    horizontal = UthDimens.Spacing.Lg,
+                    vertical = UthDimens.Spacing.Sm,
+                ),
+            )
         }
 
         item {
             PrimaryInfoCard(
                 listing = listing,
+                isOwner = isOwner,
                 onCopyAddress = onCopyAddress,
                 onOpenMap = onOpenMap,
+                onOpenReport = onOpenReport,
             )
         }
 
         item {
-            HostCard(listing = listing)
+            HostCard(
+                listing = listing,
+                modifier = Modifier.padding(
+                    horizontal = UthDimens.Spacing.Lg,
+                    vertical = UthDimens.Spacing.Md,
+                ),
+            )
         }
 
         if (listing.amenities.isNotEmpty()) {
+            item {
+                HorizontalDivider(
+                    thickness = UthDimens.Spacing.Sm,
+                    color = UthTheme.extendedColors.surfaceSubtle,
+                )
+            }
             item {
                 AmenitiesCard(amenities = listing.amenities)
             }
         }
 
         if (listing.description.isNotBlank()) {
+            item {
+                HorizontalDivider(
+                    thickness = UthDimens.Spacing.Sm,
+                    color = UthTheme.extendedColors.surfaceSubtle,
+                )
+            }
             item {
                 HousingSectionCard(
                     title = stringResource(R.string.housing_detail_description_heading),
@@ -265,6 +315,12 @@ private fun HousingDetailContent(
 
         if (listing.scheduleNote.isNotBlank()) {
             item {
+                HorizontalDivider(
+                    thickness = UthDimens.Spacing.Sm,
+                    color = UthTheme.extendedColors.surfaceSubtle,
+                )
+            }
+            item {
                 HousingSectionCard(
                     title = stringResource(R.string.housing_detail_schedule_title),
                     body = listing.scheduleNote,
@@ -273,21 +329,38 @@ private fun HousingDetailContent(
         }
 
         item {
+            HorizontalDivider(
+                thickness = UthDimens.Spacing.Sm,
+                color = UthTheme.extendedColors.surfaceSubtle,
+            )
+        }
+        item {
             MapCard(listing = listing, onOpenMap = onOpenMap)
         }
 
         if (isOwner) {
             if (showRejectionBanner) {
                 item {
-                    RejectionBanner(reason = listing.rejectionReason)
+                    RejectionBanner(
+                        reason = listing.rejectionReason,
+                        modifier = Modifier.padding(
+                            horizontal = UthDimens.Spacing.Lg,
+                            vertical = UthDimens.Spacing.Sm,
+                        ),
+                    )
                 }
             }
             item {
                 OwnerActionsCard(
                     listing = listing,
                     isActionLoading = isActionLoading,
+                    onEditListing = onEditListing,
                     onMarkFulfilled = onMarkFulfilled,
                     onDelete = onDelete,
+                    modifier = Modifier.padding(
+                        horizontal = UthDimens.Spacing.Lg,
+                        vertical = UthDimens.Spacing.Md,
+                    ),
                 )
             }
         }
@@ -328,11 +401,14 @@ private fun RejectionBanner(reason: String?, modifier: Modifier = Modifier) {
 private fun OwnerActionsCard(
     listing: HousingListing,
     isActionLoading: Boolean,
+    onEditListing: () -> Unit,
     onMarkFulfilled: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showDeleteDialog by remember { mutableStateOf(false) }
+    val canEdit = listing.status != HousingListingStatus.FULFILLED &&
+        listing.status != HousingListingStatus.HIDDEN_BY_REPORTS
     UthCard(modifier = modifier.fillMaxWidth()) {
         Text(
             text = stringResource(R.string.housing_detail_manage_title).uppercase(),
@@ -342,6 +418,25 @@ private fun OwnerActionsCard(
             modifier = Modifier.semantics { heading() },
         )
         Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
+        if (canEdit) {
+            OutlinedButton(
+                onClick = onEditListing,
+                enabled = !isActionLoading,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = UthDimens.Size.ButtonHeight),
+                shape = MaterialTheme.shapes.small,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Edit,
+                    contentDescription = null,
+                    modifier = Modifier.size(UthDimens.Size.IconInline),
+                )
+                Spacer(modifier = Modifier.width(UthDimens.Spacing.Sm))
+                Text(stringResource(R.string.housing_detail_edit))
+            }
+            Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
+        }
         if (listing.status == HousingListingStatus.OPEN) {
             FilledTonalButton(
                 onClick = onMarkFulfilled,
@@ -687,19 +782,46 @@ private fun GalleryPage(
 @Composable
 private fun PrimaryInfoCard(
     listing: HousingListing,
+    isOwner: Boolean,
     onCopyAddress: () -> Unit,
     onOpenMap: () -> Unit,
+    onOpenReport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
-    UthCard(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = listing.title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.semantics { heading() },
-        )
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Lg),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+        ) {
+            Text(
+                text = listing.title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() },
+            )
+            if (!isOwner) {
+                IconButton(
+                    onClick = onOpenReport,
+                    modifier = Modifier.size(UthDimens.Size.HeaderAction),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Warning,
+                        contentDescription = stringResource(R.string.housing_report),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(UthDimens.Size.Icon),
+                    )
+                }
+            }
+        }
         Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
@@ -746,6 +868,13 @@ private fun PrimaryInfoCard(
                 DepositMetricBlock(depositVnd = listing.depositVnd, alignEnd = true)
             }
         }
+        if (listing.electricityPrice.isNotBlank() ||
+            listing.waterPrice.isNotBlank() ||
+            listing.serviceFee.isNotBlank()
+        ) {
+            Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
+            UtilityFeesSection(listing = listing)
+        }
         Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DIVIDER_ALPHA))
         Spacer(modifier = Modifier.height(UthDimens.Spacing.Xs))
@@ -761,7 +890,7 @@ private fun PrimaryInfoCard(
                 modifier = Modifier.size(UthDimens.Size.IconInline),
             )
             Text(
-                text = listing.addressLabel,
+                text = formatHousingAddress(listing.addressLabel),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
@@ -843,6 +972,81 @@ private fun DepositMetricBlock(
     }
 }
 
+@Composable
+private fun UtilityFeesSection(listing: HousingListing, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = UthTheme.extendedColors.surfaceSubtle,
+    ) {
+        Column(
+            modifier = Modifier.padding(UthDimens.Spacing.Md),
+            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+        ) {
+            Text(
+                text = stringResource(R.string.housing_detail_utilities_heading).uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = UthTheme.extendedColors.textSecondary,
+            )
+            if (listing.electricityPrice.isNotBlank()) {
+                UtilityFeeRow(
+                    label = stringResource(R.string.housing_detail_electricity),
+                    value = formatUtilityFee(listing.electricityPrice, isPerKwh = true),
+                )
+            }
+            if (listing.waterPrice.isNotBlank()) {
+                UtilityFeeRow(
+                    label = stringResource(R.string.housing_detail_water),
+                    value = formatUtilityFee(listing.waterPrice, isPerKwh = false),
+                )
+            }
+            if (listing.serviceFee.isNotBlank()) {
+                UtilityFeeRow(
+                    label = stringResource(R.string.housing_detail_service),
+                    value = formatUtilityFee(listing.serviceFee, isPerKwh = false),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UtilityFeeRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = UthTheme.extendedColors.textSecondary,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun formatUtilityFee(raw: String, isPerKwh: Boolean): String {
+    val trimmed = raw.trim()
+    val numeric = trimmed.toIntOrNull()
+    return if (numeric != null && numeric > 0) {
+        if (isPerKwh) {
+            stringResource(R.string.housing_price_per_kwh, formatVnd(numeric))
+        } else {
+            stringResource(R.string.housing_price_per_month, formatVnd(numeric))
+        }
+    } else {
+        trimmed
+    }
+}
+
 /** Ô nhấn khoảng cách tới cơ sở — bấm 1 chạm mở bản đồ chỉ đường. */
 @Composable
 private fun ProximityBox(
@@ -918,27 +1122,17 @@ private fun ProximityBox(
     }
 }
 
-/** Thẻ sinh viên đăng tin: avatar chữ cái + tên + MSSV + badge xác thực UTH. */
+/** Thẻ sinh viên đăng tin: avatar chữ cái + tên + MSSV. */
 @Composable
 private fun HostCard(listing: HousingListing, modifier: Modifier = Modifier) {
     UthCard(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.housing_detail_host_title).uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = UthTheme.extendedColors.textSecondary,
-                modifier = Modifier.semantics { heading() },
-            )
-            UthStatusBadge(
-                text = stringResource(R.string.housing_detail_host_badge),
-                tone = BadgeTone.Success,
-            )
-        }
+        Text(
+            text = stringResource(R.string.housing_detail_host_title).uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = UthTheme.extendedColors.textSecondary,
+            modifier = Modifier.semantics { heading() },
+        )
         Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
         Row(
             modifier = Modifier
@@ -1014,7 +1208,11 @@ private fun InitialsAvatar(name: String, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun AmenitiesCard(amenities: List<RoomAmenity>, modifier: Modifier = Modifier) {
-    UthCard(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Lg),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1091,7 +1289,11 @@ private fun HousingSectionCard(
     body: String,
     modifier: Modifier = Modifier,
 ) {
-    UthCard(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Lg),
+    ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
@@ -1109,11 +1311,17 @@ private fun HousingSectionCard(
     }
 }
 
-/** Khung vị trí tương quan và nút chỉ đường đến cơ sở. */
+/** Khung vị trí tương quan: mini-map OpenStreetMap khi có tọa độ thật và nút chỉ đường. */
 @Composable
 private fun MapCard(listing: HousingListing, onOpenMap: () -> Unit, modifier: Modifier = Modifier) {
     val mapPreviewDescription = stringResource(R.string.housing_detail_map_preview)
-    UthCard(modifier = modifier.fillMaxWidth()) {
+    val hasRealLocation = listing.latitude != 0.0 || listing.longitude != 0.0
+    val showLiveMap = hasRealLocation && !LocalInspectionMode.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Lg),
+    ) {
         Text(
             text = stringResource(R.string.housing_detail_map_heading),
             style = MaterialTheme.typography.titleMedium,
@@ -1137,27 +1345,37 @@ private fun MapCard(listing: HousingListing, onOpenMap: () -> Unit, modifier: Mo
                 )
                 .semantics { contentDescription = mapPreviewDescription },
         ) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(UthDimens.Spacing.Lg),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Place,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(UthDimens.Size.Icon),
+            if (showLiveMap) {
+                EmbeddedListingMiniMap(
+                    latitude = listing.latitude,
+                    longitude = listing.longitude,
+                    addressLabel = formatHousingAddress(listing.addressLabel),
+                    onOpenMap = onOpenMap,
+                    modifier = Modifier.fillMaxSize(),
                 )
-                Text(
-                    text = listing.addressLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = UthTheme.extendedColors.textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(UthDimens.Spacing.Lg),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Place,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(UthDimens.Size.Icon),
+                    )
+                    Text(
+                        text = formatHousingAddress(listing.addressLabel),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = UthTheme.extendedColors.textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
             UthPrimaryButton(
                 // Đích chỉ đường là phòng trọ đang xem (tọa độ/địa chỉ của tin), không phải cơ sở.
@@ -1168,6 +1386,99 @@ private fun MapCard(listing: HousingListing, onOpenMap: () -> Unit, modifier: Mo
                     .align(Alignment.BottomCenter)
                     .padding(UthDimens.Spacing.Sm),
             )
+        }
+    }
+}
+
+@Suppress("ClickableViewAccessibility")
+@Composable
+private fun EmbeddedListingMiniMap(
+    latitude: Double,
+    longitude: Double,
+    addressLabel: String,
+    onOpenMap: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var mapView by remember { mutableStateOf<MapView?>(null) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> mapView?.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView?.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    Box(modifier = modifier) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                MapView(ctx).apply {
+                    setTileSource(TileSourceFactory.MAPNIK)
+                    setMultiTouchControls(false)
+                    zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+                    setOnTouchListener { _, _ -> true }
+                    controller.setZoom(DETAIL_MAP_ZOOM)
+                    controller.setCenter(GeoPoint(latitude, longitude))
+                    mapView = this
+                }
+            },
+            update = { view ->
+                view.controller.setCenter(GeoPoint(latitude, longitude))
+            },
+            onRelease = { view ->
+                if (mapView === view) mapView = null
+                view.onDetach()
+            },
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(onClick = onOpenMap),
+        )
+        if (addressLabel.isNotBlank()) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = GALLERY_COUNTER_ALPHA),
+                shadowElevation = UthDimens.Elevation.Card,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(UthDimens.Spacing.Sm),
+            ) {
+                Text(
+                    text = addressLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(
+                        horizontal = UthDimens.Spacing.Sm,
+                        vertical = UthDimens.Spacing.Xxs,
+                    ),
+                )
+            }
+        }
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shadowElevation = UthDimens.Elevation.Card,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(UthDimens.Size.Avatar),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Filled.Place,
+                    contentDescription = null,
+                    modifier = Modifier.size(UthDimens.Size.Icon),
+                )
+            }
         }
     }
 }
@@ -1323,7 +1634,11 @@ private fun HousingDetailSkeleton(modifier: Modifier = Modifier) {
 /** Khối giữ chỗ cho [PrimaryInfoCard]: tiêu đề, hàng giá/cọc, địa chỉ và hộp khoảng cách. */
 @Composable
 private fun DetailPrimaryInfoSkeleton(progress: State<Float>?, modifier: Modifier = Modifier) {
-    UthCard(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = UthDimens.Spacing.Md),
+    ) {
         UthSkeletonBlock(
             progress = progress,
             modifier = Modifier
@@ -1381,28 +1696,16 @@ private fun DetailPrimaryInfoSkeleton(progress: State<Float>?, modifier: Modifie
     }
 }
 
-/** Khối giữ chỗ cho [HostCard]: nhãn + badge, avatar lớn và tên/MSSV chủ tin. */
+/** Khối giữ chỗ cho [HostCard]: nhãn, avatar lớn và tên/MSSV chủ tin. */
 @Composable
 private fun DetailHostSkeleton(progress: State<Float>?, modifier: Modifier = Modifier) {
     UthCard(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            UthSkeletonBlock(
-                progress = progress,
-                modifier = Modifier
-                    .fillMaxWidth(UthDimens.Layout.HousingSkeletonBadgeFraction)
-                    .height(UthDimens.Size.IconInline),
-            )
-            UthSkeletonBlock(
-                progress = progress,
-                modifier = Modifier
-                    .width(UthDimens.Layout.HousingSkeletonChipWidth)
-                    .height(UthDimens.Size.Badge),
-            )
-        }
+        UthSkeletonBlock(
+            progress = progress,
+            modifier = Modifier
+                .fillMaxWidth(UthDimens.Layout.HousingSkeletonBadgeFraction)
+                .height(UthDimens.Size.IconInline),
+        )
         Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1482,6 +1785,7 @@ private const val PROXIMITY_ICON_BG_ALPHA = 0.12f
 private const val DIVIDER_ALPHA = 0.5f
 private const val GALLERY_COUNTER_ALPHA = 0.85f
 private const val MAP_CONTAINER_ALPHA = 0.5f
+private const val DETAIL_MAP_ZOOM = 16.0
 
 @Composable
 private fun distanceText(meters: Int): String = if (meters < METERS_PER_KM) {

@@ -14,8 +14,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.domain.model.ServerErrorCode
+import org.osmdroid.config.Configuration
+import java.io.File
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -23,11 +28,23 @@ import java.util.Locale
 fun HousingDetailRoute(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onEditListing: (String) -> Unit = {},
     viewModel: HousingDetailViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbars = remember { SnackbarHostState() }
+
+    remember(context) {
+        Configuration.getInstance().apply {
+            load(context, context.getSharedPreferences("osmdroid", Context.MODE_PRIVATE))
+            userAgentValue = context.packageName
+            osmdroidBasePath = File(context.cacheDir, "osmdroid")
+            osmdroidTileCache = File(context.cacheDir, "osmdroid/tiles")
+        }
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onAction(HousingDetailAction.Refresh) }
 
     LaunchedEffect(viewModel, context) {
         viewModel.events.collect { event ->
@@ -92,6 +109,21 @@ fun HousingDetailRoute(
                 HousingDetailEvent.ActionFailed -> {
                     snackbars.showSnackbar(context.getString(R.string.housing_load_error_title))
                 }
+
+                HousingDetailEvent.ReportAccepted -> {
+                    snackbars.showSnackbar(context.getString(R.string.housing_report_accepted))
+                }
+
+                is HousingDetailEvent.ReportRejected -> {
+                    val messageRes = when (event.errorCode) {
+                        ServerErrorCode.HousingReportSelf -> R.string.common_error_housing_report_self
+                        ServerErrorCode.StudentNotVerified -> R.string.common_error_student_not_verified
+                        ServerErrorCode.AuthRequired -> R.string.common_error_auth_required
+                        ServerErrorCode.Network -> R.string.common_error_network
+                        else -> R.string.housing_report_rejected
+                    }
+                    snackbars.showSnackbar(context.getString(messageRes))
+                }
             }
         }
     }
@@ -100,6 +132,7 @@ fun HousingDetailRoute(
         uiState = uiState,
         onAction = viewModel::onAction,
         onNavigateBack = onNavigateBack,
+        onEditListing = { uiState.listing?.id?.let(onEditListing) },
         snackbarHostState = snackbars,
         modifier = modifier,
     )

@@ -13,6 +13,9 @@ sealed interface CreateHousingPostAction {
     data class ChangeRent(val rent: String) : CreateHousingPostAction
     data class ChangeDeposit(val deposit: String) : CreateHousingPostAction
     data class ChangeUtilitiesIncluded(val included: Boolean) : CreateHousingPostAction
+    data class ChangeElectricityPrice(val value: String) : CreateHousingPostAction
+    data class ChangeWaterPrice(val value: String) : CreateHousingPostAction
+    data class ChangeServiceFee(val value: String) : CreateHousingPostAction
     data class ChangeAddress(val address: String) : CreateHousingPostAction
 
     /** Kết quả picker bản đồ trả về: tọa độ thật + địa chỉ Geocoder (rỗng thì giữ địa chỉ đã nhập). */

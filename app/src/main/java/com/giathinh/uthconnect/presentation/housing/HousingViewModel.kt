@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+internal const val HOUSING_PAGE_SIZE = 16
+
 /**
  * Event một lần của module, khai ngay trong file ViewModel theo
  * docs/CODING_STANDARDS.md mục 6 (không thêm file thứ sáu).
@@ -48,6 +50,7 @@ class HousingViewModel @Inject constructor(
     val events = _events.receiveAsFlow()
 
     private var loadJob: Job? = null
+    private var loadMoreJob: Job? = null
     private var reportJob: Job? = null
 
     /** Mỗi lần mở dialog là một phiên báo tin mới — kết quả phiên cũ không được đóng dialog phiên mới. */
@@ -60,6 +63,10 @@ class HousingViewModel @Inject constructor(
     fun onAction(action: HousingAction) {
         when (action) {
             is HousingAction.Search,
+            is HousingAction.SearchInputChanged,
+            HousingAction.SubmitSearch,
+            HousingAction.ClearSearch,
+            HousingAction.LoadMore,
             is HousingAction.ToggleSaved,
             is HousingAction.CallHost,
             -> handleQuickAction(action)
@@ -78,22 +85,15 @@ class HousingViewModel @Inject constructor(
 
             is HousingAction.SelectSort -> _uiState.update { it.copy(sort = action.sort) }
 
-            HousingAction.ClearFilters -> _uiState.update {
-                it.copy(
-                    searchQuery = "",
-                    selectedType = null,
-                    selectedCampus = null,
-                    priceRange = HousingPriceRange.ALL,
-                    maxRentVnd = null,
-                    maxDistanceM = null,
-                    genderPreference = null,
-                    sort = HousingSort.NEWEST,
-                )
-            }
+            HousingAction.ClearFilters -> clearAllFilters()
 
             HousingAction.Retry,
             HousingAction.Refresh,
-            -> loadListings(showLoading = action == HousingAction.Retry)
+            HousingAction.PullToRefresh,
+            -> loadListings(
+                showLoading = action == HousingAction.Retry,
+                showRefreshing = action == HousingAction.PullToRefresh,
+            )
 
             HousingAction.OpenFilters -> _uiState.update { it.copy(isFilterDialogOpen = true) }
 
@@ -107,10 +107,48 @@ class HousingViewModel @Inject constructor(
         }
     }
 
-    /** Gom nhóm action nhanh của feed (tìm kiếm, lưu tim, gọi) để [onAction] không vượt ngưỡng phức tạp. */
+    private fun clearAllFilters() {
+        val hadQuery = _uiState.value.searchQuery.isNotBlank()
+        _uiState.update {
+            it.copy(
+                searchInput = "",
+                searchQuery = "",
+                selectedType = null,
+                selectedCampus = null,
+                priceRange = HousingPriceRange.ALL,
+                maxRentVnd = null,
+                maxDistanceM = null,
+                genderPreference = null,
+                sort = HousingSort.NEWEST,
+            )
+        }
+        if (hadQuery) {
+            loadListings(showLoading = false, query = "")
+        }
+    }
+
+    /** Gom nhóm action nhanh của feed (tìm kiếm, phân trang, lưu tim, gọi) để [onAction] gọn. */
     private fun handleQuickAction(action: HousingAction) {
         when (action) {
-            is HousingAction.Search -> _uiState.update { it.copy(searchQuery = action.query) }
+            is HousingAction.SearchInputChanged -> _uiState.update { it.copy(searchInput = action.input) }
+
+            HousingAction.SubmitSearch -> {
+                val committed = _uiState.value.searchInput.trim()
+                _uiState.update { it.copy(searchInput = committed, searchQuery = committed) }
+                loadListings(showLoading = true, query = committed)
+            }
+
+            HousingAction.ClearSearch -> {
+                _uiState.update { it.copy(searchInput = "", searchQuery = "") }
+                loadListings(showLoading = true, query = "")
+            }
+
+            is HousingAction.Search -> {
+                _uiState.update { it.copy(searchInput = action.query, searchQuery = action.query) }
+                loadListings(showLoading = false, query = action.query.trim())
+            }
+
+            HousingAction.LoadMore -> loadNextPage()
 
             is HousingAction.ToggleSaved -> _uiState.update { state ->
                 val saved = if (state.savedListingIds.contains(action.id)) {
@@ -158,16 +196,74 @@ class HousingViewModel @Inject constructor(
     }
 
     /** `showLoading = false` khi nạp lại sau báo tin — feed không được nháy spinner giữa lúc đọc. */
-    private fun loadListings(showLoading: Boolean = true) {
+    private fun loadListings(
+        showLoading: Boolean = true,
+        showRefreshing: Boolean = false,
+        query: String = _uiState.value.searchQuery,
+    ) {
         // Hủy yêu cầu cũ để kết quả về chậm không ghi đè feed của lần tải mới hơn.
         loadJob?.cancel()
+        loadMoreJob?.cancel()
         loadJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = if (showLoading) true else it.isLoading, failure = null) }
-            getListings().fold(
+            _uiState.update {
+                it.copy(
+                    isLoading = if (showLoading) true else it.isLoading,
+                    isRefreshing = showRefreshing,
+                    isLoadingMore = false,
+                    failure = null,
+                )
+            }
+            getListings.page(
+                limit = HOUSING_PAGE_SIZE,
+                offset = 0,
+                searchQuery = query.trim().takeIf { it.isNotEmpty() },
+            ).fold(
                 onSuccess = { items ->
-                    _uiState.update { it.copy(isLoading = false, listings = items, failure = null) }
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            isLoadingMore = false,
+                            listings = items,
+                            hasMore = items.size >= HOUSING_PAGE_SIZE,
+                            failure = null,
+                        )
+                    }
                 },
                 onFailure = { onLoadFailed() },
+            )
+        }
+    }
+
+    private fun loadNextPage() {
+        val cur = _uiState.value
+        val ready = !cur.isLoading && !cur.isLoadingMore
+        if (!ready || !cur.hasMore || cur.failure != null) return
+        val offset = cur.listings.size
+        val query = cur.searchQuery.trim().takeIf { it.isNotEmpty() }
+        loadMoreJob?.cancel()
+        loadMoreJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingMore = true) }
+            getListings.page(
+                limit = HOUSING_PAGE_SIZE,
+                offset = offset,
+                searchQuery = query,
+            ).fold(
+                onSuccess = { nextItems ->
+                    _uiState.update { state ->
+                        val existingIds = state.listings.mapTo(HashSet()) { it.id }
+                        val appended = nextItems.filter { it.id !in existingIds }
+                        state.copy(
+                            listings = state.listings + appended,
+                            isLoadingMore = false,
+                            hasMore = nextItems.size >= HOUSING_PAGE_SIZE,
+                        )
+                    }
+                },
+                onFailure = {
+                    _uiState.update { it.copy(isLoadingMore = false) }
+                    _events.send(HousingEvent.RefreshFailed)
+                },
             )
         }
     }
@@ -175,9 +271,9 @@ class HousingViewModel @Inject constructor(
     /** Chỉ chặn màn hình khi chưa có dữ liệu; đã có feed thì giữ nguyên và báo lỗi tải lại riêng. */
     private suspend fun onLoadFailed() {
         if (_uiState.value.listings.isEmpty()) {
-            _uiState.update { it.copy(isLoading = false, failure = HousingFailure.LoadFailed) }
+            _uiState.update { it.copy(isLoading = false, isRefreshing = false, failure = HousingFailure.LoadFailed) }
         } else {
-            _uiState.update { it.copy(isLoading = false) }
+            _uiState.update { it.copy(isLoading = false, isRefreshing = false) }
             _events.send(HousingEvent.RefreshFailed)
         }
     }

@@ -47,6 +47,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -80,7 +82,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
-import com.giathinh.uthconnect.core.designsystem.component.UthCard
+import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -105,15 +107,29 @@ fun CreateHousingPostScreen(
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { CreateHousingHeader(onNavigateBack = onNavigateBack) },
+        topBar = {
+            CreateHousingHeader(
+                isEditing = uiState.isEditing,
+                onNavigateBack = onNavigateBack,
+            )
+        },
         bottomBar = {
             CreateBottomBar(
+                isEditing = uiState.isEditing,
                 isSubmitting = uiState.isSubmitting,
                 onSaveDraft = { onAction(CreateHousingPostAction.SaveDraft) },
                 onSubmit = { onAction(CreateHousingPostAction.Submit) },
             )
         },
     ) { innerPadding ->
+        if (uiState.isLoadingInitial) {
+            UthContentSkeleton(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            )
+            return@Scaffold
+        }
         val listState = rememberLazyListState()
         LaunchedEffect(uiState.validationNonce) {
             if (uiState.validationError != null) {
@@ -124,12 +140,21 @@ fun CreateHousingPostScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface)
                 .padding(innerPadding),
-            contentPadding = PaddingValues(UthDimens.Spacing.Lg),
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg),
+            contentPadding = PaddingValues(bottom = UthDimens.Spacing.Xxl),
+            verticalArrangement = Arrangement.Top,
         ) {
             if (uiState.validationError != null) {
-                item { ValidationErrorBanner(error = uiState.validationError) }
+                item {
+                    ValidationErrorBanner(
+                        error = uiState.validationError,
+                        modifier = Modifier.padding(
+                            horizontal = UthDimens.Spacing.Lg,
+                            vertical = UthDimens.Spacing.Md,
+                        ),
+                    )
+                }
             }
             item {
                 TypeAndCampusCard(
@@ -137,6 +162,12 @@ fun CreateHousingPostScreen(
                     campus = uiState.campus,
                     onTypeChange = { onAction(CreateHousingPostAction.ChangeType(it)) },
                     onCampusChange = { onAction(CreateHousingPostAction.ChangeCampus(it)) },
+                )
+            }
+            item {
+                HorizontalDivider(
+                    thickness = UthDimens.Spacing.Sm,
+                    color = UthTheme.extendedColors.surfaceSubtle,
                 )
             }
             item {
@@ -152,19 +183,37 @@ fun CreateHousingPostScreen(
                 )
             }
             item {
+                HorizontalDivider(
+                    thickness = UthDimens.Spacing.Sm,
+                    color = UthTheme.extendedColors.surfaceSubtle,
+                )
+            }
+            item {
                 CostRequirementsCard(
                     rentInput = uiState.rentInput,
                     depositInput = uiState.depositInput,
                     utilitiesIncluded = uiState.utilitiesIncluded,
+                    electricityPrice = uiState.electricityPrice,
+                    waterPrice = uiState.waterPrice,
+                    serviceFee = uiState.serviceFee,
                     slots = uiState.slots,
                     gender = uiState.genderPreference,
                     scheduleNote = uiState.scheduleNote,
                     onRentChange = { onAction(CreateHousingPostAction.ChangeRent(it)) },
                     onDepositChange = { onAction(CreateHousingPostAction.ChangeDeposit(it)) },
                     onUtilitiesChange = { onAction(CreateHousingPostAction.ChangeUtilitiesIncluded(it)) },
+                    onElectricityChange = { onAction(CreateHousingPostAction.ChangeElectricityPrice(it)) },
+                    onWaterChange = { onAction(CreateHousingPostAction.ChangeWaterPrice(it)) },
+                    onServiceChange = { onAction(CreateHousingPostAction.ChangeServiceFee(it)) },
                     onSlotsChange = { onAction(CreateHousingPostAction.ChangeSlots(it)) },
                     onGenderChange = { onAction(CreateHousingPostAction.ChangeGender(it)) },
                     onScheduleChange = { onAction(CreateHousingPostAction.ChangeScheduleNote(it)) },
+                )
+            }
+            item {
+                HorizontalDivider(
+                    thickness = UthDimens.Spacing.Sm,
+                    color = UthTheme.extendedColors.surfaceSubtle,
                 )
             }
             item {
@@ -174,10 +223,22 @@ fun CreateHousingPostScreen(
                 )
             }
             item {
+                HorizontalDivider(
+                    thickness = UthDimens.Spacing.Sm,
+                    color = UthTheme.extendedColors.surfaceSubtle,
+                )
+            }
+            item {
                 PhotosCard(
                     photos = uiState.photos,
                     onAddPhoto = onPickPhotos,
                     onRemovePhoto = { onAction(CreateHousingPostAction.RemovePhoto(it)) },
+                )
+            }
+            item {
+                HorizontalDivider(
+                    thickness = UthDimens.Spacing.Sm,
+                    color = UthTheme.extendedColors.surfaceSubtle,
                 )
             }
             item {
@@ -192,7 +253,14 @@ fun CreateHousingPostScreen(
                     onAllowZaloChange = { onAction(CreateHousingPostAction.ChangeAllowZalo(it)) },
                 )
             }
-            item { GuidelinesNotice() }
+            item {
+                GuidelinesNotice(
+                    modifier = Modifier.padding(
+                        horizontal = UthDimens.Spacing.Lg,
+                        vertical = UthDimens.Spacing.Md,
+                    ),
+                )
+            }
         }
     }
 }
@@ -200,6 +268,7 @@ fun CreateHousingPostScreen(
 /** Header nền xanh thương hiệu UTH đồng bộ với màn Ghép trọ. */
 @Composable
 private fun CreateHousingHeader(
+    isEditing: Boolean,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -260,7 +329,7 @@ private fun CreateHousingHeader(
         }
         Spacer(Modifier.width(UthDimens.Spacing.Md))
         Text(
-            text = stringResource(R.string.housing_create_title),
+            text = stringResource(if (isEditing) R.string.housing_edit_title else R.string.housing_create_title),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = colors.onPrimary,
@@ -320,7 +389,11 @@ private fun TypeAndCampusCard(
     onCampusChange: (UthCampus) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    UthCard(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Lg),
+    ) {
         FormSectionHeader(
             iconVector = Icons.Filled.Home,
             title = stringResource(R.string.housing_create_type_label),
@@ -414,7 +487,11 @@ private fun LocationTitleCard(
     onPickLocation: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    UthCard(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Lg),
+    ) {
         FormSectionHeader(
             iconVector = Icons.Filled.LocationOn,
             title = stringResource(R.string.housing_create_section_location),
@@ -423,8 +500,20 @@ private fun LocationTitleCard(
         OutlinedTextField(
             value = title,
             onValueChange = onTitleChange,
-            label = { Text(stringResource(R.string.housing_create_title_label)) },
-            placeholder = { Text(stringResource(R.string.housing_create_title_hint)) },
+            label = {
+                Text(
+                    text = stringResource(R.string.housing_create_title_label),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.housing_create_title_hint),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
             trailingIcon = if (title.isNotEmpty()) {
                 {
                     IconButton(onClick = { onTitleChange("") }) {
@@ -446,8 +535,20 @@ private fun LocationTitleCard(
         OutlinedTextField(
             value = address,
             onValueChange = onAddressChange,
-            label = { Text(stringResource(R.string.housing_create_address_label)) },
-            placeholder = { Text(stringResource(R.string.housing_create_address_hint)) },
+            label = {
+                Text(
+                    text = stringResource(R.string.housing_create_address_label),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.housing_create_address_hint),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Filled.LocationOn,
@@ -496,8 +597,14 @@ private fun LocationTitleCard(
         OutlinedTextField(
             value = area,
             onValueChange = onAreaChange,
-            label = { Text(stringResource(R.string.housing_create_area_label)) },
-            placeholder = { Text("25") },
+            label = {
+                Text(
+                    text = stringResource(R.string.housing_create_area_label),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            placeholder = { Text("25", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingIcon = {
                 Text(
                     text = "m²",
@@ -520,18 +627,28 @@ private fun CostRequirementsCard(
     rentInput: String,
     depositInput: String,
     utilitiesIncluded: Boolean,
+    electricityPrice: String,
+    waterPrice: String,
+    serviceFee: String,
     slots: Int,
     gender: GenderPreference,
     scheduleNote: String,
     onRentChange: (String) -> Unit,
     onDepositChange: (String) -> Unit,
     onUtilitiesChange: (Boolean) -> Unit,
+    onElectricityChange: (String) -> Unit,
+    onWaterChange: (String) -> Unit,
+    onServiceChange: (String) -> Unit,
     onSlotsChange: (Int) -> Unit,
     onGenderChange: (GenderPreference) -> Unit,
     onScheduleChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    UthCard(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Lg),
+    ) {
         FormSectionHeader(
             iconRes = R.drawable.ic_housing_payments,
             title = stringResource(R.string.housing_create_section_cost),
@@ -544,7 +661,13 @@ private fun CostRequirementsCard(
             OutlinedTextField(
                 value = rentInput,
                 onValueChange = { onRentChange(it.filter(Char::isDigit)) },
-                label = { Text(stringResource(R.string.housing_create_rent_label)) },
+                label = {
+                    Text(
+                        text = stringResource(R.string.housing_create_rent_label),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 trailingIcon = {
                     Text(
                         text = "đ",
@@ -564,7 +687,13 @@ private fun CostRequirementsCard(
             OutlinedTextField(
                 value = depositInput,
                 onValueChange = { onDepositChange(it.filter(Char::isDigit)) },
-                label = { Text(stringResource(R.string.housing_create_deposit_label)) },
+                label = {
+                    Text(
+                        text = stringResource(R.string.housing_create_deposit_label),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 trailingIcon = {
                     Text(
                         text = "đ",
@@ -594,6 +723,76 @@ private fun CostRequirementsCard(
                 modifier = Modifier.weight(1f),
             )
         }
+        Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+        ) {
+            OutlinedTextField(
+                value = electricityPrice,
+                onValueChange = onElectricityChange,
+                label = {
+                    Text(
+                        text = stringResource(R.string.housing_create_electricity_label),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.housing_create_electricity_hint),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier.weight(1f),
+                shape = MaterialTheme.shapes.small,
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = waterPrice,
+                onValueChange = onWaterChange,
+                label = {
+                    Text(
+                        text = stringResource(R.string.housing_create_water_label),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.housing_create_water_hint),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier.weight(1f),
+                shape = MaterialTheme.shapes.small,
+                singleLine = true,
+            )
+        }
+        Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
+        OutlinedTextField(
+            value = serviceFee,
+            onValueChange = onServiceChange,
+            label = {
+                Text(
+                    text = stringResource(R.string.housing_create_service_label),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.housing_create_service_hint),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.small,
+            singleLine = true,
+        )
         Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
         SlotsStepper(slots = slots, onChange = onSlotsChange)
         Spacer(modifier = Modifier.height(UthDimens.Spacing.Lg))
@@ -635,8 +834,20 @@ private fun CostRequirementsCard(
         OutlinedTextField(
             value = scheduleNote,
             onValueChange = onScheduleChange,
-            label = { Text(stringResource(R.string.housing_create_schedule_label)) },
-            placeholder = { Text(stringResource(R.string.housing_create_schedule_hint)) },
+            label = {
+                Text(
+                    text = stringResource(R.string.housing_create_schedule_label),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.housing_create_schedule_hint),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.small,
             singleLine = true,
@@ -792,7 +1003,11 @@ private fun AmenitiesCard(
     onToggle: (RoomAmenity) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    UthCard(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Lg),
+    ) {
         FormSectionHeader(
             iconRes = R.drawable.ic_housing_amenities,
             title = stringResource(R.string.housing_create_amenities_label),
@@ -820,12 +1035,15 @@ private fun AmenitiesCard(
                     selected = isSelected,
                     onClick = { onToggle(amenity) },
                     shape = CircleShape,
-                    border = null,
+                    border = BorderStroke(
+                        UthDimens.Size.Stroke,
+                        if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    ),
                     label = {
                         Text(
                             text = stringResource(amenity.labelRes()),
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            fontWeight = FontWeight.Medium,
                         )
                     },
                     leadingIcon = {
@@ -839,18 +1057,6 @@ private fun AmenitiesCard(
                                 MaterialTheme.colorScheme.onSurface
                             },
                         )
-                    },
-                    trailingIcon = if (isSelected) {
-                        {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(UthDimens.Size.IconBadge),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    } else {
-                        null
                     },
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = UthTheme.extendedColors.surfaceSubtle,
@@ -872,7 +1078,11 @@ private fun PhotosCard(
     onRemovePhoto: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    UthCard(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Lg),
+    ) {
         FormSectionHeader(
             iconRes = R.drawable.ic_housing_photo_library,
             title = stringResource(R.string.housing_create_section_photos),
@@ -1013,7 +1223,11 @@ private fun DescriptionContactCard(
     onAllowZaloChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    UthCard(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Lg),
+    ) {
         FormSectionHeader(
             iconRes = R.drawable.ic_housing_notes,
             title = stringResource(R.string.housing_create_section_contact),
@@ -1022,8 +1236,20 @@ private fun DescriptionContactCard(
         OutlinedTextField(
             value = description,
             onValueChange = onDescriptionChange,
-            label = { Text(stringResource(R.string.housing_create_desc_label)) },
-            placeholder = { Text(stringResource(R.string.housing_create_desc_hint)) },
+            label = {
+                Text(
+                    text = stringResource(R.string.housing_create_desc_label),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.housing_create_desc_hint),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.small,
             minLines = 3,
@@ -1033,8 +1259,20 @@ private fun DescriptionContactCard(
         OutlinedTextField(
             value = phone,
             onValueChange = onPhoneChange,
-            label = { Text(stringResource(R.string.housing_create_phone_label)) },
-            placeholder = { Text(stringResource(R.string.housing_create_phone_hint)) },
+            label = {
+                Text(
+                    text = stringResource(R.string.housing_create_phone_label),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.housing_create_phone_hint),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Filled.Phone,
@@ -1072,7 +1310,13 @@ private fun DescriptionContactCard(
             OutlinedTextField(
                 value = zalo,
                 onValueChange = onZaloChange,
-                label = { Text(stringResource(R.string.housing_create_zalo_label)) },
+                label = {
+                    Text(
+                        text = stringResource(R.string.housing_create_zalo_label),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.small,
                 singleLine = true,
@@ -1155,9 +1399,10 @@ private fun ValidationErrorBanner(error: CreateHousingPostError, modifier: Modif
     }
 }
 
-/** Thanh hành động cố định: Lưu nháp (tonal) + Đăng tin ngay (primary). */
+/** Thanh hành động cố định: Lưu nháp (tonal, ẩn khi sửa) + Đăng tin / Lưu thay đổi (primary). */
 @Composable
 private fun CreateBottomBar(
+    isEditing: Boolean,
     isSubmitting: Boolean,
     onSaveDraft: () -> Unit,
     onSubmit: () -> Unit,
@@ -1176,20 +1421,22 @@ private fun CreateBottomBar(
             horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilledTonalButton(
-                onClick = onSaveDraft,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = UthDimens.Size.ButtonHeight),
-                shape = MaterialTheme.shapes.small,
-            ) {
-                Text(
-                    text = stringResource(R.string.housing_create_save_draft),
-                    style = MaterialTheme.typography.labelLarge,
-                )
+            if (!isEditing) {
+                FilledTonalButton(
+                    onClick = onSaveDraft,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = UthDimens.Size.ButtonHeight),
+                    shape = MaterialTheme.shapes.small,
+                ) {
+                    Text(
+                        text = stringResource(R.string.housing_create_save_draft),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
             UthPrimaryButton(
-                text = stringResource(R.string.housing_create_submit),
+                text = stringResource(if (isEditing) R.string.housing_edit_submit else R.string.housing_create_submit),
                 onClick = onSubmit,
                 loading = isSubmitting,
                 leadingIcon = Icons.Filled.Send,

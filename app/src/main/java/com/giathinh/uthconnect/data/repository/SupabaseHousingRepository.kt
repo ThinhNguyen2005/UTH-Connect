@@ -88,11 +88,31 @@ class SupabaseHousingRepository @Inject constructor(
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val cleanupRunning = AtomicBoolean(false)
 
-    override suspend fun getListings(): Result<List<HousingListing>> = suspendResult {
+    override suspend fun getListings(): Result<List<HousingListing>> = getListingsPage(
+        limit = DEFAULT_FEED_LIMIT,
+        offset = 0,
+        searchQuery = null,
+    )
+
+    override suspend fun getListingsPage(
+        limit: Int,
+        offset: Int,
+        searchQuery: String?,
+    ): Result<List<HousingListing>> = suspendResult {
         launchPendingImageCleanup()
-        val listings = client.table(
-            "housing_posts?select=*&status=eq.OPEN&available_slots=gt.0&order=created_at.desc&limit=100",
-        ).jsonArray.map { it.jsonObject.toHousingListing() }
+        val sanitizedQuery = searchQuery
+            ?.replace(Regex("[,()*%]"), " ")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        val searchFilter = if (sanitizedQuery != null) {
+            val encoded = urlEncode(sanitizedQuery)
+            "&or=(title.ilike.*$encoded*,address_label.ilike.*$encoded*)"
+        } else {
+            ""
+        }
+        val query = "housing_posts?select=*&status=eq.OPEN&available_slots=gt.0" +
+            "&order=created_at.desc&limit=$limit&offset=$offset$searchFilter"
+        val listings = client.table(query).jsonArray.map { it.jsonObject.toHousingListing() }
         withRoadDistances(listings)
     }
 
@@ -521,6 +541,9 @@ class SupabaseHousingRepository @Inject constructor(
         put("monthly_rent_vnd", monthlyRentVnd)
         put("deposit_vnd", depositVnd)
         put("utilities_included", utilitiesIncluded)
+        if (electricityPrice.isNotBlank()) put("electricity_price", electricityPrice)
+        if (waterPrice.isNotBlank()) put("water_price", waterPrice)
+        if (serviceFee.isNotBlank()) put("service_fee", serviceFee)
         put("available_slots", availableSlots)
         put("gender_preference", genderPreference.name)
         put("schedule_note", scheduleNote)
@@ -559,6 +582,9 @@ class SupabaseHousingRepository @Inject constructor(
             monthlyRentVnd = int("monthly_rent_vnd"),
             depositVnd = int("deposit_vnd"),
             utilitiesIncluded = bool("utilities_included"),
+            electricityPrice = string("electricity_price").orEmpty(),
+            waterPrice = string("water_price").orEmpty(),
+            serviceFee = string("service_fee").orEmpty(),
             availableSlots = int("available_slots"),
             genderPreference = GenderPreference.valueOf(string("gender_preference") ?: "ANY"),
             scheduleNote = string("schedule_note").orEmpty(),
@@ -578,6 +604,7 @@ class SupabaseHousingRepository @Inject constructor(
 
     private companion object {
         const val IMAGE_BUCKET = "housing-images"
+        const val DEFAULT_FEED_LIMIT = 100
 
         const val LOG_TAG = "HousingRoad"
 

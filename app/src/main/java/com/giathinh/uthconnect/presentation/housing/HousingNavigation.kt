@@ -17,7 +17,7 @@ data object HousingDestination
 data class HousingDetailDestination(val listingId: String)
 
 @Serializable
-data object CreateHousingPostDestination
+data class CreateHousingPostDestination(val listingId: String? = null)
 
 @Serializable
 data object HousingLocationPickerDestination
@@ -41,7 +41,7 @@ fun NavGraphBuilder.housingGraph(navController: NavHostController) {
                 navController.navigate(HousingDetailDestination(listingId = listingId))
             },
             onCreatePost = {
-                navController.navigate(CreateHousingPostDestination)
+                navController.navigate(CreateHousingPostDestination())
             },
             onMyListings = {
                 navController.navigate(MyListingsDestination)
@@ -55,12 +55,18 @@ fun NavGraphBuilder.housingGraph(navController: NavHostController) {
             onListingClick = { listingId ->
                 navController.navigate(HousingDetailDestination(listingId = listingId))
             },
+            onEditListing = { listingId ->
+                navController.navigate(CreateHousingPostDestination(listingId = listingId))
+            },
         )
     }
 
     composable<HousingDetailDestination> {
         HousingDetailRoute(
             onNavigateBack = { navController.popBackStack() },
+            onEditListing = { listingId ->
+                navController.navigate(CreateHousingPostDestination(listingId = listingId))
+            },
         )
     }
 

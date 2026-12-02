@@ -32,6 +32,9 @@ data class CreateHousingPostUiState(
     val rentInput: String = "",
     val depositInput: String = "",
     val utilitiesIncluded: Boolean = false,
+    val electricityPrice: String = "",
+    val waterPrice: String = "",
+    val serviceFee: String = "",
     val address: String = "",
     /** Tọa độ thật lấy từ picker bản đồ; (0,0) = chưa chấm pin, repository tự điền điểm cơ sở. */
     val latitude: Double = 0.0,
@@ -52,6 +55,8 @@ data class CreateHousingPostUiState(
      * form xóa ID này. Đi theo nháp để khôi phục xong gửi lại vẫn đúng ID.
      */
     val submitId: String = "",
+    @Transient val editingListingId: String? = null,
+    @Transient val isLoadingInitial: Boolean = false,
     @Transient val isSubmitting: Boolean = false,
     @Transient val validationError: CreateHousingPostError? = null,
     /** Tăng mỗi lần gửi lỗi để màn hình cuộn lại banner dù mã lỗi không đổi. */
@@ -59,4 +64,6 @@ data class CreateHousingPostUiState(
 ) {
     /** Đã chấm pin thật trên bản đồ — hiện tóm tắt "đã chọn vị trí" thay vì chỉ ô địa chỉ tay. */
     val hasLocation: Boolean get() = latitude != 0.0 || longitude != 0.0
+
+    val isEditing: Boolean get() = editingListingId != null
 }

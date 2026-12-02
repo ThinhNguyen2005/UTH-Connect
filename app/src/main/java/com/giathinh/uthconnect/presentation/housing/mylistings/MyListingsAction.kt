@@ -10,4 +10,7 @@ sealed interface MyListingsAction {
 
     /** Mở chi tiết tin — Route nhận event rồi điều hướng, Screen không giữ NavController. */
     data class OpenListing(val listingId: String) : MyListingsAction
+
+    /** Mở form chỉnh sửa tin — Route điều hướng tới màn tạo/sửa với listingId. */
+    data class EditListing(val listingId: String) : MyListingsAction
 }
