@@ -67,6 +67,7 @@ fun EventsScreen(
     onSetStatus: (String, EventStatus) -> Unit,
     onScan: () -> Unit,
     onOpenAttendance: (String) -> Unit,
+    onOpenEventQr: (Event) -> Unit = {},
     focusedEventId: String? = null,
     onNavigateBack: () -> Unit = {},
     onDiscussionAction: (EventDiscussionAction) -> Unit = {},
@@ -181,6 +182,7 @@ fun EventsScreen(
                 onCancel = { onCancel(event.id) },
                 onEdit = { editor = EventEditorTarget(event) },
                 onOpenAttendance = { onOpenAttendance(event.id) },
+                onShowEventQr = { onOpenEventQr(event) },
                 onSetStatus = { status ->
                     if (status == EventStatus.CANCELLED) {
                         cancelEvent = event
@@ -205,6 +207,7 @@ private fun EventCard(
     onCancel: () -> Unit,
     onEdit: () -> Unit,
     onOpenAttendance: () -> Unit,
+    onShowEventQr: () -> Unit = {},
     onSetStatus: (EventStatus) -> Unit,
     onOpenDiscussion: () -> Unit,
 ) {
@@ -261,6 +264,9 @@ private fun EventCard(
                 }
             }
             if (canManage) {
+                Button(onClick = onShowEventQr) {
+                    Text(stringResource(R.string.event_qr_open))
+                }
                 OutlinedButton(onClick = onOpenAttendance) {
                     Text(stringResource(R.string.attendance_open))
                 }

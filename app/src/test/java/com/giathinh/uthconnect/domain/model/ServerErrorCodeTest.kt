@@ -14,12 +14,22 @@ class ServerErrorCodeTest {
     private val contract = listOf(
         "INVALID_QR" to ServerErrorCode.InvalidQr,
         "QR_EXPIRED" to ServerErrorCode.QrExpired,
+        "EVENT_QR_EXPIRED" to ServerErrorCode.EventQrExpired,
         "CHECKIN_NOT_OPEN" to ServerErrorCode.CheckInNotOpen,
+        "CHECKIN_NOT_STARTED" to ServerErrorCode.CheckInNotStarted,
+        "CHECKIN_CLOSED" to ServerErrorCode.CheckInClosed,
         "ALREADY_CHECKED_IN" to ServerErrorCode.AlreadyCheckedIn,
         "NOT_REGISTERED" to ServerErrorCode.NotRegistered,
+        "REGISTRATION_CANCELLED" to ServerErrorCode.RegistrationCancelled,
         "TICKET_UNAVAILABLE" to ServerErrorCode.TicketUnavailable,
         "STUDENT_NOT_VERIFIED" to ServerErrorCode.StudentNotVerified,
+        "WRONG_QR_TYPE_FOR_STUDENT" to ServerErrorCode.WrongQrTypeForStudent,
+        "WRONG_QR_TYPE_FOR_ORGANIZER" to ServerErrorCode.WrongQrTypeForOrganizer,
+        "PGRST202" to ServerErrorCode.EventQrRpcMissing,
         "EVENT_NOT_FOUND" to ServerErrorCode.EventNotFound,
+        "EVENT_NOT_PUBLISHED" to ServerErrorCode.EventNotPublished,
+        "EVENT_CANCELLED" to ServerErrorCode.EventCancelled,
+        "EVENT_COMPLETED" to ServerErrorCode.EventCompleted,
         "EVENT_FULL" to ServerErrorCode.EventFull,
         "REGISTRATION_CLOSED" to ServerErrorCode.RegistrationClosed,
         "EVENT_LOCKED" to ServerErrorCode.EventLocked,
@@ -33,6 +43,7 @@ class ServerErrorCodeTest {
         "ADMIN_CANNOT_DEMOTE_SELF" to ServerErrorCode.AdminCannotDemoteSelf,
         "FORBIDDEN" to ServerErrorCode.Forbidden,
         "AUTH_REQUIRED" to ServerErrorCode.AuthRequired,
+        "HOUSING_REPORT_SELF" to ServerErrorCode.HousingReportSelf,
     )
 
     @Test
@@ -57,6 +68,12 @@ class ServerErrorCodeTest {
         assertEquals(
             ServerErrorCode.StudentIdAlreadyVerified,
             ServerErrorCode.fromMessage("STUDENT_ID_ALREADY_VERIFIED"),
+        )
+        assertEquals(ServerErrorCode.EventQrExpired, ServerErrorCode.fromMessage("EVENT_QR_EXPIRED"))
+        assertEquals(ServerErrorCode.CheckInNotStarted, ServerErrorCode.fromMessage("CHECKIN_NOT_STARTED"))
+        assertEquals(
+            ServerErrorCode.EventQrRpcMissing,
+            ServerErrorCode.fromMessage("Could not find the function public.self_check_in_event_qr"),
         )
     }
 

@@ -1,31 +1,18 @@
 package com.giathinh.uthconnect.presentation.scanner
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import com.giathinh.uthconnect.R
-import com.giathinh.uthconnect.domain.usecase.CheckInResult
+import com.giathinh.uthconnect.domain.model.UserRole
+import com.giathinh.uthconnect.presentation.common.messageText
 import kotlinx.serialization.Serializable
 
 @Serializable data object ScannerDestination
@@ -35,46 +22,59 @@ fun NavGraphBuilder.scannerGraph(navController: NavHostController) {
 }
 
 @Composable
-fun ScannerRoute(onBack: () -> Unit, viewModel: ScannerViewModel = hiltViewModel()) {
+fun ScannerRoute(
+    onBack: () -> Unit,
+    viewModel: ScannerViewModel = hiltViewModel(),
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        viewModel.onAction(ScannerAction.CameraPermissionChanged(granted))
+
+    val resultMessage = if (state.checkInSucceeded) {
+        val title = state.successEventTitle
+        if (!title.isNullOrBlank()) {
+            stringResource(
+                R.string.event_self_checkin_success,
+                title,
+                state.successCheckedInAt.orEmpty(),
+            )
+        } else {
+            stringResource(R.string.event_checkin_success)
+        }
+    } else {
+        null
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        viewModel.onAction(
-            ScannerAction.CameraPermissionChanged(
-                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
-            ),
-        )
-    }
-    val snackbar = remember { SnackbarHostState() }
-    val success = stringResource(R.string.scanner_success)
-    val duplicate = stringResource(R.string.scanner_duplicate)
-    val notRegistered = stringResource(R.string.scanner_not_registered)
-    val invalid = stringResource(R.string.scanner_invalid)
-    val forbidden = stringResource(R.string.scanner_forbidden)
-    val error = stringResource(R.string.scanner_error)
-    LaunchedEffect(viewModel, success, duplicate, notRegistered, invalid, forbidden, error) {
-        viewModel.events.collect { result ->
-            val message = when (result) {
-                CheckInResult.SUCCESS -> success
-                CheckInResult.ALREADY_CHECKED_IN -> duplicate
-                CheckInResult.NOT_REGISTERED -> notRegistered
-                CheckInResult.INVALID_CODE -> invalid
-                CheckInResult.FORBIDDEN -> forbidden
-                CheckInResult.ERROR -> error
-            }
-            snackbar.showSnackbar(message)
+
+    val alreadyCheckedInMessage = state.alreadyCheckedInAt?.let { checkedAt ->
+        val title = state.alreadyCheckedInEventTitle
+        if (!title.isNullOrBlank()) {
+            stringResource(R.string.event_self_checkin_already_at, title, checkedAt)
+        } else {
+            stringResource(R.string.event_checkin_already_at, checkedAt)
         }
     }
-    Box(Modifier.fillMaxSize()) {
-        ScannerScreen(
-            state = state,
-            onAction = viewModel::onAction,
-            onBack = onBack,
-            onRequestCamera = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-        )
-        SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter))
-    }
+
+    val errorMessage = state.errorCode?.messageText(state.errorDetail) ?: state.errorDetail
+    val isStudent = state.role == UserRole.STUDENT
+
+    QrScannerContent(
+        busy = state.checkingIn,
+        resultMessage = resultMessage,
+        alreadyCheckedInMessage = alreadyCheckedInMessage,
+        errorMessage = errorMessage,
+        checkedInCount = state.checkedInCount,
+        onDismiss = {
+            if (!state.checkingIn) viewModel.clearResult()
+            onBack()
+        },
+        onContinue = viewModel::clearResult,
+        onToken = viewModel::onToken,
+        modifier = Modifier.fillMaxSize(),
+        hintOverride = stringResource(
+            if (isStudent) R.string.scanner_hint_student else R.string.scanner_hint_two_way,
+        ),
+        countTextOverride = if (isStudent) {
+            stringResource(R.string.scanner_count_student, state.checkedInCount)
+        } else {
+            null
+        },
+    )
 }

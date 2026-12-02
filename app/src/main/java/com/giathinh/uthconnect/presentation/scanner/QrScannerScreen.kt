@@ -202,9 +202,9 @@ private fun ScannerTopBar(
                 )
                 Text(
                     text = if (state.checkedInCount > 0) {
-                        stringResource(R.string.scanner_count, state.checkedInCount)
+                        state.countTextOverride ?: stringResource(R.string.scanner_count, state.checkedInCount)
                     } else {
-                        stringResource(R.string.scanner_hint)
+                        state.hintOverride ?: stringResource(R.string.scanner_hint)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

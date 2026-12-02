@@ -22,6 +22,11 @@ export default function HousingDetailPage({ params }: { params: { id: string } }
   const [error, setError] = useState("");
   const [imageIndex, setImageIndex] = useState(0);
   const [notice, setNotice] = useState("");
+  const [viewer, setViewer] = useState<{ id: string; role: string; studentIdVerified: boolean } | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState("");
+  const [statusChanged, setStatusChanged] = useState<"fulfilled" | "deleted" | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -39,6 +44,27 @@ export default function HousingDetailPage({ params }: { params: { id: string } }
     return () => { active = false; };
   }, [params.id]);
 
+  useEffect(() => {
+    if (!supabaseBrowserClient.auth?.getUser) return;
+    let active = true;
+    supabaseBrowserClient.auth.getUser().then(async ({ data }) => {
+      const authUser = data?.user;
+      if (!active || !authUser) return;
+      const { data: profile } = await supabaseBrowserClient
+        .from("profiles")
+        .select("role, student_id_verified")
+        .eq("id", authUser.id)
+        .maybeSingle();
+      if (!active) return;
+      setViewer({
+        id: authUser.id,
+        role: profile?.role || "student",
+        studentIdVerified: Boolean(profile?.student_id_verified),
+      });
+    });
+    return () => { active = false; };
+  }, []);
+
   async function copyPhone() {
     try {
       await navigator.clipboard.writeText(post.contact_phone);
@@ -47,6 +73,81 @@ export default function HousingDetailPage({ params }: { params: { id: string } }
       setNotice("Không thể sao chép tự động. Bạn có thể chọn số điện thoại để sao chép.");
     }
   }
+
+  async function handleMarkFulfilled() {
+    if (!post || actionBusy) return;
+    setActionBusy(true);
+    setNotice("");
+    const { error: rpcError } = await supabaseBrowserClient.rpc("mark_housing_listing_fulfilled", {
+      p_listing_id: post.id,
+    });
+    setActionBusy(false);
+    if (rpcError) {
+      setNotice("Không thể đánh dấu hết phòng. Vui lòng thử lại.");
+    } else {
+      setStatusChanged("fulfilled");
+      setNotice("Đã đánh dấu tin hết phòng và gỡ khỏi danh sách công khai.");
+    }
+  }
+
+  async function handleDeletePost() {
+    if (!post || !viewer || actionBusy) return;
+    if (typeof window !== "undefined" && !window.confirm("Bạn chắc chắn muốn xóa tin ghép trọ này?")) {
+      return;
+    }
+    setActionBusy(true);
+    setNotice("");
+    const { error: delError } = await supabaseBrowserClient
+      .from("housing_posts")
+      .delete()
+      .eq("id", post.id)
+      .eq("author_id", viewer.id);
+    setActionBusy(false);
+    if (delError) {
+      setNotice("Không thể xóa tin. Vui lòng thử lại.");
+    } else {
+      setStatusChanged("deleted");
+      setNotice("Đã xóa tin ghép trọ.");
+    }
+  }
+
+  async function handleSubmitReport(e: React.FormEvent) {
+    e.preventDefault();
+    if (!post || actionBusy) return;
+    const trimmed = reportReason.trim();
+    if (!trimmed) {
+      setNotice("Vui lòng nhập lý do báo cáo trước khi gửi.");
+      return;
+    }
+    setActionBusy(true);
+    setNotice("");
+    const { error: rpcError } = await supabaseBrowserClient.rpc("report_housing_listing", {
+      p_listing_id: post.id,
+      p_reason: trimmed,
+    });
+    setActionBusy(false);
+    if (rpcError) {
+      const msg = rpcError.message || "";
+      if (msg.includes("STUDENT_NOT_VERIFIED")) {
+        setNotice("Chỉ sinh viên đã xác thực MSSV mới được báo cáo tin.");
+      } else if (msg.includes("HOUSING_REPORT_SELF")) {
+        setNotice("Bạn không thể tự báo cáo bài đăng của chính mình.");
+      } else if (msg.includes("HOUSING_REPORT_REASON_REQUIRED")) {
+        setNotice("Vui lòng nhập lý do báo cáo trước khi gửi.");
+      } else {
+        setNotice("Không gửi được báo cáo. Vui lòng thử lại.");
+      }
+    } else {
+      setReportOpen(false);
+      setReportReason("");
+      setNotice("Đã ghi nhận báo cáo của bạn. Cảm ơn bạn đã đóng góp.");
+    }
+  }
+
+  const isOwner = Boolean(viewer && post && viewer.id === post.author_id);
+  const canReport = Boolean(
+    viewer && post && viewer.id !== post.author_id && (viewer.role === "admin" || viewer.studentIdVerified)
+  );
 
   const mapDestination = post && (isReferencePoint(post.latitude, post.longitude) ? post.address_label : post.latitude || post.longitude ? `${post.latitude},${post.longitude}` : post.address_label);
 
@@ -98,6 +199,38 @@ export default function HousingDetailPage({ params }: { params: { id: string } }
             <p className="select-text text-lg font-semibold">{post.contact_phone}</p>
             <button onClick={copyPhone} className="w-full rounded-lg bg-slate-900 text-white py-3 text-sm font-medium">Sao chép số điện thoại</button>
             {post.contact_zalo_enabled !== false && /^https:\/\/zalo\.me\/[\w+/?=&%.-]+$/.test(post.contact_zalo_url || "") && <a className="block text-center rounded-lg bg-slate-100 py-3 text-sm" href={post.contact_zalo_url} target="_blank" rel="noopener noreferrer">Nhắn Zalo</a>}
+            {isOwner && !statusChanged && (
+              <div className="pt-3 border-t border-slate-100 space-y-2">
+                <p className="text-xs font-semibold text-slate-500">Quản lý tin của bạn</p>
+                <button type="button" disabled={actionBusy} onClick={handleMarkFulfilled} className="w-full rounded-lg bg-emerald-50 text-emerald-800 py-2.5 text-sm font-medium disabled:opacity-50">
+                  Đánh dấu hết phòng
+                </button>
+                <button type="button" disabled={actionBusy} onClick={handleDeletePost} className="w-full rounded-lg bg-red-50 text-red-700 py-2.5 text-sm font-medium disabled:opacity-50">
+                  Xóa tin
+                </button>
+              </div>
+            )}
+            {canReport && (
+              <div className="pt-3 border-t border-slate-100 space-y-2">
+                <button type="button" onClick={() => setReportOpen(!reportOpen)} className="w-full rounded-lg bg-slate-50 text-slate-600 py-2 text-xs font-medium hover:bg-slate-100">
+                  {reportOpen ? "Đóng mẫu báo cáo" : "Báo cáo tin không hợp lệ"}
+                </button>
+                {reportOpen && (
+                  <form onSubmit={handleSubmitReport} className="space-y-2">
+                    <textarea
+                      rows={3}
+                      value={reportReason}
+                      onChange={(e) => setReportReason(e.target.value)}
+                      placeholder="Nhập lý do (tin ảo, sai giá, đã cho thuê...)"
+                      className="w-full rounded-lg bg-slate-50 p-2.5 text-xs focus:outline-none focus:ring-1 focus:ring-slate-900"
+                    />
+                    <button type="submit" disabled={actionBusy} className="w-full rounded-lg bg-red-600 text-white py-2 text-xs font-semibold disabled:opacity-50">
+                      {actionBusy ? "Đang gửi..." : "Gửi báo cáo"}
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
             <p role="status" className="text-sm text-slate-500">{notice}</p>
           </aside>
         </div>
