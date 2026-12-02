@@ -8,12 +8,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
@@ -23,12 +24,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun NotificationRoute(
     onBack: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenProfile: () -> Unit,
-    onOpenDetail: (String) -> Unit,
     notificationId: String? = null,
     onOpenSource: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
+    markAllOnOpen: Boolean = false,
     viewModel: NotificationViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -48,20 +47,29 @@ fun NotificationRoute(
     }
 
     LaunchedEffect(notificationId) {
-        notificationId?.let { viewModel.onAction(NotificationAction.LoadDetail(it)) }
+        notificationId?.let { viewModel.onAction(NotificationAction.LoadDetail(it, selectTab = true)) }
     }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (notificationId == null) viewModel.onAction(NotificationAction.Refresh)
+    var didMarkAllOnOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(markAllOnOpen) {
+        if (markAllOnOpen && !didMarkAllOnOpen) {
+            didMarkAllOnOpen = true
+            viewModel.onAction(NotificationAction.MarkAllAsRead)
+        }
     }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
                 is NotificationNavigationEvent.Back -> onBack()
-                is NotificationNavigationEvent.OpenSettings -> onOpenSettings()
-                is NotificationNavigationEvent.OpenProfile -> onOpenProfile()
-                is NotificationNavigationEvent.OpenDetail -> onOpenDetail(event.notificationId)
+
+                is NotificationNavigationEvent.OpenDetail -> {
+                    if (viewModel.uiState.value.detailId == event.notificationId) {
+                        viewModel.onAction(NotificationAction.CollapseNotification)
+                    } else {
+                        viewModel.onAction(NotificationAction.LoadDetail(event.notificationId, markRead = false))
+                    }
+                }
             }
         }
     }
@@ -71,5 +79,6 @@ fun NotificationRoute(
         onAction = viewModel::onAction,
         modifier = modifier,
         onOpenSource = onOpenSource,
+        focusedNotificationId = notificationId,
     )
 }
