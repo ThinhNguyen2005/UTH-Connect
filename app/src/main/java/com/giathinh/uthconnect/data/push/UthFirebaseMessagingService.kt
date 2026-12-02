@@ -16,6 +16,7 @@ import com.giathinh.uthconnect.data.repository.SecureSessionStore
 import com.giathinh.uthconnect.data.repository.SupabaseRestClient
 import com.giathinh.uthconnect.domain.model.NotificationCategory
 import com.giathinh.uthconnect.domain.model.PostNotification
+import com.giathinh.uthconnect.domain.repository.UserNotificationRepository
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
@@ -36,6 +37,8 @@ class UthFirebaseMessagingService : FirebaseMessagingService() {
     @Inject lateinit var pushNotificationCoordinator: PushNotificationCoordinator
 
     @Inject lateinit var localNotificationCache: LocalNotificationCache
+
+    @Inject lateinit var userNotificationRepository: UserNotificationRepository
 
     override fun onNewToken(token: String) {
         tokenRegistrar.onTokenRefreshed(token)
@@ -103,6 +106,7 @@ class UthFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     private fun cachePayload(payload: PushNotificationPayload) {
+        if (payload.notificationId.isBlank()) return
         localNotificationCache.upsertFromPush(
             payload.recipientId,
             PostNotification(
@@ -123,6 +127,9 @@ class UthFirebaseMessagingService : FirebaseMessagingService() {
                 recipientId = payload.recipientId,
             ),
         )
+        if (userNotificationRepository.currentUserId == payload.recipientId) {
+            userNotificationRepository.scheduleUnreadCountRefresh()
+        }
     }
 
     @Suppress("TooGenericExceptionCaught")

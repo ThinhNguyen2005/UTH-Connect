@@ -1018,6 +1018,9 @@
 
     <!-- Push notification inbox and FCM channel -->
     <string name="notification_title">Thông Báo</string>
+    <string name="notification_tab_general">Thông báo chung</string>
+    <string name="notification_tab_personal">Thông báo cá nhân</string>
+    <string name="notification_personal_empty_desc">Các thông báo gửi riêng cho bạn sẽ xuất hiện tại đây.</string>
     <string name="notification_back">Quay lại</string>
     <string name="notification_mark_all_read">Đánh dấu đã đọc tất cả</string>
     <string name="notification_refresh">Làm mới thông báo</string>

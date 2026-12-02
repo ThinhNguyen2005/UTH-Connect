@@ -1001,6 +1001,9 @@
 
     <!-- Push notification inbox and FCM channel -->
     <string name="notification_title">Notifications</string>
+    <string name="notification_tab_general">General</string>
+    <string name="notification_tab_personal">Personal</string>
+    <string name="notification_personal_empty_desc">Notifications sent to you will appear here.</string>
     <string name="notification_back">Back</string>
     <string name="notification_mark_all_read">Mark all as read</string>
     <string name="notification_refresh">Refresh notifications</string>

@@ -1,16 +1,24 @@
 package com.giathinh.uthconnect.presentation.notification
 
+import androidx.compose.runtime.Immutable
 import com.giathinh.uthconnect.domain.model.NotificationCategory
 import com.giathinh.uthconnect.domain.model.PostNotification
 import java.util.Calendar
 
+enum class NotificationTab {
+    GENERAL,
+    PERSONAL,
+}
+
 /**
  * Trạng thái giao diện màn hình Thông Báo (immutable UiState).
  */
+@Immutable
 data class NotificationUiState(
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val isDetailRefreshing: Boolean = false,
+    val selectedTab: NotificationTab = NotificationTab.GENERAL,
     val selectedCategory: NotificationCategory? = null,
     val notifications: List<PostNotification> = emptyList(),
     val readNotificationIds: Set<String> = emptySet(),
@@ -21,6 +29,12 @@ data class NotificationUiState(
     val detail: PostNotification? = null,
     val isDetailLoading: Boolean = false,
 ) {
+    private val tabNotifications: List<PostNotification>
+        get() = notifications.filter { item ->
+            // A delivery recipient alone does not make an inbox copy of a broadcast personal.
+            item.inboxTab() == selectedTab
+        }
+
     /**
      * Danh sách thông báo sau khi lọc theo danh mục đang chọn.
      * Chip "Học tập & TKB" → ACADEMIC + EXAMINATION
@@ -28,21 +42,21 @@ data class NotificationUiState(
      */
     val filteredNotifications: List<PostNotification>
         get() = when (selectedCategory) {
-            null, NotificationCategory.ALL -> notifications
+            null, NotificationCategory.ALL -> tabNotifications
 
             NotificationCategory.ACADEMIC ->
-                notifications.filter {
+                tabNotifications.filter {
                     it.category == NotificationCategory.ACADEMIC ||
                         it.category == NotificationCategory.EXAMINATION
                 }
 
             NotificationCategory.GENERAL ->
-                notifications.filter {
+                tabNotifications.filter {
                     it.category == NotificationCategory.GENERAL ||
                         it.category == NotificationCategory.TUITION
                 }
 
-            else -> notifications.filter { it.category == selectedCategory }
+            else -> tabNotifications.filter { it.category == selectedCategory }
         }
 
     /**
@@ -70,21 +84,21 @@ data class NotificationUiState(
         get() = notifications.count { it.id !in readNotificationIds }
 
     fun countForCategory(category: NotificationCategory?): Int = when (category) {
-        null, NotificationCategory.ALL -> notifications.size
+        null, NotificationCategory.ALL -> tabNotifications.size
 
         NotificationCategory.ACADEMIC ->
-            notifications.count {
+            tabNotifications.count {
                 it.category == NotificationCategory.ACADEMIC ||
                     it.category == NotificationCategory.EXAMINATION
             }
 
         NotificationCategory.GENERAL ->
-            notifications.count {
+            tabNotifications.count {
                 it.category == NotificationCategory.GENERAL ||
                     it.category == NotificationCategory.TUITION
             }
 
-        else -> notifications.count { it.category == category }
+        else -> tabNotifications.count { it.category == category }
     }
 
     private fun isToday(timestampMs: Long): Boolean {
@@ -94,5 +108,14 @@ data class NotificationUiState(
         val tsCal = Calendar.getInstance().apply { timeInMillis = timestampMs }
         return nowCal.get(Calendar.YEAR) == tsCal.get(Calendar.YEAR) &&
             nowCal.get(Calendar.DAY_OF_YEAR) == tsCal.get(Calendar.DAY_OF_YEAR)
+    }
+}
+
+internal fun PostNotification.inboxTab(): NotificationTab {
+    val hasPersonalSource = sourceTable == "notifications" || sourceOriginTable == "notifications"
+    return if (hasPersonalSource && !isCampusWide && recipientId != null) {
+        NotificationTab.PERSONAL
+    } else {
+        NotificationTab.GENERAL
     }
 }

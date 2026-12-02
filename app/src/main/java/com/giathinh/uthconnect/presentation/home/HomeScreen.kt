@@ -111,6 +111,7 @@ fun HomeScreen(
     uiState: HomeUiState,
     onAction: (HomeAction) -> Unit,
     modifier: Modifier = Modifier,
+    unreadNotificationCount: Int = 0,
 ) {
     LazyColumn(
         modifier = modifier
@@ -119,7 +120,7 @@ fun HomeScreen(
     ) {
         item(key = HomeKey.Header) {
             HomeHeader(
-                unreadCount = uiState.unreadCount,
+                unreadCount = unreadNotificationCount,
                 onOpenNotifications = { onAction(HomeAction.OpenNotifications) },
             )
         }
@@ -391,7 +392,7 @@ private fun HomeNotificationButton(
                             color = colors.primary,
                             shape = CircleShape,
                         )
-                        .background(colors.secondary),
+                        .background(UthTheme.extendedColors.danger),
                 )
             }
         }

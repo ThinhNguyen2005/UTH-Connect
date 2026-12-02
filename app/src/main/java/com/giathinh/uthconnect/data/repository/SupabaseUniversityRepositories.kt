@@ -219,6 +219,8 @@ private fun JsonObject.toInboxNotification(): PostNotification = PostNotificatio
     readAt = string("read_at")?.let { Instant.parse(it).toEpochMilli() },
     sourceTable = "notification_inbox",
     recipientId = string("recipient_id"),
+    // Joined source rows replace this default when their audience is known.
+    isCampusWide = true,
     sourceId = string("source_id"),
     sourceOriginTable = string("source_table"),
 )
@@ -361,7 +363,7 @@ class SupabaseNotificationRepository @Inject constructor(
                 ""
             }
             val page = client.table(
-                "notification_inbox?select=id,title,summary,category,author,published_at," +
+                "notification_inbox?select=id,title,summary,content,category,author,published_at," +
                     "source_table,source_id,target_type,target_id,read_at&recipient_id=eq.$userId" +
                     "&order=published_at.desc,id.desc&limit=$NOTIFICATION_INBOX_PAGE_SIZE$cursorFilter",
             ).jsonArray

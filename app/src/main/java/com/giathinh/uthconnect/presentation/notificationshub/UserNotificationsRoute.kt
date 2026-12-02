@@ -7,12 +7,10 @@ import com.giathinh.uthconnect.presentation.notification.NotificationRoute
 @Composable
 fun UserNotificationsRoute(
     onBack: () -> Unit,
-    onOpenDetail: (String) -> Unit,
     onOpenSource: (String, String) -> Unit,
 ) {
     NotificationRoute(
         onBack = onBack,
-        onOpenDetail = onOpenDetail,
         onOpenSource = onOpenSource,
     )
 }

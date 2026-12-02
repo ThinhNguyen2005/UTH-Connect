@@ -111,31 +111,27 @@ class NotificationViewModel @Inject constructor(
                 _uiState.update { it.copy(selectedCategory = action.category) }
             }
 
+            is NotificationAction.SelectTab -> {
+                _uiState.update { it.copy(selectedTab = action.tab, selectedCategory = null) }
+            }
+
             is NotificationAction.MarkAllAsRead -> {
                 val currentState = _uiState.value
                 val ids = currentState.notifications.map { it.id }
                 startReadMutation(ids, markAll = true)
             }
 
-            is NotificationAction.ClickNotification -> {
-                if (action.notificationId in pendingReadIds) {
-                    viewModelScope.launch {
-                        _events.emit(NotificationNavigationEvent.OpenDetail(action.notificationId))
-                    }
-                    return
-                }
-                val ids = listOf(action.notificationId)
-                startReadMutation(ids, markAll = false)
-                viewModelScope.launch {
-                    _events.emit(NotificationNavigationEvent.OpenDetail(action.notificationId))
-                }
-            }
+            is NotificationAction.ClickNotification -> clickNotification(action.notificationId)
 
             is NotificationAction.Refresh -> {
                 loadNotifications(isRefresh = true)
             }
 
-            is NotificationAction.LoadDetail -> loadDetail(action.notificationId)
+            NotificationAction.RetryInbox -> loadNotifications()
+
+            is NotificationAction.LoadDetail -> loadDetail(action)
+
+            NotificationAction.CollapseNotification -> collapseNotification()
 
             is NotificationAction.RefreshDetail -> refreshDetail(action.notificationId)
 
@@ -145,18 +141,25 @@ class NotificationViewModel @Inject constructor(
         }
     }
 
-    private fun dismissNotification(notificationId: String) {
-        if (_uiState.value.notifications.none { it.id == notificationId }) return
-        _uiState.update { state ->
-            state.copy(notifications = state.notifications.filterNot { it.id == notificationId })
+    private fun clickNotification(notificationId: String) {
+        if (notificationId !in pendingReadIds && notificationId != _uiState.value.detailId) {
+            startReadMutation(listOf(notificationId), markAll = false)
         }
+        viewModelScope.launch { _events.emit(NotificationNavigationEvent.OpenDetail(notificationId)) }
+    }
+
+    private fun dismissNotification(notificationId: String) {
+        val expectedUserId = currentAccountId ?: return
+        if (userNotificationRepository.currentUserId != expectedUserId) return
         viewModelScope.launch {
-            notificationRepository.dismissNotification(notificationId).onFailure { error ->
-                _uiState.update { state ->
-                    state.copy(
-                        inboxErrorMessage = error.localizedMessage ?: "Không thể xóa thông báo. Vui lòng thử lại.",
-                    )
-                }
+            val result = notificationRepository.dismissNotification(notificationId)
+            if (userNotificationRepository.currentUserId != expectedUserId) return@launch
+            result.onSuccess {
+                refreshUnreadBadge()
+                if (_uiState.value.detailId == notificationId) collapseNotification()
+            }.onFailure { error ->
+                val message = error.localizedMessage ?: "Không thể xóa thông báo. Vui lòng thử lại."
+                _uiState.update { it.copy(inboxErrorMessage = message) }
             }
         }
     }
@@ -237,24 +240,42 @@ class NotificationViewModel @Inject constructor(
         }
     }
 
-    private fun loadDetail(notificationId: String) {
+    private fun collapseNotification() {
+        detailLoadGeneration++
+        _uiState.update {
+            it.copy(
+                detailId = null,
+                detail = null,
+                isDetailLoading = false,
+                isDetailRefreshing = false,
+                errorMessage = null,
+            )
+        }
+    }
+
+    private fun loadDetail(action: NotificationAction.LoadDetail) {
         if (userNotificationRepository.currentUserId != currentAccountId) {
             loadNotifications()
             return
         }
         val expectedUserId = userNotificationRepository.currentUserId
+        val notificationId = action.notificationId
         val generation = ++detailLoadGeneration
         _uiState.update {
             it.copy(
                 detailId = notificationId,
                 detail = null,
                 isDetailLoading = true,
+                isDetailRefreshing = false,
                 errorMessage = null,
             )
         }
         viewModelScope.launch {
             notificationRepository.getInboxNotification(notificationId).fold(
-                onSuccess = { detail -> handleLoadedDetail(notificationId, expectedUserId, generation, detail) },
+                onSuccess = { detail ->
+                    if (!isCurrentDetailRequest(notificationId, expectedUserId, generation)) return@fold
+                    handleLoadedDetail(action, expectedUserId, detail)
+                },
                 onFailure = { error ->
                     if (!isCurrentDetailRequest(notificationId, expectedUserId, generation)) return@fold
                     _uiState.update { it.copy(isDetailLoading = false, errorMessage = error.localizedMessage) }
@@ -264,15 +285,20 @@ class NotificationViewModel @Inject constructor(
     }
 
     private fun handleLoadedDetail(
-        notificationId: String,
+        action: NotificationAction.LoadDetail,
         expectedUserId: String?,
-        generation: Long,
         detail: PostNotification?,
     ) {
-        if (isCurrentDetailRequest(notificationId, expectedUserId, generation)) {
-            _uiState.update { it.copy(detail = detail, isDetailLoading = false) }
-            if (detail != null) handleDetailReadState(notificationId, expectedUserId)
+        val tab = detail?.inboxTab()?.takeIf { action.selectTab }
+        _uiState.update {
+            it.copy(
+                detail = detail,
+                isDetailLoading = false,
+                selectedTab = tab ?: it.selectedTab,
+                selectedCategory = if (tab == null) it.selectedCategory else null,
+            )
         }
+        if (detail != null && action.markRead) handleDetailReadState(action.notificationId, expectedUserId)
     }
 
     private fun handleDetailReadState(notificationId: String, expectedUserId: String?) {
@@ -396,7 +422,7 @@ class NotificationViewModel @Inject constructor(
             if (userNotificationRepository.currentUserId != expectedUserId) return@launch
             finishReadMutation(ids, version, result, markAll, expectedUserId)
             refreshUnreadBadge()
-            if (markAll && result.isSuccess) loadNotifications(isRefresh = true)
+            if (markAll && result.isSuccess && !uiState.value.isRefreshing) loadNotifications()
         }
     }
 

@@ -13,6 +13,24 @@ class NotificationUiStateTest {
     private val system = notification("system", NotificationCategory.GENERAL)
 
     @Test
+    fun `personal tab only includes notifications targeted to an account`() {
+        val direct = academic.copy(sourceTable = "notifications", recipientId = "student")
+        val targetedInbox = system.copy(sourceOriginTable = "notifications", recipientId = "student")
+        val campusInbox = exam.copy(
+            sourceOriginTable = "notifications",
+            recipientId = "student",
+            isCampusWide = true,
+        )
+        val broadcastEvent = event.copy(sourceOriginTable = "events", recipientId = "student")
+        val state = NotificationUiState(notifications = listOf(direct, targetedInbox, campusInbox, broadcastEvent))
+
+        assertEquals(listOf(campusInbox, broadcastEvent), state.filteredNotifications)
+        val personal = state.copy(selectedTab = NotificationTab.PERSONAL)
+        assertEquals(listOf(direct, targetedInbox), personal.filteredNotifications)
+        assertEquals(2, personal.countForCategory(null))
+    }
+
+    @Test
     fun `study filter includes academic and examination notifications`() {
         val state = NotificationUiState(notifications = listOf(academic, exam, event, system))
 
