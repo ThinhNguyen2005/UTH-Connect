@@ -805,6 +805,7 @@ private fun NotificationContentPreview() {
         category = NotificationCategory.ACTIVITIES,
         author = "UTH Connect",
         publishedAt = System.currentTimeMillis(),
+        sourceTable = "notifications",
         isCampusWide = true,
     )
     PreviewNotificationScreen(NotificationUiState(notifications = listOf(item)))

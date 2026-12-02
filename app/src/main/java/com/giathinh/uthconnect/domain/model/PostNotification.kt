@@ -27,7 +27,25 @@ data class PostNotification(
     val isCampusWide: Boolean = false,
     val sourceId: String? = null,
     val sourceOriginTable: String? = null,
-)
+    val sourceAudience: NotificationAudience? = null,
+) {
+    /** Scope of the source notification, independent of the device recipient. */
+    val inboxAudience: NotificationAudience?
+        get() = when {
+            sourceTable == "notifications" -> {
+                if (recipientId == null) NotificationAudience.GENERAL else NotificationAudience.PERSONAL
+            }
+
+            sourceOriginTable == "events" || sourceOriginTable == "housing_posts" -> NotificationAudience.GENERAL
+
+            else -> sourceAudience
+        }
+}
+
+enum class NotificationAudience {
+    GENERAL,
+    PERSONAL,
+}
 
 enum class NotificationCategory {
     ALL,

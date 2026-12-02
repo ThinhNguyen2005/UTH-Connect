@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.data.repository
 
 import android.app.Application
+import com.giathinh.uthconnect.domain.model.NotificationAudience
 import com.giathinh.uthconnect.domain.model.NotificationCategory
 import com.giathinh.uthconnect.domain.model.PostNotification
 import org.junit.Assert.assertEquals
@@ -27,6 +28,27 @@ class LocalNotificationCacheTest {
         cache.replaceFromServer(userId, emptyList())
 
         assertEquals(listOf(pushItem.id), cache.current(userId).map(PostNotification::id))
+    }
+
+    @Test
+    fun `resolved push replaces a cached copy of the same source notification`() {
+        val cache = LocalNotificationCache(RuntimeEnvironment.getApplication())
+        val userId = UUID.randomUUID().toString()
+        val source = notification("source").copy(sourceTable = "notifications", recipientId = userId)
+        val push = notification("push").copy(recipientId = userId)
+        cache.replaceFromServer(userId, listOf(source))
+        cache.upsertFromPush(userId, push)
+
+        val resolved = push.copy(
+            sourceOriginTable = "notifications",
+            sourceId = source.id,
+            sourceAudience = NotificationAudience.PERSONAL,
+        )
+        cache.replaceFromServerItem(userId, resolved)
+
+        assertEquals(listOf(resolved), cache.current(userId))
+        val reloaded = LocalNotificationCache(RuntimeEnvironment.getApplication()).current(userId).single()
+        assertEquals(NotificationAudience.PERSONAL, reloaded.inboxAudience)
     }
 
     @Test

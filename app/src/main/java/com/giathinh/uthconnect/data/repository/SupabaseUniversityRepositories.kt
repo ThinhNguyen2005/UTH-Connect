@@ -26,7 +26,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -284,11 +283,32 @@ class SupabaseNotificationRepository @Inject constructor(
                 _inboxSyncErrors.value = error.localizedMessage ?: "Không thể đồng bộ thông báo. Vui lòng thử lại."
                 finishInboxSync(rawUserId, syncRequestId)
             }
-            awaitCancellation()
+            resolveCachedPushAudiences(rawUserId)
         } finally {
             finishInboxSync(rawUserId, syncRequestId)
             cacheJob.cancel()
         }
+    }
+
+    private suspend fun resolveCachedPushAudiences(userId: String) {
+        val attemptedIds = mutableSetOf<String>()
+        localCache.observe(userId)
+            .map { items ->
+                items.filter { it.sourceOriginTable == null && it.inboxAudience == null }
+                    .mapTo(mutableSetOf(), PostNotification::id)
+            }
+            .distinctUntilChanged()
+            .collect { unresolvedIds ->
+                attemptedIds.retainAll(unresolvedIds)
+                for (id in unresolvedIds - attemptedIds) {
+                    attemptedIds += id
+                    val result = suspendResult {
+                        check(client.userIdOrNull == userId) { "Phiên đăng nhập đã thay đổi khi tải thông báo" }
+                        loadInboxNotificationFromServer(userId, id)
+                    }
+                    if (result.isFailure) break
+                }
+            }
     }
 
     private fun finishInboxSync(userId: String, requestId: Long) {
@@ -325,6 +345,7 @@ class SupabaseNotificationRepository @Inject constructor(
                     recipientId = inbox.recipientId,
                     sourceId = inbox.sourceId,
                     sourceOriginTable = inbox.sourceOriginTable,
+                    sourceAudience = sourceNotification.inboxAudience,
                 )
             } else {
                 inbox
@@ -652,7 +673,7 @@ class SupabaseNotificationRepository @Inject constructor(
         val rawUserId = uuid(client.userId)
         val cached = localCache.current(rawUserId).firstOrNull { it.id == notificationId }
             ?.takeUnless { localCache.isLocallyDismissed(rawUserId, it) }
-        if (cached != null) {
+        if (cached != null && cached.inboxAudience != null) {
             cachedDetailValidationScope.launch {
                 try {
                     if (client.userIdOrNull == rawUserId && isDismissed(rawUserId, cached)) {
@@ -698,10 +719,12 @@ class SupabaseNotificationRepository @Inject constructor(
                 recipientId = inboxItem.recipientId,
                 sourceId = inboxItem.sourceId,
                 sourceOriginTable = inboxItem.sourceOriginTable,
+                sourceAudience = source.inboxAudience,
             ) ?: inboxItem
         } else {
             inboxItem
         }
+        check(client.userIdOrNull == rawUserId) { "Phiên đăng nhập đã thay đổi khi tải thông báo" }
         return item?.takeIf { candidate ->
             !localCache.isLocallyDismissed(rawUserId, candidate) &&
                 !isDismissed(rawUserId, candidate)

@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.presentation.notification
 
 import androidx.compose.runtime.Immutable
+import com.giathinh.uthconnect.domain.model.NotificationAudience
 import com.giathinh.uthconnect.domain.model.NotificationCategory
 import com.giathinh.uthconnect.domain.model.PostNotification
 import java.util.Calendar
@@ -111,11 +112,8 @@ data class NotificationUiState(
     }
 }
 
-internal fun PostNotification.inboxTab(): NotificationTab {
-    val hasPersonalSource = sourceTable == "notifications" || sourceOriginTable == "notifications"
-    return if (hasPersonalSource && !isCampusWide && recipientId != null) {
-        NotificationTab.PERSONAL
-    } else {
-        NotificationTab.GENERAL
-    }
+internal fun PostNotification.inboxTab(): NotificationTab? = when (inboxAudience) {
+    NotificationAudience.GENERAL -> NotificationTab.GENERAL
+    NotificationAudience.PERSONAL -> NotificationTab.PERSONAL
+    null -> null
 }

@@ -2,6 +2,7 @@ package com.giathinh.uthconnect.data.repository
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.giathinh.uthconnect.domain.model.NotificationAudience
 import com.giathinh.uthconnect.domain.model.NotificationCategory
 import com.giathinh.uthconnect.domain.model.PostNotification
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -180,7 +181,12 @@ class LocalNotificationCache @Inject constructor(
             val freshItem = item.copy(
                 readAt = existing?.readAt?.takeIf { pendingRead || confirmedRead } ?: item.readAt,
             )
-            val updated = (listOf(freshItem) + state.value.filterNot { it.cacheKey() == item.cacheKey() })
+            val replacedKeys = setOfNotNull(
+                item.cacheKey(),
+                item.sourceId?.takeIf { item.sourceOriginTable == "notifications" && item.inboxAudience != null }
+                    ?.let { sourceId -> "notifications:$sourceId" },
+            )
+            val updated = (listOf(freshItem) + state.value.filterNot { it.cacheKey() in replacedKeys })
                 .sortedByDescending(PostNotification::publishedAt)
                 .take(MAX_CACHED_ITEMS)
             publish(userId, state, updated)
@@ -370,6 +376,7 @@ class LocalNotificationCache @Inject constructor(
         put("isCampusWide", isCampusWide)
         put("sourceId", sourceId)
         put("sourceOriginTable", sourceOriginTable)
+        put("sourceAudience", sourceAudience?.name)
     }
 
     private fun JSONObject.toPostNotification() = PostNotification(
@@ -391,6 +398,7 @@ class LocalNotificationCache @Inject constructor(
         isCampusWide = optBoolean("isCampusWide"),
         sourceId = optString("sourceId").takeUnless(String::isBlank),
         sourceOriginTable = optString("sourceOriginTable").takeUnless(String::isBlank),
+        sourceAudience = NotificationAudience.entries.firstOrNull { it.name == optString("sourceAudience") },
     )
 
     private fun PostNotification.cacheKey(): String = "$sourceTable:$id"
