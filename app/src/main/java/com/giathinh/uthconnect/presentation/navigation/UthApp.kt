@@ -3,28 +3,36 @@ package com.giathinh.uthconnect.presentation.navigation
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -34,6 +42,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.UtilityModuleId
 import com.giathinh.uthconnect.presentation.announcement.AnnouncementDetailDestination
@@ -125,33 +134,105 @@ private fun SignedInUthApp(
             destination.hasRoute<BooksDestination>() ||
             destination.hasRoute<LostFoundDestination>()
     } == true
+    val showBottomBar = selectedDestination != null && selectedDestination != UthDestination.SCANNER
+    val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
+    val useFrostedOverlay = showBottomBar && !largeText
+    val backdropLayer = rememberGraphicsLayer()
+    var isBackdropReady by remember { mutableStateOf(false) }
+    var rootWindowOffset by remember { mutableStateOf(Offset.Zero) }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomBarContentPadding = if (useFrostedOverlay) {
+        UthDimens.Size.BottomBarGlassClearance + navBarBottom
+    } else {
+        0.dp
+    }
 
-    Scaffold(
-        contentWindowInsets = if (drawsEdgeToEdgeHeader) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
-        bottomBar = {
-            if (selectedDestination != null && selectedDestination != UthDestination.SCANNER) {
-                UthBottomBar(
-                    selected = selectedDestination,
-                    onSelect = { destination ->
-                        if (destination == UthDestination.SCANNER) {
-                            navController.navigate(ScannerDestination) { launchSingleTop = true }
-                        } else if (destination != selectedDestination) {
-                            navController.navigate(destination.route) {
-                                // Tab cấp 1: lưu/trả trạng thái riêng từng tab, không xếp chồng bản sao.
-                                popUpTo(UthDestination.start.route) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        }
-                    },
+    val navigateToTab: (UthDestination) -> Unit = { destination ->
+        if (destination == UthDestination.SCANNER) {
+            navController.navigate(ScannerDestination) { launchSingleTop = true }
+        } else if (destination != selectedDestination) {
+            navController.navigate(destination.route) {
+                // Tab cấp 1: lưu/trả trạng thái riêng từng tab, không xếp chồng bản sao.
+                popUpTo(UthDestination.start.route) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
+    CompositionLocalProvider(LocalUthBottomBarPadding provides bottomBarContentPadding) {
+        if (showBottomBar && largeText) {
+            val scaffoldInsets = if (drawsEdgeToEdgeHeader) {
+                WindowInsets(0)
+            } else {
+                ScaffoldDefaults.contentWindowInsets
+            }
+            Scaffold(
+                contentWindowInsets = scaffoldInsets,
+                bottomBar = {
+                    UthFrostedBottomBar(
+                        selected = selectedDestination,
+                        onSelect = navigateToTab,
+                        backdropLayer = backdropLayer,
+                        isBackdropReady = isBackdropReady,
+                        rootWindowOffset = { rootWindowOffset },
+                    )
+                },
+            ) { innerPadding ->
+                UthNavHost(
+                    navController = navController,
+                    modifier = Modifier.padding(innerPadding),
                 )
             }
-        },
-    ) { innerPadding ->
-        UthNavHost(
-            navController = navController,
-            modifier = Modifier.padding(innerPadding),
-        )
+        } else {
+            val contentModifier = when {
+                drawsEdgeToEdgeHeader -> Modifier.fillMaxSize()
+                useFrostedOverlay -> Modifier.fillMaxSize().statusBarsPadding()
+                else -> Modifier.fillMaxSize().systemBarsPadding()
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .onGloballyPositioned { rootWindowOffset = it.positionInWindow() },
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (useFrostedOverlay) {
+                                Modifier.drawWithContent {
+                                    backdropLayer.record {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                    drawLayer(backdropLayer)
+                                    if (!isBackdropReady) {
+                                        isBackdropReady = true
+                                    }
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
+                    UthNavHost(
+                        navController = navController,
+                        modifier = contentModifier,
+                    )
+                }
+
+                if (useFrostedOverlay) {
+                    UthFrostedBottomBar(
+                        selected = selectedDestination,
+                        onSelect = navigateToTab,
+                        backdropLayer = backdropLayer,
+                        isBackdropReady = isBackdropReady,
+                        rootWindowOffset = { rootWindowOffset },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -250,53 +331,5 @@ private fun UthNavHost(
         lostFoundGraph(navController)
         booksGraph(navController)
         housingGraph(navController)
-    }
-}
-
-@Composable
-private fun UthBottomBar(
-    selected: UthDestination?,
-    onSelect: (UthDestination) -> Unit,
-) {
-    val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
-    val destinations = UthDestination.entries
-    val scrollState = rememberScrollState()
-    NavigationBar(
-        modifier = if (largeText) {
-            Modifier
-                .horizontalScroll(scrollState)
-                .width(UthDimens.Layout.LargeTextNavigationItemWidth * destinations.size)
-        } else {
-            Modifier
-        },
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = UthDimens.Elevation.BottomBar,
-    ) {
-        destinations.forEach { destination ->
-            val isSelected = destination == selected
-            val isScanner = destination == UthDestination.SCANNER
-            val interactionSource = remember { MutableInteractionSource() }
-            NavigationBarItem(
-                selected = isSelected,
-                onClick = { onSelect(destination) },
-                interactionSource = interactionSource,
-                icon = {
-                    if (isScanner) {
-                        AnimatedQrScannerIcon(interactionSource = interactionSource)
-                    } else {
-                        Icon(
-                            imageVector = destination.icon,
-                            contentDescription = null, // NavigationBarItem đã có label cho TalkBack.
-                        )
-                    }
-                },
-                label = { Text(stringResource(destination.labelRes)) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                ),
-            )
-        }
     }
 }
