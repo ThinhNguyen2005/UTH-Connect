@@ -28,7 +28,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -52,9 +51,11 @@ import com.giathinh.uthconnect.presentation.housing.HousingDetailDestination
 import com.giathinh.uthconnect.presentation.housing.MyListingsDestination
 import com.giathinh.uthconnect.presentation.housing.housingGraph
 import com.giathinh.uthconnect.presentation.incidents.IncidentsDestination
+import com.giathinh.uthconnect.presentation.incidents.incidentsGraph
 import com.giathinh.uthconnect.presentation.lostfound.LostFoundDestination
 import com.giathinh.uthconnect.presentation.lostfound.lostFoundGraph
 import com.giathinh.uthconnect.presentation.notification.NotificationDestination
+import com.giathinh.uthconnect.presentation.notification.NotificationDetailDestination
 import com.giathinh.uthconnect.presentation.notification.notificationGraph
 import com.giathinh.uthconnect.presentation.notificationshub.NotificationBadgeViewModel
 import com.giathinh.uthconnect.presentation.notificationshub.UserNotificationsRoute
@@ -107,7 +108,6 @@ private fun SignedInUthApp(
     onPushNavigationHandled: (String) -> Unit = {},
 ) {
     val badgeViewModel: NotificationBadgeViewModel = hiltViewModel()
-    val unreadNotificationCount by badgeViewModel.unreadCount.collectAsStateWithLifecycle()
     LaunchedEffect(badgeViewModel.currentUserId) { badgeViewModel.onSignedInUserChanged() }
     DisposableEffect(badgeViewModel) {
         onDispose { badgeViewModel.onSignedInSessionEnded() }
@@ -116,7 +116,7 @@ private fun SignedInUthApp(
 
     LaunchedEffect(pushNotificationId) {
         pushNotificationId?.let { id ->
-            navController.navigate(NotificationDestination(notificationId = id))
+            navController.navigate(NotificationDetailDestination(id)) { launchSingleTop = true }
             onPushNavigationHandled(id)
         }
     }
@@ -152,7 +152,6 @@ private fun SignedInUthApp(
     ) { innerPadding ->
         UthNavHost(
             navController = navController,
-            unreadNotificationCount = unreadNotificationCount,
             modifier = Modifier.padding(innerPadding),
         )
     }
@@ -161,7 +160,6 @@ private fun SignedInUthApp(
 @Composable
 private fun UthNavHost(
     navController: NavHostController,
-    unreadNotificationCount: Int,
     modifier: Modifier = Modifier,
 ) {
     NavHost(
@@ -177,12 +175,11 @@ private fun UthNavHost(
         // Screen không được tự cầm repository (README mục 5.2); ViewModel do Hilt cung cấp.
         composable<HomeDestination> {
             HomeRoute(
-                unreadNotificationCount = unreadNotificationCount,
                 onOpenAnnouncement = { announcementId ->
                     navController.navigate(AnnouncementDetailDestination(announcementId))
                 },
                 onOpenNotifications = {
-                    navController.navigate(NotificationDestination(markAllOnOpen = true)) { launchSingleTop = true }
+                    navController.navigate(NotificationDestination)
                 },
                 onOpenEvent = { eventId ->
                     navController.navigate(EventSourceDestination(eventId))
@@ -223,6 +220,8 @@ private fun UthNavHost(
 
                         UtilityModuleId.HOUSING -> navController.navigate(HousingDestination)
 
+                        UtilityModuleId.INCIDENTS -> navController.navigate(IncidentsDestination)
+
                         // Module chưa có graph riêng thì ở lại lưới Tiện ích với badge giai đoạn;
                         // graph của nó do branch feature của module đó thêm (docs/GIT_WORKFLOW.md mục 4).
                         else -> Unit
@@ -239,14 +238,9 @@ private fun UthNavHost(
         }
         composable<UserNotificationsDestination> {
             UserNotificationsRoute(
-                onBack = { navController.popBackStack() },
-                onOpenSource = { type, id ->
-                    when (type) {
-                        "EVENT" -> navController.navigate(EventSourceDestination(id))
-                        "HOUSING" -> navController.navigate(HousingDetailDestination(listingId = id))
-                        "INCIDENT" -> navController.navigate(IncidentsDestination)
-                    }
-                },
+                onOpenHousing = { navController.navigate(MyListingsDestination) },
+                onOpenEvents = { navController.navigate(EventsDestination) },
+                onOpenIncidents = { navController.navigate(IncidentsDestination) },
             )
         }
         attendanceGraph(navController)
@@ -254,11 +248,14 @@ private fun UthNavHost(
         scannerGraph(navController)
         eventsGraph(navController)
 
+        // Graph con của module Thông báo (route Chi tiết). Mỗi module tự khai báo graph của mình;
+        // file này chỉ gọi một dòng, không biết chi tiết bên trong.
         notificationGraph(navController)
         announcementGraph(navController)
         lostFoundGraph(navController)
         booksGraph(navController)
         housingGraph(navController)
+        incidentsGraph(navController)
     }
 }
 

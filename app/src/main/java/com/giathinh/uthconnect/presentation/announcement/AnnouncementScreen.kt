@@ -2,7 +2,6 @@ package com.giathinh.uthconnect.presentation.announcement
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,13 +39,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
@@ -86,7 +83,6 @@ fun AnnouncementScreen(
     onAction: (AnnouncementAction) -> Unit,
     onBack: () -> Unit,
     onShare: () -> Unit,
-    onOpenAttachment: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val detail = uiState.detail
@@ -108,7 +104,7 @@ fun AnnouncementScreen(
                 onRetry = { onAction(AnnouncementAction.Retry) },
             )
 
-            detail != null -> AnnouncementArticle(detail = detail, onOpenAttachment = onOpenAttachment)
+            detail != null -> AnnouncementArticle(detail = detail)
 
             else -> AnnouncementMissing()
         }
@@ -189,7 +185,6 @@ private fun TopBarAction(
 @Composable
 private fun AnnouncementArticle(
     detail: AnnouncementDetail,
-    onOpenAttachment: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -237,7 +232,6 @@ private fun AnnouncementArticle(
             item(key = AnnouncementKey.Attachments) {
                 AnnouncementAttachments(
                     attachments = detail.attachments,
-                    onOpenAttachment = onOpenAttachment,
                     modifier = Modifier.padding(top = UthDimens.Spacing.Xxl),
                 )
             }
@@ -352,21 +346,12 @@ private fun AnnouncementCover(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        if (detail.imageUrl.isNullOrBlank()) {
-            Icon(
-                imageVector = detail.category.icon(),
-                contentDescription = null,
-                tint = colors.primary,
-                modifier = Modifier.size(UthDimens.Size.AvatarLarge),
-            )
-        } else {
-            AsyncImage(
-                model = detail.imageUrl,
-                contentDescription = detail.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+        Icon(
+            imageVector = detail.category.icon(),
+            contentDescription = null,
+            tint = colors.primary,
+            modifier = Modifier.size(UthDimens.Size.AvatarLarge),
+        )
         if (source != null) {
             Text(
                 text = source,
@@ -569,7 +554,6 @@ private fun Contact(block: AnnouncementBlock.Contact, modifier: Modifier = Modif
 @Composable
 private fun AnnouncementAttachments(
     attachments: List<AnnouncementAttachment>,
-    onOpenAttachment: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -579,9 +563,7 @@ private fun AnnouncementAttachments(
         )
         Spacer(Modifier.height(UthDimens.Spacing.Md))
         Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
-            attachments.forEach { attachment ->
-                AttachmentRow(attachment = attachment, onClick = { attachment.url?.let(onOpenAttachment) })
-            }
+            attachments.forEach { attachment -> AttachmentRow(attachment = attachment) }
         }
     }
 }
@@ -592,18 +574,13 @@ private fun AnnouncementAttachments(
  * nút giả.
  */
 @Composable
-private fun AttachmentRow(
-    attachment: AnnouncementAttachment,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun AttachmentRow(attachment: AnnouncementAttachment, modifier: Modifier = Modifier) {
     val extended = UthTheme.extendedColors
     val kindLabel = attachmentKindLabel(attachment.kind)
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (attachment.url != null) Modifier.clickable(onClick = onClick) else Modifier)
             .clip(MaterialTheme.shapes.small)
             .background(extended.surfaceSubtle)
             .padding(UthDimens.Spacing.Md),

@@ -1,16 +1,31 @@
 package com.giathinh.uthconnect.presentation.notificationshub
 
 import androidx.compose.runtime.Composable
-import com.giathinh.uthconnect.presentation.notification.NotificationRoute
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-/** Compatibility route that now opens the same inbox used by home and push navigation. */
 @Composable
 fun UserNotificationsRoute(
-    onBack: () -> Unit,
-    onOpenSource: (String, String) -> Unit,
+    onOpenHousing: () -> Unit,
+    onOpenEvents: () -> Unit,
+    onOpenIncidents: () -> Unit = {},
+    viewModel: UserNotificationsViewModel = hiltViewModel(),
 ) {
-    NotificationRoute(
-        onBack = onBack,
-        onOpenSource = onOpenSource,
-    )
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                UserNotificationsEvent.OpenHousing -> onOpenHousing()
+                UserNotificationsEvent.OpenEvents -> onOpenEvents()
+                UserNotificationsEvent.OpenIncidents -> onOpenIncidents()
+            }
+        }
+    }
+    UserNotificationsScreen(state = state, onAction = viewModel::onAction)
 }

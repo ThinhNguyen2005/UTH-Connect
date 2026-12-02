@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,7 +29,6 @@ fun AnnouncementRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val detail = uiState.detail
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
 
     val chooserTitle = stringResource(R.string.announcement_share_chooser)
     val shareText = detail?.let { loaded ->
@@ -53,7 +51,6 @@ fun AnnouncementRoute(
                 )
             }
         },
-        onOpenAttachment = { url -> runCatching { uriHandler.openUri(url) } },
         modifier = modifier,
     )
 }

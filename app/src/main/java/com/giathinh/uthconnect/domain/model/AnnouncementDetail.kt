@@ -32,8 +32,6 @@ data class AnnouncementDetail(
     val blocks: List<AnnouncementBlock> = emptyList(),
     /** Tài liệu đính kèm; rỗng thì ẩn cả mục "Tài liệu đính kèm". */
     val attachments: List<AnnouncementAttachment> = emptyList(),
-    val imageUrl: String? = null,
-    val attachmentUrl: String? = null,
 ) {
 
     /**
@@ -117,7 +115,6 @@ data class AnnouncementAttachment(
     val fileName: String,
     val sizeLabel: String,
     val kind: AttachmentKind = AttachmentKind.OTHER,
-    val url: String? = null,
 )
 
 /** Loại tệp — quyết định icon và nhãn phụ, không quyết định cách tải. */

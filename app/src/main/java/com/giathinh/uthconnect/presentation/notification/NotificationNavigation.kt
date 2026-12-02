@@ -1,5 +1,3 @@
-@file:Suppress("MatchingDeclarationName")
-
 package com.giathinh.uthconnect.presentation.notification
 
 import androidx.navigation.NavGraphBuilder
@@ -9,16 +7,19 @@ import androidx.navigation.toRoute
 import com.giathinh.uthconnect.presentation.events.EventSourceDestination
 import com.giathinh.uthconnect.presentation.housing.HousingDetailDestination
 import com.giathinh.uthconnect.presentation.incidents.IncidentsDestination
+import com.giathinh.uthconnect.presentation.navigation.ProfileDestination
+import com.giathinh.uthconnect.presentation.navigation.SettingsDestination
 import kotlinx.serialization.Serializable
 
 /**
- * Điểm đến type-safe của màn hình Thông Báo.
+ * Điểm đến type-safe của màn hình Thông Báo (@Serializable object).
  */
 @Serializable
-data class NotificationDestination(
-    val markAllOnOpen: Boolean = false,
-    val notificationId: String? = null,
-)
+object NotificationDestination
+
+/** Type-safe detail destination used both by inbox taps and FCM notification taps. */
+@Serializable
+data class NotificationDetailDestination(val notificationId: String)
 
 /**
  * Graph điều hướng của module Thông Báo.
@@ -26,13 +27,28 @@ data class NotificationDestination(
 fun NavGraphBuilder.notificationGraph(
     navController: NavHostController,
 ) {
-    composable<NotificationDestination> { entry ->
-        val args = entry.toRoute<NotificationDestination>()
+    composable<NotificationDestination> {
         NotificationRoute(
             onBack = { navController.popBackStack() },
+            onOpenSettings = {
+                navController.navigate(SettingsDestination)
+            },
+            onOpenProfile = {
+                navController.navigate(ProfileDestination)
+            },
+            onOpenDetail = { notificationId -> navController.navigate(NotificationDetailDestination(notificationId)) },
             onOpenSource = { type, id -> navController.openNotificationSource(type, id) },
-            markAllOnOpen = args.markAllOnOpen,
+        )
+    }
+    composable<NotificationDetailDestination> { entry ->
+        val args = entry.toRoute<NotificationDetailDestination>()
+        NotificationRoute(
+            onBack = { navController.popBackStack() },
+            onOpenSettings = { navController.navigate(SettingsDestination) },
+            onOpenProfile = { navController.navigate(ProfileDestination) },
+            onOpenDetail = { notificationId -> navController.navigate(NotificationDetailDestination(notificationId)) },
             notificationId = args.notificationId,
+            onOpenSource = { type, id -> navController.openNotificationSource(type, id) },
         )
     }
 }

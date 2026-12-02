@@ -90,8 +90,6 @@ fun EventsScreen(
             }
         }
     }
-    val isFocusedEventMissing = focusedEventId != null && state.events.none { it.id == focusedEventId }
-    val shouldShowMissingFocusedEvent = !state.loading && state.error == null && isFocusedEventMissing
     var editor by remember { mutableStateOf<EventEditorTarget?>(null) }
     var cancelEvent by remember { mutableStateOf<Event?>(null) }
     LaunchedEffect(state.message) {
@@ -169,14 +167,6 @@ fun EventsScreen(
         if (state.loading && state.events.isEmpty()) item { UthContentSkeleton() }
         if (!state.loading && state.events.isEmpty()) {
             item { Text("Chưa có sự kiện được đăng tải.") }
-        }
-        if (shouldShowMissingFocusedEvent) {
-            item {
-                Text(
-                    text = "Sự kiện này không còn tồn tại hoặc đã bị gỡ.",
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
         }
         items(state.events, key = { it.id }) { event ->
             val registered = event.id in state.registeredIds

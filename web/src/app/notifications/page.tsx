@@ -35,8 +35,6 @@ export default function NotificationsListPage() {
       let query = supabaseBrowserClient
         .from("notifications")
         .select("*")
-        .is("user_id", null)
-        .is("recipient_id", null)
         .order("is_pinned", { ascending: false })
         .order("published_at", { ascending: false });
 

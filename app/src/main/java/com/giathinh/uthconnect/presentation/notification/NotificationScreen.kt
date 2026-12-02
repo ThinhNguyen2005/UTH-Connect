@@ -2,20 +2,15 @@
 
 package com.giathinh.uthconnect.presentation.notification
 
-import android.content.ActivityNotFoundException
-import android.content.res.Configuration
-import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,65 +18,51 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
-import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
+import com.giathinh.uthconnect.core.designsystem.theme.SuccessContainerLight
+import com.giathinh.uthconnect.core.designsystem.theme.SuccessOnContainerLight
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
-import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
+import com.giathinh.uthconnect.core.designsystem.theme.UthNavy
+import com.giathinh.uthconnect.core.designsystem.theme.UthNavyContainerLight
+import com.giathinh.uthconnect.core.designsystem.theme.UthOnNavyContainerLight
 import com.giathinh.uthconnect.domain.model.NotificationCategory
 import com.giathinh.uthconnect.domain.model.PostNotification
 import java.util.Date
 import java.util.Locale
-
-private const val NOTIFICATION_IMAGE_ASPECT_RATIO = 16f / 9f
 
 /**
  * Màn hình Thông Báo (Notifications Screen) chuẩn Material 3 & UTH Design System.
@@ -94,118 +75,197 @@ fun NotificationScreen(
     onAction: (NotificationAction) -> Unit,
     modifier: Modifier = Modifier,
     onOpenSource: (String, String) -> Unit = { _, _ -> },
-    focusedNotificationId: String? = null,
 ) {
-    val focusedTab = uiState.notifications.firstOrNull { it.id == focusedNotificationId }?.inboxTab()
-    LaunchedEffect(focusedNotificationId, focusedTab) {
-        if (focusedTab != null && focusedTab != uiState.selectedTab && uiState.detailId == focusedNotificationId) {
-            onAction(NotificationAction.SelectTab(focusedTab))
-        }
-    }
-    val uriHandler = LocalUriHandler.current
-    val context = LocalContext.current
-    val openAttachment: (String) -> Unit = { attachmentUrl ->
-        val uri = Uri.parse(attachmentUrl)
-        val scheme = uri.scheme?.lowercase(Locale.ROOT)
-        if ((scheme != "http" && scheme != "https") || uri.host.isNullOrBlank()) {
-            Toast.makeText(context, R.string.notification_attachment_unavailable, Toast.LENGTH_SHORT).show()
-        } else {
-            try {
-                uriHandler.openUri(uri.toString())
-            } catch (_: ActivityNotFoundException) {
-                Toast.makeText(context, R.string.notification_attachment_unavailable, Toast.LENGTH_SHORT).show()
-            } catch (_: IllegalArgumentException) {
-                Toast.makeText(context, R.string.notification_attachment_unavailable, Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-    Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        NotificationTopBar(onBack = { onAction(NotificationAction.Back) })
-        NotificationTabs(uiState.selectedTab) { onAction(NotificationAction.SelectTab(it)) }
-        NotificationFilterChipsRow(uiState) { onAction(NotificationAction.SelectCategory(it)) }
-        PullToRefreshBox(
-            isRefreshing = uiState.isRefreshing,
-            onRefresh = { onAction(NotificationAction.Refresh) },
-            modifier = Modifier.weight(1f),
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            NotificationTopBar(
+                onBack = { onAction(NotificationAction.Back) },
+                onMarkAllRead = { onAction(NotificationAction.MarkAllAsRead) },
+                onRefresh = {
+                    uiState.detailId?.let { onAction(NotificationAction.LoadDetail(it)) }
+                        ?: onAction(NotificationAction.Refresh)
+                },
+                onOpenSettings = { onAction(NotificationAction.OpenSettings) },
+                onOpenProfile = { onAction(NotificationAction.OpenProfile) },
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
         ) {
-            Column(Modifier.fillMaxSize()) {
-                NotificationInboxMessages(uiState, onAction)
-                when {
-                    uiState.isLoading && uiState.notifications.isEmpty() -> NotificationLoadingState()
+            if (uiState.detailId == null) {
+                // Thanh bộ lọc dạng Chip ngang
+                NotificationFilterChipsRow(
+                    uiState = uiState,
+                    onSelectCategory = { onAction(NotificationAction.SelectCategory(it)) },
+                )
+            }
 
-                    uiState.inboxErrorMessage != null && uiState.notifications.isEmpty() -> {
-                        NotificationErrorState(
-                            message = uiState.inboxErrorMessage,
-                            onRetry = { onAction(NotificationAction.RetryInbox) },
+            if (uiState.detailId != null) {
+                when {
+                    uiState.isDetailLoading -> NotificationLoadingState(detail = true)
+
+                    uiState.detail != null -> {
+                        if (uiState.readMutationFailed) {
+                            NotificationInlineError(
+                                message = stringResource(R.string.notification_read_update_failed),
+                                onRetry = { onAction(NotificationAction.RetryReadMutations) },
+                            )
+                        }
+                        NotificationDetailContent(
+                            item = uiState.detail,
+                            onOpenSource = onOpenSource,
                         )
                     }
 
-                    uiState.filteredNotifications.isEmpty() -> NotificationEmptyState(uiState.selectedTab)
+                    uiState.errorMessage != null -> NotificationErrorState(
+                        message = uiState.errorMessage,
+                        onRetry = { onAction(NotificationAction.LoadDetail(uiState.detailId)) },
+                    )
 
-                    else -> NotificationFeed(
-                        uiState = uiState,
-                        onAction = onAction,
-                        onOpenAttachment = openAttachment,
-                        onOpenSource = onOpenSource,
-                        focusedNotificationId = focusedNotificationId,
+                    else -> NotificationDetailUnavailable(
+                        onRetry = { onAction(NotificationAction.LoadDetail(uiState.detailId)) },
                     )
                 }
+            } else if ((uiState.isLoading || uiState.isRefreshing) && uiState.notifications.isEmpty()) {
+                NotificationLoadingState()
+            } else if (uiState.inboxErrorMessage != null && uiState.notifications.isEmpty()) {
+                if (uiState.readMutationFailed) {
+                    NotificationInlineError(
+                        message = stringResource(R.string.notification_read_update_failed),
+                        onRetry = { onAction(NotificationAction.RetryReadMutations) },
+                    )
+                }
+                NotificationErrorState(
+                    message = uiState.inboxErrorMessage,
+                    onRetry = { onAction(NotificationAction.Refresh) },
+                )
+            } else if (uiState.filteredNotifications.isEmpty()) {
+                if (uiState.readMutationFailed) {
+                    NotificationInlineError(
+                        message = stringResource(R.string.notification_read_update_failed),
+                        onRetry = { onAction(NotificationAction.RetryReadMutations) },
+                    )
+                }
+                if (uiState.inboxErrorMessage != null) {
+                    NotificationInlineError(
+                        message = uiState.inboxErrorMessage,
+                        onRetry = { onAction(NotificationAction.Refresh) },
+                    )
+                }
+                NotificationEmptyState(onRefresh = { onAction(NotificationAction.Refresh) })
+            } else {
+                if (uiState.readMutationFailed) {
+                    NotificationInlineError(
+                        message = stringResource(R.string.notification_read_update_failed),
+                        onRetry = { onAction(NotificationAction.RetryReadMutations) },
+                    )
+                }
+                if (uiState.inboxErrorMessage != null) {
+                    NotificationInlineError(
+                        message = uiState.inboxErrorMessage,
+                        onRetry = { onAction(NotificationAction.Refresh) },
+                    )
+                }
+                NotificationFeed(
+                    uiState = uiState,
+                    onItemClick = { onAction(NotificationAction.ClickNotification(it)) },
+                )
             }
         }
     }
 }
 
-@Composable
-private fun NotificationInboxMessages(uiState: NotificationUiState, onAction: (NotificationAction) -> Unit) {
-    val expandedId = uiState.detailId
-    if (expandedId != null && uiState.errorMessage != null) {
-        NotificationInlineError(
-            message = uiState.errorMessage,
-            onRetry = { onAction(NotificationAction.RefreshDetail(expandedId)) },
-        )
-    }
-    if (uiState.readMutationFailed) {
-        NotificationInlineError(
-            message = stringResource(R.string.notification_read_update_failed),
-            onRetry = { onAction(NotificationAction.RetryReadMutations) },
-        )
-    }
-    if (uiState.inboxErrorMessage != null && uiState.notifications.isNotEmpty()) {
-        NotificationInlineError(
-            message = uiState.inboxErrorMessage,
-            onRetry = { onAction(NotificationAction.RetryInbox) },
-        )
-    }
-}
-
+/**
+ * Top App Bar với nút Quay lại, Tiêu đề, Đánh dấu đã đọc, Cài đặt và Avatar tròn.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NotificationTopBar(onBack: () -> Unit) {
+private fun NotificationTopBar(
+    onBack: () -> Unit,
+    onMarkAllRead: () -> Unit,
+    onRefresh: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenProfile: () -> Unit,
+) {
     TopAppBar(
-        title = { Text(stringResource(R.string.notification_title), style = MaterialTheme.typography.titleLarge) },
+        title = {
+            Text(
+                text = stringResource(R.string.notification_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold,
+            )
+        },
         navigationIcon = {
-            IconButton(onClick = onBack, modifier = Modifier.size(UthDimens.Size.MinTouchTarget)) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
+            ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(R.string.notification_back),
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
         },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-    )
-}
-
-@Composable
-private fun NotificationTabs(selectedTab: NotificationTab, onSelectTab: (NotificationTab) -> Unit) {
-    SecondaryTabRow(selectedTabIndex = selectedTab.ordinal) {
-        NotificationTab.entries.forEach { tab ->
-            val label = when (tab) {
-                NotificationTab.GENERAL -> R.string.notification_tab_general
-                NotificationTab.PERSONAL -> R.string.notification_tab_personal
+        actions = {
+            IconButton(
+                onClick = onRefresh,
+                modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Refresh,
+                    contentDescription = stringResource(R.string.notification_refresh),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Tab(selected = tab == selectedTab, onClick = { onSelectTab(tab) }, text = { Text(stringResource(label)) })
-        }
-    }
+            IconButton(
+                onClick = onMarkAllRead,
+                modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = stringResource(R.string.notification_mark_all_read),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(
+                onClick = onOpenSettings,
+                modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Build,
+                    contentDescription = stringResource(R.string.notification_settings),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // User Avatar Profile Pill
+            Box(
+                modifier = Modifier
+                    .padding(end = UthDimens.Spacing.Sm)
+                    .size(UthDimens.Spacing.Xxl)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .clickable(onClick = onOpenProfile),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Person,
+                    contentDescription = stringResource(R.string.notification_profile),
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(UthDimens.Size.IconInline),
+                )
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+    )
 }
 
 /**
@@ -266,8 +326,8 @@ private fun NotificationFilterChipsRow(
 }
 
 @Composable
-private fun NotificationLoadingState() {
-    UthContentSkeleton(detail = false)
+private fun NotificationLoadingState(detail: Boolean = false) {
+    UthContentSkeleton(detail = detail)
 }
 
 /**
@@ -344,6 +404,67 @@ private fun NotificationInlineError(
     }
 }
 
+@Composable
+private fun NotificationDetailContent(
+    item: PostNotification,
+    onOpenSource: (String, String) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(UthDimens.Spacing.Lg),
+        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+    ) {
+        NotificationCategoryTag(category = item.category, isSuccess = false)
+        Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(
+            text = formatNotificationTime(item.publishedAt),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (item.summary.isNotBlank()) {
+            Text(item.summary, style = MaterialTheme.typography.titleMedium)
+        }
+        Text(item.content, style = MaterialTheme.typography.bodyLarge)
+        val sourceTarget = item.targetType
+            ?.takeIf { it == "EVENT" || it == "HOUSING" }
+            ?.let { type -> item.targetId?.takeIf(String::isNotBlank)?.let { id -> type to id } }
+        if (sourceTarget != null) {
+            Button(onClick = { onOpenSource(sourceTarget.first, sourceTarget.second) }) {
+                Text(stringResource(R.string.notification_open_source))
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationDetailUnavailable(onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(UthDimens.Spacing.Xl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.notification_detail_unavailable),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
+        Button(onClick = onRetry) {
+            Icon(
+                imageVector = Icons.Filled.Refresh,
+                contentDescription = null,
+                modifier = Modifier.size(UthDimens.Size.IconBadge),
+            )
+            Spacer(modifier = Modifier.size(UthDimens.Spacing.Xs))
+            Text(text = stringResource(R.string.notification_retry))
+        }
+    }
+}
+
 /**
  * Filter Chip đơn lẻ chuẩn Material 3 pill shape.
  */
@@ -357,13 +478,8 @@ private fun NotificationFilterChip(
         selected = isSelected,
         onClick = onClick,
         shape = UthDimens.Radius.PillShape,
-        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        contentColor = if (isSelected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        border = androidx.compose.foundation.BorderStroke(UthDimens.Size.Stroke, MaterialTheme.colorScheme.outline),
+        color = if (isSelected) UthNavyContainerLight else MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = if (isSelected) UthOnNavyContainerLight else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.height(UthDimens.Size.ChipHeight),
     ) {
         Row(
@@ -378,7 +494,7 @@ private fun NotificationFilterChip(
                     modifier = Modifier
                         .size(UthDimens.Size.IconBadge)
                         .padding(end = UthDimens.Spacing.Xs),
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = UthNavy,
                 )
             }
             Text(
@@ -396,55 +512,52 @@ private fun NotificationFilterChip(
 @Composable
 private fun NotificationFeed(
     uiState: NotificationUiState,
-    onAction: (NotificationAction) -> Unit,
-    onOpenAttachment: (String) -> Unit,
-    onOpenSource: (String, String) -> Unit,
-    focusedNotificationId: String?,
+    onItemClick: (String) -> Unit,
 ) {
-    val listState = rememberLazyListState()
-    val today = uiState.todayNotifications
-    val previous = uiState.previousNotifications
-    var didScrollToFocus by rememberSaveable(focusedNotificationId) { mutableStateOf(false) }
-    LaunchedEffect(focusedNotificationId, today, previous) {
-        if (focusedNotificationId != null && !didScrollToFocus) {
-            val todayIndex = today.indexOfFirst { it.id == focusedNotificationId }
-            val previousIndex = previous.indexOfFirst { it.id == focusedNotificationId }
-            val index = when {
-                todayIndex >= 0 -> todayIndex + 1
-                previousIndex >= 0 -> previousIndex + 1 + if (today.isEmpty()) 0 else today.size + 1
-                else -> -1
-            }
-            if (index >= 0) {
-                listState.scrollToItem(index)
-                didScrollToFocus = true
-            }
-        }
-    }
-
     LazyColumn(
-        state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Sm),
+        contentPadding = PaddingValues(
+            horizontal = UthDimens.Spacing.Lg,
+            vertical = UthDimens.Spacing.Sm,
+        ),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
     ) {
-        if (today.isNotEmpty()) {
+        // Nhóm 1: Hôm nay
+        if (uiState.todayNotifications.isNotEmpty()) {
             item(key = "header_today") {
                 NotificationSectionHeader(
                     title = stringResource(R.string.notification_section_today),
-                    badgeText = uiState.todayNewCount.takeIf { it > 0 }?.let {
-                        stringResource(R.string.notification_new_count, it)
+                    badgeText = if (uiState.todayNewCount > 0) {
+                        stringResource(R.string.notification_new_count, uiState.todayNewCount)
+                    } else {
+                        null
                     },
                 )
             }
-            items(items = today, key = { "today_${it.id}" }) { item ->
-                NotificationFeedItem(item, uiState, onAction, onOpenAttachment, onOpenSource)
+
+            items(
+                items = uiState.todayNotifications,
+                key = { "today_${it.id}" },
+            ) { item ->
+                val isUnread = item.id !in uiState.readNotificationIds
+                NotificationCardItem(
+                    item = item,
+                    isUnread = isUnread,
+                    onClick = { onItemClick(item.id) },
+                )
             }
         }
-        if (previous.isNotEmpty()) {
+
+        // Nhóm 2: Hôm qua & Trước đó
+        if (uiState.previousNotifications.isNotEmpty()) {
             item(key = "header_previous") {
+                Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
                 NotificationSectionHeader(
                     title = stringResource(R.string.notification_section_previous),
-                    badgeText = if (previous.all { it.id in uiState.readNotificationIds }) {
+                    badgeText = if (uiState.previousNotifications.all {
+                            it.id in uiState.readNotificationIds
+                        }
+                    ) {
                         stringResource(R.string.notification_viewed)
                     } else {
                         null
@@ -452,84 +565,19 @@ private fun NotificationFeed(
                     isMutedBadge = true,
                 )
             }
-            items(items = previous, key = { "prev_${it.id}" }) { item ->
-                NotificationFeedItem(item, uiState, onAction, onOpenAttachment, onOpenSource)
+
+            items(
+                items = uiState.previousNotifications,
+                key = { "prev_${it.id}" },
+            ) { item ->
+                val isUnread = item.id !in uiState.readNotificationIds
+                NotificationCardItem(
+                    item = item,
+                    isUnread = isUnread,
+                    onClick = { onItemClick(item.id) },
+                )
             }
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun NotificationFeedItem(
-    item: PostNotification,
-    uiState: NotificationUiState,
-    onAction: (NotificationAction) -> Unit,
-    onOpenAttachment: (String) -> Unit,
-    onOpenSource: (String, String) -> Unit,
-) {
-    var confirmDismiss by rememberSaveable(item.id) { mutableStateOf(false) }
-    val swipeState = rememberSwipeToDismissBoxState()
-    LaunchedEffect(swipeState.settledValue) {
-        if (swipeState.settledValue == SwipeToDismissBoxValue.EndToStart) {
-            confirmDismiss = true
-            swipeState.snapTo(SwipeToDismissBoxValue.Settled)
-        }
-    }
-    val isExpanded = uiState.detailId == item.id
-    val deleteLabel = stringResource(R.string.notification_delete)
-    SwipeToDismissBox(
-        state = swipeState,
-        enableDismissFromStartToEnd = false,
-        modifier = Modifier
-            .clip(UthDimens.Radius.LgShape)
-            .semantics {
-                customActions = listOf(
-                    CustomAccessibilityAction(deleteLabel) {
-                        confirmDismiss = true
-                        true
-                    },
-                )
-            },
-        backgroundContent = { NotificationSwipeBackground() },
-    ) {
-        NotificationCardItem(
-            item = item,
-            isUnread = item.id !in uiState.readNotificationIds,
-            onClick = { onAction(NotificationAction.ClickNotification(item.id)) },
-            expandedContent = if (isExpanded) {
-                {
-                    NotificationExpandedContent(
-                        item = item,
-                        onOpenAttachment = onOpenAttachment,
-                        onOpenSource = onOpenSource,
-                        onDelete = { confirmDismiss = true },
-                    )
-                }
-            } else {
-                null
-            },
-        )
-    }
-    if (confirmDismiss) {
-        NotificationDeleteDialog(
-            onCancel = { confirmDismiss = false },
-            onConfirm = {
-                confirmDismiss = false
-                onAction(NotificationAction.DismissNotification(item.id))
-            },
-        )
-    }
-}
-
-@Composable
-private fun NotificationSwipeBackground() {
-    Box(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer)
-            .padding(horizontal = UthDimens.Spacing.Xl),
-        contentAlignment = Alignment.CenterEnd,
-    ) {
-        Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
     }
 }
 
@@ -559,12 +607,8 @@ private fun NotificationSectionHeader(
         if (badgeText != null) {
             Surface(
                 shape = UthDimens.Radius.PillShape,
-                color = if (isMutedBadge) Color.Transparent else MaterialTheme.colorScheme.primaryContainer,
-                contentColor = if (isMutedBadge) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                },
+                color = if (isMutedBadge) Color.Transparent else UthNavyContainerLight,
+                contentColor = if (isMutedBadge) MaterialTheme.colorScheme.onSurfaceVariant else UthNavy,
             ) {
                 Text(
                     text = badgeText,
@@ -580,75 +624,106 @@ private fun NotificationSectionHeader(
     }
 }
 
+/**
+ * Thẻ thông báo chi tiết: Icon theo category, Tag phân loại, Thời gian, Dấu chấm chưa đọc, Tiêu đề & Nội dung tóm tắt.
+ */
 @Composable
 private fun NotificationCardItem(
     item: PostNotification,
     isUnread: Boolean,
     onClick: () -> Unit,
-    expandedContent: (@Composable () -> Unit)?,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val accessibilityState = stringResource(if (isUnread) R.string.notification_unread else R.string.notification_read)
+    val isSuccessEvent = item.category == NotificationCategory.ACTIVITIES ||
+        item.title.contains("Check-in", ignoreCase = true)
+    val cardBackground = if (isUnread) {
+        MaterialTheme.colorScheme.surface
+    } else {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+    }
+    val accessibilityState = stringResource(
+        if (isUnread) R.string.notification_unread else R.string.notification_read,
+    )
 
     Surface(
         onClick = onClick,
-        shape = UthDimens.Radius.LgShape,
-        color = if (isUnread) colors.primaryContainer else colors.surface,
+        shape = UthDimens.Radius.MdShape,
+        color = cardBackground,
         border = androidx.compose.foundation.BorderStroke(
             width = UthDimens.Size.Stroke,
-            color = if (isUnread) colors.primary else colors.outline,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isUnread) 0.5f else 0.25f),
         ),
-        modifier = Modifier.fillMaxWidth().semantics { stateDescription = accessibilityState },
+        tonalElevation = if (isUnread) UthDimens.Elevation.Card else UthDimens.Elevation.None,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { stateDescription = accessibilityState },
     ) {
         Row(
-            modifier = Modifier.padding(UthDimens.Spacing.Lg),
+            modifier = Modifier.padding(UthDimens.Spacing.Md),
             horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+            verticalAlignment = Alignment.Top,
         ) {
-            NotificationIconBadge(category = item.category)
+            // Icon container bên trái (36dp)
+            NotificationIconBadge(
+                category = item.category,
+                isSuccess = isSuccessEvent,
+            )
+
+            // Cột nội dung chính
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
             ) {
+                // Hàng tag danh mục và thời gian / chấm xanh chưa đọc
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = item.title,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = colors.onSurface,
-                        fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = if (expandedContent == null) 2 else Int.MAX_VALUE,
-                        overflow = TextOverflow.Ellipsis,
+                    NotificationCategoryTag(
+                        category = item.category,
+                        isSuccess = isSuccessEvent,
                     )
-                    if (isUnread) {
-                        Box(Modifier.size(UthDimens.Size.IndicatorDot).clip(CircleShape).background(colors.primary))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+                    ) {
+                        Text(
+                            text = formatNotificationTime(item.publishedAt),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
+                        // Chấm xanh thông báo chưa đọc
+                        if (isUnread) {
+                            Box(
+                                modifier = Modifier
+                                    .size(UthDimens.Size.IndicatorDot)
+                                    .clip(CircleShape)
+                                    .background(UthNavy),
+                            )
+                        }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(UthDimens.Spacing.Xs))
+
+                // Tiêu đề thông báo
                 Text(
-                    text = formatNotificationTime(item.publishedAt),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
+                    text = item.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                if (item.author.isNotBlank()) {
-                    Text(item.author, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                }
-                if (item.isPinned) {
-                    Text(
-                        text = stringResource(R.string.notification_pinned),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.primary,
-                    )
-                }
-                if (expandedContent != null) {
-                    expandedContent()
-                } else if (item.summary.isNotBlank()) {
+
+                // Nội dung tóm tắt
+                if (item.summary.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(UthDimens.Spacing.Xxs))
                     Text(
                         text = item.summary,
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -658,126 +733,144 @@ private fun NotificationCardItem(
     }
 }
 
-@Composable
-private fun NotificationExpandedContent(
-    item: PostNotification,
-    onOpenAttachment: (String) -> Unit,
-    onOpenSource: (String, String) -> Unit,
-    onDelete: () -> Unit,
-) {
-    val body = item.content.ifBlank { item.summary }
-    if (body.isNotBlank()) Text(body, style = MaterialTheme.typography.bodyMedium)
-    item.imageUrl?.let { imageUrl ->
-        AsyncImage(
-            model = imageUrl,
-            contentDescription = item.title,
-            modifier = Modifier.fillMaxWidth().aspectRatio(NOTIFICATION_IMAGE_ASPECT_RATIO)
-                .clip(UthDimens.Radius.LgShape),
-            contentScale = ContentScale.Crop,
-        )
-    }
-    item.attachmentUrl?.let { attachmentUrl ->
-        TextButton(onClick = { onOpenAttachment(attachmentUrl) }) {
-            Text(stringResource(R.string.notification_open_attachment))
-        }
-    }
-    val targetId = item.targetId
-    val targetType = item.targetType
-    if (!targetId.isNullOrBlank() && (targetType == "EVENT" || targetType == "HOUSING")) {
-        TextButton(onClick = { onOpenSource(targetType, targetId) }) {
-            Text(stringResource(R.string.notification_open_source))
-        }
-    }
-    TextButton(onClick = onDelete) {
-        Text(stringResource(R.string.notification_delete), color = MaterialTheme.colorScheme.error)
-    }
-}
-
-@Composable
-private fun NotificationDeleteDialog(onConfirm: () -> Unit, onCancel: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text(stringResource(R.string.notification_delete_title)) },
-        text = { Text(stringResource(R.string.notification_delete_confirmation)) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(stringResource(R.string.notification_delete), color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onCancel) { Text(stringResource(R.string.notification_cancel)) }
-        },
-    )
-}
-
 /**
  * Icon container vuông mềm (36dp) phân màu theo danh mục thông báo.
  */
 @Composable
 private fun NotificationIconBadge(
     category: NotificationCategory,
+    isSuccess: Boolean,
 ) {
-    val iconVector = when (category) {
-        NotificationCategory.ACADEMIC, NotificationCategory.EXAMINATION,
-        NotificationCategory.ACTIVITIES,
-        -> Icons.Filled.DateRange
+    val bgColor: Color
+    val iconColor: Color
+    val iconVector: ImageVector
 
-        else -> Icons.Filled.Notifications
+    when {
+        isSuccess -> {
+            bgColor = SuccessContainerLight
+            iconColor = SuccessOnContainerLight
+            iconVector = Icons.Filled.CheckCircle
+        }
+
+        category == NotificationCategory.ACADEMIC || category == NotificationCategory.EXAMINATION -> {
+            bgColor = MaterialTheme.colorScheme.surfaceVariant
+            iconColor = MaterialTheme.colorScheme.onSurfaceVariant
+            iconVector = Icons.Filled.DateRange
+        }
+
+        category == NotificationCategory.GENERAL -> {
+            bgColor = MaterialTheme.colorScheme.surfaceVariant
+            iconColor = MaterialTheme.colorScheme.onSurfaceVariant
+            iconVector = Icons.Filled.Notifications
+        }
+
+        else -> {
+            bgColor = MaterialTheme.colorScheme.surfaceVariant
+            iconColor = MaterialTheme.colorScheme.onSurfaceVariant
+            iconVector = Icons.Filled.Notifications
+        }
     }
 
     Box(
         modifier = Modifier
             .size(UthDimens.Size.NotificationIconContainer)
             .clip(UthDimens.Radius.SmShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .background(bgColor),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = iconVector,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = iconColor,
             modifier = Modifier.size(UthDimens.Size.IconInline),
         )
     }
 }
 
+/**
+ * Tag hiển thị tên danh mục/đơn vị (ví dụ: "✓ Sự kiện UTH", "Đào tạo", "Hệ thống").
+ */
 @Composable
-private fun NotificationEmptyState(tab: NotificationTab) {
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
-        item {
-            Box(
-                modifier = Modifier.fillParentMaxSize().padding(UthDimens.Spacing.Xl),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Notifications,
-                        contentDescription = null,
-                        modifier = Modifier.size(UthDimens.Size.AvatarLarge),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    )
-                    Spacer(modifier = Modifier.height(UthDimens.Spacing.Lg))
-                    Text(
-                        text = stringResource(R.string.notification_empty_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
-                    Text(
-                        text = stringResource(
-                            if (tab == NotificationTab.PERSONAL) {
-                                R.string.notification_personal_empty_desc
-                            } else {
-                                R.string.notification_empty_desc
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+private fun NotificationCategoryTag(
+    category: NotificationCategory,
+    isSuccess: Boolean,
+) {
+    val tagText = when (category) {
+        NotificationCategory.ACTIVITIES -> stringResource(R.string.notification_tag_event)
+
+        NotificationCategory.ACADEMIC,
+        NotificationCategory.EXAMINATION,
+        -> stringResource(R.string.notification_tag_academic)
+
+        NotificationCategory.TUITION,
+        NotificationCategory.GENERAL,
+        -> stringResource(R.string.notification_tag_system)
+
+        NotificationCategory.ALL -> stringResource(R.string.notification_tag_generic)
+    }
+
+    val tagBg = if (isSuccess) SuccessContainerLight else MaterialTheme.colorScheme.surfaceVariant
+    val tagColor = if (isSuccess) SuccessOnContainerLight else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Surface(
+        shape = UthDimens.Radius.SmShape,
+        color = tagBg,
+        contentColor = tagColor,
+    ) {
+        Text(
+            text = tagText,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(
+                horizontal = UthDimens.Spacing.Xs,
+                vertical = UthDimens.Spacing.Xxs,
+            ),
+        )
+    }
+}
+
+/**
+ * Màn hình rỗng khi không có thông báo nào.
+ */
+@Composable
+private fun NotificationEmptyState(onRefresh: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(UthDimens.Spacing.Xl),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Notifications,
+                contentDescription = null,
+                modifier = Modifier.size(UthDimens.Size.AvatarLarge),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            )
+            Spacer(modifier = Modifier.height(UthDimens.Spacing.Lg))
+            Text(
+                text = stringResource(R.string.notification_empty_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
+            Text(
+                text = stringResource(R.string.notification_empty_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
+            Button(onClick = onRefresh) {
+                Icon(
+                    imageVector = Icons.Filled.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(UthDimens.Size.IconBadge),
+                )
+                Spacer(modifier = Modifier.size(UthDimens.Spacing.Xs))
+                Text(text = stringResource(R.string.notification_retry))
             }
         }
     }
@@ -791,53 +884,3 @@ private fun formatNotificationTime(timestampMs: Long): String = java.text.DateFo
     java.text.DateFormat.SHORT,
     Locale.getDefault(),
 ).format(Date(timestampMs))
-
-@Preview(name = "Light")
-@Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-@Suppress("UnusedPrivateMember")
-private fun NotificationContentPreview() {
-    val item = PostNotification(
-        id = "preview",
-        title = stringResource(R.string.notification_title),
-        summary = stringResource(R.string.notification_empty_desc),
-        content = "",
-        category = NotificationCategory.ACTIVITIES,
-        author = "UTH Connect",
-        publishedAt = System.currentTimeMillis(),
-        sourceTable = "notifications",
-        isCampusWide = true,
-    )
-    PreviewNotificationScreen(NotificationUiState(notifications = listOf(item)))
-}
-
-@Preview(name = "Light")
-@Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-@Suppress("UnusedPrivateMember")
-private fun NotificationLoadingPreview() {
-    PreviewNotificationScreen(NotificationUiState(isLoading = true))
-}
-
-@Preview(name = "Light")
-@Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-@Suppress("UnusedPrivateMember")
-private fun NotificationEmptyPreview() {
-    PreviewNotificationScreen(NotificationUiState(selectedTab = NotificationTab.PERSONAL))
-}
-
-@Preview(name = "Light")
-@Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-@Suppress("UnusedPrivateMember")
-private fun NotificationErrorPreview() {
-    PreviewNotificationScreen(NotificationUiState(inboxErrorMessage = stringResource(R.string.notification_retry)))
-}
-
-@Composable
-private fun PreviewNotificationScreen(uiState: NotificationUiState) {
-    UthPreview(darkTheme = isSystemInDarkTheme()) {
-        NotificationScreen(uiState = uiState, onAction = {})
-    }
-}

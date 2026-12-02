@@ -1,6 +1,5 @@
 package com.giathinh.uthconnect.presentation.notification
 
-import com.giathinh.uthconnect.domain.model.NotificationAudience
 import com.giathinh.uthconnect.domain.model.NotificationCategory
 import com.giathinh.uthconnect.domain.model.PostNotification
 import org.junit.Assert.assertEquals
@@ -12,56 +11,6 @@ class NotificationUiStateTest {
     private val exam = notification("exam", NotificationCategory.EXAMINATION)
     private val event = notification("event", NotificationCategory.ACTIVITIES)
     private val system = notification("system", NotificationCategory.GENERAL)
-
-    @Test
-    fun `personal tab only includes notifications targeted to an account`() {
-        val direct = academic.copy(sourceTable = "notifications", recipientId = "student")
-        val targetedInbox = system.copy(
-            sourceTable = "notification_inbox",
-            sourceOriginTable = "notifications",
-            recipientId = "student",
-            sourceAudience = NotificationAudience.PERSONAL,
-        )
-        val campusInbox = exam.copy(
-            sourceTable = "notification_inbox",
-            sourceOriginTable = "notifications",
-            isCampusWide = true,
-            recipientId = "student",
-            sourceAudience = NotificationAudience.GENERAL,
-        )
-        val broadcastEvent = event.copy(
-            sourceTable = "notification_inbox",
-            sourceOriginTable = "events",
-            recipientId = "student",
-        )
-        val state = NotificationUiState(notifications = listOf(direct, targetedInbox, campusInbox, broadcastEvent))
-
-        assertEquals(listOf(campusInbox, broadcastEvent), state.filteredNotifications)
-        val personal = state.copy(selectedTab = NotificationTab.PERSONAL)
-        assertEquals(listOf(direct, targetedInbox), personal.filteredNotifications)
-        assertEquals(2, personal.countForCategory(null))
-    }
-
-    @Test
-    fun `push waits for its source instead of flashing in the general tab`() {
-        val push = system.copy(sourceTable = "notification_inbox", recipientId = "student", targetType = "SYSTEM")
-        val unresolvedInbox = push.copy(sourceOriginTable = "notifications", isCampusWide = true)
-        val state = NotificationUiState(
-            notifications = listOf(
-                push,
-                unresolvedInbox.copy(id = "legacy"),
-                unresolvedInbox.copy(id = "older", isCampusWide = false),
-            ),
-        )
-
-        assertTrue(state.filteredNotifications.isEmpty())
-        assertTrue(state.copy(selectedTab = NotificationTab.PERSONAL).filteredNotifications.isEmpty())
-
-        val resolved = unresolvedInbox.copy(isCampusWide = false, sourceAudience = NotificationAudience.PERSONAL)
-        val synced = state.copy(notifications = listOf(resolved))
-        assertTrue(synced.filteredNotifications.isEmpty())
-        assertEquals(listOf(resolved), synced.copy(selectedTab = NotificationTab.PERSONAL).filteredNotifications)
-    }
 
     @Test
     fun `study filter includes academic and examination notifications`() {
@@ -111,6 +60,5 @@ class NotificationUiStateTest {
         category = category,
         author = "UTH Connect",
         publishedAt = 1_577_836_800_000L,
-        sourceTable = "notifications",
     )
 }

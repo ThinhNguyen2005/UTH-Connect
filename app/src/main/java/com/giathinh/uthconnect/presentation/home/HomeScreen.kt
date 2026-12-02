@@ -63,7 +63,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -74,7 +73,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
@@ -111,7 +109,6 @@ fun HomeScreen(
     uiState: HomeUiState,
     onAction: (HomeAction) -> Unit,
     modifier: Modifier = Modifier,
-    unreadNotificationCount: Int = 0,
 ) {
     LazyColumn(
         modifier = modifier
@@ -120,7 +117,7 @@ fun HomeScreen(
     ) {
         item(key = HomeKey.Header) {
             HomeHeader(
-                unreadCount = unreadNotificationCount,
+                unreadCount = uiState.unreadCount,
                 onOpenNotifications = { onAction(HomeAction.OpenNotifications) },
             )
         }
@@ -392,7 +389,7 @@ private fun HomeNotificationButton(
                             color = colors.primary,
                             shape = CircleShape,
                         )
-                        .background(UthTheme.extendedColors.danger),
+                        .background(colors.secondary),
                 )
             }
         }
@@ -1297,16 +1294,7 @@ private fun AnnouncementRow(
             .clickable(role = Role.Button, onClick = onClick)
             .padding(UthDimens.Spacing.Lg),
     ) {
-        if (announcement.imageUrl.isNullOrBlank()) {
-            AnnouncementThumbnail(category = announcement.category)
-        } else {
-            AsyncImage(
-                model = announcement.imageUrl,
-                contentDescription = announcement.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(UthDimens.Size.AvatarLarge).clip(MaterialTheme.shapes.small),
-            )
-        }
+        AnnouncementThumbnail(category = announcement.category)
         Spacer(Modifier.width(UthDimens.Spacing.Md))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

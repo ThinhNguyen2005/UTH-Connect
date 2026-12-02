@@ -2,7 +2,6 @@ package com.giathinh.uthconnect.presentation.notification
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.giathinh.uthconnect.domain.model.PostNotification
 import com.giathinh.uthconnect.domain.repository.NotificationRepository
 import com.giathinh.uthconnect.domain.repository.UserNotificationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -14,7 +13,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -23,11 +21,12 @@ import javax.inject.Inject
 
 sealed interface NotificationNavigationEvent {
     data object Back : NotificationNavigationEvent
+    data object OpenSettings : NotificationNavigationEvent
+    data object OpenProfile : NotificationNavigationEvent
     data class OpenDetail(val notificationId: String) : NotificationNavigationEvent
 }
 
 @HiltViewModel
-@Suppress("TooManyFunctions")
 class NotificationViewModel @Inject constructor(
     private val notificationRepository: NotificationRepository,
     private val userNotificationRepository: UserNotificationRepository,
@@ -44,14 +43,12 @@ class NotificationViewModel @Inject constructor(
     private val readMutationVersions = mutableMapOf<String, Long>()
     private val readMutationPreviousStates = mutableMapOf<Long, Set<String>>()
     private val serverConfirmedReadIds = mutableSetOf<String>()
-    private val readSnapshotsByUser = mutableMapOf<String, Set<String>>()
     private data class CompletedReadMutation(
         val ids: Set<String>,
         val succeeded: Boolean,
     )
     private val completedReadMutations = mutableListOf<CompletedReadMutation>()
     private data class FailedReadMutation(
-        val userId: String,
         val ids: List<String>,
         val markAll: Boolean,
     )
@@ -60,44 +57,8 @@ class NotificationViewModel @Inject constructor(
     private var inboxLoadGeneration = 0L
     private var inboxLoadJob: Job? = null
     private var detailLoadGeneration = 0L
-    private var lastCompletedInboxSyncRequestId = 0L
-    private var currentAccountId: String? = userNotificationRepository.currentUserId
 
     init {
-        viewModelScope.launch {
-            notificationRepository.inboxSyncErrors.collect { message ->
-                _uiState.update {
-                    it.copy(
-                        inboxErrorMessage = message,
-                        isLoading = if (message == null) it.isLoading else false,
-                        isRefreshing = if (message == null) it.isRefreshing else false,
-                    )
-                }
-            }
-        }
-        viewModelScope.launch {
-            notificationRepository.inboxReadSnapshots.collect { snapshot ->
-                readSnapshotsByUser[snapshot.userId] = snapshot.readIds
-                if (snapshot.userId != currentAccountId) return@collect
-                serverConfirmedReadIds.clear()
-                serverConfirmedReadIds += snapshot.readIds
-                clearConfirmedReadFailures()
-                _uiState.update { state ->
-                    state.copy(
-                        readNotificationIds = state.readNotificationIds + snapshot.readIds,
-                        readMutationFailed = failedReadMutations.isNotEmpty(),
-                    )
-                }
-            }
-        }
-        viewModelScope.launch {
-            notificationRepository.inboxSyncStatus.collect { status ->
-                if (status == null || status.userId != currentAccountId || status.isSyncing) return@collect
-                if (status.requestId <= lastCompletedInboxSyncRequestId) return@collect
-                lastCompletedInboxSyncRequestId = status.requestId
-                _uiState.update { it.copy(isLoading = false, isRefreshing = false) }
-            }
-        }
         loadNotifications()
     }
 
@@ -107,12 +68,16 @@ class NotificationViewModel @Inject constructor(
                 viewModelScope.launch { _events.emit(NotificationNavigationEvent.Back) }
             }
 
-            is NotificationAction.SelectCategory -> {
-                _uiState.update { it.copy(selectedCategory = action.category) }
+            is NotificationAction.OpenSettings -> {
+                viewModelScope.launch { _events.emit(NotificationNavigationEvent.OpenSettings) }
             }
 
-            is NotificationAction.SelectTab -> {
-                _uiState.update { it.copy(selectedTab = action.tab, selectedCategory = null) }
+            is NotificationAction.OpenProfile -> {
+                viewModelScope.launch { _events.emit(NotificationNavigationEvent.OpenProfile) }
+            }
+
+            is NotificationAction.SelectCategory -> {
+                _uiState.update { it.copy(selectedCategory = action.category) }
             }
 
             is NotificationAction.MarkAllAsRead -> {
@@ -121,66 +86,31 @@ class NotificationViewModel @Inject constructor(
                 startReadMutation(ids, markAll = true)
             }
 
-            is NotificationAction.ClickNotification -> clickNotification(action.notificationId)
+            is NotificationAction.ClickNotification -> {
+                if (action.notificationId in pendingReadIds) {
+                    viewModelScope.launch {
+                        _events.emit(NotificationNavigationEvent.OpenDetail(action.notificationId))
+                    }
+                    return
+                }
+                val ids = listOf(action.notificationId)
+                startReadMutation(ids, markAll = false)
+                viewModelScope.launch {
+                    _events.emit(NotificationNavigationEvent.OpenDetail(action.notificationId))
+                }
+            }
 
             is NotificationAction.Refresh -> {
                 loadNotifications(isRefresh = true)
             }
 
-            NotificationAction.RetryInbox -> loadNotifications()
-
-            is NotificationAction.LoadDetail -> loadDetail(action)
-
-            NotificationAction.CollapseNotification -> collapseNotification()
-
-            is NotificationAction.RefreshDetail -> refreshDetail(action.notificationId)
+            is NotificationAction.LoadDetail -> loadDetail(action.notificationId)
 
             NotificationAction.RetryReadMutations -> retryFailedReadMutations()
-
-            is NotificationAction.DismissNotification -> dismissNotification(action.notificationId)
         }
     }
 
-    private fun clickNotification(notificationId: String) {
-        if (notificationId !in pendingReadIds && notificationId != _uiState.value.detailId) {
-            startReadMutation(listOf(notificationId), markAll = false)
-        }
-        viewModelScope.launch { _events.emit(NotificationNavigationEvent.OpenDetail(notificationId)) }
-    }
-
-    private fun dismissNotification(notificationId: String) {
-        val expectedUserId = currentAccountId ?: return
-        if (userNotificationRepository.currentUserId != expectedUserId) return
-        viewModelScope.launch {
-            val result = notificationRepository.dismissNotification(notificationId)
-            if (userNotificationRepository.currentUserId != expectedUserId) return@launch
-            result.onSuccess {
-                refreshUnreadBadge()
-                if (_uiState.value.detailId == notificationId) collapseNotification()
-            }.onFailure { error ->
-                val message = error.localizedMessage ?: "Không thể xóa thông báo. Vui lòng thử lại."
-                _uiState.update { it.copy(inboxErrorMessage = message) }
-            }
-        }
-    }
-
-    @Suppress("LongMethod")
     private fun loadNotifications(isRefresh: Boolean = false) {
-        val latestAccountId = userNotificationRepository.currentUserId
-        if (latestAccountId != currentAccountId) {
-            currentAccountId = latestAccountId
-            pendingReadIds.clear()
-            readMutationVersions.clear()
-            readMutationPreviousStates.clear()
-            serverConfirmedReadIds.clear()
-            serverConfirmedReadIds += readSnapshotsByUser[latestAccountId].orEmpty()
-            completedReadMutations.clear()
-            failedReadMutations.clear()
-            _uiState.value = NotificationUiState(
-                isLoading = true,
-                readNotificationIds = serverConfirmedReadIds.toSet(),
-            )
-        }
         val generation = ++inboxLoadGeneration
         inboxLoadJob?.cancel()
         val requestReadVersion = nextReadMutationVersion
@@ -200,12 +130,17 @@ class NotificationViewModel @Inject constructor(
                 }
                 .collect { list ->
                     if (generation != inboxLoadGeneration) return@collect
+                    val serverReadIds = list
+                        .filter { item -> item.readAt != null }
+                        .map { item -> item.id }
+                        .toSet()
+                    clearServerConfirmedReadFailures(serverReadIds)
                     _uiState.update {
                         val completedAfterStart = completedReadMutations.drop(completedMutationsAtStart)
                         val readIds = if (
                             requestReadVersion == nextReadMutationVersion && completedAfterStart.isEmpty()
                         ) {
-                            serverConfirmedReadIds
+                            serverReadIds + serverConfirmedReadIds
                         } else {
                             // Keep optimistic mutations created after this GET started;
                             // an older response must not erase a newer read action.
@@ -216,172 +151,77 @@ class NotificationViewModel @Inject constructor(
                                 }
                             }
                             latestMutationById.entries.fold(
-                                it.readNotificationIds + serverConfirmedReadIds,
+                                it.readNotificationIds + serverReadIds + serverConfirmedReadIds,
                             ) { ids, (id, succeeded) ->
-                                val isConfirmedRead = id in serverConfirmedReadIds
+                                val isConfirmedRead = id in serverReadIds || id in serverConfirmedReadIds
                                 if (succeeded || isConfirmedRead) ids + id else ids - id
                             }
                         }
                         it.copy(
                             isLoading = false,
+                            isRefreshing = false,
                             notifications = list,
                             readNotificationIds = readIds + pendingReadIds,
                             readMutationFailed = failedReadMutations.isNotEmpty(),
+                            inboxErrorMessage = null,
                         )
                     }
                 }
         }
     }
 
-    private fun clearConfirmedReadFailures() {
+    private fun clearServerConfirmedReadFailures(serverReadIds: Set<String>) {
+        serverConfirmedReadIds += serverReadIds
         failedReadMutations.entries.removeIf { (_, mutation) ->
-            !mutation.markAll && mutation.userId == currentAccountId && mutation.ids.isNotEmpty() &&
+            !mutation.markAll && mutation.ids.isNotEmpty() &&
                 mutation.ids.all { it in serverConfirmedReadIds }
         }
     }
 
-    private fun collapseNotification() {
-        detailLoadGeneration++
-        _uiState.update {
-            it.copy(
-                detailId = null,
-                detail = null,
-                isDetailLoading = false,
-                isDetailRefreshing = false,
-                errorMessage = null,
-            )
-        }
-    }
-
-    private fun loadDetail(action: NotificationAction.LoadDetail) {
-        if (userNotificationRepository.currentUserId != currentAccountId) {
-            loadNotifications()
-            return
-        }
-        val expectedUserId = userNotificationRepository.currentUserId
-        val notificationId = action.notificationId
+    private fun loadDetail(notificationId: String) {
         val generation = ++detailLoadGeneration
         _uiState.update {
             it.copy(
                 detailId = notificationId,
                 detail = null,
                 isDetailLoading = true,
-                isDetailRefreshing = false,
                 errorMessage = null,
             )
         }
         viewModelScope.launch {
             notificationRepository.getInboxNotification(notificationId).fold(
                 onSuccess = { detail ->
-                    if (!isCurrentDetailRequest(notificationId, expectedUserId, generation)) return@fold
-                    handleLoadedDetail(action, expectedUserId, detail)
-                },
-                onFailure = { error ->
-                    if (!isCurrentDetailRequest(notificationId, expectedUserId, generation)) return@fold
-                    _uiState.update { it.copy(isDetailLoading = false, errorMessage = error.localizedMessage) }
-                },
-            )
-        }
-    }
-
-    private fun handleLoadedDetail(
-        action: NotificationAction.LoadDetail,
-        expectedUserId: String?,
-        detail: PostNotification?,
-    ) {
-        val tab = detail?.inboxTab()?.takeIf { action.selectTab }
-        _uiState.update {
-            it.copy(
-                detail = detail,
-                isDetailLoading = false,
-                selectedTab = tab ?: it.selectedTab,
-                selectedCategory = if (tab == null) it.selectedCategory else null,
-            )
-        }
-        if (detail != null && action.markRead) handleDetailReadState(action.notificationId, expectedUserId)
-    }
-
-    private fun handleDetailReadState(notificationId: String, expectedUserId: String?) {
-        if (notificationId in serverConfirmedReadIds) {
-            _uiState.update {
-                it.copy(
-                    readNotificationIds = it.readNotificationIds + notificationId,
-                    readMutationFailed = failedReadMutations.isNotEmpty(),
-                )
-            }
-        } else {
-            expectedUserId?.let { userId -> markDetailRead(notificationId, userId) }
-        }
-    }
-
-    private fun markDetailRead(notificationId: String, userId: String) {
-        val version = markReadOptimistically(listOf(notificationId))
-        viewModelScope.launch {
-            val result = readMutationMutex.withLock {
-                if (userNotificationRepository.currentUserId != userId) {
-                    Result.failure(IllegalStateException("Supabase session changed"))
-                } else {
-                    notificationRepository.markInboxNotificationRead(notificationId, userId)
-                }
-            }
-            if (userNotificationRepository.currentUserId != userId) return@launch
-            finishReadMutation(listOf(notificationId), version, result, markAll = false, userId = userId)
-            refreshUnreadBadge()
-        }
-    }
-
-    private fun isCurrentDetailRequest(
-        notificationId: String,
-        userId: String?,
-        generation: Long,
-    ): Boolean = generation == detailLoadGeneration &&
-        _uiState.value.detailId == notificationId &&
-        userId == userNotificationRepository.currentUserId
-
-    private fun refreshDetail(notificationId: String) {
-        if (_uiState.value.detailId != notificationId) return
-        if (userNotificationRepository.currentUserId != currentAccountId) {
-            loadNotifications()
-            return
-        }
-        val expectedUserId = userNotificationRepository.currentUserId
-        val generation = ++detailLoadGeneration
-        _uiState.update { it.copy(isDetailRefreshing = true, errorMessage = null) }
-        viewModelScope.launch {
-            notificationRepository.refreshInboxNotification(notificationId).fold(
-                onSuccess = { detail ->
-                    if (!isCurrentDetailRequest(notificationId, expectedUserId, generation)) return@fold
-                    if (detail == null) {
-                        _uiState.update {
-                            it.copy(
-                                detail = null,
-                                isDetailRefreshing = false,
-                                errorMessage = "Thông báo này không còn khả dụng trên máy chủ.",
-                            )
-                        }
-                    } else {
+                    if (generation != detailLoadGeneration || _uiState.value.detailId != notificationId) return@fold
+                    _uiState.update { it.copy(detail = detail, isDetailLoading = false) }
+                    if (detail != null) {
                         if (detail.readAt != null) {
-                            serverConfirmedReadIds += notificationId
-                            clearConfirmedReadFailures()
-                        }
-                        _uiState.update {
-                            it.copy(
-                                detail = detail,
-                                isDetailRefreshing = false,
-                                errorMessage = null,
-                                readNotificationIds = if (detail.readAt != null) {
-                                    it.readNotificationIds + notificationId
-                                } else {
-                                    it.readNotificationIds
-                                },
-                                readMutationFailed = failedReadMutations.isNotEmpty(),
-                            )
+                            clearServerConfirmedReadFailures(setOf(notificationId))
+                            _uiState.update {
+                                it.copy(
+                                    readNotificationIds = it.readNotificationIds + notificationId,
+                                    readMutationFailed = failedReadMutations.isNotEmpty(),
+                                )
+                            }
+                        } else {
+                            val version = markReadOptimistically(listOf(notificationId))
+                            viewModelScope.launch {
+                                val result = readMutationMutex.withLock {
+                                    notificationRepository.markInboxNotificationRead(notificationId)
+                                }
+                                finishReadMutation(
+                                    listOf(notificationId),
+                                    version,
+                                    result,
+                                    markAll = false,
+                                )
+                                refreshUnreadBadge()
+                            }
                         }
                     }
                 },
                 onFailure = { error ->
-                    if (!isCurrentDetailRequest(notificationId, expectedUserId, generation)) return@fold
-                    _uiState.update { it.copy(isDetailRefreshing = false, errorMessage = error.localizedMessage) }
+                    if (generation != detailLoadGeneration || _uiState.value.detailId != notificationId) return@fold
+                    _uiState.update { it.copy(isDetailLoading = false, errorMessage = error.localizedMessage) }
                 },
             )
         }
@@ -402,37 +242,26 @@ class NotificationViewModel @Inject constructor(
     }
 
     private fun startReadMutation(ids: List<String>, markAll: Boolean) {
-        val expectedUserId = userNotificationRepository.currentUserId ?: return
-        if (expectedUserId != currentAccountId) {
-            loadNotifications()
-            return
-        }
         val version = markReadOptimistically(ids)
         viewModelScope.launch {
             val result = readMutationMutex.withLock {
-                if (userNotificationRepository.currentUserId != expectedUserId) {
-                    return@withLock Result.failure(IllegalStateException("Supabase session changed"))
-                }
                 if (markAll) {
-                    notificationRepository.markAllInboxNotificationsRead(expectedUserId)
+                    notificationRepository.markAllInboxNotificationsRead()
                 } else {
-                    notificationRepository.markInboxNotificationRead(ids.single(), expectedUserId)
+                    notificationRepository.markInboxNotificationRead(ids.single())
                 }
             }
-            if (userNotificationRepository.currentUserId != expectedUserId) return@launch
-            finishReadMutation(ids, version, result, markAll, expectedUserId)
+            finishReadMutation(ids, version, result, markAll)
             refreshUnreadBadge()
-            if (markAll && result.isSuccess && !uiState.value.isRefreshing) loadNotifications()
+            if (markAll && result.isSuccess) loadNotifications(isRefresh = true)
         }
     }
 
     private fun retryFailedReadMutations() {
-        val userId = userNotificationRepository.currentUserId ?: return
         val failed = failedReadMutations.values.toList()
         failedReadMutations.clear()
         _uiState.update { it.copy(readMutationFailed = false) }
-        failed.filter { it.userId == userId }
-            .forEach { mutation -> startReadMutation(mutation.ids, mutation.markAll) }
+        failed.forEach { mutation -> startReadMutation(mutation.ids, mutation.markAll) }
     }
 
     private fun refreshUnreadBadge() {
@@ -444,13 +273,12 @@ class NotificationViewModel @Inject constructor(
         version: Long,
         result: Result<Unit>,
         markAll: Boolean,
-        userId: String,
     ) {
         val succeeded = result.isSuccess
         val ownedIds = ids.filter { readMutationVersions[it] == version }
         if (succeeded) serverConfirmedReadIds += ids
         failedReadMutations.entries.removeIf { (_, mutation) ->
-            (succeeded && markAll && mutation.markAll && mutation.userId == userId) ||
+            (succeeded && markAll && mutation.markAll) ||
                 (
                     !mutation.markAll && mutation.ids.isNotEmpty() &&
                         mutation.ids.all { it in serverConfirmedReadIds }
@@ -489,10 +317,9 @@ class NotificationViewModel @Inject constructor(
         ownsIds: Boolean,
     ) {
         if (succeeded || (!markAll && !ownsIds)) return
-        val userId = currentAccountId ?: return
         val unconfirmedIds = ids.filterNot { it in serverConfirmedReadIds }
         if (markAll || unconfirmedIds.isNotEmpty()) {
-            failedReadMutations[version] = FailedReadMutation(userId, unconfirmedIds, markAll)
+            failedReadMutations[version] = FailedReadMutation(unconfirmedIds, markAll)
         } else {
             failedReadMutations.remove(version)
         }

@@ -47,5 +47,4 @@ data class Announcement(
     val source: String? = null,
     /** Chưa đọc — UI đánh dấu bằng badge "Mới", không chỉ bằng màu. */
     val isUnread: Boolean = false,
-    val imageUrl: String? = null,
 )

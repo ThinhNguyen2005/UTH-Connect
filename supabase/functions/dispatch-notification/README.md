@@ -6,7 +6,7 @@ Android FCM tokens now and stores a `WEB` platform value for later web clients.
 
 ## Deploy
 
-1. Ensure these notification migrations are applied, in order:
+1. Apply all migrations, in order:
    - `supabase/migrations/20261108000000_push_notification_inbox.sql`
    - `supabase/migrations/20261114000000_notification_push_cursor.sql`
    - `supabase/migrations/20261114010000_sync_housing_and_notifications_contract.sql`
@@ -23,9 +23,6 @@ Android FCM tokens now and stores a `WEB` platform value for later web clients.
    - `supabase/migrations/20261123000000_transactional_notification_dispatch_outbox.sql`
    - `supabase/migrations/20261124000000_notification_push_delivery_progress.sql`
    - `supabase/migrations/20261125000000_notification_push_retry_device.sql`
-   - `supabase/migrations/20261126000000_user_notifications_hub_rls.sql`
-   - `supabase/migrations/20261128000000_personal_notification_hub_count_and_read_sync.sql`
-   - `supabase/migrations/20261128140913_user_notification_dismissals.sql`
 2. Deploy the function with `supabase functions deploy dispatch-notification`.
 3. Store these values in Supabase Vault before the first scheduler run. While either value is missing, the scheduler logs a warning and skips the run:
    - `SUPABASE_FUNCTIONS_URL`: `https://<project-ref>.supabase.co/functions/v1`
