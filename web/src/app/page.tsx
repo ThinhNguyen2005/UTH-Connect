@@ -63,7 +63,11 @@ export default function PortalHomePage() {
       const [{ count: evtCount }, { count: notifCount }, { count: hCount }] =
         await Promise.all([
           supabaseBrowserClient.from("events").select("*", { count: "exact", head: true }),
-          supabaseBrowserClient.from("notifications").select("*", { count: "exact", head: true }),
+          supabaseBrowserClient
+            .from("notifications")
+            .select("*", { count: "exact", head: true })
+            .is("user_id", null)
+            .is("recipient_id", null),
           supabaseBrowserClient.from("housing_posts").select("*", { count: "exact", head: true }),
         ]);
 
@@ -78,6 +82,8 @@ export default function PortalHomePage() {
       const { data: notifData } = await supabaseBrowserClient
         .from("notifications")
         .select("id, title, category, published_at, is_pinned")
+        .is("user_id", null)
+        .is("recipient_id", null)
         .order("is_pinned", { ascending: false })
         .order("published_at", { ascending: false })
         .limit(4);
