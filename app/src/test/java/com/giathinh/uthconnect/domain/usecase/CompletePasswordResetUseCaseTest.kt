@@ -51,7 +51,7 @@ class CompletePasswordResetUseCaseTest {
         val result = useCase("student@ut.edu.vn", "123456", "StrongPassword123!", "DifferentPassword123!")
         assertTrue(result is CompletePasswordResetOutcome.InvalidForm)
         val form = result as CompletePasswordResetOutcome.InvalidForm
-        assertEquals("Mật khẩu xác nhận không khớp", form.confirmError)
+        assertEquals(PasswordResetFormError.Mismatch, form.error)
     }
 
     @Test
@@ -75,7 +75,7 @@ class CompletePasswordResetUseCaseTest {
             "StrongPassword123!",
             "StrongPassword123!",
         )
-        assertTrue(result is CompletePasswordResetOutcome.Failure)
+        assertEquals(CompletePasswordResetOutcome.InvalidOtp, result)
         assertTrue(!called)
     }
 

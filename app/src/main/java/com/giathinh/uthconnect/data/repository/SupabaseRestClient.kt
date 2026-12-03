@@ -25,6 +25,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -197,12 +198,7 @@ class SupabaseRestClient @Inject constructor() {
         ).jsonObject
         val recoveryAccessToken = verified["access_token"]?.jsonPrimitive?.content
             ?: error("Supabase recovery verification did not return a session")
-        send(
-            "/auth/v1/user",
-            "PUT",
-            buildJsonObject { put("password", password) },
-            bearer = recoveryAccessToken,
-        )
+        resetPasswordWithToken(recoveryAccessToken, password)
     }
 
     /** Updates the user's password using a recovery access token obtained via deep link. */
@@ -213,6 +209,18 @@ class SupabaseRestClient @Inject constructor() {
             buildJsonObject { put("password", password) },
             bearer = recoveryAccessToken,
         )
+        try {
+            send(
+                "/auth/v1/logout?scope=local",
+                "POST",
+                bearer = recoveryAccessToken,
+                deadlineNanos = System.nanoTime() + 5_000 * NANOS_PER_MILLISECOND,
+            )
+        } catch (_: SupabaseHttpException) {
+            android.util.Log.w("SupabaseRestClient", "Unable to revoke the recovery session")
+        } catch (_: IOException) {
+            android.util.Log.w("SupabaseRestClient", "Recovery session revocation could not reach the server")
+        }
     }
 
     /** Verifies a token hash from email link (recovery or signup) and returns access token if present. */

@@ -47,14 +47,18 @@ export default function LoginPage() {
         setErrorMessage("Liên kết xác thực hoặc đặt lại mật khẩu đã hết hạn. Vui lòng gửi lại yêu cầu.");
       } else if (err === "auth_callback_failed") {
         setErrorMessage("Đăng nhập Google không thành công hoặc phiên làm việc đã hết hạn.");
+      } else if (err === "domain_restriction") {
+        setErrorMessage("Chỉ chấp nhận email của trường @ut.edu.vn hoặc @uth.edu.vn.");
       } else if (errDesc) {
-        setErrorMessage(decodeURIComponent(errDesc));
+        setErrorMessage(errDesc);
       } else if (err) {
-        setErrorMessage(decodeURIComponent(err));
+        setErrorMessage(err);
       }
 
       if (verified === "true") {
         setSuccessMessage("Xác thực email thành công! Bạn có thể đăng nhập ngay bây giờ.");
+      } else if (msg === "password_reset") {
+        setSuccessMessage("Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.");
       } else if (msg === "check_email") {
         setSuccessMessage("Đăng ký thành công! Vui lòng kiểm tra email trường để xác nhận tài khoản.");
       }

@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.data.repository
 
+import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.repository.AuthRepository
 import com.giathinh.uthconnect.domain.repository.DomainRestrictionException
@@ -17,6 +18,11 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import javax.inject.Inject
 import javax.inject.Singleton
+
+internal fun passwordRecoveryRedirect(origin: String = BuildConfig.WEB_BASE_URL): String {
+    val baseUrl = origin.trimEnd('/')
+    return "$baseUrl/auth/callback?next=/reset-password"
+}
 
 @Singleton
 class SupabaseAuthRepository @Inject constructor(
@@ -140,7 +146,7 @@ class SupabaseAuthRepository @Inject constructor(
     override suspend fun sendPasswordReset(email: String): Result<Unit> = suspendResult {
         client.recoverPassword(
             email = email,
-            redirectTo = "https://uth-connect-web-git-main-nguyenthinhk52005-5982.vercel.app/reset-password",
+            redirectTo = passwordRecoveryRedirect(),
         )
     }
 

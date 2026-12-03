@@ -1,5 +1,14 @@
 import { AuthProvider } from "@refinedev/core";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import {
+  hasVerifiedStudentId,
+  invalidIdentifierMessage,
+  isUniversityEmail,
+  normalizeAndValidateUthIdentifier,
+  profileUnavailableMessage,
+  verificationPath,
+  verificationRetryPath,
+} from "@/utils/uth-auth";
 
 export type AppUserRole = "admin" | "lecturer" | "organizer" | "student";
 
@@ -11,6 +20,23 @@ export interface AppUserIdentity {
   role: AppUserRole;
   studentId?: string | null;
   studentIdVerified?: boolean;
+}
+
+async function loadLiveProfile(userId: string) {
+  const { data, error } = await supabaseBrowserClient.from("profiles")
+    .select("display_name, avatar_url, role, student_id, student_id_verified")
+    .eq("id", userId).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+async function getUniversityUser() {
+  const { data: { user }, error } = await supabaseBrowserClient.auth.getUser();
+  return !error && user && isUniversityEmail(user.email) ? user : null;
+}
+
+function liveRole(role: string | undefined): AppUserRole {
+  return role === "admin" || role === "organizer" || role === "lecturer" ? role : "student";
 }
 
 export const authProvider: AuthProvider = {
@@ -48,9 +74,9 @@ export const authProvider: AuthProvider = {
         };
       }
 
-      let normalizedEmail = email.trim();
-      if (!normalizedEmail.includes("@")) {
-        normalizedEmail = `${normalizedEmail}@ut.edu.vn`;
+      const normalizedEmail = normalizeAndValidateUthIdentifier(email);
+      if (!normalizedEmail) {
+        return { success: false, error: { name: "ValidationError", message: invalidIdentifierMessage } };
       }
 
       const { data, error } = await supabaseBrowserClient.auth.signInWithPassword({
@@ -75,10 +101,11 @@ export const authProvider: AuthProvider = {
       }
 
       if (data?.user) {
-        const role = data.user.app_metadata?.role;
+        const profile = await loadLiveProfile(data.user.id);
+        const role = liveRole(profile?.role);
         return {
           success: true,
-          redirectTo: role === "admin" ? "/admin" : "/",
+          redirectTo: hasVerifiedStudentId(profile) ? (role === "admin" ? "/admin" : "/") : verificationPath,
         };
       }
     } catch (error: any) {
@@ -120,16 +147,14 @@ export const authProvider: AuthProvider = {
         };
       }
 
-      let normalizedEmail = email.trim();
-      if (!normalizedEmail.includes("@")) {
-        normalizedEmail = `${normalizedEmail}@ut.edu.vn`;
+      const normalizedEmail = normalizeAndValidateUthIdentifier(email);
+      if (!normalizedEmail) {
+        return { success: false, error: { name: "ValidationError", message: invalidIdentifierMessage } };
       }
 
       const derivedStudentId =
         studentId?.trim() ||
-        (normalizedEmail.endsWith("@ut.edu.vn")
-          ? normalizedEmail.replace("@ut.edu.vn", "")
-          : null);
+        (/^[0-9]{8,12}@/.test(normalizedEmail) ? normalizedEmail.split("@")[0] : null);
 
       const { data, error } = await supabaseBrowserClient.auth.signUp({
         email: normalizedEmail,
@@ -168,10 +193,14 @@ export const authProvider: AuthProvider = {
       }
 
       if (data?.session) {
-        return {
-          success: true,
-          redirectTo: "/",
-        };
+        let redirectTo = verificationPath;
+        try {
+          const profile = await loadLiveProfile(data.session.user.id);
+          if (hasVerifiedStudentId(profile)) redirectTo = "/";
+        } catch {
+          redirectTo = verificationRetryPath;
+        }
+        return { success: true, redirectTo };
       }
 
       return {
@@ -200,22 +229,23 @@ export const authProvider: AuthProvider = {
 
   check: async () => {
     try {
-      const { data } = await supabaseBrowserClient.auth.getSession();
-      const session = data?.session;
-
-      if (!session) {
+      const user = await getUniversityUser();
+      if (!user) {
         return {
           authenticated: false,
           logout: true,
           redirectTo: "/login",
         };
       }
+      if (!hasVerifiedStudentId(await loadLiveProfile(user.id))) {
+        return { authenticated: false, redirectTo: verificationPath };
+      }
       return { authenticated: true };
     } catch {
       return {
         authenticated: false,
-        logout: true,
-        redirectTo: "/login",
+        redirectTo: verificationRetryPath,
+        error: new Error(profileUnavailableMessage),
       };
     }
   },
@@ -232,36 +262,17 @@ export const authProvider: AuthProvider = {
   },
 
   getPermissions: async (): Promise<AppUserRole | null> => {
-    const { data } = await supabaseBrowserClient.auth.getSession();
-    const session = data?.session;
-    if (!session?.user) return null;
-
-    const appRole = session.user.app_metadata?.role as AppUserRole | undefined;
-    if (appRole) return appRole;
-
-    const { data: profile } = await supabaseBrowserClient
-      .from("profiles")
-      .select("role")
-      .eq("id", session.user.id)
-      .maybeSingle();
-
-    return (profile?.role as AppUserRole) || "student";
+    const user = await getUniversityUser();
+    if (!user) return null;
+    const profile = await loadLiveProfile(user.id);
+    return hasVerifiedStudentId(profile) ? liveRole(profile?.role) : null;
   },
 
   getIdentity: async (): Promise<AppUserIdentity | null> => {
-    const { data } = await supabaseBrowserClient.auth.getSession();
-    const session = data?.session;
-    if (!session?.user) return null;
-
-    const user = session.user;
-    const appRole = user.app_metadata?.role as AppUserRole | undefined;
-
-    const { data: profile } = await supabaseBrowserClient
-      .from("profiles")
-      .select("display_name, avatar_url, role, student_id, student_id_verified")
-      .eq("id", user.id)
-      .maybeSingle();
-
+    const user = await getUniversityUser();
+    if (!user) return null;
+    const profile = await loadLiveProfile(user.id);
+    if (!hasVerifiedStudentId(profile)) return null;
     return {
       id: user.id,
       email: user.email || "",
@@ -275,7 +286,7 @@ export const authProvider: AuthProvider = {
         profile?.avatar_url ||
         user.user_metadata?.avatar_url ||
         user.user_metadata?.picture,
-      role: appRole || (profile?.role as AppUserRole) || "student",
+      role: liveRole(profile?.role),
       studentId: profile?.student_id ?? null,
       studentIdVerified: Boolean(profile?.student_id_verified),
     };

@@ -1196,4 +1196,21 @@
     <string name="incident_error_self_confirm">You reported this issue, so duplicate confirmation is not needed.</string>
     <string name="incident_error_note_required">Please enter a note or reason before submitting.</string>
     <string name="incident_error_invalid_transition">This status transition is not allowed.</string>
+    <string name="auth_error_unexpected">Could not complete this action. Try again.</string>
+    <string name="auth_wait_to_resend">Wait for the countdown before resending.</string>
+    <string name="auth_student_already_verified">Your account has already been verified.</string>
+    <string name="auth_student_id_taken">This student ID is linked to another account.</string>
+    <string name="auth_student_id_invalid">Enter a valid student ID.</string>
+    <string name="auth_verification_submit_failed">Could not submit the verification request. Try again.</string>
+    <string name="auth_invalid_link">This verification link is invalid or is missing a code.</string>
+    <string name="auth_email_verification_complete">Email verified. You can now sign in.</string>
+    <string name="auth_verify_email_sent">Verification link sent. Check your university inbox.</string>
+    <string name="auth_reset_password_required">Enter a new password.</string>
+    <string name="auth_reset_confirmation_required">Confirm your new password.</string>
+    <string name="auth_reset_otp_invalid">Enter a valid code from your university email.</string>
+    <string name="auth_reset_failed">Could not reset the password. Try again.</string>
+    <string name="auth_name_required">Enter your full name.</string>
+    <string name="auth_registration_failed">Could not register. Try again.</string>
+    <string name="auth_signup_password_short">The password must have at least 6 characters.</string>
+    <string name="auth_link_checking">Verifying the link…</string>
 </resources>

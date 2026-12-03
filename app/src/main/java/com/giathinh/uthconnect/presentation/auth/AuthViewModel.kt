@@ -16,6 +16,7 @@ import com.giathinh.uthconnect.domain.usecase.CompletePasswordResetUseCase
 import com.giathinh.uthconnect.domain.usecase.ForgotPasswordOutcome
 import com.giathinh.uthconnect.domain.usecase.ForgotPasswordUseCase
 import com.giathinh.uthconnect.domain.usecase.GetSettingsUseCase
+import com.giathinh.uthconnect.domain.usecase.PasswordResetFormError
 import com.giathinh.uthconnect.domain.usecase.SignInResult
 import com.giathinh.uthconnect.domain.usecase.SignInUseCase
 import com.giathinh.uthconnect.domain.usecase.SignInWithGoogleResult
@@ -30,6 +31,7 @@ import com.giathinh.uthconnect.domain.validation.LoginValidator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +43,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.IOException
 import javax.inject.Inject
@@ -100,6 +103,9 @@ class AuthViewModel @Inject constructor(
     private var cooldownJob: Job? = null
     private var resendJob: Job? = null
     private var recoveryCooldownJob: Job? = null
+    private var verificationJob: Job? = null
+    private val deepLinks = AuthDeepLinkHandler(supabaseRestClient)
+    private var pendingAuthLink: AuthDeepLinkTarget? = null
     private var verifyEmailGeneration: Long = 0L
 
     private fun invalidateVerifyEmailRequests() {
@@ -159,29 +165,11 @@ class AuthViewModel @Inject constructor(
     }
 
     fun onAction(action: AuthAction) {
+        if (_uiState.value.isSwitchingAccount && action !is AuthAction.HandleDeepLink) return
         when (action) {
             is AuthAction.SelectLanguage -> selectLanguage(action.lang)
 
-            AuthAction.SwitchAccount -> {
-                invalidateVerifyEmailRequests()
-                _uiState.update {
-                    it.copy(
-                        screenStep = AuthScreenStep.Password,
-                        identifier = "",
-                        password = "",
-                        failure = null,
-                        resetOtp = "",
-                        resetNewPassword = "",
-                        resetConfirmPassword = "",
-                        forgotEmail = "",
-                        registeredEmail = "",
-                        verifyEmailSent = false,
-                        isSendingVerifyEmail = false,
-                        verifyEmailCooldownSeconds = 0,
-                        recoveryAccessToken = null,
-                    )
-                }
-            }
+            AuthAction.SwitchAccount -> switchAccount()
 
             is AuthAction.IdentifierChanged -> {
                 val changed = action.value != _uiState.value.identifier
@@ -208,14 +196,7 @@ class AuthViewModel @Inject constructor(
 
             AuthAction.TogglePassword -> _uiState.update { it.copy(passwordVisible = !it.passwordVisible) }
 
-            AuthAction.ForgotPassword -> _uiState.update {
-                it.copy(
-                    forgotDialogOpen = true,
-                    forgotEmail = it.forgotEmail.ifEmpty { it.identifier },
-                    forgotError = null,
-                    forgotSuccessNotice = false,
-                )
-            }
+            AuthAction.ForgotPassword -> openForgotPassword()
 
             AuthAction.DismissForgotPassword -> _uiState.update { it.copy(forgotDialogOpen = false, forgotError = null) }
 
@@ -228,7 +209,8 @@ class AuthViewModel @Inject constructor(
             AuthAction.Retry -> if (_uiState.value.failure == AuthFailure.SessionRestore) retryRestore() else submit()
 
             AuthAction.RequestGoogleSignIn -> _uiState.update {
-                if (googleEnabled && it.student == null) it.copy(isSigningInWithGoogle = true, failure = null) else it
+                val canStart = googleEnabled && it.student == null && it.googleVerification == null
+                if (canStart) it.copy(isSigningInWithGoogle = true, failure = null) else it
             }
 
             is AuthAction.GoogleIdTokenReceived -> googleSignIn(action.idToken, action.rawNonce)
@@ -242,22 +224,7 @@ class AuthViewModel @Inject constructor(
             // Next-step flow actions
             AuthAction.ContinueIdentifier -> continueIdentifier()
 
-            is AuthAction.SelectStep -> if (action.step == AuthScreenStep.VerifyEmail) {
-                openVerifyEmail()
-            } else {
-                _uiState.update {
-                    it.copy(
-                        screenStep = action.step,
-                        resetOtp = if (action.step == AuthScreenStep.ResetPassword) it.resetOtp else "",
-                        resetNewPassword = if (action.step == AuthScreenStep.ResetPassword) it.resetNewPassword else "",
-                        resetConfirmPassword = if (action.step == AuthScreenStep.ResetPassword) it.resetConfirmPassword else "",
-                        resetPasswordError = null,
-                        failure = null,
-                        identifierError = null,
-                        passwordError = null,
-                    )
-                }
-            }
+            is AuthAction.SelectStep -> selectStep(action.step)
 
             is AuthAction.NewStudentNameChanged -> _uiState.update { it.copy(newStudentName = action.value) }
 
@@ -292,13 +259,101 @@ class AuthViewModel @Inject constructor(
             // Email verification actions
             AuthAction.ResendVerificationEmail -> resendVerificationEmail()
 
-            is AuthAction.HandleDeepLink -> AuthDeepLinkParser.handle(
-                target = AuthDeepLinkParser.parse(action.uriString),
-                client = supabaseRestClient,
-                uiState = _uiState,
-                events = eventChannel,
-                scope = viewModelScope,
+            is AuthAction.HandleDeepLink -> handleDeepLink(action.uriString)
+        }
+    }
+
+    private fun selectStep(step: AuthScreenStep) {
+        if (_uiState.value.googleVerification != null) {
+            switchAccount(step)
+            return
+        }
+        val staysInRecovery = step == AuthScreenStep.ResetPassword
+        if (!staysInRecovery) {
+            deepLinks.cancel()
+            _uiState.update { it.copy(recoveryAccessToken = null, isVerifyingAuthLink = false) }
+        }
+        if (step == AuthScreenStep.VerifyEmail) {
+            openVerifyEmail()
+            return
+        }
+        _uiState.update {
+            it.copy(
+                screenStep = step,
+                resetOtp = if (staysInRecovery) it.resetOtp else "",
+                resetNewPassword = if (staysInRecovery) it.resetNewPassword else "",
+                resetConfirmPassword = if (staysInRecovery) it.resetConfirmPassword else "",
+                resetPasswordError = null,
+                failure = null,
+                identifierError = null,
+                passwordError = null,
             )
+        }
+    }
+
+    private fun openForgotPassword() {
+        if (_uiState.value.googleVerification != null) {
+            switchAccount(openRecovery = true)
+            return
+        }
+        _uiState.update {
+            it.copy(
+                forgotDialogOpen = true,
+                forgotEmail = it.forgotEmail.ifEmpty { it.identifier },
+                forgotError = null,
+                forgotSuccessNotice = false,
+            )
+        }
+    }
+
+    private fun handleDeepLink(uri: String) {
+        val target = AuthDeepLinkParser.parse(uri)
+        if (target == AuthDeepLinkTarget.Unknown) return
+        val snapshot = _uiState.value
+        if (!snapshot.isSwitchingAccount && snapshot.googleVerification == null) {
+            deepLinks.handle(target, _uiState, eventChannel, viewModelScope)
+            return
+        }
+        pendingAuthLink = target
+        if (!snapshot.isSwitchingAccount) switchAccount()
+    }
+
+    private fun switchAccount(
+        nextStep: AuthScreenStep = AuthScreenStep.Password,
+        openRecovery: Boolean = false,
+    ) {
+        val snapshot = _uiState.value
+        val isAuthenticating = snapshot.isSigningIn || snapshot.isSigningInWithGoogle
+        if (snapshot.student != null || isAuthenticating) return
+        invalidateVerifyEmailRequests()
+        recoveryCooldownJob?.cancel()
+        verificationJob?.cancel()
+        deepLinks.cancel()
+        _uiState.update { it.copy(isSwitchingAccount = true, isVerifyingAuthLink = false) }
+        viewModelScope.launch {
+            try {
+                withContext(NonCancellable) { signIn.discardPendingSession() }
+                val link = pendingAuthLink
+                pendingAuthLink = null
+                _uiState.value = AuthUiState(
+                    isRestoring = false,
+                    selectedLanguage = snapshot.selectedLanguage,
+                    googleSignInAvailable = snapshot.googleSignInAvailable,
+                    rememberMe = snapshot.rememberMe,
+                    screenStep = nextStep,
+                    forgotDialogOpen = openRecovery && link == null,
+                    registeredEmail = if (nextStep == AuthScreenStep.VerifyEmail) {
+                        snapshot.googleVerification?.email.orEmpty()
+                    } else {
+                        ""
+                    },
+                )
+                link?.let { deepLinks.handle(it, _uiState, eventChannel, viewModelScope) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isSwitchingAccount = false, failure = AuthFailure.Unexpected) }
+            }
         }
     }
 
@@ -409,19 +464,23 @@ class AuthViewModel @Inject constructor(
 
                     is SignUpOutcome.InvalidForm -> {
                         _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.Unexpected) }
-                        outcome.nameError?.let { eventChannel.send(AuthEvent.GeneralMessage(it)) }
-                            ?: outcome.passwordError?.let { eventChannel.send(AuthEvent.GeneralMessage(it)) }
-                            ?: outcome.confirmError?.let { eventChannel.send(AuthEvent.GeneralMessage(it)) }
+                        val message = when {
+                            outcome.nameError != null -> AuthMessage.NameRequired
+                            outcome.emailError != null -> AuthMessage.InvalidIdentifier
+                            outcome.passwordError != null -> AuthMessage.SignupPasswordShort
+                            else -> AuthMessage.PasswordMismatch
+                        }
+                        eventChannel.send(AuthEvent.GeneralMessage(message))
                     }
 
                     is SignUpOutcome.DomainRestriction -> {
                         _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.Unexpected) }
-                        eventChannel.send(AuthEvent.GeneralMessage("Chỉ chấp nhận email sinh viên (@ut.edu.vn hoặc @uth.edu.vn)"))
+                        eventChannel.send(AuthEvent.GeneralMessage(AuthMessage.InvalidIdentifier))
                     }
 
                     is SignUpOutcome.Failure -> {
                         _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.Unexpected) }
-                        eventChannel.send(AuthEvent.GeneralMessage(outcome.message))
+                        eventChannel.send(AuthEvent.GeneralMessage(AuthMessage.RegistrationFailed))
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -436,8 +495,7 @@ class AuthViewModel @Inject constructor(
         val snapshot = _uiState.value
         if (snapshot.isSendingForgot) return
         if (snapshot.forgotCooldownSeconds > 0) {
-            val waitSec = snapshot.forgotCooldownSeconds
-            _uiState.update { it.copy(forgotError = "Vui lòng đợi ${waitSec}s trước khi gửi lại.") }
+            _uiState.update { it.copy(forgotError = AuthMessage.WaitToResend) }
             return
         }
         val email = snapshot.forgotEmail.trim().ifEmpty { snapshot.identifier.trim() }
@@ -461,7 +519,7 @@ class AuthViewModel @Inject constructor(
                     }
 
                     is ForgotPasswordOutcome.InvalidEmail -> _uiState.update {
-                        it.copy(isSendingForgot = false, forgotError = outcome.message)
+                        it.copy(isSendingForgot = false, forgotError = AuthMessage.InvalidIdentifier)
                     }
 
                     ForgotPasswordOutcome.NetworkError -> _uiState.update {
@@ -469,11 +527,11 @@ class AuthViewModel @Inject constructor(
                     }
 
                     ForgotPasswordOutcome.RateLimited -> _uiState.update {
-                        it.copy(isSendingForgot = false, forgotError = "Đã gửi yêu cầu quá nhiều lần. Vui lòng thử lại sau.")
+                        it.copy(isSendingForgot = false, forgotError = AuthMessage.RateLimited)
                     }
 
                     is ForgotPasswordOutcome.Failure -> _uiState.update {
-                        it.copy(isSendingForgot = false, forgotError = outcome.message)
+                        it.copy(isSendingForgot = false, forgotError = AuthMessage.Unexpected)
                     }
                 }
                 if (_uiState.value.forgotSuccessNotice) startRecoveryCooldown()
@@ -499,51 +557,54 @@ class AuthViewModel @Inject constructor(
     private fun submitVerificationRequest() {
         val snapshot = _uiState.value
         val studentId = snapshot.verificationStudentId.trim()
-        if (studentId.isBlank()) return
+        if (snapshot.isSubmittingVerification || studentId.isBlank()) return
         _uiState.update { it.copy(isSubmittingVerification = true, verificationNotice = null) }
-        viewModelScope.launch {
+        verificationJob = viewModelScope.launch {
             try {
                 when (val outcome = submitVerification(studentId)) {
                     is SubmitVerificationOutcome.Success -> _uiState.update {
                         it.copy(
                             isSubmittingVerification = false,
                             verificationStatus = VerificationStatus.PENDING,
-                            verificationNotice = "Yêu cầu xác minh MSSV $studentId đã được gửi thành công và đang chờ Ban quản trị duyệt.",
+                            verificationNotice = AuthMessage.VerificationPending,
                         )
                     }
 
                     SubmitVerificationOutcome.AlreadyVerified -> _uiState.update {
                         it.copy(
                             isSubmittingVerification = false,
-                            verificationNotice = "Tài khoản của bạn đã được xác minh trước đó.",
+                            verificationNotice = AuthMessage.AlreadyVerified,
                         )
                     }
 
                     SubmitVerificationOutcome.AlreadyTaken -> _uiState.update {
                         it.copy(
                             isSubmittingVerification = false,
-                            verificationNotice = "Mã số sinh viên $studentId đã được liên kết với tài khoản khác.",
+                            verificationNotice = AuthMessage.StudentIdTaken,
                         )
                     }
 
                     is SubmitVerificationOutcome.InvalidStudentId -> _uiState.update {
-                        it.copy(isSubmittingVerification = false, verificationNotice = outcome.message)
+                        it.copy(isSubmittingVerification = false, verificationNotice = AuthMessage.InvalidStudentId)
                     }
 
                     is SubmitVerificationOutcome.Failure -> _uiState.update {
-                        it.copy(isSubmittingVerification = false, verificationNotice = outcome.message)
+                        it.copy(isSubmittingVerification = false, verificationNotice = AuthMessage.VerificationFailed)
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                _uiState.update { it.copy(isSubmittingVerification = false, verificationNotice = "Không thể gửi yêu cầu xác minh") }
+                _uiState.update {
+                    it.copy(isSubmittingVerification = false, verificationNotice = AuthMessage.VerificationFailed)
+                }
             }
         }
     }
 
     private fun submitResetPassword() {
         val snapshot = _uiState.value
+        if (snapshot.isResettingPassword || snapshot.isVerifyingAuthLink) return
         _uiState.update { it.copy(isResettingPassword = true, resetPasswordError = null) }
         viewModelScope.launch {
             try {
@@ -570,29 +631,29 @@ class AuthViewModel @Inject constructor(
                                 forgotEmail = "",
                             )
                         }
-                        eventChannel.send(
-                            AuthEvent.GeneralMessage(
-                                "Đặt lại mật khẩu thành công! Vui lòng đăng nhập bằng mật khẩu mới.",
-                            ),
-                        )
+                        eventChannel.send(AuthEvent.GeneralMessage(AuthMessage.ResetSucceeded))
                     }
 
                     CompletePasswordResetOutcome.TokenExpired -> _uiState.update {
                         it.copy(
                             isResettingPassword = false,
-                            resetPasswordError = "Liên kết hoặc mã OTP đã hết hạn. Vui lòng gửi lại yêu cầu mới.",
+                            resetPasswordError = AuthMessage.LinkExpired,
                         )
                     }
 
                     is CompletePasswordResetOutcome.InvalidForm -> _uiState.update {
                         it.copy(
                             isResettingPassword = false,
-                            resetPasswordError = outcome.passwordError ?: outcome.confirmError,
+                            resetPasswordError = outcome.error.toAuthMessage(),
                         )
                     }
 
-                    is CompletePasswordResetOutcome.Failure -> _uiState.update {
-                        it.copy(isResettingPassword = false, resetPasswordError = outcome.message)
+                    CompletePasswordResetOutcome.InvalidOtp -> _uiState.update {
+                        it.copy(isResettingPassword = false, resetPasswordError = AuthMessage.InvalidOtp)
+                    }
+
+                    CompletePasswordResetOutcome.Failure -> _uiState.update {
+                        it.copy(isResettingPassword = false, resetPasswordError = AuthMessage.ResetFailed)
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -612,7 +673,7 @@ class AuthViewModel @Inject constructor(
         if (validator.identifierError(rawTarget) != null) {
             viewModelScope.launch {
                 eventChannel.send(
-                    AuthEvent.GeneralMessage("Vui lòng nhập MSSV (8–12 số) hoặc email sinh viên hợp lệ."),
+                    AuthEvent.GeneralMessage(AuthMessage.InvalidIdentifier),
                 )
             }
             return
@@ -640,7 +701,7 @@ class AuthViewModel @Inject constructor(
             }
             startVerifyEmailCooldown(requestGeneration)
             eventChannel.send(
-                AuthEvent.GeneralMessage("Đã gửi liên kết kích hoạt. Vui lòng kiểm tra hộp thư sinh viên."),
+                AuthEvent.GeneralMessage(AuthMessage.VerificationEmailSent),
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -683,7 +744,8 @@ class AuthViewModel @Inject constructor(
 
     private fun googleSignIn(idToken: String, rawNonce: String) {
         val snapshot = _uiState.value
-        if (!googleEnabled || snapshot.isSigningIn || snapshot.student != null) return
+        val hasAccount = snapshot.student != null || snapshot.googleVerification != null
+        if (!googleEnabled || snapshot.isSigningIn || hasAccount) return
         _uiState.update {
             it.copy(isSigningInWithGoogle = true, failure = null, googleVerification = null)
         }
@@ -697,6 +759,7 @@ class AuthViewModel @Inject constructor(
                     is SignInWithGoogleResult.VerificationPending -> _uiState.update {
                         it.copy(
                             isSigningInWithGoogle = false,
+                            screenStep = AuthScreenStep.Password,
                             googleVerification = GoogleVerificationNotice(outcome.email, outcome.displayName),
                             verificationStudentId = "",
                         )
@@ -716,7 +779,8 @@ class AuthViewModel @Inject constructor(
 
     private fun submit() {
         val snapshot = _uiState.value
-        if (snapshot.isRestoring || snapshot.isSigningIn || snapshot.student != null) return
+        val hasAccount = snapshot.student != null || snapshot.googleVerification != null
+        if (snapshot.isRestoring || snapshot.isSigningIn || hasAccount) return
         _uiState.update { it.copy(isSigningIn = true, failure = null) }
         viewModelScope.launch {
             try {
@@ -733,6 +797,7 @@ class AuthViewModel @Inject constructor(
                         it.copy(
                             isSigningIn = false,
                             failure = AuthFailure.VerificationRequired,
+                            googleVerification = GoogleVerificationNotice(outcome.email, outcome.displayName),
                             registeredEmail = outcome.email,
                         )
                     }
@@ -790,4 +855,11 @@ private object NoopSettingsRepository : SettingsRepository {
     override suspend fun updateTrainingPointNotif(enabled: Boolean): Unit = Unit
     override suspend fun setLanguageTag(languageTag: String): Unit = Unit
     override suspend fun setThemeMode(themeMode: ThemeMode): Unit = Unit
+}
+
+private fun PasswordResetFormError.toAuthMessage(): AuthMessage = when (this) {
+    PasswordResetFormError.RequiredPassword -> AuthMessage.PasswordRequired
+    PasswordResetFormError.WeakPassword -> AuthMessage.PasswordWeak
+    PasswordResetFormError.RequiredConfirmation -> AuthMessage.PasswordConfirmationRequired
+    PasswordResetFormError.Mismatch -> AuthMessage.PasswordMismatch
 }
