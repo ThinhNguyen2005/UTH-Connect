@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -19,6 +20,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.theme.UTHConnectTheme
 import com.giathinh.uthconnect.domain.model.ReelVideo
+import com.giathinh.uthconnect.presentation.home.HomeAction
 import com.giathinh.uthconnect.presentation.home.HomeSegments
 import com.giathinh.uthconnect.presentation.home.HomeUiState
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
@@ -127,6 +129,32 @@ class ReelsRuntimeTest {
         capture("09-community")
         compose.onNodeWithText(text(R.string.reels_segment_news)).performClick()
         compose.onNodeWithText(text(R.string.reels_segment_news)).assertIsDisplayed()
+    }
+
+    @Test fun notificationBadgeTracksCountAcrossCommunityRoundTrip() {
+        var unread by mutableStateOf(7)
+        var opened = 0
+        compose.setContent {
+            UTHConnectTheme {
+                HomeSegments(
+                    HomeUiState(isLoading = false),
+                    { if (it == HomeAction.OpenNotifications) opened++ },
+                    unreadNotificationCount = unread,
+                )
+            }
+        }
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.home_notifications_unread, 7))
+            .assertIsDisplayed().performClick()
+        assertEquals(1, opened)
+        capture("11-notification-badge-seven")
+        compose.onNodeWithText(text(R.string.reels_segment_community)).performClick()
+        compose.runOnIdle { unread = 3 }
+        compose.onNodeWithText(text(R.string.reels_segment_news)).performClick()
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.home_notifications_unread, 3))
+            .assertIsDisplayed()
+        capture("12-notification-badge-after-community")
+        compose.runOnIdle { unread = 0 }
+        compose.onNodeWithContentDescription(text(R.string.home_notifications)).assertIsDisplayed()
     }
 
     private fun text(resource: Int) = compose.activity.getString(resource)

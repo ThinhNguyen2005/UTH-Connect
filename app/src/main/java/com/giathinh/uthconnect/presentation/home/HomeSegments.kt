@@ -21,7 +21,12 @@ import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.presentation.reels.ReelsRoute
 
 @Composable
-internal fun HomeSegments(uiState: HomeUiState, onAction: (HomeAction) -> Unit, modifier: Modifier = Modifier) {
+internal fun HomeSegments(
+    uiState: HomeUiState,
+    onAction: (HomeAction) -> Unit,
+    modifier: Modifier = Modifier,
+    unreadNotificationCount: Int = 0,
+) {
     var segment by rememberSaveable { mutableIntStateOf(0) }
     val holder = rememberSaveableStateHolder()
     val labels = listOf(R.string.reels_segment_news, R.string.reels_segment_community, R.string.reels_segment_reels)
@@ -37,7 +42,7 @@ internal fun HomeSegments(uiState: HomeUiState, onAction: (HomeAction) -> Unit, 
         }
         holder.SaveableStateProvider(segment) {
             when (segment) {
-                0 -> HomeScreen(uiState, onAction)
+                0 -> HomeScreen(uiState, onAction, unreadNotificationCount = unreadNotificationCount)
                 1 -> HomeCommunitySections(uiState, onAction, Modifier.verticalScroll(rememberScrollState()))
                 else -> ReelsRoute()
             }

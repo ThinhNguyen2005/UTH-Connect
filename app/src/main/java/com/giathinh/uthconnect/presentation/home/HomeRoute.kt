@@ -32,12 +32,14 @@ fun HomeRoute(
     onOpenLostFoundDetail: (String) -> Unit = {},
     onOpenAllLostFound: () -> Unit = {},
     modifier: Modifier = Modifier,
+    unreadNotificationCount: Int = 0,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     HomeSegments(
         uiState = uiState,
+        unreadNotificationCount = unreadNotificationCount,
         onAction = { action ->
             when (action) {
                 is HomeAction.OpenAnnouncement -> onOpenAnnouncement(action.announcementId)
