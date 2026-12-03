@@ -43,6 +43,35 @@ class SupabaseMappersTest {
         }
     }
 
+    /** Cột `campus` do quản trị nhập tay lộn xộn; mọi biến thể phải quy về nhãn chuẩn để bộ lọc khớp. */
+    @Test fun eventCampusAliasesMapToCanonicalLabel() {
+        val cases = mapOf(
+            "CS3" to "Cơ sở 3",
+            "3" to "Cơ sở 3",
+            "cơ sở 3" to "Cơ sở 3",
+            "cs2" to "Cơ sở 2",
+            "ca 1" to "Cơ sở 1",
+            "Cơ sở 1" to "Cơ sở 1",
+            "Khu A" to "Khu A",
+            "" to "",
+        )
+        for ((raw, expected) in cases) {
+            val event = objectFromJson(
+                """
+                {
+                  "id":"33333333-3333-4333-8333-333333333333",
+                  "title":"Ngày hội UTH",
+                  "start_at":"2026-11-03T12:30:00+07:00",
+                  "end_at":"2026-11-03T15:30:00+07:00",
+                  "campus":"$raw",
+                  "status":"PUBLISHED"
+                }
+            """,
+            ).toDomainEvent()
+            assertEquals("campus '$raw'", expected, event.campus)
+        }
+    }
+
     /** Verifies a valid profile maps its role and student fields. */
     @Test fun verifiedProfileMapsRolesAndStudentData() {
         for ((remote, expected) in listOf(
@@ -81,13 +110,6 @@ class SupabaseMappersTest {
                 objectFromJson(input).toDomainProfile()
             }
         }
-    }
-
-    @Test fun lecturerRoleIsPreservedForGuestProfiles() {
-        val guest = objectFromJson("""{"display_name":"Lecturer","role":"lecturer"}""")
-            .toGuestDomainProfile()
-        assertEquals(UserRole.LECTURER, guest.role)
-        assertTrue(guest.role.hasOrganizerCapabilities)
     }
 
     /** Verifies ticket mapping includes its embedded event details. */

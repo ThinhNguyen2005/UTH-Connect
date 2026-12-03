@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.presentation.events
 
 import com.giathinh.uthconnect.domain.model.Event
+import com.giathinh.uthconnect.domain.model.EventDraft
 import com.giathinh.uthconnect.domain.model.EventStatus
 import com.giathinh.uthconnect.domain.model.ServerErrorCode
 import com.giathinh.uthconnect.domain.model.StudentProfile
@@ -18,6 +19,7 @@ import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -104,16 +106,62 @@ class EventsViewModelTest {
         assertEquals("2026-11-28 12:00:00", state.checkInAlreadyAt)
     }
 
+    @Test
+    fun `kéo xuống để tải lại giữ nguyên danh sách và gọi refresh một lần`() {
+        val repository = FakeEventRepository()
+        val viewModel = createViewModel(events = repository)
+        val refreshBefore = repository.refreshCount
+
+        viewModel.pullToRefresh()
+
+        val state = viewModel.state.value
+        assertEquals(listOf(sampleEvent), state.events)
+        assertFalse(state.loading)
+        assertFalse(state.refreshing)
+        assertEquals(refreshBefore + 1, repository.refreshCount)
+    }
+
+    @Test
+    fun `save uploads the banner first and stores the returned public URL in the draft`() {
+        val repository = FakeEventRepository()
+        val viewModel = createViewModel(events = repository)
+
+        viewModel.saveEvent(
+            eventId = null,
+            draft = EventDraft(
+                title = "Workshop",
+                description = "Mô tả",
+                location = "Hội trường",
+                campus = "Cơ sở 1",
+                startAt = 1_900_000_000_000,
+                endAt = 1_900_003_600_000,
+                capacity = 40,
+            ),
+            bannerBytes = byteArrayOf(1, 2, 3),
+        )
+
+        assertArrayEquals(byteArrayOf(1, 2, 3), repository.uploadedBytes)
+        assertEquals(UPLOADED_BANNER_URL, repository.savedDraft?.bannerUrl)
+    }
+
     private fun createViewModel(
         tickets: FakeTicketRepository = FakeTicketRepository(),
+        events: FakeEventRepository = FakeEventRepository(),
     ): EventsViewModel = EventsViewModel(
-        events = FakeEventRepository(),
+        events = events,
         tickets = tickets,
         getProfile = GetProfileUseCase(FakeSession()),
     )
 
     private class FakeEventRepository : EventRepository {
+        var uploadedBytes: ByteArray? = null
+        var savedDraft: EventDraft? = null
+        var refreshCount: Int = 0
+
         override fun getEvents(campus: String?): Flow<List<Event>> = flowOf(listOf(sampleEvent))
+        override fun refresh() {
+            refreshCount++
+        }
         override suspend fun getEventDetail(eventId: String): Result<Event?> = Result.success(sampleEvent)
         override suspend fun registerEvent(
             eventId: String,
@@ -123,6 +171,16 @@ class EventsViewModelTest {
         ) = Result.success(Unit)
         override suspend fun cancelRegistration(eventId: String, uid: String) = Result.success(Unit)
         override fun isRegistered(eventId: String, uid: String): Flow<Boolean> = flowOf(false)
+
+        override suspend fun uploadEventBanner(bytes: ByteArray): Result<String> {
+            uploadedBytes = bytes
+            return Result.success(UPLOADED_BANNER_URL)
+        }
+
+        override suspend fun saveEvent(eventId: String?, draft: EventDraft): Result<Unit> {
+            savedDraft = draft
+            return Result.success(Unit)
+        }
     }
 
     private class FakeTicketRepository : TicketRepository {
@@ -172,6 +230,7 @@ class EventsViewModelTest {
         const val HMAC = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         const val VALID_EVENT_QR = "EVQR.$EVENT_UUID.$EPOCH.$NONCE.$HMAC"
         const val VALID_STUDENT_TICKET_QR = "$EVENT_UUID.$USER_UUID.$HMAC"
+        const val UPLOADED_BANNER_URL = "https://cdn.example.test/banner.webp"
 
         val sampleEvent = Event(
             id = EVENT_UUID,

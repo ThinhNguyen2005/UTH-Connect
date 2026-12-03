@@ -29,6 +29,8 @@ data class EventDraft(
     val startAt: Long,
     val endAt: Long,
     val capacity: Int,
+    /** URL ảnh bìa công khai; null/blank giữ nguyên ảnh cũ khi sửa, bỏ trống khi tạo mới. */
+    val bannerUrl: String? = null,
 )
 
 enum class EventStatus {

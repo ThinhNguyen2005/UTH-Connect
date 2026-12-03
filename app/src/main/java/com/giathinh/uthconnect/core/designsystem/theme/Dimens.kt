@@ -86,6 +86,12 @@ object UthDimens {
         val Avatar: Dp = 40.dp
         val AvatarLarge: Dp = 56.dp
 
+        /** Vùng ảnh bìa phía trên thẻ sự kiện (UthEventCard). */
+        val EventCover: Dp = 100.dp
+
+        /** Ảnh bìa lớn đầu bài viết chi tiết sự kiện. */
+        val EventDetailCover: Dp = 220.dp
+
         /** Badge/tag cao 24dp. */
         val Badge: Dp = 24.dp
 
