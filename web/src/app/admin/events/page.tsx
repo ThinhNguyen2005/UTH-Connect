@@ -18,6 +18,7 @@ import {
   getEventStatusActions,
   isEventEditable,
 } from "@/utils/eventAdmin";
+import { fetchAllRows } from "@/utils/supabasePaged";
 import {
   AlertCircle,
   Calendar,
@@ -145,20 +146,29 @@ export default function AdminEventsPage() {
     setProcessingId(event.id);
     setNotice(null);
 
-    const [{ data: registrations, error: regError }, { data: attendance, error: attError }] =
-      await Promise.all([
-        supabaseBrowserClient
+    const [regResult, attResult] = await Promise.all([
+      fetchAllRows<AttendanceRegistration>(async (from, to) => {
+        const { data, error } = await supabaseBrowserClient
           .from("registrations")
           .select("user_id, student_id, display_name, email")
-          .eq("event_id", event.id),
-        supabaseBrowserClient
+          .eq("event_id", event.id)
+          .order("user_id", { ascending: true })
+          .range(from, to);
+        return { data, error };
+      }),
+      fetchAllRows<AttendanceRecord>(async (from, to) => {
+        const { data, error } = await supabaseBrowserClient
           .from("attendance")
           .select("user_id, checked_in_at, checked_in_by")
-          .eq("event_id", event.id),
-      ]);
+          .eq("event_id", event.id)
+          .order("user_id", { ascending: true })
+          .range(from, to);
+        return { data, error };
+      }),
+    ]);
 
     setProcessingId(null);
-    if (regError || attError) {
+    if (regResult.error || attResult.error) {
       setNotice({
         kind: "error",
         text: "Không tải được dữ liệu điểm danh để xuất CSV.",
@@ -171,8 +181,8 @@ export default function AdminEventsPage() {
       exportedAt: new Date().toLocaleString("vi-VN", {
         timeZone: "Asia/Ho_Chi_Minh",
       }),
-      registrations: (registrations || []) as AttendanceRegistration[],
-      attendance: (attendance || []) as AttendanceRecord[],
+      registrations: regResult.data,
+      attendance: attResult.data,
     });
 
     const blob = new Blob(["\uFEFF" + content], {
