@@ -13,6 +13,7 @@ export interface EventFormValues {
   startAt: string;
   endAt: string;
   maxParticipants: number;
+  bannerUrl: string;
 }
 
 export interface EventStatusAction {
@@ -51,7 +52,7 @@ export function isEventEditable(status: string): boolean {
 
 export function validateEventForm(
   values: EventFormValues,
-  options: { requireFutureStart: boolean; now?: Date }
+  options: { requireFutureStart: boolean; requireBanner?: boolean; now?: Date }
 ): string | null {
   if (values.title.trim().length < 3) {
     return "Tên sự kiện phải có ít nhất 3 ký tự.";
@@ -80,6 +81,9 @@ export function validateEventForm(
       return "Thời gian bắt đầu phải ở tương lai để xuất bản sự kiện.";
     }
   }
+  if (options.requireBanner && values.bannerUrl.trim().length === 0) {
+    return "Vui lòng chọn ảnh bìa cho sự kiện trước khi xuất bản.";
+  }
   return null;
 }
 
@@ -94,6 +98,7 @@ export function toCreateEventRpcArgs(
     p_start_at: new Date(values.startAt).toISOString(),
     p_end_at: new Date(values.endAt).toISOString(),
     p_max_participants: Number(values.maxParticipants),
+    p_banner_url: values.bannerUrl.trim() || null,
   };
 }
 
@@ -186,6 +191,9 @@ export function describeEventAdminError(rawError: unknown): string {
   }
   if (text.includes("EVENT_ALREADY_STARTED")) {
     return "Sự kiện đã bắt đầu nên không thể xuất bản.";
+  }
+  if (text.includes("EVENT_IMAGE_REQUIRED")) {
+    return "Vui lòng thêm ảnh bìa trước khi xuất bản sự kiện.";
   }
   if (text.includes("EVENT_LOCKED")) {
     return "Sự kiện đã kết thúc hoặc đã hủy nên không thể chỉnh sửa.";

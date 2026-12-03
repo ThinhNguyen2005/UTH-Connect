@@ -93,7 +93,9 @@ export default function PortalHomePage() {
 
       const { data: evtData } = await supabaseBrowserClient
         .from("events")
-        .select("id, title, campus, location, start_at, points")
+        .select("id, title, campus, location, start_at, points, banner_url")
+        .eq("status", "PUBLISHED")
+        .gt("start_at", new Date().toISOString())
         .order("start_at", { ascending: true })
         .limit(3);
 
@@ -271,24 +273,35 @@ export default function PortalHomePage() {
                 events.map((e) => (
                   <Link
                     key={e.id}
-                    href="/events"
-                    className="block p-3 rounded-lg hover:bg-[#F8FAFC] transition group"
+                    href={`/events/${e.id}`}
+                    className="flex items-center gap-3 p-3 rounded-lg hover:bg-[#F8FAFC] transition group"
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <div className="text-xs font-semibold text-slate-800 group-hover:text-slate-900 line-clamp-1">
-                        {e.title}
+                    {e.banner_url ? (
+                      <img
+                        src={e.banner_url}
+                        alt={e.title}
+                        className="h-10 w-10 rounded-lg object-cover shrink-0"
+                      />
+                    ) : (
+                      <div className="h-10 w-10 rounded-lg bg-gradient-to-br from-slate-900 to-uth-navy shrink-0" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <div className="text-xs font-semibold text-slate-800 group-hover:text-slate-900 line-clamp-1">
+                          {e.title}
+                        </div>
+                        <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded shrink-0 tabular-nums">
+                          +{e.points || 0} ĐRL
+                        </span>
                       </div>
-                      <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded shrink-0 tabular-nums">
-                        +{e.points || 0} ĐRL
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                      <span suppressHydrationWarning>{new Date(e.start_at).toLocaleDateString("vi-VN")}</span>
-                      <span>·</span>
-                      <span className="flex items-center gap-1">
-                        <MapPin className="w-3 h-3" />
-                        {e.campus} - {e.location}
-                      </span>
+                      <div className="flex items-center gap-3 text-[11px] text-slate-400">
+                        <span suppressHydrationWarning>{new Date(e.start_at).toLocaleDateString("vi-VN")}</span>
+                        <span>·</span>
+                        <span className="flex items-center gap-1 truncate">
+                          <MapPin className="w-3 h-3 shrink-0" />
+                          {e.campus} - {e.location}
+                        </span>
+                      </div>
                     </div>
                   </Link>
                 ))

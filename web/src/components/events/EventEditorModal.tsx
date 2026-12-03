@@ -1,13 +1,16 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
+import { useGetIdentity } from "@refinedev/core";
 import { AlertCircle, Save, Send, X } from "lucide-react";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { uploadEventBanner } from "@/utils/eventImages";
 import {
   persistEvent,
   validateEventForm,
   type EventFormValues,
 } from "@/utils/eventAdmin";
+import type { AppUserIdentity } from "@/providers/auth-provider";
 
 export interface AdminEventLike {
   id: string;
@@ -22,6 +25,7 @@ export interface AdminEventLike {
   status: string;
   organizer_name?: string | null;
   points?: number;
+  banner_url?: string | null;
 }
 
 interface EventEditorModalProps {
@@ -46,6 +50,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
   onClose,
   onSaved,
 }) => {
+  const { data: user } = useGetIdentity<AppUserIdentity>();
   const [title, setTitle] = useState(event?.title ?? "");
   const [description, setDescription] = useState(event?.description ?? "");
   const [location, setLocation] = useState(event?.location ?? "");
@@ -62,6 +67,13 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [createdEventId, setCreatedEventId] = useState<string | null>(null);
+  const [bannerUrl, setBannerUrl] = useState(event?.banner_url ?? "");
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
+
+  const bannerPreview = useMemo(() => {
+    if (bannerFile) return URL.createObjectURL(bannerFile);
+    return bannerUrl;
+  }, [bannerFile, bannerUrl]);
 
   const values: EventFormValues = {
     title,
@@ -71,20 +83,47 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
     startAt,
     endAt,
     maxParticipants,
+    bannerUrl,
   };
 
   const submit = async (publish: boolean) => {
     setErrorMsg(null);
-    const validationError = validateEventForm(values, {
-      // create_event bắt buộc start_at tương lai cho cả nháp lẫn xuất bản.
-      requireFutureStart: mode === "create" || publish,
-    });
+    const validationError = validateEventForm(
+      { ...values, bannerUrl: bannerFile ? "pending" : bannerUrl },
+      {
+        // create_event bắt buộc start_at tương lai cho cả nháp lẫn xuất bản.
+        requireFutureStart: mode === "create" || publish,
+        requireBanner: publish,
+      }
+    );
     if (validationError) {
       setErrorMsg(validationError);
       return;
     }
 
     setSaving(true);
+
+    let resolvedBanner = bannerUrl;
+    if (bannerFile) {
+      if (!user?.id) {
+        setSaving(false);
+        setErrorMsg("Vui lòng đăng nhập lại để tải ảnh bìa.");
+        return;
+      }
+      try {
+        resolvedBanner = await uploadEventBanner(bannerFile, user.id);
+        setBannerUrl(resolvedBanner);
+        setBannerFile(null);
+      } catch (uploadError) {
+        setSaving(false);
+        setErrorMsg(
+          uploadError instanceof Error
+            ? uploadError.message
+            : "Không thể tải ảnh bìa lên máy chủ."
+        );
+        return;
+      }
+    }
 
     const { eventId, error } = await persistEvent(
       async (fn, args) => {
@@ -97,7 +136,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
       {
         mode,
         eventId: mode === "edit" ? event?.id ?? null : createdEventId,
-        values,
+        values: { ...values, bannerUrl: resolvedBanner },
         publish,
       }
     );
@@ -168,6 +207,32 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
           disabled={saving}
           className="space-y-4 min-w-0 border-0 p-0 m-0"
         >
+          <div>
+            <label
+              htmlFor="event-banner"
+              className="block text-[11px] font-semibold text-slate-700 mb-1"
+            >
+              Ảnh bìa sự kiện
+            </label>
+            <input
+              id="event-banner"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => setBannerFile(e.target.files?.[0] ?? null)}
+              className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-900 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-slate-800"
+            />
+            <p className="mt-1 text-[11px] text-slate-400">
+              Bắt buộc khi xuất bản. Ảnh được nén WebP, tối đa 150KB.
+            </p>
+            {bannerPreview && (
+              <img
+                src={bannerPreview}
+                alt="Ảnh bìa sự kiện"
+                className="mt-2 h-32 w-full rounded-lg object-cover"
+              />
+            )}
+          </div>
+
           <div>
             <label
               htmlFor="event-title"

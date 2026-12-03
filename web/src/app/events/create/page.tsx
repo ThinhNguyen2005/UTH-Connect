@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { uploadEventBanner } from "@/utils/eventImages";
 import {
   persistEvent,
   validateEventForm,
@@ -24,9 +25,16 @@ export default function CreateEventPage() {
   const [startAt, setStartAt] = useState("");
   const [endAt, setEndAt] = useState("");
   const [maxParticipants, setMaxParticipants] = useState<number>(100);
+  const [bannerUrl, setBannerUrl] = useState("");
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [createdEventId, setCreatedEventId] = useState<string | null>(null);
+
+  const bannerPreview = useMemo(() => {
+    if (bannerFile) return URL.createObjectURL(bannerFile);
+    return bannerUrl;
+  }, [bannerFile, bannerUrl]);
 
   const role = user?.role || "student";
   const canCreate = role === "admin" || role === "lecturer" || role === "organizer";
@@ -50,16 +58,40 @@ export default function CreateEventPage() {
       startAt,
       endAt,
       maxParticipants,
+      bannerUrl,
     };
-    const validationError = validateEventForm(values, {
-      requireFutureStart: true,
-    });
+    const validationError = validateEventForm(
+      { ...values, bannerUrl: bannerFile ? "pending" : bannerUrl },
+      { requireFutureStart: true, requireBanner: true }
+    );
     if (validationError) {
       setErrorMsg(validationError);
       return;
     }
 
     setLoading(true);
+
+    let resolvedBanner = bannerUrl;
+    if (bannerFile) {
+      if (!user?.id) {
+        setLoading(false);
+        setErrorMsg("Vui lòng đăng nhập lại để tải ảnh bìa.");
+        return;
+      }
+      try {
+        resolvedBanner = await uploadEventBanner(bannerFile, user.id);
+        setBannerUrl(resolvedBanner);
+        setBannerFile(null);
+      } catch (uploadError) {
+        setLoading(false);
+        setErrorMsg(
+          uploadError instanceof Error
+            ? uploadError.message
+            : "Không thể tải ảnh bìa lên máy chủ."
+        );
+        return;
+      }
+    }
 
     const { eventId, error } = await persistEvent(
       async (fn, args) => {
@@ -69,7 +101,12 @@ export default function CreateEventPage() {
         );
         return { data, error: rpcError };
       },
-      { mode: "create", eventId: createdEventId, values, publish: true }
+      {
+        mode: "create",
+        eventId: createdEventId,
+        values: { ...values, bannerUrl: resolvedBanner },
+        publish: true,
+      }
     );
 
     setLoading(false);
@@ -111,6 +148,32 @@ export default function CreateEventPage() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label
+                htmlFor="create-event-banner"
+                className="block text-[11px] font-semibold text-slate-700 mb-1"
+              >
+                Ảnh bìa sự kiện *
+              </label>
+              <input
+                id="create-event-banner"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => setBannerFile(e.target.files?.[0] ?? null)}
+                className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-900 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-slate-800"
+              />
+              <p className="mt-1 text-[11px] text-slate-400">
+                Ảnh được nén WebP, tối đa 150KB. Bắt buộc trước khi xuất bản.
+              </p>
+              {bannerPreview && (
+                <img
+                  src={bannerPreview}
+                  alt="Ảnh bìa sự kiện"
+                  className="mt-2 h-32 w-full rounded-lg object-cover"
+                />
+              )}
+            </div>
+
             <div>
               <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                 Tên sự kiện *

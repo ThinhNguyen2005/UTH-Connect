@@ -29,6 +29,7 @@ const baseForm = {
   startAt: "2026-12-04T09:00",
   endAt: "2026-12-04T11:00",
   maxParticipants: 120,
+  bannerUrl: "https://x.test/a.webp",
 };
 
 test("getEventStatusActions chỉ trả chuyển trạng thái hợp lệ", () => {
@@ -77,6 +78,24 @@ test("validateEventForm chặn start_at quá khứ khi xuất bản", () => {
   );
 });
 
+test("validateEventForm chặn xuất bản khi thiếu ảnh bìa", () => {
+  const { validateEventForm } = loadEventAdmin();
+  assert.equal(
+    validateEventForm(
+      { ...baseForm, bannerUrl: "  " },
+      { requireFutureStart: false, requireBanner: true }
+    ),
+    "Vui lòng chọn ảnh bìa cho sự kiện trước khi xuất bản."
+  );
+  assert.equal(
+    validateEventForm(
+      { ...baseForm, bannerUrl: "" },
+      { requireFutureStart: false, requireBanner: false }
+    ),
+    null
+  );
+});
+
 test("validateEventForm kiểm tra tên, địa điểm và thứ tự thời gian", () => {
   const { validateEventForm } = loadEventAdmin();
   const opts = { requireFutureStart: false };
@@ -102,6 +121,7 @@ test("toCreateEventRpcArgs và toEditEventRpcArgs dùng đúng tham số p_*", (
   const { toCreateEventRpcArgs, toEditEventRpcArgs } = loadEventAdmin();
   const createArgs = toCreateEventRpcArgs({ ...baseForm, title: "  X  " });
   assert.deepEqual(Object.keys(createArgs).sort(), [
+    "p_banner_url",
     "p_campus",
     "p_description",
     "p_end_at",
@@ -113,9 +133,14 @@ test("toCreateEventRpcArgs và toEditEventRpcArgs dùng đúng tham số p_*", (
   assert.equal(createArgs.p_title, "X");
   assert.equal(createArgs.p_max_participants, 120);
   assert.equal(createArgs.p_start_at, new Date(baseForm.startAt).toISOString());
+  assert.equal(createArgs.p_banner_url, "https://x.test/a.webp");
+
+  const emptyBanner = toCreateEventRpcArgs({ ...baseForm, bannerUrl: "  " });
+  assert.equal(emptyBanner.p_banner_url, null);
 
   const editArgs = toEditEventRpcArgs("event-uuid", baseForm);
   assert.equal(editArgs.p_event_id, "event-uuid");
+  assert.equal(editArgs.p_banner_url, "https://x.test/a.webp");
 });
 
 test("describeEventAdminError dịch mã lỗi RPC và có fallback", () => {
@@ -131,6 +156,10 @@ test("describeEventAdminError dịch mã lỗi RPC và có fallback", () => {
   assert.equal(
     describeEventAdminError("EVENT_ALREADY_STARTED"),
     "Sự kiện đã bắt đầu nên không thể xuất bản."
+  );
+  assert.equal(
+    describeEventAdminError("EVENT_IMAGE_REQUIRED"),
+    "Vui lòng thêm ảnh bìa trước khi xuất bản sự kiện."
   );
   assert.equal(
     describeEventAdminError("something unexpected"),

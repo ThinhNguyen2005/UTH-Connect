@@ -378,71 +378,83 @@ export default function AdminEventsPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 align-top">
-                        <div className="flex flex-wrap items-center justify-end gap-1.5">
-                          {canEdit && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setEditor({ mode: "edit", event })
-                              }
-                              disabled={busy}
-                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-                            >
-                              <Pencil className="w-3 h-3 stroke-[1.75]" />
-                              <span>Sửa</span>
-                            </button>
-                          )}
-
-                          {statusActions.map((action) => (
-                            <button
-                              key={action.status}
-                              type="button"
-                              onClick={() => {
-                                if (
-                                  action.tone === "danger" &&
-                                  confirmCancelId !== event.id
-                                ) {
-                                  setConfirmCancelId(event.id);
-                                  return;
+                        <div className="ml-auto grid w-[400px] grid-cols-5 gap-1.5">
+                          <div>
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditor({ mode: "edit", event })
                                 }
-                                setConfirmCancelId(null);
-                                handleStatusChange(event.id, action.status);
-                              }}
-                              disabled={busy}
-                              className={`inline-flex items-center px-2 py-1.5 rounded-lg text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50 ${TONE_CLASS[action.tone]}`}
-                            >
-                              {action.tone === "danger" &&
-                              confirmCancelId === event.id
-                                ? "Xác nhận hủy?"
-                                : action.label}
-                            </button>
-                          ))}
+                                disabled={busy}
+                                className="inline-flex w-full items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+                              >
+                                <Pencil className="w-3 h-3 stroke-[1.75]" />
+                                <span>Sửa</span>
+                              </button>
+                            )}
+                          </div>
 
-                          {canOpenQr && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setQrEvent({ id: event.id, title: event.title })
-                              }
-                              disabled={busy}
-                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-uth-navy hover:bg-uth-navy-dark text-white text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-                            >
-                              <QrCode className="w-3 h-3 stroke-[1.75]" />
-                              <span>QR</span>
-                            </button>
-                          )}
+                          {[0, 1].map((slot) => {
+                            const action = statusActions[slot];
+                            return (
+                              <div key={slot}>
+                                {action && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (
+                                        action.tone === "danger" &&
+                                        confirmCancelId !== event.id
+                                      ) {
+                                        setConfirmCancelId(event.id);
+                                        return;
+                                      }
+                                      setConfirmCancelId(null);
+                                      handleStatusChange(event.id, action.status);
+                                    }}
+                                    disabled={busy}
+                                    className={`inline-flex w-full items-center justify-center px-1.5 py-1.5 rounded-lg text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50 ${TONE_CLASS[action.tone]}`}
+                                  >
+                                    {action.tone === "danger" &&
+                                    confirmCancelId === event.id
+                                      ? "Xác nhận?"
+                                      : action.label}
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
 
-                          {canExport && (
-                            <button
-                              type="button"
-                              onClick={() => handleExport(event)}
-                              disabled={busy}
-                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-                            >
-                              <Download className="w-3 h-3 stroke-[1.75]" />
-                              <span>CSV</span>
-                            </button>
-                          )}
+                          <div>
+                            {canOpenQr && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setQrEvent({ id: event.id, title: event.title })
+                                }
+                                disabled={busy}
+                                className="inline-flex w-full items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-uth-navy hover:bg-uth-navy-dark text-white text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+                              >
+                                <QrCode className="w-3 h-3 stroke-[1.75]" />
+                                <span>QR</span>
+                              </button>
+                            )}
+                          </div>
+
+                          <div>
+                            {canExport && (
+                              <button
+                                type="button"
+                                onClick={() => handleExport(event)}
+                                disabled={busy}
+                                className="inline-flex w-full items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+                              >
+                                <Download className="w-3 h-3 stroke-[1.75]" />
+                                <span>CSV</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </td>
                     </tr>
