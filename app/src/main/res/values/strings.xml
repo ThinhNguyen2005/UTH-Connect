@@ -506,6 +506,9 @@
     <string name="lostfound_status_resolved_found">Đã trao trả</string>
     <string name="lostfound_action_mark_lost">Đánh dấu đã tìm thấy</string>
     <string name="lostfound_action_mark_found">Đánh dấu đã trả đồ</string>
+    <string name="lostfound_action_reopen">Mở lại tin</string>
+    <string name="lostfound_action_more_options">Tùy chọn khác</string>
+    <string name="lostfound_image_load_error">Không tải được ảnh</string>
     <string name="lostfound_bottomsheet_subtitle">Điền thông tin để cộng đồng UTH cùng hỗ trợ tìm kiếm</string>
     <string name="lostfound_btn_close">Đóng</string>
     <string name="lostfound_image_attached_desc">Ảnh đính kèm</string>

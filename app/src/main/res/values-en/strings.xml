@@ -530,6 +530,16 @@
     <string name="lostfound_call_contact">Contact</string>
     <string name="lostfound_err_title_required">Title cannot be blank</string>
     <string name="lostfound_err_desc_min_length">Description must be at least 20 characters (currently: %1$d)</string>
+    <string name="lostfound_err_location_required">Please enter where the item was lost or found.</string>
+    <string name="lostfound_err_phone_required">Please enter a contact phone number.</string>
+    <string name="lostfound_err_phone_invalid">Invalid phone number. Example: 0912345678 or +84912345678.</string>
+    <string name="lostfound_phone_public_notice">Your phone number will be publicly visible on the listing so others can reach you.</string>
+    <string name="lostfound_contact_unnamed">Contact name not provided</string>
+    <string name="lostfound_field_image">Supporting photo</string>
+    <string name="lostfound_btn_pick_image">Choose photo from gallery</string>
+    <string name="lostfound_btn_change_image">Change photo</string>
+    <string name="lostfound_btn_remove_image">Remove photo</string>
+    <string name="lostfound_image_desc">Photo of the lost or found item (optional)</string>
     <string name="lostfound_msg_post_success">Item posted successfully!</string>
     <string name="lostfound_msg_post_failed">Failed to post item</string>
     <string name="lostfound_msg_update_success">Listing updated!</string>
@@ -539,6 +549,9 @@
     <string name="lostfound_btn_save_edit">Save changes</string>
     <string name="lostfound_action_edit">Edit</string>
     <string name="lostfound_action_delete">Delete</string>
+    <string name="lostfound_action_reopen">Reopen listing</string>
+    <string name="lostfound_action_more_options">More options</string>
+    <string name="lostfound_image_load_error">Unable to load image</string>
     <string name="lostfound_delete_dialog_title">Delete this listing?</string>
     <string name="lostfound_delete_dialog_body">This listing and its attached photo will be permanently deleted.</string>
     <string name="lostfound_filter_only_mine">My posts</string>
