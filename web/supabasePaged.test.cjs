@@ -31,7 +31,8 @@ test("fetchAllRows đọc hết các trang khi trang cuối chưa đầy", async
   const result = await fetchAllRows(async (from, to) => {
     calls.push([from, to]);
     if (from === 0) return { data: rows(0, 1000), error: null };
-    return { data: rows(1000, 500), error: null };
+    if (from === 1000) return { data: rows(1000, 500), error: null };
+    return { data: [], error: null };
   });
 
   assert.equal(result.error, null);
@@ -40,7 +41,25 @@ test("fetchAllRows đọc hết các trang khi trang cuối chưa đầy", async
   assert.deepEqual(calls, [
     [0, 999],
     [1000, 1999],
+    [1500, 2499],
   ]);
+});
+
+test("fetchAllRows không cắt dữ liệu khi server giới hạn trang nhỏ hơn pageSize", async () => {
+  const { fetchAllRows } = loadPaged();
+  const serverCap = 500;
+  const total = 1200;
+  const calls = [];
+  const result = await fetchAllRows(async (from, to) => {
+    calls.push([from, to]);
+    const remaining = Math.max(0, total - from);
+    const count = Math.min(serverCap, to - from + 1, remaining);
+    return { data: rows(from, count), error: null };
+  });
+
+  assert.equal(result.error, null);
+  assert.equal(result.data.length, total);
+  assert.equal(calls.length, 4);
 });
 
 test("fetchAllRows dừng khi có trang rỗng sau trang đầy", async () => {
@@ -72,13 +91,15 @@ test("fetchAllRows tôn trọng pageSize tùy chỉnh", async () => {
   const calls = [];
   const result = await fetchAllRows(async (from, to) => {
     calls.push([from, to]);
-    const count = from === 0 ? 2 : 1;
-    return { data: rows(from, count), error: null };
+    if (from === 0) return { data: rows(0, 2), error: null };
+    if (from === 2) return { data: rows(2, 1), error: null };
+    return { data: [], error: null };
   }, 2);
 
   assert.equal(result.data.length, 3);
   assert.deepEqual(calls, [
     [0, 1],
     [2, 3],
+    [3, 4],
   ]);
 });

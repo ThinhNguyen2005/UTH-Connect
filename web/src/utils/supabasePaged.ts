@@ -22,9 +22,12 @@ export async function fetchAllRows<T>(
     if (error) return { data: rows, error };
 
     const page = data ?? [];
-    rows.push(...page);
-    if (page.length < pageSize) return { data: rows, error: null };
+    // Trang ngắn chưa chắc là trang cuối: PostgREST có thể trả ít hơn range
+    // khi max-rows của server nhỏ hơn pageSize, nên chỉ dừng ở trang rỗng và
+    // tiến offset theo số dòng thực nhận để không bỏ sót dữ liệu.
+    if (page.length === 0) return { data: rows, error: null };
 
-    from += pageSize;
+    rows.push(...page);
+    from += page.length;
   }
 }

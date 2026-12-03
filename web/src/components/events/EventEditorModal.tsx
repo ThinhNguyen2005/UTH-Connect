@@ -164,7 +164,10 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
           </div>
         )}
 
-        <div className="space-y-4">
+        <fieldset
+          disabled={saving}
+          className="space-y-4 min-w-0 border-0 p-0 m-0"
+        >
           <div>
             <label className="block text-[11px] font-semibold text-slate-700 mb-1">
               Tên sự kiện *
@@ -259,7 +262,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
               className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition"
             />
           </div>
-        </div>
+        </fieldset>
 
         <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2.5">
           <button
