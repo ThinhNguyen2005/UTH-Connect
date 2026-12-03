@@ -240,6 +240,63 @@ class SupabaseMappersTest {
         }
     }
 
+    @Test fun dispatcherSyncedIncidentInboxPreservesIncidentTargetType() {
+        val sourceId = "44444444-4444-4444-8444-444444444444"
+        val inboxId = "55555555-5555-4555-8555-555555555555"
+        val userId = "11111111-1111-4111-8111-111111111111"
+        val source = objectFromJson(
+            """
+            {
+              "id":"$sourceId",
+              "recipient_id":"$userId",
+              "title":"Cập nhật báo cáo sự cố",
+              "content":"Phiếu INC-2026-000001 đã được khắc phục.",
+              "type":"INCIDENT_RESOLVED",
+              "created_at":"2026-12-03T04:00:00Z"
+            }
+        """,
+        ).toUniversityNotification()
+        val dispatcherInbox = objectFromJson(
+            """
+            {
+              "id":"$inboxId",
+              "recipient_id":"$userId",
+              "title":"Cập nhật báo cáo sự cố",
+              "summary":"",
+              "content":"Phiếu INC-2026-000001 đã được khắc phục.",
+              "category":"GENERAL",
+              "author":"UTH Connect",
+              "published_at":"2026-12-03T04:00:01Z",
+              "target_type":"SYSTEM",
+              "target_id":null,
+              "read_at":null,
+              "source_table":"notifications",
+              "source_id":"$sourceId"
+            }
+        """,
+        ).toInboxNotification()
+
+        val merged = source.mergeWithInbox(dispatcherInbox)
+        assertEquals(inboxId, merged.id)
+        assertEquals("notification_inbox", merged.sourceTable)
+        assertEquals("INCIDENT", merged.targetType)
+        assertNull(merged.targetId)
+
+        val systemSource = objectFromJson(
+            """
+            {
+              "id":"$sourceId",
+              "recipient_id":"$userId",
+              "title":"Thông báo hệ thống",
+              "content":"Bảo trì định kỳ.",
+              "type":"SYSTEM",
+              "created_at":"2026-12-03T04:00:00Z"
+            }
+        """,
+        ).toUniversityNotification()
+        assertEquals("SYSTEM", systemSource.mergeWithInbox(dispatcherInbox).targetType)
+    }
+
     /**
      * Parses a JSON string literal into a [JsonObject] instance.
      */

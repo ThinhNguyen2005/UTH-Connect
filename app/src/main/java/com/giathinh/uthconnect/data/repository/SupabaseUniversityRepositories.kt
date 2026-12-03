@@ -213,7 +213,7 @@ internal fun JsonObject.toUniversityNotification(
     sourceOriginTable = string("source_table"),
 )
 
-private fun JsonObject.toInboxNotification(): PostNotification = PostNotification(
+internal fun JsonObject.toInboxNotification(): PostNotification = PostNotification(
     id = requireNotNull(string("id")),
     title = string("title").orEmpty(),
     summary = string("summary").orEmpty(),
@@ -231,6 +231,27 @@ private fun JsonObject.toInboxNotification(): PostNotification = PostNotificatio
     sourceId = string("source_id"),
     sourceOriginTable = string("source_table"),
 )
+
+internal fun PostNotification.mergeWithInbox(inbox: PostNotification): PostNotification = copy(
+    id = inbox.id,
+    targetType = resolveMergedTargetType(inbox.targetType, targetType),
+    targetId = inbox.targetId ?: targetId,
+    readAt = inbox.readAt ?: readAt,
+    sourceTable = inbox.sourceTable,
+    recipientId = inbox.recipientId,
+    sourceId = inbox.sourceId,
+    sourceOriginTable = inbox.sourceOriginTable,
+    sourceAudience = inboxAudience,
+)
+
+private fun resolveMergedTargetType(
+    inboxTargetType: String?,
+    sourceTargetType: String?,
+): String? = if (inboxTargetType.isNullOrBlank() || inboxTargetType == "SYSTEM") {
+    sourceTargetType ?: inboxTargetType
+} else {
+    inboxTargetType
+}
 
 @Singleton
 @Suppress("TooManyFunctions")
@@ -344,17 +365,7 @@ class SupabaseNotificationRepository @Inject constructor(
         val joinedInbox = inboxRows.map { inbox ->
             val sourceNotification = inbox.sourceId?.let(personalById::get)
             if (inbox.sourceOriginTable == "notifications" && sourceNotification != null) {
-                sourceNotification.copy(
-                    id = inbox.id,
-                    targetType = inbox.targetType ?: sourceNotification.targetType,
-                    targetId = inbox.targetId ?: sourceNotification.targetId,
-                    readAt = inbox.readAt ?: sourceNotification.readAt,
-                    sourceTable = "notification_inbox",
-                    recipientId = inbox.recipientId,
-                    sourceId = inbox.sourceId,
-                    sourceOriginTable = inbox.sourceOriginTable,
-                    sourceAudience = sourceNotification.inboxAudience,
-                )
+                sourceNotification.mergeWithInbox(inbox)
             } else {
                 inbox
             }
@@ -718,17 +729,7 @@ class SupabaseNotificationRepository @Inject constructor(
             loadPersonalNotificationById(rawUserId, notificationId)
         } else if (inboxItem.sourceOriginTable == "notifications" && inboxItem.sourceId != null) {
             val source = loadPersonalNotificationById(rawUserId, inboxItem.sourceId)
-            source?.copy(
-                id = inboxItem.id,
-                targetType = inboxItem.targetType ?: source.targetType,
-                targetId = inboxItem.targetId ?: source.targetId,
-                readAt = inboxItem.readAt ?: source.readAt,
-                sourceTable = inboxItem.sourceTable,
-                recipientId = inboxItem.recipientId,
-                sourceId = inboxItem.sourceId,
-                sourceOriginTable = inboxItem.sourceOriginTable,
-                sourceAudience = source.inboxAudience,
-            ) ?: inboxItem
+            source?.mergeWithInbox(inboxItem) ?: inboxItem
         } else {
             inboxItem
         }
