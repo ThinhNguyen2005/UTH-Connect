@@ -593,7 +593,7 @@ private fun LostFoundItemCard(
 ) {
     val showContact = shouldShowContactAction(isOwner, listing.isResolved, listing.contactPhone)
     val hasActions = isOwner || showContact
-    val contentModifier = if (listing.isResolved) {
+    val imageModifier = if (listing.isResolved) {
         Modifier.alpha(RESOLVED_CONTENT_ALPHA)
     } else {
         Modifier
@@ -610,13 +610,13 @@ private fun LostFoundItemCard(
             )
 
             Column(
-                modifier = contentModifier,
                 verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
             ) {
                 if (listing.imageUrl.isTrustedLostFoundImageUrl()) {
                     LostFoundListingImage(
                         imageUrl = listing.imageUrl.orEmpty(),
                         contentDescription = listing.title,
+                        modifier = imageModifier,
                     )
                 }
 
