@@ -189,7 +189,15 @@ internal fun JsonObject.toUniversityNotification(
     imageUrl = string("image_url"),
     targetType = when (string("type")) {
         "HOUSING_APPROVED", "HOUSING_REJECTED" -> "HOUSING"
+
         "EVENT_REMINDER" -> "EVENT"
+
+        "INCIDENT_SUBMITTED",
+        "INCIDENT_STATUS_UPDATED",
+        "INCIDENT_RESOLVED",
+        "INCIDENT_REJECTED",
+        -> "INCIDENT"
+
         else -> null
     },
     targetId = string("target_id"),
@@ -205,7 +213,7 @@ internal fun JsonObject.toUniversityNotification(
     sourceOriginTable = string("source_table"),
 )
 
-private fun JsonObject.toInboxNotification(): PostNotification = PostNotification(
+internal fun JsonObject.toInboxNotification(): PostNotification = PostNotification(
     id = requireNotNull(string("id")),
     title = string("title").orEmpty(),
     summary = string("summary").orEmpty(),
@@ -223,6 +231,22 @@ private fun JsonObject.toInboxNotification(): PostNotification = PostNotificatio
     sourceId = string("source_id"),
     sourceOriginTable = string("source_table"),
 )
+
+internal fun PostNotification.mergeWithInbox(inbox: PostNotification): PostNotification {
+    val useIncidentSourceTarget = targetType == "INCIDENT" &&
+        (inbox.targetType.isNullOrBlank() || inbox.targetType == "SYSTEM")
+    return copy(
+        id = inbox.id,
+        targetType = if (useIncidentSourceTarget) targetType else (inbox.targetType ?: targetType),
+        targetId = if (useIncidentSourceTarget) targetId else (inbox.targetId ?: targetId),
+        readAt = inbox.readAt ?: readAt,
+        sourceTable = inbox.sourceTable,
+        recipientId = inbox.recipientId,
+        sourceId = inbox.sourceId,
+        sourceOriginTable = inbox.sourceOriginTable,
+        sourceAudience = inboxAudience,
+    )
+}
 
 @Singleton
 @Suppress("TooManyFunctions")
@@ -336,17 +360,7 @@ class SupabaseNotificationRepository @Inject constructor(
         val joinedInbox = inboxRows.map { inbox ->
             val sourceNotification = inbox.sourceId?.let(personalById::get)
             if (inbox.sourceOriginTable == "notifications" && sourceNotification != null) {
-                sourceNotification.copy(
-                    id = inbox.id,
-                    targetType = inbox.targetType ?: sourceNotification.targetType,
-                    targetId = inbox.targetId ?: sourceNotification.targetId,
-                    readAt = inbox.readAt ?: sourceNotification.readAt,
-                    sourceTable = "notification_inbox",
-                    recipientId = inbox.recipientId,
-                    sourceId = inbox.sourceId,
-                    sourceOriginTable = inbox.sourceOriginTable,
-                    sourceAudience = sourceNotification.inboxAudience,
-                )
+                sourceNotification.mergeWithInbox(inbox)
             } else {
                 inbox
             }
@@ -710,17 +724,7 @@ class SupabaseNotificationRepository @Inject constructor(
             loadPersonalNotificationById(rawUserId, notificationId)
         } else if (inboxItem.sourceOriginTable == "notifications" && inboxItem.sourceId != null) {
             val source = loadPersonalNotificationById(rawUserId, inboxItem.sourceId)
-            source?.copy(
-                id = inboxItem.id,
-                targetType = inboxItem.targetType ?: source.targetType,
-                targetId = inboxItem.targetId ?: source.targetId,
-                readAt = inboxItem.readAt ?: source.readAt,
-                sourceTable = inboxItem.sourceTable,
-                recipientId = inboxItem.recipientId,
-                sourceId = inboxItem.sourceId,
-                sourceOriginTable = inboxItem.sourceOriginTable,
-                sourceAudience = source.inboxAudience,
-            ) ?: inboxItem
+            source?.mergeWithInbox(inboxItem) ?: inboxItem
         } else {
             inboxItem
         }
