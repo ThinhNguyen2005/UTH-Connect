@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import {
+  persistEvent,
+  validateEventForm,
+} from "@/utils/eventAdmin";
 import { ArrowLeft, Send, AlertCircle } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import Link from "next/link";
@@ -20,9 +24,9 @@ export default function CreateEventPage() {
   const [startAt, setStartAt] = useState("");
   const [endAt, setEndAt] = useState("");
   const [maxParticipants, setMaxParticipants] = useState<number>(100);
-  const [points, setPoints] = useState<number>(5);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [createdEventId, setCreatedEventId] = useState<string | null>(null);
 
   const role = user?.role || "student";
   const canCreate = role === "admin" || role === "lecturer" || role === "organizer";
@@ -32,38 +36,50 @@ export default function CreateEventPage() {
     setErrorMsg(null);
 
     if (!canCreate) {
-      setErrorMsg("Bạn không có quyền tạo sự kiện (Chỉ Admin và Giảng viên).");
+      setErrorMsg(
+        "Bạn không có quyền tạo sự kiện (Chỉ Admin, Giảng viên và Ban tổ chức)."
+      );
       return;
     }
 
-    if (!title.trim() || !startAt || !endAt || !location.trim()) {
-      setErrorMsg("Vui lòng điền đầy đủ các trường bắt buộc.");
+    const values = {
+      title,
+      description,
+      location,
+      campus,
+      startAt,
+      endAt,
+      maxParticipants,
+    };
+    const validationError = validateEventForm(values, {
+      requireFutureStart: true,
+    });
+    if (validationError) {
+      setErrorMsg(validationError);
       return;
     }
 
     setLoading(true);
 
-    const { error } = await supabaseBrowserClient.from("events").insert({
-      title: title.trim(),
-      description: description.trim(),
-      location: location.trim(),
-      campus: campus,
-      start_at: new Date(startAt).toISOString(),
-      end_at: new Date(endAt).toISOString(),
-      max_participants: Number(maxParticipants),
-      points: Number(points),
-      status: "PUBLISHED",
-      organizer_id: user?.id,
-      organizer_name: user?.name || "Ban Tổ Chức",
-    });
+    const { eventId, error } = await persistEvent(
+      async (fn, args) => {
+        const { data, error: rpcError } = await supabaseBrowserClient.rpc(
+          fn,
+          args
+        );
+        return { data, error: rpcError };
+      },
+      { mode: "create", eventId: createdEventId, values, publish: true }
+    );
 
     setLoading(false);
+    if (eventId) setCreatedEventId(eventId);
 
     if (error) {
-      setErrorMsg(`Lỗi khi tạo sự kiện: ${error.message}`);
-    } else {
-      router.push("/events");
+      setErrorMsg(error);
+      return;
     }
+    router.push("/events");
   };
 
   return (
@@ -168,32 +184,17 @@ export default function CreateEventPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Số lượng người tối đa (0 = Không giới hạn)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={maxParticipants}
-                  onChange={(e) => setMaxParticipants(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition tabular-nums"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Điểm rèn luyện (+ĐRL)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={points}
-                  onChange={(e) => setPoints(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition tabular-nums"
-                />
-              </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                Số lượng người tối đa (0 = Không giới hạn)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={maxParticipants}
+                onChange={(e) => setMaxParticipants(Number(e.target.value))}
+                className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition tabular-nums"
+              />
             </div>
 
             <div>
