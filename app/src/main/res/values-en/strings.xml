@@ -553,6 +553,7 @@
     <string name="lostfound_call_contact">Contact</string>
     <string name="lostfound_err_title_required">Title cannot be blank</string>
     <string name="lostfound_err_desc_min_length">Description must be at least 20 characters (currently: %1$d)</string>
+    <string name="common_loading">Processing</string>
     <string name="lostfound_msg_post_success">Item posted successfully!</string>
     <string name="lostfound_msg_post_failed">Failed to post item</string>
     <string name="lostfound_msg_update_success">Listing updated!</string>
