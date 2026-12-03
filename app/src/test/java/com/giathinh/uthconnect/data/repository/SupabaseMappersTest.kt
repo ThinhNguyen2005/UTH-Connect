@@ -268,7 +268,7 @@ class SupabaseMappersTest {
               "author":"UTH Connect",
               "published_at":"2026-12-03T04:00:01Z",
               "target_type":"SYSTEM",
-              "target_id":null,
+              "target_id":"$sourceId",
               "read_at":null,
               "source_table":"notifications",
               "source_id":"$sourceId"
@@ -282,19 +282,23 @@ class SupabaseMappersTest {
         assertEquals("INCIDENT", merged.targetType)
         assertNull(merged.targetId)
 
-        val systemSource = objectFromJson(
-            """
-            {
-              "id":"$sourceId",
-              "recipient_id":"$userId",
-              "title":"Thông báo hệ thống",
-              "content":"Bảo trì định kỳ.",
-              "type":"SYSTEM",
-              "created_at":"2026-12-03T04:00:00Z"
-            }
-        """,
-        ).toUniversityNotification()
-        assertEquals("SYSTEM", systemSource.mergeWithInbox(dispatcherInbox).targetType)
+        for (nonIncidentType in listOf("SYSTEM", "HOUSING_APPROVED", "EVENT_REMINDER")) {
+            val nonIncidentSource = objectFromJson(
+                """
+                {
+                  "id":"$sourceId",
+                  "recipient_id":"$userId",
+                  "title":"Thông báo",
+                  "content":"Nội dung thông báo.",
+                  "type":"$nonIncidentType",
+                  "created_at":"2026-12-03T04:00:00Z"
+                }
+            """,
+            ).toUniversityNotification()
+            val nonIncidentMerged = nonIncidentSource.mergeWithInbox(dispatcherInbox)
+            assertEquals("SYSTEM", nonIncidentMerged.targetType)
+            assertEquals(sourceId, nonIncidentMerged.targetId)
+        }
     }
 
     /**

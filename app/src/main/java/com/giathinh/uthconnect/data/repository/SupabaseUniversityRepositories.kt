@@ -232,25 +232,20 @@ internal fun JsonObject.toInboxNotification(): PostNotification = PostNotificati
     sourceOriginTable = string("source_table"),
 )
 
-internal fun PostNotification.mergeWithInbox(inbox: PostNotification): PostNotification = copy(
-    id = inbox.id,
-    targetType = resolveMergedTargetType(inbox.targetType, targetType),
-    targetId = inbox.targetId ?: targetId,
-    readAt = inbox.readAt ?: readAt,
-    sourceTable = inbox.sourceTable,
-    recipientId = inbox.recipientId,
-    sourceId = inbox.sourceId,
-    sourceOriginTable = inbox.sourceOriginTable,
-    sourceAudience = inboxAudience,
-)
-
-private fun resolveMergedTargetType(
-    inboxTargetType: String?,
-    sourceTargetType: String?,
-): String? = if (inboxTargetType.isNullOrBlank() || inboxTargetType == "SYSTEM") {
-    sourceTargetType ?: inboxTargetType
-} else {
-    inboxTargetType
+internal fun PostNotification.mergeWithInbox(inbox: PostNotification): PostNotification {
+    val useIncidentSourceTarget = targetType == "INCIDENT" &&
+        (inbox.targetType.isNullOrBlank() || inbox.targetType == "SYSTEM")
+    return copy(
+        id = inbox.id,
+        targetType = if (useIncidentSourceTarget) targetType else (inbox.targetType ?: targetType),
+        targetId = if (useIncidentSourceTarget) targetId else (inbox.targetId ?: targetId),
+        readAt = inbox.readAt ?: readAt,
+        sourceTable = inbox.sourceTable,
+        recipientId = inbox.recipientId,
+        sourceId = inbox.sourceId,
+        sourceOriginTable = inbox.sourceOriginTable,
+        sourceAudience = inboxAudience,
+    )
 }
 
 @Singleton
