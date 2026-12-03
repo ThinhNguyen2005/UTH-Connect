@@ -90,7 +90,7 @@ fun AuthScreen(
     onAction: (AuthAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val enabled = !uiState.isSigningIn && !uiState.isSigningInWithGoogle
+    val enabled = !uiState.isSigningIn && !uiState.isSigningInWithGoogle && !uiState.isSwitchingAccount
     val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
 
     Box(
@@ -247,7 +247,7 @@ fun AuthScreen(
                             isError = uiState.forgotError != null,
                             supportingText = {
                                 uiState.forgotError?.let {
-                                    Text(text = it, color = MaterialTheme.colorScheme.error)
+                                    Text(text = stringResource(it.labelRes), color = MaterialTheme.colorScheme.error)
                                 }
                             },
                             keyboardOptions = KeyboardOptions(
@@ -411,6 +411,7 @@ private fun ModernPasswordContent(
 ) {
     val extended = UthTheme.extendedColors
     val textFieldShape = UthDimens.Radius.LgShape
+    val canSignIn = enabled && uiState.googleVerification == null
 
     Column(
         modifier = modifier,
@@ -464,7 +465,7 @@ private fun ModernPasswordContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("auth_identifier"),
-            enabled = enabled,
+            enabled = canSignIn,
             singleLine = true,
             shape = textFieldShape,
             colors = OutlinedTextFieldDefaults.colors(
@@ -500,7 +501,7 @@ private fun ModernPasswordContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("auth_password"),
-            enabled = enabled,
+            enabled = canSignIn,
             singleLine = true,
             shape = textFieldShape,
             colors = OutlinedTextFieldDefaults.colors(
@@ -526,6 +527,7 @@ private fun ModernPasswordContent(
             trailingIcon = {
                 IconButton(
                     onClick = { onAction(AuthAction.TogglePassword) },
+                    enabled = canSignIn,
                     modifier = Modifier
                         .size(UthDimens.Size.MinTouchTarget)
                         .testTag("auth_password_toggle"),
@@ -562,7 +564,7 @@ private fun ModernPasswordContent(
             ) {
                 RememberMeOption(
                     checked = uiState.rememberMe,
-                    enabled = enabled,
+                    enabled = canSignIn,
                     onCheckedChange = { onAction(AuthAction.RememberChanged(it)) },
                     modifier = Modifier.testTag("auth_remember_checkbox"),
                 )
@@ -588,7 +590,7 @@ private fun ModernPasswordContent(
             ) {
                 RememberMeOption(
                     checked = uiState.rememberMe,
-                    enabled = enabled,
+                    enabled = canSignIn,
                     onCheckedChange = { onAction(AuthAction.RememberChanged(it)) },
                     modifier = Modifier.testTag("auth_remember_checkbox"),
                 )
@@ -623,7 +625,7 @@ private fun ModernPasswordContent(
             ) {
                 OutlinedButton(
                     onClick = { onAction(AuthAction.Retry) },
-                    enabled = enabled,
+                    enabled = canSignIn,
                     shape = UthDimens.Radius.LgShape,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -639,7 +641,7 @@ private fun ModernPasswordContent(
         ModernPrimaryButton(
             text = stringResource(R.string.auth_sign_in),
             onClick = { onAction(AuthAction.Submit) },
-            enabled = enabled,
+            enabled = canSignIn,
             loading = uiState.isSigningIn,
             modifier = Modifier
                 .fillMaxWidth()
@@ -675,7 +677,7 @@ private fun ModernPasswordContent(
             Spacer(Modifier.height(UthDimens.Spacing.Lg))
             OutlinedButton(
                 onClick = { onAction(AuthAction.RequestGoogleSignIn) },
-                enabled = enabled && !uiState.isSigningInWithGoogle,
+                enabled = canSignIn,
                 shape = UthDimens.Radius.LgShape,
                 colors = ButtonDefaults.outlinedButtonColors(
                     containerColor = extended.surfaceSubtle,
@@ -735,6 +737,7 @@ private fun ModernPasswordContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = extended.onInfoContainer,
                     )
+                    PendingVerificationForm(uiState, onAction, enabled)
                 }
             }
         }
@@ -796,6 +799,7 @@ private fun ModernPasswordContent(
         Spacer(Modifier.height(UthDimens.Spacing.Sm))
         TextButton(
             onClick = { onAction(AuthAction.SwitchAccount) },
+            enabled = enabled,
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
                 .heightIn(min = UthDimens.Size.MinTouchTarget)
@@ -1083,6 +1087,39 @@ private fun ModernFirstTimeSetupContent(
  * Bước 4: Đặt lại mật khẩu (Reset Password Step).
  */
 @Composable
+private fun PendingVerificationForm(
+    uiState: AuthUiState,
+    onAction: (AuthAction) -> Unit,
+    enabled: Boolean,
+) {
+    val isPending = uiState.verificationStatus == com.giathinh.uthconnect.domain.repository.VerificationStatus.PENDING
+    uiState.verificationNotice?.let {
+        Spacer(Modifier.height(UthDimens.Spacing.Sm))
+        Text(stringResource(it.labelRes), style = MaterialTheme.typography.bodySmall)
+    }
+    if (!isPending) {
+        val canEdit = enabled && !uiState.isSubmittingVerification
+        Spacer(Modifier.height(UthDimens.Spacing.Sm))
+        OutlinedTextField(
+            value = uiState.verificationStudentId,
+            onValueChange = { onAction(AuthAction.VerificationStudentIdChanged(it)) },
+            label = { Text(stringResource(R.string.auth_verification_input_label)) },
+            enabled = canEdit,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        TextButton(
+            onClick = { onAction(AuthAction.SubmitVerificationRequest) },
+            enabled = canEdit && uiState.verificationStudentId.isNotBlank(),
+            modifier = Modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
+        ) {
+            Text(stringResource(R.string.auth_verification_submit))
+        }
+    }
+}
+
+@Composable
 private fun ModernResetPasswordContent(
     uiState: AuthUiState,
     onAction: (AuthAction) -> Unit,
@@ -1265,7 +1302,7 @@ private fun ModernResetPasswordContent(
         uiState.resetPasswordError?.let { err ->
             Spacer(Modifier.height(UthDimens.Spacing.Sm))
             Text(
-                text = err,
+                text = stringResource(err.labelRes),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -1273,11 +1310,12 @@ private fun ModernResetPasswordContent(
 
         Spacer(Modifier.height(UthDimens.Spacing.Lg))
 
+        val submitLabel = if (uiState.isVerifyingAuthLink) R.string.auth_link_checking else R.string.auth_reset_submit
         ModernPrimaryButton(
-            text = stringResource(R.string.auth_reset_submit),
+            text = stringResource(submitLabel),
             onClick = { onAction(AuthAction.SubmitResetPassword) },
-            enabled = enabled && !uiState.isResettingPassword,
-            loading = uiState.isResettingPassword,
+            enabled = enabled && !uiState.isResettingPassword && !uiState.isVerifyingAuthLink,
+            loading = uiState.isResettingPassword || uiState.isVerifyingAuthLink,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("auth_reset_submit_btn"),

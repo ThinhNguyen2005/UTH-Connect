@@ -10,6 +10,9 @@ import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.SettingsRepository
 import com.giathinh.uthconnect.domain.repository.SignUpResult
 import com.giathinh.uthconnect.domain.repository.StudentSession
+import com.giathinh.uthconnect.domain.repository.StudentVerificationRequiredException
+import com.giathinh.uthconnect.domain.repository.VerificationRequestResult
+import com.giathinh.uthconnect.domain.repository.VerificationStatus
 import com.giathinh.uthconnect.domain.usecase.AccessStudentSessionUseCase
 import com.giathinh.uthconnect.domain.usecase.CompletePasswordResetUseCase
 import com.giathinh.uthconnect.domain.usecase.ForgotPasswordUseCase
@@ -21,6 +24,7 @@ import com.giathinh.uthconnect.domain.usecase.SubmitVerificationRequestUseCase
 import com.giathinh.uthconnect.domain.usecase.UpdateSettingsUseCase
 import com.giathinh.uthconnect.domain.validation.LoginFieldError
 import com.giathinh.uthconnect.testing.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
@@ -291,8 +295,8 @@ class AuthViewModelTest {
         assertEquals(0, vm.uiState.value.verifyEmailCooldownSeconds)
     }
 
-    private fun newViewModelWithSignUp(session: FakeSession): AuthViewModel {
-        val auth = object : AuthRepository {
+    private fun newViewModelWithSignUp(session: FakeSession, authOverride: AuthRepository? = null): AuthViewModel {
+        val auth = authOverride ?: object : AuthRepository {
             override suspend fun authenticate(
                 identifier: String,
                 password: String,
@@ -335,6 +339,126 @@ class AuthViewModelTest {
             getSettings = GetSettingsUseCase(settingsRepo),
             updateSettings = UpdateSettingsUseCase(settingsRepo),
         )
+    }
+
+    @Test fun `SwitchAccount revokes pending credentials before showing the login form`() = runTest {
+        val auth = PendingAuth()
+        val vm = newViewModelWithSignUp(FakeSession(), auth)
+        signInPending(vm)
+
+        vm.onAction(AuthAction.SwitchAccount)
+        advanceUntilIdle()
+
+        assertFalse(auth.hasCredentials)
+        assertNull(vm.uiState.value.googleVerification)
+        assertEquals(AuthScreenStep.Password, vm.uiState.value.screenStep)
+    }
+
+    @Test fun `double tap on verification submits only one request`() = runTest {
+        val auth = PendingAuth()
+        val vm = newViewModelWithSignUp(FakeSession(), auth)
+        signInPending(vm)
+        vm.onAction(AuthAction.VerificationStudentIdChanged("2023040123"))
+        repeat(2) { vm.onAction(AuthAction.SubmitVerificationRequest) }
+        assertEquals(1, auth.verificationCalls)
+
+        auth.requestGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(VerificationStatus.PENDING, vm.uiState.value.verificationStatus)
+    }
+
+    @Test fun `latest recovery link waits for pending account cleanup`() = runTest {
+        val signOutGate = CompletableDeferred<Unit>()
+        val auth = PendingAuth(signOutGate)
+        val vm = newViewModelWithSignUp(FakeSession(), auth)
+        signInPending(vm)
+
+        vm.onAction(AuthAction.SwitchAccount)
+        vm.onAction(AuthAction.HandleDeepLink("uthconnect://auth/reset-password#access_token=first"))
+        vm.onAction(AuthAction.HandleDeepLink("uthconnect://auth/reset-password#access_token=latest"))
+        assertTrue(vm.uiState.value.isSwitchingAccount)
+        assertNull(vm.uiState.value.recoveryAccessToken)
+
+        signOutGate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(auth.hasCredentials)
+        assertEquals(AuthScreenStep.ResetPassword, vm.uiState.value.screenStep)
+        assertEquals("latest", vm.uiState.value.recoveryAccessToken)
+    }
+
+    @Test fun `double tap on recovery submits only one password change`() = runTest {
+        val auth = PendingAuth()
+        val vm = newViewModelWithSignUp(FakeSession(), auth)
+        vm.onAction(AuthAction.HandleDeepLink("uthconnect://auth/reset-password#type=recovery&access_token=token"))
+        runCurrent()
+        vm.onAction(AuthAction.ResetNewPasswordChanged("ExamplePass123!"))
+        vm.onAction(AuthAction.ResetConfirmPasswordChanged("ExamplePass123!"))
+        repeat(2) { vm.onAction(AuthAction.SubmitResetPassword) }
+        assertEquals(1, auth.passwordResetCalls)
+
+        auth.requestGate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.resetSuccessNotice)
+    }
+
+    @Test fun `auth link preserves the verification type and rejects unrelated hosts`() {
+        val link = AuthDeepLinkParser.parse("uthconnect://auth/verify?type=email&token_hash=fixture")
+        assertEquals(AuthDeepLinkTarget.EmailVerification("email", "fixture", null), link)
+        assertEquals(AuthDeepLinkTarget.Unknown, AuthDeepLinkParser.parse("uthconnect://other/reset-password"))
+        val recovery = AuthDeepLinkParser.parse("uthconnect://reset-password?token_hash=fixture")
+        assertEquals(AuthDeepLinkTarget.PasswordRecovery(null, "fixture"), recovery)
+    }
+
+    private fun signInPending(vm: AuthViewModel) {
+        vm.onAction(AuthAction.IdentifierChanged("2023040123"))
+        vm.onAction(AuthAction.PasswordChanged("fixture"))
+        vm.onAction(AuthAction.Submit)
+        assertTrue(vm.uiState.value.googleVerification != null)
+    }
+
+    private class PendingAuth(private val signOutGate: CompletableDeferred<Unit>? = null) : AuthRepository {
+        val requestGate = CompletableDeferred<Unit>()
+        var hasCredentials = false
+            private set
+        var verificationCalls = 0
+            private set
+        var passwordResetCalls = 0
+            private set
+
+        override suspend fun authenticate(identifier: String, password: String): Result<StudentProfile?> {
+            hasCredentials = true
+            return Result.failure(StudentVerificationRequiredException("student@ut.edu.vn", "Student"))
+        }
+
+        override suspend fun findStudent(studentId: String): Result<StudentProfile?> = Result.success(null)
+
+        override suspend fun changePassword(
+            studentId: String,
+            oldPassword: String,
+            newPassword: String,
+        ): Result<Boolean> = Result.success(false)
+
+        override suspend fun signOut() {
+            signOutGate?.await()
+            hasCredentials = false
+        }
+
+        override suspend fun submitVerificationRequest(studentId: String): Result<VerificationRequestResult> {
+            verificationCalls++
+            requestGate.await()
+            return Result.success(VerificationRequestResult("fixture", VerificationStatus.PENDING))
+        }
+
+        override suspend fun completePasswordReset(
+            email: String,
+            otp: String,
+            newPassword: String,
+            recoveryToken: String?,
+        ): Result<Unit> {
+            passwordResetCalls++
+            requestGate.await()
+            return Result.success(Unit)
+        }
     }
 
     @Test fun `Reopening VerifyEmail for same email keeps verifyEmailSent and active cooldown`() = runTest {

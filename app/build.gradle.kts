@@ -26,6 +26,11 @@ val supabasePublishableKey = providers.gradleProperty("supabasePublishableKey").
  * Google ID token. It is a public identifier, not a secret, so it can live in BuildConfig.
  */
 val googleWebClientId = providers.gradleProperty("googleWebClientId").orElse("").get()
+val webBaseUrl = providers.gradleProperty("webBaseUrl")
+    .orElse("https://uth-connect-web.vercel.app").get().trimEnd('/')
+require(webBaseUrl.matches(Regex("https://[A-Za-z0-9.-]+(?::[0-9]+)?"))) {
+    "Supply -PwebBaseUrl as a trusted HTTPS origin"
+}
 require(useSupabase) { "UTH Connect requires Supabase" }
 if (useSupabase) {
     require(supabaseUrl.startsWith("https://") && supabasePublishableKey.startsWith("sb_publishable_")) {
@@ -54,6 +59,7 @@ android {
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${supabasePublishableKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
 
+        buildConfigField("String", "WEB_BASE_URL", "\"$webBaseUrl\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

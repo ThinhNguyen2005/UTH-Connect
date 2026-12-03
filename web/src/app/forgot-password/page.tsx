@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { invalidIdentifierMessage, normalizeAndValidateUthIdentifier } from "@/utils/uth-auth";
 import {
   ShieldAlert,
   CheckCircle2,
@@ -19,42 +20,26 @@ export default function ForgotPasswordPage() {
   const [successEmail, setSuccessEmail] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
 
-  const startCooldown = () => {
-    setCooldown(60);
-    const timer = setInterval(() => {
-      setCooldown((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-  };
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown(cooldown - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading || cooldown > 0) return;
+    const normalizedEmail = normalizeAndValidateUthIdentifier(identifier);
     setErrorMessage(null);
-
-    const cleanInput = identifier.trim();
-    if (!cleanInput) {
-      setErrorMessage("Vui lòng nhập Email sinh viên hoặc Mã số sinh viên (MSSV).");
+    if (!normalizedEmail) {
+      setErrorMessage(invalidIdentifierMessage);
       return;
-    }
-
-    let normalizedEmail = cleanInput;
-    if (!normalizedEmail.includes("@")) {
-      normalizedEmail = `${normalizedEmail}@ut.edu.vn`;
     }
 
     setIsLoading(true);
 
     try {
-      const origin =
-        typeof window !== "undefined"
-          ? window.location.origin
-          : "https://uth-connect-web-git-main-nguyenthinhk52005-5982.vercel.app";
-
+      const origin = window.location.origin;
       const { error } = await supabaseBrowserClient.auth.resetPasswordForEmail(
         normalizedEmail,
         {
@@ -66,7 +51,7 @@ export default function ForgotPasswordPage() {
         setErrorMessage(error.message);
       } else {
         setSuccessEmail(normalizedEmail);
-        startCooldown();
+        setCooldown(60);
       }
     } catch (err: any) {
       setErrorMessage(err.message || "Đã xảy ra lỗi kết nối. Vui lòng thử lại.");

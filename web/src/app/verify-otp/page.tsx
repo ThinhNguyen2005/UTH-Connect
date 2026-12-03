@@ -4,29 +4,28 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { normalizeAndValidateUthIdentifier, verificationPath } from "@/utils/uth-auth";
 import { ArrowLeft, ShieldAlert, CheckCircle2 } from "lucide-react";
 
 export default function VerifyOtpPage() {
   const router = useRouter();
-  const [email, setEmail] = useState<string>("you@ut.edu.vn");
+  const [email, setEmail] = useState<string>("");
   const [digits, setDigits] = useState<string[]>(["", "", "", "", "", ""]);
   const [timeLeft, setTimeLeft] = useState<number>(30);
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  const [isResending, setIsResending] = useState(false);
+  const requestInProgress = useRef(false);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
-  // Read email from search query on mount
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      const queryEmail = params.get("email");
-      if (queryEmail) {
-        setEmail(queryEmail);
-      }
-    }
-  }, []);
+    const queryEmail = new URLSearchParams(window.location.search).get("email");
+    const normalized = normalizeAndValidateUthIdentifier(queryEmail);
+    if (normalized) setEmail(normalized);
+    else router.replace("/login");
+  }, [router]);
 
   // Countdown timer from 30 seconds
   useEffect(() => {
@@ -95,65 +94,62 @@ export default function VerifyOtpPage() {
 
   const handleVerify = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!isComplete || isVerifying) return;
+    if (!email || !isComplete || requestInProgress.current) return;
 
+    requestInProgress.current = true;
     setIsVerifying(true);
     setErrorMessage(null);
-
-    const token = digits.join("");
-
+    setSuccessMessage(null);
     try {
-      // Supabase OTP verification
       const { data, error } = await supabaseBrowserClient.auth.verifyOtp({
-        email: email.trim(),
-        token,
+        email,
+        token: digits.join(""),
         type: "email",
       });
-
       if (error) {
-        // Fallback check for signup token type
-        const fallback = await supabaseBrowserClient.auth.verifyOtp({
-          email: email.trim(),
-          token,
-          type: "signup",
-        });
-
-        if (fallback.error) {
-          setErrorMessage(fallback.error.message || "Mã xác thực không hợp lệ hoặc đã hết hạn.");
-          setIsVerifying(false);
-          return;
-        }
+        setErrorMessage(error.message || "Mã xác thực không hợp lệ hoặc đã hết hạn.");
+        return;
       }
-
-      setSuccessMessage("Xác thực thành công! Đang chuyển hướng...");
-      setTimeout(() => {
-        router.push("/");
-      }, 800);
-    } catch (err: any) {
-      setErrorMessage(err?.message || "Xác thực thất bại. Vui lòng thử lại.");
+      router.replace(data.session ? verificationPath : "/login?verified=true");
+    } catch {
+      setErrorMessage("Không thể xác thực mã. Vui lòng kiểm tra kết nối và thử lại.");
     } finally {
+      requestInProgress.current = false;
       setIsVerifying(false);
     }
   };
 
   const handleResend = async () => {
-    setTimeLeft(30);
-    setDigits(["", "", "", "", "", ""]);
+    if (!email || timeLeft > 0 || requestInProgress.current) return;
+    requestInProgress.current = true;
+    setIsResending(true);
     setErrorMessage(null);
-    setSuccessMessage("Đã gửi mã xác thực mới vào email.");
-    inputRefs.current[0]?.focus();
-
+    setSuccessMessage(null);
     try {
-      await supabaseBrowserClient.auth.signInWithOtp({
-        email: email.trim(),
-        options: {
-          shouldCreateUser: false,
-        },
+      const { error } = await supabaseBrowserClient.auth.resend({
+        type: "signup",
+        email,
+        options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
       });
+      if (error) {
+        setErrorMessage(error.status === 429
+          ? "Bạn đã gửi quá nhiều yêu cầu. Vui lòng đợi rồi thử lại."
+          : error.message || "Không thể gửi lại mã xác thực.");
+        return;
+      }
+      setTimeLeft(30);
+      setDigits(["", "", "", "", "", ""]);
+      setSuccessMessage("Đã gửi mã xác thực mới vào email.");
+      inputRefs.current[0]?.focus();
     } catch {
-      // Ignored for UI responsiveness
+      setErrorMessage("Không thể gửi lại mã. Vui lòng kiểm tra kết nối và thử lại.");
+    } finally {
+      requestInProgress.current = false;
+      setIsResending(false);
     }
   };
+
+  if (!email) return null;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-neutral-100 p-6">
@@ -169,9 +165,9 @@ export default function VerifyOtpPage() {
           </Link>
         </div>
 
-        <h1 className="text-lg font-semibold text-neutral-900">Check your email</h1>
+        <h1 className="text-lg font-semibold text-neutral-900">Kiểm tra email</h1>
         <p className="mt-1 text-sm text-neutral-500">
-          We sent a 6-digit code to <span className="font-medium text-neutral-800">{email}</span>
+          Nhập mã 6 chữ số đã gửi tới <span className="font-medium text-neutral-800">{email}</span>
         </p>
 
         {/* Feedback message */}
@@ -215,29 +211,30 @@ export default function VerifyOtpPage() {
           id="verify"
           type="button"
           onClick={() => handleVerify()}
-          disabled={!isComplete || isVerifying}
+          disabled={!isComplete || isVerifying || isResending}
           className={`mt-6 w-full rounded-xl bg-neutral-900 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-800 ${
             !isComplete || isVerifying ? "cursor-not-allowed opacity-40" : ""
           }`}
         >
-          {isVerifying ? "Verifying..." : "Verify"}
+          {isVerifying ? "Đang xác thực…" : "Xác thực"}
         </button>
 
         {/* Resend Countdown */}
         <div id="resend" className="mt-4 text-xs text-neutral-400">
           {timeLeft > 0 ? (
             <span>
-              Didn&apos;t get it? Resend in 0:{timeLeft < 10 ? `0${timeLeft}` : timeLeft}
+              Gửi lại mã sau 0:{timeLeft < 10 ? `0${timeLeft}` : timeLeft}
             </span>
           ) : (
             <span>
-              Didn&apos;t get it?{" "}
+              Chưa nhận được mã?{" "}
               <button
                 type="button"
                 onClick={handleResend}
+                disabled={isResending || isVerifying}
                 className="font-medium text-neutral-900 underline hover:text-black"
               >
-                Resend code
+                {isResending ? "Đang gửi…" : "Gửi lại mã"}
               </button>
             </span>
           )}

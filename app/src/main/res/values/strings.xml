@@ -1226,4 +1226,21 @@
     <string name="incident_error_self_confirm">Bạn là người tạo phiếu này nên không cần xác nhận trùng.</string>
     <string name="incident_error_note_required">Vui lòng nhập ghi chú hoặc lý do trước khi gửi.</string>
     <string name="incident_error_invalid_transition">Không thể chuyển sang trạng thái này.</string>
+    <string name="auth_error_unexpected">Không thể hoàn tất thao tác. Vui lòng thử lại.</string>
+    <string name="auth_wait_to_resend">Vui lòng đợi hết thời gian chờ trước khi gửi lại.</string>
+    <string name="auth_student_already_verified">Tài khoản đã được xác minh.</string>
+    <string name="auth_student_id_taken">MSSV đã được liên kết với tài khoản khác.</string>
+    <string name="auth_student_id_invalid">Mã số sinh viên không hợp lệ.</string>
+    <string name="auth_verification_submit_failed">Không thể gửi yêu cầu xác minh. Vui lòng thử lại.</string>
+    <string name="auth_invalid_link">Liên kết xác thực không hợp lệ hoặc thiếu mã xác nhận.</string>
+    <string name="auth_email_verification_complete">Xác thực email thành công. Bạn có thể đăng nhập.</string>
+    <string name="auth_verify_email_sent">Đã gửi liên kết kích hoạt. Vui lòng kiểm tra hộp thư sinh viên.</string>
+    <string name="auth_reset_password_required">Vui lòng nhập mật khẩu mới.</string>
+    <string name="auth_reset_confirmation_required">Vui lòng nhập lại mật khẩu mới.</string>
+    <string name="auth_reset_otp_invalid">Vui lòng nhập mã OTP hợp lệ từ email sinh viên.</string>
+    <string name="auth_reset_failed">Không thể đặt lại mật khẩu. Vui lòng thử lại.</string>
+    <string name="auth_name_required">Vui lòng nhập họ và tên.</string>
+    <string name="auth_registration_failed">Không thể đăng ký. Vui lòng thử lại.</string>
+    <string name="auth_signup_password_short">Mật khẩu phải có ít nhất 6 ký tự.</string>
+    <string name="auth_link_checking">Đang xác thực liên kết…</string>
 </resources>

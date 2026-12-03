@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { invalidIdentifierMessage, normalizeAndValidateUthIdentifier } from "@/utils/uth-auth";
 
 export default function VerifyEmailPage() {
   const [email, setEmail] = useState("");
@@ -38,23 +39,17 @@ export default function VerifyEmailPage() {
   const handleResend = async () => {
     if (left > 0 || isResending) return;
 
-    const cleanEmail = email.trim();
-    if (!cleanEmail) {
-      setErrorMessage("Vui lòng nhập email trường hoặc MSSV để gửi liên kết xác thực.");
+    const targetEmail = normalizeAndValidateUthIdentifier(email);
+    if (!targetEmail) {
+      setErrorMessage(invalidIdentifierMessage);
       return;
     }
-
-    const targetEmail = cleanEmail.includes("@") ? cleanEmail : `${cleanEmail}@ut.edu.vn`;
 
     setIsResending(true);
     setErrorMessage(null);
 
     try {
-      const origin =
-        typeof window !== "undefined"
-          ? window.location.origin
-          : "https://uth-connect-web-git-main-nguyenthinhk52005-5982.vercel.app";
-
+      const origin = window.location.origin;
       const { error } = await supabaseBrowserClient.auth.resend({
         type: "signup",
         email: targetEmail,

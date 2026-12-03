@@ -15,6 +15,8 @@ class SignInUseCase @Inject constructor(
 ) {
     private val validator = LoginValidator()
 
+    suspend fun discardPendingSession() = auth.signOut()
+
     suspend operator fun invoke(identifier: String, password: String, remember: Boolean): SignInResult {
         val idError = validator.identifierError(identifier)
         val passwordError = validator.passwordError(password)
