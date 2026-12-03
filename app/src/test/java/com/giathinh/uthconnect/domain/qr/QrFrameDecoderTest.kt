@@ -101,6 +101,19 @@ class QrFrameDecoderTest {
     }
 
     @Test
+    fun `compactLuminance khi rowStride bang width doc tron khong doi position`() {
+        val (luminance, side) = renderTicketQr(token, quietZone = 4)
+        val plane = ByteBuffer.wrap(luminance)
+        plane.position(12)
+
+        val compact = QrFrameDecoder.compactLuminance(plane, side, side, side)
+
+        assertArrayEquals(luminance, compact)
+        assertEquals(12, plane.position())
+        assertEquals(token, QrFrameDecoder.decode(compact, side, side))
+    }
+
+    @Test
     fun `compactLuminance tra mang rong khi plane ngan hon khung da bao`() {
         val stride = 64
         val plane = ByteBuffer.allocate(300)

@@ -43,6 +43,7 @@ import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.component.UthSectionHeader
+import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.domain.model.StudentProfile
@@ -87,7 +88,7 @@ fun ProfileScreen(
                 }
             }
         }
-        Spacer(Modifier.height(UthDimens.Spacing.Xl))
+        Spacer(Modifier.height(UthDimens.Spacing.Xl + LocalUthBottomBarPadding.current))
     }
     if (uiState.confirmLogout) {
         AlertDialog(

@@ -37,6 +37,7 @@ import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthSectionHeader
+import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -153,7 +154,7 @@ fun UtilitiesScreen(
 
         if (uiState.isLoading && uiState.modules.isEmpty()) UthContentSkeleton()
 
-        Spacer(Modifier.height(UthDimens.Spacing.Xl))
+        Spacer(Modifier.height(UthDimens.Spacing.Xl + LocalUthBottomBarPadding.current))
     }
 }
 

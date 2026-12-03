@@ -1,12 +1,7 @@
 package com.giathinh.uthconnect.presentation.navigation
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import com.giathinh.uthconnect.R
@@ -35,8 +30,8 @@ import kotlin.reflect.KClass
  * **3–5 điểm đến ngang hàng** (developer.android.com — Navigation bar). Vượt 5 thì
  * thanh đáy vỡ chuẩn khoảng chạm, nên màn ngoài tab phải đi qua các tab này.
  *
- * Mỗi tab ánh xạ một route type-safe ([route]/[routeClass]) với nhãn và icon **khác nhau** —
- * ba tab từng cùng dùng `DateRange` khiến người dùng không phân biệt được bằng hình.
+ * Mỗi tab ánh xạ một route type-safe ([route]/[routeClass]) với nhãn và cặp icon
+ * Outlined / Filled rõ ràng (`SCANNER` dùng nút QR squircle riêng ở giữa thanh đáy).
  * Thêm màn hình chi tiết trong một module thì khai báo ở `navigation/` của
  * feature đó (graph riêng + `<Module>Navigation.kt`), không cộng thêm entry vào enum này.
  */
@@ -45,33 +40,45 @@ enum class UthDestination(
     val route: Any,
     /** Class của route, dùng cho `composable<T>()` gián tiếp và so khớp tab hiện tại. */
     val routeClass: KClass<out Any>,
-    val labelRes: Int,
-    val icon: ImageVector,
+    @StringRes val labelRes: Int,
+    @DrawableRes val outlinedIconRes: Int,
+    @DrawableRes val filledIconRes: Int,
 ) {
-    HOME(HomeDestination, HomeDestination::class, R.string.tab_home, Icons.Filled.Home),
+    HOME(
+        route = HomeDestination,
+        routeClass = HomeDestination::class,
+        labelRes = R.string.tab_home,
+        outlinedIconRes = R.drawable.ic_nav_home_outlined,
+        filledIconRes = R.drawable.ic_nav_home_filled,
+    ),
     SCHEDULE(
-        ScheduleDestination,
-        ScheduleDestination::class,
-        R.string.tab_schedule,
-        Icons.Filled.DateRange,
+        route = ScheduleDestination,
+        routeClass = ScheduleDestination::class,
+        labelRes = R.string.tab_schedule,
+        outlinedIconRes = R.drawable.ic_nav_schedule_outlined,
+        filledIconRes = R.drawable.ic_nav_schedule_filled,
     ),
     SCANNER(
-        ScannerDestination,
-        ScannerDestination::class,
-        R.string.tab_scanner,
-        Icons.Filled.Check,
+        route = ScannerDestination,
+        routeClass = ScannerDestination::class,
+        labelRes = R.string.tab_scanner,
+        // Tab Quét QR dựng trực tiếp bằng FloatingQrScannerButton / AnimatedQrScannerIcon.
+        outlinedIconRes = R.drawable.ic_nav_utilities_outlined,
+        filledIconRes = R.drawable.ic_nav_utilities_filled,
     ),
     UTILITIES(
-        UtilitiesDestination,
-        UtilitiesDestination::class,
-        R.string.tab_utilities,
-        Icons.Filled.Build,
+        route = UtilitiesDestination,
+        routeClass = UtilitiesDestination::class,
+        labelRes = R.string.tab_utilities,
+        outlinedIconRes = R.drawable.ic_nav_utilities_outlined,
+        filledIconRes = R.drawable.ic_nav_utilities_filled,
     ),
     PROFILE(
-        ProfileDestination,
-        ProfileDestination::class,
-        R.string.tab_profile,
-        Icons.Filled.Person,
+        route = ProfileDestination,
+        routeClass = ProfileDestination::class,
+        labelRes = R.string.tab_profile,
+        outlinedIconRes = R.drawable.ic_nav_profile_outlined,
+        filledIconRes = R.drawable.ic_nav_profile_filled,
     ),
     ;
 

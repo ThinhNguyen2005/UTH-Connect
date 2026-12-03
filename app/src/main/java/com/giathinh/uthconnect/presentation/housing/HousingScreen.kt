@@ -2,7 +2,6 @@ package com.giathinh.uthconnect.presentation.housing
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,26 +18,26 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -55,8 +53,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +67,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -73,6 +75,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import coil3.compose.AsyncImage
@@ -93,16 +96,37 @@ import com.giathinh.uthconnect.domain.model.HousingListingType
 import com.giathinh.uthconnect.domain.model.HousingPriceRange
 import com.giathinh.uthconnect.domain.model.RoomAmenity
 import com.giathinh.uthconnect.domain.model.UthCampus
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.NumberFormat
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private const val GRID_COLUMNS = 2
+private const val LOAD_MORE_PREFETCH = 4
+private const val SKELETON_GRID_ITEMS = 6
+private const val GRID_TITLE_LINES = 2
+private const val SKELETON_PRICE_FRACTION = 0.65f
+private const val METERS_PER_KM = 1_000
+private val HOUSING_POSTAL_REGEX = Regex("^\\d{5,6}$")
+private val HOUSING_TRAILING_POSTAL_REGEX = Regex("\\s+\\d{5,6}$")
+private val HOUSING_WHITESPACE_OR_DOT_REGEX = Regex("[\\s.]+")
+private val REDUNDANT_COUNTRY_SUFFIXES = setOf("việt nam", "viet nam", "vietnam", "vn")
+private val REDUNDANT_HCMC_SUFFIXES = setOf(
+    "hồ chí minh",
+    "ho chi minh",
+    "ho chi minh city",
+    "tp hồ chí minh",
+    "tp ho chi minh",
+    "thành phố hồ chí minh",
+    "thanh pho ho chi minh",
+    "tp hcm",
+    "tphcm",
+    "hcm",
+)
 
 /**
  * Feed Ghép trọ — stateless, nhận [HousingUiState] và phát [HousingAction]
  * (docs/CODING_STANDARDS.md mục 3.2). Header thương hiệu nền xanh chuẩn UTH,
- * thanh tìm kiếm + nút tune lọc, hai hàng chip nhanh, card phòng hiển thị rõ tiêu đề và thông tin.
+ * thanh tìm kiếm + nút mở bộ lọc đầy đủ, card phòng hiển thị rõ tiêu đề và thông tin.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -135,19 +159,13 @@ fun HousingScreen(
                 .padding(innerPadding),
         ) {
             HousingSearchBar(
-                query = uiState.searchQuery,
-                onSearch = { onAction(HousingAction.Search(it)) },
+                input = uiState.searchInput,
+                hasSubmittedQuery = uiState.searchQuery.isNotBlank(),
+                hasActiveFilters = uiState.hasActiveFilters,
+                onInputChange = { onAction(HousingAction.SearchInputChanged(it)) },
+                onSubmitSearch = { onAction(HousingAction.SubmitSearch) },
+                onClearSearch = { onAction(HousingAction.ClearSearch) },
                 onOpenFilters = { onAction(HousingAction.OpenFilters) },
-            )
-            CampusFilterRow(
-                selected = uiState.selectedCampus,
-                onSelect = { onAction(HousingAction.SelectCampus(it)) },
-            )
-            PriceAndGenderFilterRow(
-                selectedPriceRange = uiState.priceRange,
-                onSelectPriceRange = { onAction(HousingAction.SelectPriceRange(it)) },
-                selectedGender = uiState.genderPreference,
-                onSelectGender = { onAction(HousingAction.SelectGender(it)) },
             )
             FeedHeader(
                 visibleCount = uiState.visibleCount,
@@ -155,49 +173,109 @@ fun HousingScreen(
                 onClearFilters = { onAction(HousingAction.ClearFilters) },
                 onMyListings = onMyListings,
             )
-            when {
-                uiState.isLoading && uiState.listings.isEmpty() -> HousingSkeletonList()
+            PullToRefreshBox(
+                isRefreshing = uiState.isRefreshing,
+                onRefresh = { onAction(HousingAction.PullToRefresh) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                when {
+                    uiState.isLoading && uiState.listings.isEmpty() -> HousingSkeletonList()
 
-                uiState.failure != null -> UthEmptyState(
-                    title = stringResource(R.string.housing_load_error_title),
-                    body = stringResource(R.string.housing_load_error_body),
-                    icon = Icons.Filled.Warning,
-                    actionLabel = stringResource(R.string.common_retry),
-                    onAction = { onAction(HousingAction.Retry) },
-                )
+                    uiState.failure != null -> UthEmptyState(
+                        title = stringResource(R.string.housing_load_error_title),
+                        body = stringResource(R.string.housing_load_error_body),
+                        icon = Icons.Filled.Warning,
+                        actionLabel = stringResource(R.string.common_retry),
+                        onAction = { onAction(HousingAction.Retry) },
+                    )
 
-                uiState.isEmptyBecauseOfFilters -> UthEmptyState(
-                    title = stringResource(R.string.housing_empty_filtered_title),
-                    body = stringResource(R.string.housing_empty_filtered_body),
-                    icon = Icons.Filled.Search,
-                    actionLabel = stringResource(R.string.housing_clear_filters),
-                    onAction = { onAction(HousingAction.ClearFilters) },
-                )
+                    uiState.isEmptyBecauseOfFilters && uiState.isLoadingMore -> HousingSkeletonList()
 
-                uiState.isEmpty -> UthEmptyState(
-                    title = stringResource(R.string.housing_empty_title),
-                    body = stringResource(R.string.housing_empty_body),
-                    icon = Icons.Filled.Search,
-                )
+                    uiState.isEmptyBecauseOfFilters -> UthEmptyState(
+                        title = stringResource(R.string.housing_empty_filtered_title),
+                        body = stringResource(R.string.housing_empty_filtered_body),
+                        icon = Icons.Filled.Search,
+                        actionLabel = stringResource(R.string.housing_clear_filters),
+                        onAction = { onAction(HousingAction.ClearFilters) },
+                    )
 
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = UthDimens.Spacing.Lg,
-                        end = UthDimens.Spacing.Lg,
-                        top = UthDimens.Spacing.Sm,
-                        bottom = UthDimens.Size.ButtonHeight + UthDimens.Spacing.Lg,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
-                ) {
-                    items(items = uiState.filteredListings, key = { it.id }) { listing ->
-                        HousingListingCard(
-                            listing = listing,
-                            isSaved = listing.id in uiState.savedListingIds,
-                            onToggleSaved = { onAction(HousingAction.ToggleSaved(listing.id)) },
-                            onReport = { onAction(HousingAction.OpenReport(listing.id)) },
-                            onClick = { onListingClick(listing.id) },
-                        )
+                    uiState.isEmpty -> UthEmptyState(
+                        title = stringResource(R.string.housing_empty_title),
+                        body = stringResource(R.string.housing_empty_body),
+                        icon = Icons.Filled.Search,
+                    )
+
+                    else -> {
+                        val gridState = rememberLazyGridState()
+                        LaunchedEffect(
+                            gridState,
+                            uiState.filteredListings.size,
+                            uiState.hasMore,
+                            uiState.isLoadingMore,
+                            uiState.loadMoreError,
+                        ) {
+                            snapshotFlow {
+                                gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                            }
+                                .distinctUntilChanged()
+                                .collect { lastIndex ->
+                                    val total = uiState.filteredListings.size
+                                    val nearEnd = total > 0 && lastIndex >= total - LOAD_MORE_PREFETCH
+                                    if (nearEnd && uiState.canAutoLoadMore) {
+                                        onAction(HousingAction.LoadMore)
+                                    }
+                                }
+                        }
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(GRID_COLUMNS),
+                            state = gridState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = UthDimens.Spacing.Md,
+                                end = UthDimens.Spacing.Md,
+                                top = UthDimens.Spacing.Sm,
+                                bottom = UthDimens.Size.ButtonHeight + UthDimens.Spacing.Xl,
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                        ) {
+                            items(items = uiState.filteredListings, key = { it.id }) { listing ->
+                                HousingListingCard(
+                                    listing = listing,
+                                    onClick = { onListingClick(listing.id) },
+                                )
+                            }
+                            if (uiState.isLoadingMore) {
+                                item(span = { GridItemSpan(GRID_COLUMNS) }) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = UthDimens.Spacing.Md),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(UthDimens.Size.Icon),
+                                            strokeWidth = UthDimens.Size.ProgressInlineStroke,
+                                        )
+                                    }
+                                }
+                            } else if (uiState.loadMoreError) {
+                                item(span = { GridItemSpan(GRID_COLUMNS) }) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = UthDimens.Spacing.Sm),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        TextButton(onClick = { onAction(HousingAction.RetryLoadMore) }) {
+                                            Text(text = stringResource(R.string.common_retry))
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -208,7 +286,12 @@ fun HousingScreen(
         HousingFilterBottomSheet(uiState = uiState, onAction = onAction)
     }
     if (uiState.isReportDialogOpen) {
-        HousingReportBottomSheet(selectedReason = uiState.reportingReason, onAction = onAction)
+        HousingReportBottomSheet(
+            selectedReason = uiState.reportingReason,
+            onSelectReason = { onAction(HousingAction.SelectReportReason(it)) },
+            onDismiss = { onAction(HousingAction.CloseReport) },
+            onConfirm = { onAction(HousingAction.ConfirmReport) },
+        )
     }
 }
 
@@ -288,11 +371,17 @@ private fun HousingHeader(
 
 @Composable
 private fun HousingSearchBar(
-    query: String,
-    onSearch: (String) -> Unit,
+    input: String,
+    hasSubmittedQuery: Boolean,
+    hasActiveFilters: Boolean,
+    onInputChange: (String) -> Unit,
+    onSubmitSearch: () -> Unit,
+    onClearSearch: () -> Unit,
     onOpenFilters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -301,22 +390,42 @@ private fun HousingSearchBar(
         horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
     ) {
         OutlinedTextField(
-            value = query,
-            onValueChange = onSearch,
+            value = input,
+            onValueChange = onInputChange,
             placeholder = {
                 Text(stringResource(R.string.housing_search_hint), style = MaterialTheme.typography.bodyMedium)
             },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onSearch("") }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (input.isNotEmpty() || hasSubmittedQuery) {
+                        IconButton(onClick = onClearSearch) {
+                            Icon(
+                                imageVector = Icons.Filled.Clear,
+                                contentDescription = stringResource(R.string.housing_search_clear),
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            keyboardController?.hide()
+                            onSubmitSearch()
+                        },
+                    ) {
                         Icon(
-                            imageVector = Icons.Filled.Clear,
-                            contentDescription = stringResource(R.string.housing_search_clear),
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = stringResource(R.string.housing_search_hint),
+                            tint = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
             },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(
+                onSearch = {
+                    keyboardController?.hide()
+                    onSubmitSearch()
+                },
+            ),
             modifier = Modifier.weight(1f),
             shape = MaterialTheme.shapes.medium,
             singleLine = true,
@@ -325,13 +434,21 @@ private fun HousingSearchBar(
             onClick = onOpenFilters,
             modifier = Modifier.size(UthDimens.Size.ButtonHeight),
             shape = MaterialTheme.shapes.medium,
-            color = UthTheme.extendedColors.surfaceSubtle,
+            color = if (hasActiveFilters) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                UthTheme.extendedColors.surfaceSubtle
+            },
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     painter = painterResource(R.drawable.ic_housing_filter),
                     contentDescription = stringResource(R.string.housing_filter_trigger),
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (hasActiveFilters) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
                     modifier = Modifier.size(UthDimens.Size.Icon),
                 )
             }
@@ -340,94 +457,11 @@ private fun HousingSearchBar(
 }
 
 @Composable
-private fun CampusFilterRow(
-    selected: UthCampus?,
-    onSelect: (UthCampus?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    ChipRow(modifier = modifier) {
-        HousingFilterChip(
-            label = stringResource(R.string.housing_filter_all),
-            selected = selected == null,
-            onClick = { onSelect(null) },
-        )
-        UthCampus.entries.forEach { campus ->
-            HousingFilterChip(
-                label = stringResource(campus.labelRes()),
-                selected = selected == campus,
-                onClick = { onSelect(campus) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun PriceAndGenderFilterRow(
-    selectedPriceRange: HousingPriceRange,
-    onSelectPriceRange: (HousingPriceRange) -> Unit,
-    selectedGender: GenderPreference?,
-    onSelectGender: (GenderPreference?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    ChipRow(modifier = modifier) {
-        HousingPriceRange.entries.forEach { range ->
-            HousingFilterChip(
-                label = stringResource(range.labelRes()),
-                selected = selectedPriceRange == range,
-                onClick = { onSelectPriceRange(range) },
-            )
-        }
-        Box(
-            modifier = Modifier
-                .width(UthDimens.Size.Stroke)
-                .height(UthDimens.Spacing.Lg)
-                .background(MaterialTheme.colorScheme.outlineVariant),
-        )
-        HousingFilterChip(
-            label = stringResource(R.string.housing_filter_all),
-            selected = selectedGender == null,
-            onClick = { onSelectGender(null) },
-        )
-        listOf(GenderPreference.MALE, GenderPreference.FEMALE).forEach { gender ->
-            HousingFilterChip(
-                label = gender.label(),
-                selected = selectedGender == gender,
-                onClick = { onSelectGender(gender) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ChipRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Xs),
-        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
-}
-
-@Composable
 private fun HousingFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
     FilterChip(
         selected = selected,
         onClick = onClick,
         label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-        leadingIcon = if (selected) {
-            {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(UthDimens.Size.IconBadge),
-                )
-            }
-        } else {
-            null
-        },
         colors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
             selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -475,16 +509,19 @@ private fun FeedHeader(
 private fun HousingSkeletonList(modifier: Modifier = Modifier) {
     val loadingLabel = stringResource(R.string.housing_loading)
     val shimmerProgress = rememberUthSkeletonProgress()
-    Column(
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(GRID_COLUMNS),
+        userScrollEnabled = false,
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(UthDimens.Spacing.Lg)
             .semantics { contentDescription = loadingLabel },
-        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+        contentPadding = PaddingValues(UthDimens.Spacing.Md),
+        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
     ) {
-        HousingSkeletonCard(progress = shimmerProgress)
-        HousingSkeletonCard(progress = shimmerProgress)
+        items(SKELETON_GRID_ITEMS) {
+            HousingSkeletonCard(progress = shimmerProgress)
+        }
     }
 }
 
@@ -493,201 +530,160 @@ private fun HousingSkeletonCard(progress: State<Float>?, modifier: Modifier = Mo
     UthCard(modifier = modifier.fillMaxWidth(), contentPadding = false) {
         UthSkeletonBlock(
             progress = progress,
-            shape = MaterialTheme.shapes.medium,
+            shape = MaterialTheme.shapes.small,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(UthDimens.Layout.CoverAspectRatio),
+                .aspectRatio(UthDimens.Layout.HousingGalleryAspectRatio),
         )
-        Column(modifier = Modifier.padding(UthDimens.Spacing.Lg)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                UthSkeletonBlock(
-                    progress = progress,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(UthDimens.Size.Icon),
-                )
-                Spacer(modifier = Modifier.width(UthDimens.Spacing.Sm))
-                UthSkeletonBlock(
-                    progress = progress,
-                    modifier = Modifier
-                        .width(UthDimens.Layout.HousingSkeletonChipWidth)
-                        .height(UthDimens.Size.IconInline),
-                )
-            }
-            Spacer(modifier = Modifier.height(UthDimens.Spacing.Xs))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                UthSkeletonBlock(progress = progress, modifier = Modifier.size(UthDimens.Size.IconInline))
-                Spacer(modifier = Modifier.width(UthDimens.Spacing.Xs))
-                UthSkeletonBlock(
-                    progress = progress,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(UthDimens.Size.IconInline),
-                )
-            }
-            Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
+        Column(
+            modifier = Modifier.padding(UthDimens.Spacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+        ) {
+            UthSkeletonBlock(
+                progress = progress,
+                modifier = Modifier
+                    .fillMaxWidth(SKELETON_PRICE_FRACTION)
+                    .height(UthDimens.Size.IconInline),
+            )
+            UthSkeletonBlock(
+                progress = progress,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(UthDimens.Size.IconInline),
+            )
             UthSkeletonBlock(
                 progress = progress,
                 modifier = Modifier
                     .fillMaxWidth(UthDimens.Layout.HousingSkeletonBadgeFraction)
-                    .height(UthDimens.Size.IconInline),
+                    .height(UthDimens.Size.IconBadge),
             )
-            Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
-            UthSkeletonBlock(
-                progress = progress,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(UthDimens.Layout.HousingSkeletonInsetBoxHeight),
-            )
-            Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = UthDimens.Size.MinTouchTarget),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-            ) {
-                UthSkeletonBlock(
-                    progress = progress,
-                    shape = CircleShape,
-                    modifier = Modifier.size(UthDimens.Size.Avatar),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    UthSkeletonBlock(
-                        progress = progress,
-                        modifier = Modifier
-                            .fillMaxWidth(UthDimens.Layout.HousingSkeletonTitleFraction)
-                            .height(UthDimens.Size.IconInline),
-                    )
-                    Spacer(modifier = Modifier.height(UthDimens.Spacing.Xxs))
-                    UthSkeletonBlock(
-                        progress = progress,
-                        modifier = Modifier
-                            .fillMaxWidth(UthDimens.Layout.HousingSkeletonBodyFraction)
-                            .height(UthDimens.Size.IconInline),
-                    )
-                }
-                UthSkeletonBlock(progress = progress, modifier = Modifier.size(UthDimens.Size.Icon))
-                UthSkeletonBlock(progress = progress, modifier = Modifier.size(UthDimens.Size.Icon))
-            }
         }
     }
 }
 
-/**
- * Khối giữ chỗ có shimmer (mục 4.2): nền `surfaceSubtle` cộng dải sáng `surface` chạy ngang,
- * cả hai vẽ trong [drawBehind] để nền không che dải sáng. [progress] null khi hệ thống
- * tắt chuyển động — chỉ vẽ nền tĩnh.
- */
+/** Card lưới 2 cột kiểu Shopee: gọn, đồng đều chiều cao để xem 4–6 tin trên một màn hình. */
 @Composable
 private fun HousingListingCard(
     listing: HousingListing,
-    isSaved: Boolean,
-    onToggleSaved: () -> Unit,
-    onReport: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     UthCard(onClick = onClick, modifier = modifier.fillMaxWidth(), contentPadding = false) {
         HousingCoverMedia(listing = listing)
-        Column(modifier = Modifier.padding(UthDimens.Spacing.Lg)) {
+        Column(
+            modifier = Modifier.padding(UthDimens.Spacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+        ) {
+            Text(
+                text = stringResource(R.string.housing_price_per_month, formatVnd(listing.monthlyRentVnd)),
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = listing.title,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = GRID_TITLE_LINES,
+                minLines = GRID_TITLE_LINES,
+                overflow = TextOverflow.Ellipsis,
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = listing.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                HousingCardSpecTag(
+                    text = listing.genderPreference.label(),
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (listing.areaM2 != null && listing.areaM2 > 0) {
-                    Spacer(modifier = Modifier.width(UthDimens.Spacing.Sm))
-                    Surface(
-                        shape = MaterialTheme.shapes.extraSmall,
-                        color = UthTheme.extendedColors.surfaceSubtle,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.housing_area_sqm, listing.areaM2),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(
-                                horizontal = UthDimens.Spacing.Sm,
-                                vertical = UthDimens.Spacing.Xxs,
-                            ),
-                        )
-                    }
+                    HousingCardSpecTag(
+                        text = stringResource(R.string.housing_area_sqm, listing.areaM2),
+                    )
                 }
             }
-            Spacer(modifier = Modifier.height(UthDimens.Spacing.Xs))
+            val campusText = stringResource(listing.campus.labelRes())
+            val proximityText = if (listing.distanceToCampusM > 0) {
+                stringResource(
+                    R.string.housing_card_distance,
+                    campusText,
+                    distanceText(listing.distanceToCampusM),
+                )
+            } else {
+                campusText
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.LocationOn,
+                    painter = painterResource(R.drawable.ic_utilities_campuses),
                     contentDescription = null,
-                    modifier = Modifier.size(UthDimens.Size.IconInline),
+                    modifier = Modifier.size(UthDimens.Size.IconBadge),
                     tint = MaterialTheme.colorScheme.primary,
                 )
-                Spacer(modifier = Modifier.width(UthDimens.Spacing.Xs))
+                Spacer(modifier = Modifier.width(UthDimens.Spacing.Xxs))
                 Text(
-                    text = listing.addressLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = proximityText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Text(
-                    text = " · ",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline,
-                )
-                Text(
-                    // distanceToCampusM == 0 nghĩa là tin chưa gắn vị trí thật — đừng bịa số km.
-                    text = if (listing.distanceToCampusM > 0) {
-                        stringResource(
-                            R.string.housing_card_distance,
-                            stringResource(listing.campus.labelRes()),
-                            distanceText(listing.distanceToCampusM),
-                        )
-                    } else {
-                        stringResource(listing.campus.labelRes())
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
                 )
             }
-            Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
-            VerificationLabel(listing = listing)
-            Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
-            HousingNoteBox(listing = listing)
-            Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
-            HousingCardFooter(
-                listing = listing,
-                isSaved = isSaved,
-                onToggleSaved = onToggleSaved,
-                onReport = onReport,
-            )
+            val cleanedAddress = formatHousingAddress(listing.addressLabel)
+            if (cleanedAddress.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.LocationOn,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(top = UthDimens.Spacing.Xxs)
+                            .size(UthDimens.Size.IconBadge),
+                        tint = UthTheme.extendedColors.textSecondary,
+                    )
+                    Spacer(modifier = Modifier.width(UthDimens.Spacing.Xxs))
+                    Text(
+                        text = cleanedAddress,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = UthTheme.extendedColors.textSecondary,
+                    )
+                }
+            }
         }
     }
 }
 
-/** Ảnh bìa 16:9: pill trạng thái, số lượng ảnh, thời gian đăng và giá đè lên scrim đáy. */
+@Composable
+private fun HousingCardSpecTag(text: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.extraSmall,
+        color = UthTheme.extendedColors.surfaceSubtle,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(
+                horizontal = UthDimens.Spacing.Xs,
+                vertical = UthDimens.Spacing.Xxs,
+            ),
+        )
+    }
+}
+
+/** Ảnh bìa 4:3 cho card lưới: hiển thị ảnh phòng và badge loại tin. */
 @Composable
 private fun HousingCoverMedia(
     listing: HousingListing,
@@ -696,8 +692,8 @@ private fun HousingCoverMedia(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(UthDimens.Layout.CoverAspectRatio)
-            .clip(MaterialTheme.shapes.medium)
+            .aspectRatio(UthDimens.Layout.HousingGalleryAspectRatio)
+            .clip(MaterialTheme.shapes.small)
             .background(
                 Brush.linearGradient(
                     listOf(
@@ -713,7 +709,7 @@ private fun HousingCoverMedia(
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier
                 .align(Alignment.Center)
-                .size(UthDimens.Size.AvatarLarge),
+                .size(UthDimens.Size.Avatar),
         )
         AsyncImage(
             model = listing.images.firstOrNull(),
@@ -721,228 +717,12 @@ private fun HousingCoverMedia(
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Transparent,
-                            MaterialTheme.colorScheme.scrim.copy(alpha = UthDimens.Opacity.HousingCoverScrim),
-                        ),
-                    ),
-                ),
-        )
         UthStatusBadge(
-            text = pluralStringResource(R.plurals.housing_slots, listing.availableSlots, listing.availableSlots),
-            tone = BadgeTone.Success,
+            text = stringResource(listing.type.labelRes()),
+            tone = BadgeTone.Info,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(UthDimens.Spacing.Sm),
-        )
-        if (listing.images.size > 1) {
-            Surface(
-                shape = MaterialTheme.shapes.extraSmall,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = UthDimens.Opacity.CoverLabelSurface),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(UthDimens.Spacing.Sm),
-            ) {
-                Text(
-                    text = stringResource(R.string.housing_detail_photo_count, 1, listing.images.size),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(
-                        horizontal = UthDimens.Spacing.Sm,
-                        vertical = UthDimens.Spacing.Xxs,
-                    ),
-                )
-            }
-        }
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(UthDimens.Spacing.Sm),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            val postedAt = formatPostedAt(listing.createdAt)
-            if (postedAt != null) {
-                Surface(
-                    shape = MaterialTheme.shapes.extraSmall,
-                    color = MaterialTheme.colorScheme.scrim.copy(alpha = UthDimens.Opacity.AuthOutlineButtonBorder),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(
-                            horizontal = UthDimens.Spacing.Sm,
-                            vertical = UthDimens.Spacing.Xxs,
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Info,
-                            contentDescription = null,
-                            tint = UthTheme.extendedColors.headerOnGradient,
-                            modifier = Modifier.size(UthDimens.Size.IconBadge),
-                        )
-                        Spacer(Modifier.width(UthDimens.Spacing.Xs))
-                        Text(
-                            text = stringResource(R.string.housing_posted_at, postedAt),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = UthTheme.extendedColors.headerOnGradient,
-                        )
-                    }
-                }
-            }
-            Text(
-                text = stringResource(R.string.housing_price_per_month, formatVnd(listing.monthlyRentVnd)),
-                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.secondary,
-            )
-        }
-    }
-}
-
-@Composable
-private fun HousingNoteBox(listing: HousingListing, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.small,
-        color = UthTheme.extendedColors.surfaceSubtle,
-    ) {
-        Row(
-            modifier = Modifier.padding(UthDimens.Spacing.Md),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Person,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .size(UthDimens.Size.IconInline)
-                    .padding(top = UthDimens.Spacing.Xxs),
-            )
-            Column {
-                Text(
-                    text = stringResource(R.string.housing_roommate_heading, listing.genderPreference.label()),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                val amenityLabels = listing.amenities.map { stringResource(it.labelRes()) }
-                val noteText = if (listing.scheduleNote.isNotBlank()) {
-                    listing.scheduleNote
-                } else if (amenityLabels.isNotEmpty()) {
-                    amenityLabels.joinToString(", ")
-                } else {
-                    stringResource(R.string.housing_detail_schedule_title)
-                }
-                Text(
-                    text = noteText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = UthTheme.extendedColors.textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HousingCardFooter(
-    listing: HousingListing,
-    isSaved: Boolean,
-    onToggleSaved: () -> Unit,
-    onReport: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-    ) {
-        InitialsAvatar(name = listing.hostName)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = listing.hostName,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (listing.hostStudentId.isNotBlank()) {
-                Text(
-                    text = stringResource(R.string.housing_detail_host_id, listing.hostStudentId),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = UthTheme.extendedColors.textSecondary,
-                    maxLines = 1,
-                )
-            }
-        }
-        IconButton(
-            onClick = onToggleSaved,
-            modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
-        ) {
-            Icon(
-                imageVector = if (isSaved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                contentDescription = stringResource(
-                    if (isSaved) R.string.housing_unsave_listing else R.string.housing_save_listing,
-                ),
-                tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(UthDimens.Size.IconInline),
-            )
-        }
-        IconButton(
-            onClick = onReport,
-            modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Warning,
-                contentDescription = stringResource(R.string.housing_report),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(UthDimens.Size.IconInline),
-            )
-        }
-    }
-}
-
-/** Avatar chữ cái đầu tên chủ tin. */
-@Composable
-private fun InitialsAvatar(name: String, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier.size(UthDimens.Size.Avatar),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(text = initialsOf(name), style = MaterialTheme.typography.labelMedium)
-        }
-    }
-}
-
-/**
- * Badge xác thực hiện trên mọi card (tiêu chí nghiệm thu README 3.2).
- */
-@Composable
-private fun VerificationLabel(listing: HousingListing, modifier: Modifier = Modifier) {
-    if (listing.verified) {
-        UthStatusBadge(
-            text = stringResource(R.string.housing_verified_student_badge),
-            tone = BadgeTone.Info,
-            modifier = modifier,
-        )
-    } else {
-        Text(
-            text = stringResource(R.string.housing_unverified),
-            modifier = modifier,
-            style = MaterialTheme.typography.labelSmall,
-            color = UthTheme.extendedColors.textSecondary,
+                .padding(UthDimens.Spacing.Xs),
         )
     }
 }
@@ -1133,9 +913,14 @@ private fun FilterGroup(label: String, content: @Composable () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HousingReportBottomSheet(selectedReason: HousingReportReason?, onAction: (HousingAction) -> Unit) {
+internal fun HousingReportBottomSheet(
+    selectedReason: HousingReportReason?,
+    onSelectReason: (HousingReportReason) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
     ModalBottomSheet(
-        onDismissRequest = { onAction(HousingAction.CloseReport) },
+        onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.large,
         containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = { BottomSheetDefaults.DragHandle() },
@@ -1182,7 +967,7 @@ private fun HousingReportBottomSheet(selectedReason: HousingReportReason?, onAct
                                 .clip(MaterialTheme.shapes.small)
                                 .selectable(
                                     selected = isSelected,
-                                    onClick = { onAction(HousingAction.SelectReportReason(reason)) },
+                                    onClick = { onSelectReason(reason) },
                                     role = Role.RadioButton,
                                 )
                                 .padding(vertical = UthDimens.Spacing.Sm, horizontal = UthDimens.Spacing.Xs),
@@ -1207,7 +992,7 @@ private fun HousingReportBottomSheet(selectedReason: HousingReportReason?, onAct
                 horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
             ) {
                 OutlinedButton(
-                    onClick = { onAction(HousingAction.CloseReport) },
+                    onClick = onDismiss,
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = UthDimens.Size.ButtonHeight),
@@ -1217,7 +1002,7 @@ private fun HousingReportBottomSheet(selectedReason: HousingReportReason?, onAct
                 }
                 UthPrimaryButton(
                     text = stringResource(R.string.housing_report_submit),
-                    onClick = { onAction(HousingAction.ConfirmReport) },
+                    onClick = onConfirm,
                     enabled = selectedReason != null,
                     modifier = Modifier.weight(1f),
                 )
@@ -1226,9 +1011,35 @@ private fun HousingReportBottomSheet(selectedReason: HousingReportReason?, onAct
     }
 }
 
+/**
+ * Rút gọn hậu tố hành chính thừa (HCM, Việt Nam, mã bưu điện) ở cuối địa chỉ
+ * để hiển thị đầy đủ phần đường/phường/quận.
+ */
+internal fun formatHousingAddress(raw: String): String {
+    val segments = raw.split(",")
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .toMutableList()
+    while (segments.size > 1 && isRedundantAddressSuffix(segments.last())) {
+        segments.removeAt(segments.lastIndex)
+    }
+    return segments.joinToString(", ").ifBlank { raw.trim() }
+}
+
+private fun isRedundantAddressSuffix(segment: String): Boolean {
+    val trimmed = segment.trim()
+    if (HOUSING_POSTAL_REGEX.matches(trimmed)) return true
+    val withoutPostal = trimmed.replace(HOUSING_TRAILING_POSTAL_REGEX, "").trim()
+    val normalized = withoutPostal
+        .replace(HOUSING_WHITESPACE_OR_DOT_REGEX, " ")
+        .trim()
+        .lowercase(Locale.ROOT)
+    return normalized in REDUNDANT_COUNTRY_SUFFIXES || normalized in REDUNDANT_HCMC_SUFFIXES
+}
+
 @Composable
-private fun distanceText(distanceM: Int): String = if (distanceM >= 1_000) {
-    stringResource(R.string.housing_distance_km, distanceM / 1_000f)
+private fun distanceText(distanceM: Int): String = if (distanceM >= METERS_PER_KM) {
+    stringResource(R.string.housing_distance_km, distanceM / METERS_PER_KM.toFloat())
 } else {
     stringResource(R.string.housing_distance_m, distanceM)
 }
@@ -1293,24 +1104,9 @@ fun RoomAmenity.labelRes(): Int = when (this) {
     RoomAmenity.KEY_CARD -> R.string.housing_amenity_key_card
 }
 
-/** Giờ đăng thật từ created_at ISO; null khi thiếu/hỏng để UI ẩn nhãn thay vì bịa giờ. */
-private fun formatPostedAt(iso: String): String? = runCatching {
-    Instant.parse(iso).atZone(ZoneId.systemDefault())
-        .format(DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy", Locale.getDefault()))
-}.getOrNull()
-
 private fun formatVnd(amount: Int): String {
     val formatter = NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN"))
     return formatter.format(amount)
-}
-
-private fun initialsOf(name: String): String {
-    val tokens = name.trim().split("\\s+".toRegex()).filter { it.isNotEmpty() }
-    return when {
-        tokens.isEmpty() -> "?"
-        tokens.size == 1 -> tokens.first().take(2).uppercase()
-        else -> (tokens.first().take(1) + tokens.last().take(1)).uppercase()
-    }
 }
 
 private val RentPresets = listOf(1_500_000, 2_000_000, 2_500_000, 3_000_000)

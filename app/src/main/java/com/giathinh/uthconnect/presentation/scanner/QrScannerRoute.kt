@@ -69,6 +69,42 @@ fun QrScannerDialog(
     onDismiss: () -> Unit,
     onContinue: () -> Unit,
     onToken: (String) -> Unit,
+    hintOverride: String? = null,
+    countTextOverride: String? = null,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        QrScannerContent(
+            busy = busy,
+            resultMessage = resultMessage,
+            alreadyCheckedInMessage = alreadyCheckedInMessage,
+            errorMessage = errorMessage,
+            checkedInCount = checkedInCount,
+            onDismiss = onDismiss,
+            onContinue = onContinue,
+            onToken = onToken,
+            modifier = Modifier.fillMaxSize(),
+            hintOverride = hintOverride,
+            countTextOverride = countTextOverride,
+        )
+    }
+}
+
+@Composable
+fun QrScannerContent(
+    busy: Boolean,
+    resultMessage: String?,
+    alreadyCheckedInMessage: String? = null,
+    errorMessage: String?,
+    checkedInCount: Int,
+    onDismiss: () -> Unit,
+    onContinue: () -> Unit,
+    onToken: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    hintOverride: String? = null,
+    countTextOverride: String? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -103,6 +139,8 @@ fun QrScannerDialog(
         checkedInCount = checkedInCount,
         torchOn = torchOn,
         torchAvailable = torchAvailable,
+        hintOverride = hintOverride,
+        countTextOverride = countTextOverride,
     )
 
     val requestPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -266,19 +304,14 @@ fun QrScannerDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
-            QrScannerScreen(
-                state = state,
-                onAction = handle,
-                cameraPreview = { previewModifier ->
-                    AndroidView(factory = { previewView }, modifier = previewModifier)
-                },
-            )
-        }
+    Surface(modifier = modifier.fillMaxSize(), color = Color.Black) {
+        QrScannerScreen(
+            state = state,
+            onAction = handle,
+            cameraPreview = { previewModifier ->
+                AndroidView(factory = { previewView }, modifier = previewModifier)
+            },
+        )
     }
 }
 

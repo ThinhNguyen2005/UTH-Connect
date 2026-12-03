@@ -14,14 +14,24 @@ enum class ServerErrorCode(val token: String) {
     // Vé và điểm danh
     InvalidQr("INVALID_QR"),
     QrExpired("QR_EXPIRED"),
+    EventQrExpired("EVENT_QR_EXPIRED"),
     CheckInNotOpen("CHECKIN_NOT_OPEN"),
+    CheckInNotStarted("CHECKIN_NOT_STARTED"),
+    CheckInClosed("CHECKIN_CLOSED"),
     AlreadyCheckedIn("ALREADY_CHECKED_IN"),
     NotRegistered("NOT_REGISTERED"),
+    RegistrationCancelled("REGISTRATION_CANCELLED"),
     TicketUnavailable("TICKET_UNAVAILABLE"),
     StudentNotVerified("STUDENT_NOT_VERIFIED"),
+    WrongQrTypeForStudent("WRONG_QR_TYPE_FOR_STUDENT"),
+    WrongQrTypeForOrganizer("WRONG_QR_TYPE_FOR_ORGANIZER"),
+    EventQrRpcMissing("PGRST202"),
 
     // Sự kiện và đăng ký
     EventNotFound("EVENT_NOT_FOUND"),
+    EventNotPublished("EVENT_NOT_PUBLISHED"),
+    EventCancelled("EVENT_CANCELLED"),
+    EventCompleted("EVENT_COMPLETED"),
     EventFull("EVENT_FULL"),
     RegistrationClosed("REGISTRATION_CLOSED"),
     EventLocked("EVENT_LOCKED"),
@@ -43,6 +53,7 @@ enum class ServerErrorCode(val token: String) {
     HousingNotFound("HOUSING_NOT_FOUND"),
     HousingStatusRpcOnly("HOUSING_STATUS_RPC_ONLY"),
     HousingReportReasonRequired("HOUSING_REPORT_REASON_REQUIRED"),
+    HousingReportSelf("HOUSING_REPORT_SELF"),
     HousingImageBucketInvalid("HOUSING_IMAGE_BUCKET_INVALID"),
     HousingZaloUrlInvalid("HOUSING_ZALO_URL_INVALID"),
 
@@ -57,9 +68,9 @@ enum class ServerErrorCode(val token: String) {
 
         /** Nhận diện mã từ chuỗi lỗi server; trả null khi chuỗi không chứa mã nào đã biết. */
         fun fromMessage(text: String?): ServerErrorCode? {
-            if (text.isNullOrBlank()) return null
-            val normalized = text.uppercase()
+            val normalized = text?.trim()?.takeIf { it.isNotEmpty() }?.uppercase() ?: return null
             return byTokenLength.firstOrNull { it.token.isNotEmpty() && normalized.contains(it.token) }
+                ?: if (normalized.contains("COULD NOT FIND THE FUNCTION")) EventQrRpcMissing else null
         }
 
         /**

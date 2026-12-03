@@ -22,6 +22,9 @@ sealed interface MyListingsEvent {
     /** Mở chi tiết tin — Route điều hướng, Screen không giữ NavController. */
     data class OpenListing(val listingId: String) : MyListingsEvent
 
+    /** Mở màn chỉnh sửa tin — Route điều hướng tới màn đăng/sửa tin. */
+    data class EditListing(val listingId: String) : MyListingsEvent
+
     /** Tải lại nền thất bại khi đã có dữ liệu — báo riêng, không thay danh sách bằng màn lỗi. */
     data object RefreshFailed : MyListingsEvent
 }
@@ -51,6 +54,9 @@ class MyListingsViewModel @Inject constructor(
 
             is MyListingsAction.OpenListing ->
                 viewModelScope.launch { _events.send(MyListingsEvent.OpenListing(action.listingId)) }
+
+            is MyListingsAction.EditListing ->
+                viewModelScope.launch { _events.send(MyListingsEvent.EditListing(action.listingId)) }
         }
     }
 

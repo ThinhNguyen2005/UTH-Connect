@@ -10,6 +10,21 @@ sealed interface HousingAction {
     /** Tìm nhanh theo tiêu đề / địa chỉ; chuỗi rỗng để xóa tìm kiếm. */
     data class Search(val query: String) : HousingAction
 
+    /** Cập nhật chữ đang gõ trong ô tìm kiếm — chưa gửi query cho tới khi [SubmitSearch]. */
+    data class SearchInputChanged(val input: String) : HousingAction
+
+    /** Thực hiện tìm kiếm bằng từ khóa [HousingUiState.searchInput] khi bấm Tìm/Enter. */
+    data object SubmitSearch : HousingAction
+
+    /** Xóa cả từ khóa đang gõ lẫn kết quả tìm kiếm đã gửi. */
+    data object ClearSearch : HousingAction
+
+    /** Tải thêm trang tiếp theo khi cuộn tới cuối lưới tin trọ. */
+    data object LoadMore : HousingAction
+
+    /** Thử tải lại trang kế tiếp sau khi [LoadMore] gặp lỗi. */
+    data object RetryLoadMore : HousingAction
+
     /** Lưu / bỏ lưu tin bằng tim — toggle in-memory trong phiên. */
     data class ToggleSaved(val id: String) : HousingAction
 
@@ -42,6 +57,9 @@ sealed interface HousingAction {
 
     /** Nạp lại nền khi màn hình resume (đăng tin xong quay về) — không nháy spinner. */
     data object Refresh : HousingAction
+
+    /** Kéo xuống để tải lại danh sách tin với vòng xoay pull-to-refresh. */
+    data object PullToRefresh : HousingAction
 }
 
 /**

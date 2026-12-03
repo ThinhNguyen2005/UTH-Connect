@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.presentation.housing.create
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.domain.model.HostVerificationMethod
@@ -11,6 +12,8 @@ import com.giathinh.uthconnect.domain.model.ZaloLink
 import com.giathinh.uthconnect.domain.repository.HousingDraftStore
 import com.giathinh.uthconnect.domain.usecase.AccessStudentSessionUseCase
 import com.giathinh.uthconnect.domain.usecase.CreateHousingListingUseCase
+import com.giathinh.uthconnect.domain.usecase.GetHousingListingDetailUseCase
+import com.giathinh.uthconnect.domain.usecase.UpdateHousingListingUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -29,6 +32,8 @@ import javax.inject.Inject
 
 sealed interface CreateHousingPostEvent {
     data object PostCreated : CreateHousingPostEvent
+    data object PostUpdated : CreateHousingPostEvent
+    data object EditLoadFailed : CreateHousingPostEvent
     data class SubmitFailed(val code: ServerErrorCode, val detail: String? = null) : CreateHousingPostEvent
     data object DraftSaved : CreateHousingPostEvent
     data object DraftSaveFailed : CreateHousingPostEvent
@@ -48,12 +53,22 @@ private const val MAX_TITLE_LENGTH = 150
 
 @HiltViewModel
 class CreateHousingPostViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
     private val createListing: CreateHousingListingUseCase,
+    private val updateListing: UpdateHousingListingUseCase,
+    private val getListingDetail: GetHousingListingDetailUseCase,
     private val sessions: AccessStudentSessionUseCase,
     private val draftStore: HousingDraftStore,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(CreateHousingPostUiState())
+    private val initialEditingId: String? = savedStateHandle.get<String>("listingId")?.takeIf { it.isNotBlank() }
+
+    private val _uiState = MutableStateFlow(
+        CreateHousingPostUiState(
+            editingListingId = initialEditingId,
+            isLoadingInitial = initialEditingId != null,
+        ),
+    )
     val uiState: StateFlow<CreateHousingPostUiState> = _uiState.asStateFlow()
 
     private val _events = Channel<CreateHousingPostEvent>(Channel.BUFFERED)
@@ -73,12 +88,58 @@ class CreateHousingPostViewModel @Inject constructor(
     private var draftRestore: Job? = null
 
     init {
-        draftRestore = viewModelScope.launch {
-            val draft = readDraft()
-            if (draft != null && !formTouched) {
-                _uiState.update { draft }
-                _events.send(CreateHousingPostEvent.DraftRestored)
+        if (initialEditingId != null) {
+            loadListingForEdit(initialEditingId)
+        } else {
+            draftRestore = viewModelScope.launch {
+                val draft = readDraft()
+                if (draft != null && !formTouched) {
+                    _uiState.update { draft }
+                    _events.send(CreateHousingPostEvent.DraftRestored)
+                }
             }
+        }
+    }
+
+    private fun loadListingForEdit(listingId: String) {
+        _uiState.update { it.copy(isLoadingInitial = true, editLoadFailed = false) }
+        viewModelScope.launch {
+            getListingDetail(listingId).fold(
+                onSuccess = { listing ->
+                    _uiState.update {
+                        CreateHousingPostUiState(
+                            type = listing.type,
+                            campus = listing.campus,
+                            title = listing.title,
+                            description = listing.description,
+                            rentInput = listing.monthlyRentVnd.toString(),
+                            depositInput = listing.depositVnd.takeIf { v -> v > 0 }?.toString().orEmpty(),
+                            utilitiesIncluded = listing.utilitiesIncluded,
+                            electricityPrice = listing.electricityPrice,
+                            waterPrice = listing.waterPrice,
+                            serviceFee = listing.serviceFee,
+                            address = listing.addressLabel,
+                            latitude = listing.latitude,
+                            longitude = listing.longitude,
+                            areaInput = listing.areaM2?.takeIf { a -> a > 0 }?.toString().orEmpty(),
+                            slots = listing.availableSlots.coerceAtLeast(1),
+                            genderPreference = listing.genderPreference,
+                            scheduleNote = listing.scheduleNote,
+                            selectedAmenities = listing.amenities.toSet(),
+                            contactPhone = listing.contactPhone,
+                            contactZalo = listing.contactZaloUrl,
+                            allowZalo = listing.contactZaloEnabled,
+                            photos = listing.images,
+                            editingListingId = listing.id,
+                            isLoadingInitial = false,
+                        )
+                    }
+                },
+                onFailure = {
+                    _uiState.update { it.copy(isLoadingInitial = false, editLoadFailed = true) }
+                    _events.send(CreateHousingPostEvent.EditLoadFailed)
+                },
+            )
         }
     }
 
@@ -100,6 +161,9 @@ class CreateHousingPostViewModel @Inject constructor(
             is CreateHousingPostAction.ChangeDescription,
             is CreateHousingPostAction.ChangeRent,
             is CreateHousingPostAction.ChangeDeposit,
+            is CreateHousingPostAction.ChangeElectricityPrice,
+            is CreateHousingPostAction.ChangeWaterPrice,
+            is CreateHousingPostAction.ChangeServiceFee,
             is CreateHousingPostAction.ChangeAddress,
             is CreateHousingPostAction.ChangeLocation,
             is CreateHousingPostAction.ChangeArea,
@@ -120,6 +184,8 @@ class CreateHousingPostViewModel @Inject constructor(
             -> handlePhotoChange(action)
 
             CreateHousingPostAction.SaveDraft -> saveDraft()
+
+            CreateHousingPostAction.RetryEditLoad -> initialEditingId?.let(::loadListingForEdit)
 
             CreateHousingPostAction.Submit -> submitPost()
         }
@@ -144,6 +210,15 @@ class CreateHousingPostViewModel @Inject constructor(
 
             is CreateHousingPostAction.ChangeDeposit ->
                 _uiState.update { it.copy(depositInput = action.deposit, validationError = null) }
+
+            is CreateHousingPostAction.ChangeElectricityPrice ->
+                _uiState.update { it.copy(electricityPrice = action.value) }
+
+            is CreateHousingPostAction.ChangeWaterPrice ->
+                _uiState.update { it.copy(waterPrice = action.value) }
+
+            is CreateHousingPostAction.ChangeServiceFee ->
+                _uiState.update { it.copy(serviceFee = action.value) }
 
             is CreateHousingPostAction.ChangeAddress ->
                 // Sửa địa chỉ tay thì pin cũ không còn khớp — xóa tọa độ để khỏi gửi vị trí sai.
@@ -226,6 +301,7 @@ class CreateHousingPostViewModel @Inject constructor(
 
     /** Lưu nháp xuống bộ nhớ máy để tắt app mở lại vẫn còn; đăng thành công thì xóa. */
     private fun saveDraft() {
+        if (_uiState.value.isEditing) return
         viewModelScope.launch {
             // Chờ khôi phục xong để lệnh lưu không ghi đè nháp cũ khi DataStore đọc chậm.
             draftRestore?.join()
@@ -248,8 +324,8 @@ class CreateHousingPostViewModel @Inject constructor(
     }
 
     private fun submitPost() {
-        if (_uiState.value.isSubmitting) return
         val state = _uiState.value
+        if (state.isSubmitting || state.isLoadingInitial || state.editLoadFailed) return
         val profile = sessions.observe().value.profile
         val error = validationError(state, profile)
         if (error != null) {
@@ -259,21 +335,36 @@ class CreateHousingPostViewModel @Inject constructor(
         val host = requireNotNull(profile) { "profile đã được validationError kiểm tra" }
         val rent = requireNotNull(parseAmount(state.rentInput)) { "giá thuê đã được validationError kiểm tra" }
         val deposit = parseDeposit(state.depositInput) ?: 0
-        // ID cố định cho lượt gửi này: gửi lại sau lỗi mất response không nhân đôi tin.
-        val submitId = state.submitId.ifBlank { UUID.randomUUID().toString() }
-        _uiState.update { it.copy(isSubmitting = true, submitId = submitId) }
+        val editingId = state.editingListingId
+        // ID cố định cho lượt gửi mới: gửi lại sau lỗi mất response không nhân đôi tin.
+        val targetId = editingId ?: state.submitId.ifBlank { UUID.randomUUID().toString() }
+        _uiState.update {
+            it.copy(
+                isSubmitting = true,
+                submitId = if (editingId == null) targetId else it.submitId,
+            )
+        }
         viewModelScope.launch {
-            val result = createListing(buildListing(state, host, rent, deposit, submitId))
+            val listing = buildListing(state, host, rent, deposit, targetId)
+            val result = if (editingId != null) {
+                updateListing(listing)
+            } else {
+                createListing(listing)
+            }
             result.fold(
                 onSuccess = {
-                    clearDraftQuietly(host.studentId)
-                    // Giữ khóa submit tới khi Route điều hướng rời màn — nhả khóa ở đây
-                    // sẽ mở cửa đăng tin thứ hai trong lúc snackbar thành công còn hiện.
-                    _events.send(CreateHousingPostEvent.PostCreated)
+                    if (editingId != null) {
+                        _events.send(CreateHousingPostEvent.PostUpdated)
+                    } else {
+                        clearDraftQuietly(host.studentId)
+                        // Giữ khóa submit tới khi Route điều hướng rời màn — nhả khóa ở đây
+                        // sẽ mở cửa đăng tin thứ hai trong lúc snackbar thành công còn hiện.
+                        _events.send(CreateHousingPostEvent.PostCreated)
+                    }
                 },
-                onFailure = { error ->
+                onFailure = { err ->
                     _uiState.update { it.copy(isSubmitting = false) }
-                    _events.send(CreateHousingPostEvent.SubmitFailed(ServerErrorCode.of(error), error.message))
+                    _events.send(CreateHousingPostEvent.SubmitFailed(ServerErrorCode.of(err), err.message))
                 },
             )
         }
@@ -328,6 +419,9 @@ class CreateHousingPostViewModel @Inject constructor(
         monthlyRentVnd = rent,
         depositVnd = deposit,
         utilitiesIncluded = state.utilitiesIncluded,
+        electricityPrice = state.electricityPrice.trim(),
+        waterPrice = state.waterPrice.trim(),
+        serviceFee = state.serviceFee.trim(),
         availableSlots = state.slots,
         genderPreference = state.genderPreference,
         scheduleNote = state.scheduleNote.trim(),

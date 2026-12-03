@@ -6,9 +6,12 @@ import com.giathinh.uthconnect.domain.model.Event
 import com.giathinh.uthconnect.domain.model.EventComment
 import com.giathinh.uthconnect.domain.model.EventDraft
 import com.giathinh.uthconnect.domain.model.EventStatus
+import com.giathinh.uthconnect.domain.model.QrTokenClassifier
+import com.giathinh.uthconnect.domain.model.ScannedQrKind
 import com.giathinh.uthconnect.domain.model.ServerErrorCode
 import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.model.UserRole
+import com.giathinh.uthconnect.domain.repository.EventCheckInQr
 import com.giathinh.uthconnect.domain.repository.EventRepository
 import com.giathinh.uthconnect.domain.repository.TicketQrCheckInStatus
 import com.giathinh.uthconnect.domain.repository.TicketRepository
@@ -54,7 +57,20 @@ data class EventsUiState(
     val isPostingComment: Boolean = false,
     val selectedGuestProfile: StudentProfile? = null,
     val isLoadingGuestProfile: Boolean = false,
+    val activeEventQrEvent: Event? = null,
+    val eventQr: EventCheckInQr? = null,
+    val loadingEventQr: Boolean = false,
+    val eventQrErrorCode: ServerErrorCode? = null,
+    val eventQrError: String? = null,
 )
+
+sealed interface EventQrAction {
+    data class Open(val event: Event) : EventQrAction
+
+    data object Refresh : EventQrAction
+
+    data object Close : EventQrAction
+}
 
 @HiltViewModel
 class EventsViewModel @Inject constructor(
@@ -66,6 +82,7 @@ class EventsViewModel @Inject constructor(
     val state: StateFlow<EventsUiState> = _state.asStateFlow()
     private var eventJob: Job? = null
     private var registrationJob: Job? = null
+    private var eventQrJob: Job? = null
 
     init {
         _state.update { it.copy(currentUserId = events.currentUserId()) }
@@ -145,39 +162,100 @@ class EventsViewModel @Inject constructor(
 
     fun checkIn(token: String) {
         if (_state.value.checkingIn) return
+        val rejectedCode = when (QrTokenClassifier.classify(token)) {
+            is ScannedQrKind.EventCheckInQr -> ServerErrorCode.WrongQrTypeForOrganizer
+            ScannedQrKind.Unrecognized -> ServerErrorCode.InvalidQr
+            is ScannedQrKind.StudentTicketQr -> null
+        }
         _state.update {
             it.copy(
-                checkingIn = true,
+                checkingIn = rejectedCode == null,
                 checkInSucceeded = false,
                 checkInAlreadyAt = null,
                 checkInError = null,
-                checkInErrorCode = null,
+                checkInErrorCode = rejectedCode,
             )
         }
+        if (rejectedCode != null) return
         viewModelScope.launch {
-            try {
-                val outcome = tickets.checkInTicketQr(token).getOrThrow()
-                when (outcome.status) {
-                    TicketQrCheckInStatus.CHECKED_IN -> _state.update {
-                        it.copy(checkInSucceeded = true, checkedInCount = it.checkedInCount + 1)
-                    }
+            tickets.checkInTicketQr(token).fold(
+                onSuccess = { outcome ->
+                    when (outcome.status) {
+                        TicketQrCheckInStatus.CHECKED_IN -> _state.update {
+                            it.copy(
+                                checkingIn = false,
+                                checkInSucceeded = true,
+                                checkedInCount = it.checkedInCount + 1,
+                            )
+                        }
 
-                    TicketQrCheckInStatus.ALREADY_CHECKED_IN -> _state.update {
-                        it.copy(checkInAlreadyAt = formatCheckInTime(outcome.checkedInAt))
+                        TicketQrCheckInStatus.ALREADY_CHECKED_IN -> _state.update {
+                            it.copy(
+                                checkingIn = false,
+                                checkInAlreadyAt = runCatching { formatCheckInTime(outcome.checkedInAt) }
+                                    .getOrDefault(outcome.checkedInAt),
+                            )
+                        }
                     }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
+                },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    _state.update {
+                        it.copy(
+                            checkingIn = false,
+                            checkInError = error.message ?: "Không thể điểm danh",
+                            checkInErrorCode = ServerErrorCode.of(error),
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun onEventQrAction(action: EventQrAction) {
+        if (action is EventQrAction.Close) {
+            eventQrJob?.cancel()
+            _state.update { it.copy(activeEventQrEvent = null, loadingEventQr = false) }
+            return
+        }
+        val targetEventId = when (action) {
+            is EventQrAction.Open -> {
                 _state.update {
                     it.copy(
-                        checkInError = error.message ?: "Không thể điểm danh",
-                        checkInErrorCode = ServerErrorCode.of(error),
+                        activeEventQrEvent = action.event,
+                        eventQr = null,
+                        loadingEventQr = true,
+                        eventQrErrorCode = null,
+                        eventQrError = null,
                     )
                 }
-            } finally {
-                _state.update { it.copy(checkingIn = false) }
+                action.event.id
             }
+
+            EventQrAction.Refresh -> {
+                val active = _state.value.activeEventQrEvent
+                if (_state.value.loadingEventQr || active == null) return
+                _state.update { it.copy(loadingEventQr = true, eventQrErrorCode = null, eventQrError = null) }
+                active.id
+            }
+        }
+        eventQrJob?.cancel()
+        eventQrJob = viewModelScope.launch {
+            tickets.issueEventCheckInQr(targetEventId).fold(
+                onSuccess = { issued ->
+                    _state.update { it.copy(eventQr = issued, loadingEventQr = false) }
+                },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    _state.update {
+                        it.copy(
+                            loadingEventQr = false,
+                            eventQrError = error.message ?: "Không thể tạo mã QR sự kiện",
+                            eventQrErrorCode = ServerErrorCode.of(error),
+                        )
+                    }
+                },
+            )
         }
     }
 
@@ -202,65 +280,49 @@ class EventsViewModel @Inject constructor(
                 _state.update { it.copy(activeDiscussionEvent = action.event, commentDraft = "") }
                 viewModelScope.launch {
                     events.getEventComments(action.event.id).collect { comments ->
-                        _state.update { state ->
-                            state.copy(commentsByEvent = state.commentsByEvent + (action.event.id to comments))
-                        }
+                        _state.update { it.copy(commentsByEvent = it.commentsByEvent + (action.event.id to comments)) }
                     }
                 }
             }
 
-            EventDiscussionAction.Close -> {
-                _state.update { it.copy(activeDiscussionEvent = null, commentDraft = "") }
-            }
+            EventDiscussionAction.Close -> _state.update { it.copy(activeDiscussionEvent = null, commentDraft = "") }
 
-            is EventDiscussionAction.DraftChange -> {
-                _state.update { it.copy(commentDraft = action.text) }
-            }
+            is EventDiscussionAction.DraftChange -> _state.update { it.copy(commentDraft = action.text) }
 
-            is EventDiscussionAction.Send -> postComment(action.eventId)
-
-            is EventDiscussionAction.OpenGuestProfile -> {
-                if (action.studentId.isNotBlank()) {
-                    _state.update { it.copy(isLoadingGuestProfile = true) }
+            is EventDiscussionAction.Send -> {
+                val draft = _state.value.commentDraft.trim()
+                if (draft.isNotBlank() && !_state.value.isPostingComment) {
+                    _state.update { it.copy(isPostingComment = true) }
                     viewModelScope.launch {
-                        try {
-                            val profile = events.getGuestProfile(action.studentId).getOrNull()
-                            _state.update { it.copy(selectedGuestProfile = profile, isLoadingGuestProfile = false) }
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            _state.update { it.copy(isLoadingGuestProfile = false) }
-                        }
+                        events.addEventComment(action.eventId, draft).fold(
+                            onSuccess = { comment ->
+                                _state.update { state ->
+                                    val updated = state.commentsByEvent[action.eventId].orEmpty() + comment
+                                    state.copy(
+                                        isPostingComment = false,
+                                        commentDraft = "",
+                                        commentsByEvent = state.commentsByEvent + (action.eventId to updated),
+                                    )
+                                }
+                            },
+                            onFailure = { error ->
+                                if (error is CancellationException) throw error
+                                _state.update { it.copy(isPostingComment = false) }
+                            },
+                        )
                     }
                 }
             }
 
-            EventDiscussionAction.CloseGuestProfile -> {
-                _state.update { it.copy(selectedGuestProfile = null) }
-            }
-        }
-    }
-
-    private fun postComment(eventId: String) {
-        val draft = _state.value.commentDraft.trim()
-        if (draft.isBlank() || _state.value.isPostingComment) return
-        _state.update { it.copy(isPostingComment = true) }
-        viewModelScope.launch {
-            try {
-                val comment = events.addEventComment(eventId, draft).getOrThrow()
-                _state.update { state ->
-                    val existing = state.commentsByEvent[eventId].orEmpty()
-                    state.copy(
-                        isPostingComment = false,
-                        commentDraft = "",
-                        commentsByEvent = state.commentsByEvent + (eventId to (existing + comment)),
-                    )
+            is EventDiscussionAction.OpenGuestProfile -> if (action.studentId.isNotBlank()) {
+                _state.update { it.copy(isLoadingGuestProfile = true) }
+                viewModelScope.launch {
+                    val profile = runCatching { events.getGuestProfile(action.studentId).getOrNull() }.getOrNull()
+                    _state.update { it.copy(selectedGuestProfile = profile, isLoadingGuestProfile = false) }
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                _state.update { it.copy(isPostingComment = false) }
             }
+
+            EventDiscussionAction.CloseGuestProfile -> _state.update { it.copy(selectedGuestProfile = null) }
         }
     }
 }

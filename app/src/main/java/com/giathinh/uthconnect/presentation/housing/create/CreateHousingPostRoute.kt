@@ -85,6 +85,16 @@ fun CreateHousingPostRoute(
                     onPostCreated()
                 }
 
+                CreateHousingPostEvent.PostUpdated -> {
+                    snackbars.showSnackbar(context.getString(R.string.housing_edit_success))
+                    onPostCreated()
+                }
+
+                CreateHousingPostEvent.EditLoadFailed -> {
+                    // Không phụ thuộc snackbar để điều hướng — màn hình giữ trạng thái lỗi + chặn lưu.
+                    snackbars.showSnackbar(context.getString(R.string.housing_load_error_title))
+                }
+
                 is CreateHousingPostEvent.SubmitFailed -> {
                     // Unknown giữ chuỗi gốc server để còn dấu vết debug thay vì câu chung.
                     val text = if (event.code == ServerErrorCode.Unknown) {
