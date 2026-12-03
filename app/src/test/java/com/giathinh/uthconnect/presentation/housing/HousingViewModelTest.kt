@@ -423,6 +423,70 @@ class HousingViewModelTest {
         assertEquals(listOf("HS-1"), viewModel.uiState.value.listings.map { it.id })
     }
 
+    @Test
+    fun `LoadMore that bai - bat loadMoreError chan tu dong tai lai cho toi khi RetryLoadMore`() = runTest {
+        val pageOne = (1..HOUSING_PAGE_SIZE).map { idx ->
+            listings.first().copy(id = "HS-$idx", title = "Phòng $idx")
+        }
+        val extra = listings.first().copy(id = "HS-${HOUSING_PAGE_SIZE + 1}", title = "Phòng thêm")
+        val repository = FakeHousingRepository(pageOne + extra).apply {
+            failOffset = HOUSING_PAGE_SIZE
+        }
+        val viewModel = createViewModel(repository)
+
+        viewModel.onAction(HousingAction.LoadMore)
+        assertTrue(viewModel.uiState.value.loadMoreError)
+        assertFalse(viewModel.uiState.value.isLoadingMore)
+        assertEquals(HousingEvent.RefreshFailed, viewModel.events.first())
+        val callsAfterFailure = repository.pageCalls.size
+
+        viewModel.onAction(HousingAction.LoadMore)
+        assertEquals("loadMoreError phai chan LoadMore tu dong", callsAfterFailure, repository.pageCalls.size)
+
+        repository.failOffset = null
+        viewModel.onAction(HousingAction.RetryLoadMore)
+        assertFalse(viewModel.uiState.value.loadMoreError)
+        assertEquals(HOUSING_PAGE_SIZE + 1, viewModel.uiState.value.listings.size)
+    }
+
+    @Test
+    fun `trang dau truy van moi that bai - khong cho LoadMore gui truy van moi voi offset cu`() = runTest {
+        val pageOne = (1..HOUSING_PAGE_SIZE).map { idx ->
+            listings.first().copy(id = "HS-$idx", title = "Phòng A $idx")
+        }
+        val repository = FakeHousingRepository(pageOne)
+        val viewModel = createViewModel(repository)
+
+        repository.failLoad = true
+        viewModel.onAction(HousingAction.Search("Phòng B"))
+        assertEquals(HousingEvent.RefreshFailed, viewModel.events.first())
+        val callsAfterFailedSearch = repository.pageCalls.size
+
+        repository.failLoad = false
+        viewModel.onAction(HousingAction.LoadMore)
+        assertEquals(
+            "khong duoc dung offset cua truy van cu cho truy van moi",
+            callsAfterFailedSearch,
+            repository.pageCalls.size,
+        )
+    }
+
+    @Test
+    fun `trang dau khong khop bo loc nhung con trang sau - tu dong tai trang ke tiep`() {
+        val cs1Page = (1..HOUSING_PAGE_SIZE).map { idx ->
+            listings.first().copy(id = "CS1-$idx", campus = UthCampus.CS1_QUANG_TRUNG)
+        }
+        val cs2Item = listings.first().copy(id = "CS2-1", campus = UthCampus.CS2_THU_DUC)
+        val repository = FakeHousingRepository(cs1Page + cs2Item)
+        val viewModel = createViewModel(repository)
+
+        viewModel.onAction(HousingAction.SelectCampus(UthCampus.CS2_THU_DUC))
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf("CS2-1"), state.filteredListings.map { it.id })
+        assertFalse(state.isEmptyBecauseOfFilters)
+    }
+
     private class FakeHousingRepository(
         var listings: List<HousingListing>,
         var failLoad: Boolean = false,
@@ -430,6 +494,7 @@ class HousingViewModelTest {
     ) : HousingRepository {
         val pageCalls = mutableListOf<Triple<Int, Int, String?>>()
         val reportCalls = mutableListOf<Pair<String, String>>()
+        var failOffset: Int? = null
         var loadGate: CompletableDeferred<Unit>? = null
         var reportGate: CompletableDeferred<Unit>? = null
 
@@ -439,6 +504,9 @@ class HousingViewModelTest {
             searchQuery: String?,
         ): Result<List<HousingListing>> {
             pageCalls += Triple(limit, offset, searchQuery)
+            if (offset == failOffset) {
+                return Result.failure(IllegalStateException("page error"))
+            }
             return super.getListingsPage(limit, offset, searchQuery)
         }
 

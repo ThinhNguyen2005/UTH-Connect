@@ -16,6 +16,9 @@ begin;
 -- 1. Chuẩn hóa trạng thái cũ & đồng nhất CHECK constraint chữ HOA --------------
 select set_config('housing.bypass_guard', 'on', true);
 
+-- Bỏ constraint cũ trước khi chuẩn hóa để không vướng các hàng chữ thường ('pending'/'rejected').
+alter table public.housing_posts drop constraint if exists housing_posts_status_check;
+
 update public.housing_posts
 set status = case lower(btrim(status))
     when 'pending' then 'PENDING'
@@ -28,7 +31,6 @@ set status = case lower(btrim(status))
 end
 where status <> upper(status) or lower(btrim(status)) = 'approved';
 
-alter table public.housing_posts drop constraint if exists housing_posts_status_check;
 alter table public.housing_posts
     add constraint housing_posts_status_check
     check (status in ('PENDING', 'OPEN', 'REJECTED', 'FULFILLED', 'HIDDEN_BY_REPORTS'));

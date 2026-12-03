@@ -22,6 +22,9 @@ sealed interface HousingAction {
     /** Tải thêm trang tiếp theo khi cuộn tới cuối lưới tin trọ. */
     data object LoadMore : HousingAction
 
+    /** Thử tải lại trang kế tiếp sau khi [LoadMore] gặp lỗi. */
+    data object RetryLoadMore : HousingAction
+
     /** Lưu / bỏ lưu tin bằng tim — toggle in-memory trong phiên. */
     data class ToggleSaved(val id: String) : HousingAction
 

@@ -33,11 +33,15 @@ data class HousingUiState(
     /** Từ khóa đã bấm Tìm để lọc (gửi lên server phân trang). Rỗng = không tìm. */
     val searchQuery: String = "",
 
+    /** Từ khóa đã tạo ra tập [listings] hiện tại — chặn [LoadMore] gửi offset cũ khi trang đầu query mới lỗi. */
+    val loadedQuery: String = "",
+
     /** Chuỗi nháp đang gõ trong ô tìm kiếm — chỉ lọc/gọi server khi bấm Tìm. */
     val searchInput: String = "",
 
     val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
+    val loadMoreError: Boolean = false,
     val hasMore: Boolean = true,
 
     /**
@@ -108,6 +112,17 @@ data class HousingUiState(
 
     /** Dialog báo vi phạm chỉ mở khi đã chọn được cả tin lẫn lý do. */
     val isReportDialogOpen: Boolean get() = reportingListingId != null
+
+    val canAutoLoadMore: Boolean get() = hasMore && !isLoadingMore && !loadMoreError
+
+    val shouldPrefetchFilteredPage: Boolean
+        get() = isEmptyBecauseOfFilters && canAutoLoadMore && !isLoading && searchQuery.trim() == loadedQuery
+
+    fun canRequestNextPage(ignoreError: Boolean): Boolean {
+        val errorAllowed = ignoreError || !loadMoreError
+        return !isLoading && !isLoadingMore && hasMore && failure == null &&
+            errorAllowed && searchQuery.trim() == loadedQuery
+    }
 }
 
 /** Nhận cả [HousingUiState] để gom bộ lọc về một tham số (tránh LongParameterList). */

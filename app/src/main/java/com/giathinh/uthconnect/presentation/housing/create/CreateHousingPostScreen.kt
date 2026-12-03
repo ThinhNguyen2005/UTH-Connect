@@ -83,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
+import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -114,16 +115,31 @@ fun CreateHousingPostScreen(
             )
         },
         bottomBar = {
-            CreateBottomBar(
-                isEditing = uiState.isEditing,
-                isSubmitting = uiState.isSubmitting,
-                onSaveDraft = { onAction(CreateHousingPostAction.SaveDraft) },
-                onSubmit = { onAction(CreateHousingPostAction.Submit) },
-            )
+            if (!uiState.isLoadingInitial && !uiState.editLoadFailed) {
+                CreateBottomBar(
+                    isEditing = uiState.isEditing,
+                    isSubmitting = uiState.isSubmitting,
+                    onSaveDraft = { onAction(CreateHousingPostAction.SaveDraft) },
+                    onSubmit = { onAction(CreateHousingPostAction.Submit) },
+                )
+            }
         },
     ) { innerPadding ->
         if (uiState.isLoadingInitial) {
             UthContentSkeleton(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            )
+            return@Scaffold
+        }
+        if (uiState.editLoadFailed) {
+            UthEmptyState(
+                title = stringResource(R.string.housing_load_error_title),
+                body = stringResource(R.string.housing_load_error_body),
+                icon = Icons.Filled.Warning,
+                actionLabel = stringResource(R.string.common_retry),
+                onAction = { onAction(CreateHousingPostAction.RetryEditLoad) },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),

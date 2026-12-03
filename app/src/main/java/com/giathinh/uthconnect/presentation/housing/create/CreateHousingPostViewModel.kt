@@ -102,6 +102,7 @@ class CreateHousingPostViewModel @Inject constructor(
     }
 
     private fun loadListingForEdit(listingId: String) {
+        _uiState.update { it.copy(isLoadingInitial = true, editLoadFailed = false) }
         viewModelScope.launch {
             getListingDetail(listingId).fold(
                 onSuccess = { listing ->
@@ -135,7 +136,7 @@ class CreateHousingPostViewModel @Inject constructor(
                     }
                 },
                 onFailure = {
-                    _uiState.update { it.copy(isLoadingInitial = false) }
+                    _uiState.update { it.copy(isLoadingInitial = false, editLoadFailed = true) }
                     _events.send(CreateHousingPostEvent.EditLoadFailed)
                 },
             )
@@ -183,6 +184,8 @@ class CreateHousingPostViewModel @Inject constructor(
             -> handlePhotoChange(action)
 
             CreateHousingPostAction.SaveDraft -> saveDraft()
+
+            CreateHousingPostAction.RetryEditLoad -> initialEditingId?.let(::loadListingForEdit)
 
             CreateHousingPostAction.Submit -> submitPost()
         }
@@ -322,7 +325,7 @@ class CreateHousingPostViewModel @Inject constructor(
 
     private fun submitPost() {
         val state = _uiState.value
-        if (state.isSubmitting || state.isLoadingInitial) return
+        if (state.isSubmitting || state.isLoadingInitial || state.editLoadFailed) return
         val profile = sessions.observe().value.profile
         val error = validationError(state, profile)
         if (error != null) {

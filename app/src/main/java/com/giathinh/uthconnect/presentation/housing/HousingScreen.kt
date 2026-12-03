@@ -191,6 +191,8 @@ fun HousingScreen(
                         onAction = { onAction(HousingAction.Retry) },
                     )
 
+                    uiState.isEmptyBecauseOfFilters && uiState.isLoadingMore -> HousingSkeletonList()
+
                     uiState.isEmptyBecauseOfFilters -> UthEmptyState(
                         title = stringResource(R.string.housing_empty_filtered_title),
                         body = stringResource(R.string.housing_empty_filtered_body),
@@ -212,6 +214,7 @@ fun HousingScreen(
                             uiState.filteredListings.size,
                             uiState.hasMore,
                             uiState.isLoadingMore,
+                            uiState.loadMoreError,
                         ) {
                             snapshotFlow {
                                 gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -220,7 +223,7 @@ fun HousingScreen(
                                 .collect { lastIndex ->
                                     val total = uiState.filteredListings.size
                                     val nearEnd = total > 0 && lastIndex >= total - LOAD_MORE_PREFETCH
-                                    if (nearEnd && uiState.hasMore && !uiState.isLoadingMore) {
+                                    if (nearEnd && uiState.canAutoLoadMore) {
                                         onAction(HousingAction.LoadMore)
                                     }
                                 }
@@ -256,6 +259,19 @@ fun HousingScreen(
                                             modifier = Modifier.size(UthDimens.Size.Icon),
                                             strokeWidth = UthDimens.Size.ProgressInlineStroke,
                                         )
+                                    }
+                                }
+                            } else if (uiState.loadMoreError) {
+                                item(span = { GridItemSpan(GRID_COLUMNS) }) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = UthDimens.Spacing.Sm),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        TextButton(onClick = { onAction(HousingAction.RetryLoadMore) }) {
+                                            Text(text = stringResource(R.string.common_retry))
+                                        }
                                     }
                                 }
                             }

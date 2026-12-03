@@ -57,6 +57,7 @@ data class CreateHousingPostUiState(
     val submitId: String = "",
     @Transient val editingListingId: String? = null,
     @Transient val isLoadingInitial: Boolean = false,
+    @Transient val editLoadFailed: Boolean = false,
     @Transient val isSubmitting: Boolean = false,
     @Transient val validationError: CreateHousingPostError? = null,
     /** Tăng mỗi lần gửi lỗi để màn hình cuộn lại banner dù mã lỗi không đổi. */

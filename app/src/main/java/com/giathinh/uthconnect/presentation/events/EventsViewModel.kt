@@ -192,7 +192,8 @@ class EventsViewModel @Inject constructor(
                         TicketQrCheckInStatus.ALREADY_CHECKED_IN -> _state.update {
                             it.copy(
                                 checkingIn = false,
-                                checkInAlreadyAt = formatCheckInTime(outcome.checkedInAt),
+                                checkInAlreadyAt = runCatching { formatCheckInTime(outcome.checkedInAt) }
+                                    .getOrDefault(outcome.checkedInAt),
                             )
                         }
                     }

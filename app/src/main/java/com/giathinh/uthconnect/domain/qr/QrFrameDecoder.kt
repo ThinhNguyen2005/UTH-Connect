@@ -38,7 +38,8 @@ object QrFrameDecoder {
         if (plane.limit() < (height - 1) * rowStride + width) return ByteArray(0)
         val luminance = ByteArray(width * height)
         if (rowStride == width) {
-            plane.get(0, luminance, 0, luminance.size)
+            // duplicate() giữ nguyên position/limit của plane trên API 31+ (tránh ByteBuffer.get tuyệt đối API 35).
+            plane.duplicate().apply { position(0) }.get(luminance, 0, luminance.size)
             return luminance
         }
         for (row in 0 until height) {

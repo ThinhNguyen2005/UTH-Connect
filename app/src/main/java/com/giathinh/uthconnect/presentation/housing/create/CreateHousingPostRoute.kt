@@ -91,8 +91,8 @@ fun CreateHousingPostRoute(
                 }
 
                 CreateHousingPostEvent.EditLoadFailed -> {
+                    // Không phụ thuộc snackbar để điều hướng — màn hình giữ trạng thái lỗi + chặn lưu.
                     snackbars.showSnackbar(context.getString(R.string.housing_load_error_title))
-                    onNavigateBack()
                 }
 
                 is CreateHousingPostEvent.SubmitFailed -> {

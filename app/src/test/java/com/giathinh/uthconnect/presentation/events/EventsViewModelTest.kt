@@ -85,6 +85,25 @@ class EventsViewModelTest {
         assertEquals(1, tickets.ticketCheckInCalls)
     }
 
+    @Test
+    fun `checkIn ALREADY_CHECKED_IN khong ket checkingIn khi timestamp thieu mui gio`() {
+        val tickets = FakeTicketRepository().apply {
+            checkInResult = Result.success(
+                TicketQrCheckIn(
+                    status = TicketQrCheckInStatus.ALREADY_CHECKED_IN,
+                    checkedInAt = "2026-11-28 12:00:00",
+                ),
+            )
+        }
+        val viewModel = createViewModel(tickets = tickets)
+
+        viewModel.checkIn(VALID_STUDENT_TICKET_QR)
+
+        val state = viewModel.state.value
+        assertFalse(state.checkingIn)
+        assertEquals("2026-11-28 12:00:00", state.checkInAlreadyAt)
+    }
+
     private fun createViewModel(
         tickets: FakeTicketRepository = FakeTicketRepository(),
     ): EventsViewModel = EventsViewModel(
@@ -108,6 +127,12 @@ class EventsViewModelTest {
 
     private class FakeTicketRepository : TicketRepository {
         var ticketCheckInCalls = 0
+        var checkInResult: Result<TicketQrCheckIn> = Result.success(
+            TicketQrCheckIn(
+                status = TicketQrCheckInStatus.CHECKED_IN,
+                checkedInAt = "2026-11-28T12:00:00Z",
+            ),
+        )
         var issueEventQrResult: Result<EventCheckInQr> = Result.success(
             EventCheckInQr(
                 token = VALID_EVENT_QR,
@@ -124,12 +149,7 @@ class EventsViewModelTest {
 
         override suspend fun checkInTicketQr(token: String): Result<TicketQrCheckIn> {
             ticketCheckInCalls++
-            return Result.success(
-                TicketQrCheckIn(
-                    status = TicketQrCheckInStatus.CHECKED_IN,
-                    checkedInAt = "2026-11-28T12:00:00Z",
-                ),
-            )
+            return checkInResult
         }
     }
 

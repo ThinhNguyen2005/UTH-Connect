@@ -860,6 +860,44 @@ class CreateHousingPostViewModelTest {
         assertNotNull(draftStore.payload)
     }
 
+    @Test
+    fun `che do sua tin khi tai that bai - giu editLoadFailed chan submit va cho thu lai`() = runTest {
+        val repo = FakeCreateHousingRepository()
+        val viewModel = viewModel(repo, editingListingId = "HS-MISSING")
+
+        val failed = viewModel.uiState.value
+        assertFalse(failed.isLoadingInitial)
+        assertTrue(failed.editLoadFailed)
+        assertEquals(CreateHousingPostEvent.EditLoadFailed, viewModel.events.first())
+
+        fillValidForm(viewModel)
+        viewModel.onAction(CreateHousingPostAction.Submit)
+        assertNull(repo.updatedListing)
+        assertNull(repo.createdListing)
+
+        repo.existingListing = HousingListing(
+            id = "HS-MISSING",
+            type = HousingListingType.ROOM_FOR_RENT,
+            campus = UthCampus.CS1_QUANG_TRUNG,
+            title = "Phòng đã tải lại",
+            description = "",
+            hostName = "Sinh viên kiểm thử",
+            monthlyRentVnd = 2_000_000,
+            depositVnd = 0,
+            utilitiesIncluded = true,
+            availableSlots = 1,
+            genderPreference = com.giathinh.uthconnect.domain.model.GenderPreference.ANY,
+            scheduleNote = "",
+            addressLabel = "138 Võ Oanh",
+            latitude = 10.8,
+            longitude = 106.7,
+        )
+        viewModel.onAction(CreateHousingPostAction.RetryEditLoad)
+
+        assertFalse(viewModel.uiState.value.editLoadFailed)
+        assertEquals("Phòng đã tải lại", viewModel.uiState.value.title)
+    }
+
     private fun fillValidForm(viewModel: CreateHousingPostViewModel) {
         viewModel.onAction(CreateHousingPostAction.ChangeTitle("Phòng gác lửng gần CS1"))
         viewModel.onAction(CreateHousingPostAction.ChangeRent("2500000"))

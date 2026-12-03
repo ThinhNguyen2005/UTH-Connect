@@ -35,5 +35,6 @@ sealed interface CreateHousingPostAction {
     data class AddPhoto(val uri: String) : CreateHousingPostAction
     data class RemovePhoto(val index: Int) : CreateHousingPostAction
     data object SaveDraft : CreateHousingPostAction
+    data object RetryEditLoad : CreateHousingPostAction
     data object Submit : CreateHousingPostAction
 }
