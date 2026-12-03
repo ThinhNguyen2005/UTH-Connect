@@ -100,10 +100,7 @@ class SupabaseHousingRepository @Inject constructor(
         searchQuery: String?,
     ): Result<List<HousingListing>> = suspendResult {
         launchPendingImageCleanup()
-        val sanitizedQuery = searchQuery
-            ?.replace(Regex("[,()*%]"), " ")
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
+        val sanitizedQuery = sanitizeHousingSearchQuery(searchQuery)
         val searchFilter = if (sanitizedQuery != null) {
             val encoded = urlEncode(sanitizedQuery)
             "&or=(title.ilike.*$encoded*,address_label.ilike.*$encoded*)"
@@ -522,40 +519,13 @@ class SupabaseHousingRepository @Inject constructor(
         deleteObjects(paths.filter { it !in referenced })
     }
 
-    private fun HousingListing.toPayload(images: List<String>, includeAuthor: Boolean): JsonObject = buildJsonObject {
-        if (includeAuthor) {
-            put("author_id", uuid(client.userId))
-            // INSERT mang ID cố định phía client: gửi lại sau lỗi mất response không nhân đôi tin.
-            if (id.isNotBlank()) put("id", uuid(id))
-        }
-        put("type", type.name)
-        put("campus", campus.name)
-        put("title", title)
-        put("description", description)
-        put("host_name", hostName)
-        put("host_student_id", hostStudentId)
-        put("contact_phone", contactPhone)
-        put("contact_zalo_url", contactZaloUrl)
-        put("contact_zalo_enabled", contactZaloEnabled)
-        put("images", JsonArray(images.map { JsonPrimitive(it) }))
-        put("monthly_rent_vnd", monthlyRentVnd)
-        put("deposit_vnd", depositVnd)
-        put("utilities_included", utilitiesIncluded)
-        if (electricityPrice.isNotBlank()) put("electricity_price", electricityPrice)
-        if (waterPrice.isNotBlank()) put("water_price", waterPrice)
-        if (serviceFee.isNotBlank()) put("service_fee", serviceFee)
-        put("available_slots", availableSlots)
-        put("gender_preference", genderPreference.name)
-        put("schedule_note", scheduleNote)
-        put("amenities", JsonArray(amenities.map { JsonPrimitive(it.name) }))
-        put("address_label", addressLabel)
-        val (lat, lng) = if (latitude == 0.0 && longitude == 0.0) CampusReference.of(campus) else latitude to longitude
-        put("latitude", lat)
-        put("longitude", lng)
-        put("area_m2", areaM2?.let { JsonPrimitive(it) } ?: JsonNull)
-        put("verified", verified)
-        put("verification_method", verificationMethod?.name?.let { JsonPrimitive(it) } ?: JsonNull)
-    }
+    private fun HousingListing.toPayload(
+        images: List<String>,
+        includeAuthor: Boolean,
+    ): JsonObject = toHousingPostPayload(
+        images = images,
+        authorId = if (includeAuthor) uuid(client.userId) else null,
+    )
 
     private fun JsonObject.toHousingListing(): HousingListing {
         val campus = UthCampus.valueOf(requireNotNull(string("campus")))
@@ -664,4 +634,50 @@ internal fun readBodyWithinBudget(reader: Reader, budgetMs: Long, elapsedMs: () 
         if (read == -1) return body.toString()
         body.append(chunk, 0, read)
     }
+}
+
+private val HOUSING_SEARCH_SPECIAL_CHARS = Regex("[,()*%_]")
+
+internal fun sanitizeHousingSearchQuery(searchQuery: String?): String? = searchQuery
+    ?.replace(HOUSING_SEARCH_SPECIAL_CHARS, " ")
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+
+internal fun HousingListing.toHousingPostPayload(
+    images: List<String>,
+    authorId: String? = null,
+): JsonObject = buildJsonObject {
+    if (authorId != null) {
+        put("author_id", authorId)
+        // INSERT mang ID cố định phía client: gửi lại sau lỗi mất response không nhân đôi tin.
+        if (id.isNotBlank()) put("id", uuid(id))
+    }
+    put("type", type.name)
+    put("campus", campus.name)
+    put("title", title)
+    put("description", description)
+    put("host_name", hostName)
+    put("host_student_id", hostStudentId)
+    put("contact_phone", contactPhone)
+    put("contact_zalo_url", contactZaloUrl)
+    put("contact_zalo_enabled", contactZaloEnabled)
+    put("images", JsonArray(images.map { JsonPrimitive(it) }))
+    put("monthly_rent_vnd", monthlyRentVnd)
+    put("deposit_vnd", depositVnd)
+    put("utilities_included", utilitiesIncluded)
+    // Luôn gửi chuỗi đã trim (kể cả "") để PATCH xóa trắng giá trị cũ trong DB.
+    put("electricity_price", electricityPrice.trim())
+    put("water_price", waterPrice.trim())
+    put("service_fee", serviceFee.trim())
+    put("available_slots", availableSlots)
+    put("gender_preference", genderPreference.name)
+    put("schedule_note", scheduleNote)
+    put("amenities", JsonArray(amenities.map { JsonPrimitive(it.name) }))
+    put("address_label", addressLabel)
+    val (lat, lng) = if (latitude == 0.0 && longitude == 0.0) CampusReference.of(campus) else latitude to longitude
+    put("latitude", lat)
+    put("longitude", lng)
+    put("area_m2", areaM2?.let { JsonPrimitive(it) } ?: JsonNull)
+    put("verified", verified)
+    put("verification_method", verificationMethod?.name?.let { JsonPrimitive(it) } ?: JsonNull)
 }
