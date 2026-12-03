@@ -449,6 +449,7 @@ export default function AdminEventsPage() {
 
       {editor && (
         <EventEditorModal
+          key={editor.mode === "edit" ? `edit-${editor.event.id}` : "create"}
           mode={editor.mode}
           event={editor.mode === "edit" ? editor.event : undefined}
           onSaved={loadEvents}
