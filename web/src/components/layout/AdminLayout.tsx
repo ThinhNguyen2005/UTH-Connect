@@ -19,13 +19,17 @@ import {
 } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { AdminGuard } from "@/components/auth/AdminGuard";
+import { announcementsPath } from "@/utils/announcement-access";
 
-export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({
+export const AdminLayout: React.FC<{ children: React.ReactNode; allowAnnouncementStaff?: boolean }> = ({
   children,
+  allowAnnouncementStaff = false,
 }) => {
   const pathname = usePathname();
   const { data: user } = useGetIdentity<AppUserIdentity>();
   const { mutate: logout } = useLogout();
+  const isAdmin = user?.role === "admin";
+  const roleLabel = user?.role === "organizer" ? "Ban tổ chức" : "Giảng viên";
 
   const navItems = [
     {
@@ -50,7 +54,7 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({
     },
     {
       name: "Soạn thảo Thông báo",
-      href: "/admin/announcements",
+      href: announcementsPath,
       icon: Bell,
     },
     {
@@ -66,7 +70,7 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({
   ];
 
   return (
-    <AdminGuard>
+    <AdminGuard allowAnnouncementStaff={allowAnnouncementStaff}>
       <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans">
         {/* Top Header */}
         <header className="sticky top-0 z-30 h-14 bg-white px-6 flex items-center justify-between shadow-subtle">
@@ -74,12 +78,12 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
               <span className="text-xs font-bold tracking-wider uppercase text-slate-900">
-                UTH Admin Console
+                {isAdmin ? "UTH Admin Console" : "UTH Connect"}
               </span>
             </div>
             <span className="text-slate-300">/</span>
             <span className="text-xs text-slate-500 font-medium">
-              Quản trị Toàn quyền
+              {isAdmin ? "Quản trị Toàn quyền" : "Soạn thông báo"}
             </span>
           </div>
 
@@ -98,8 +102,10 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({
               <span className="text-xs font-semibold text-slate-800">
                 {user?.email}
               </span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-red-50 text-red-700">
-                Admin
+              <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                isAdmin ? "bg-red-50 text-red-700" : "bg-slate-100 text-slate-700"
+              }`}>
+                {isAdmin ? "Admin" : roleLabel}
               </span>
               <button
                 onClick={() => logout()}
@@ -118,10 +124,10 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({
           <aside className="w-60 bg-white p-4 shrink-0 flex flex-col justify-between shadow-subtle">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-3 py-2 mb-1">
-                Quản Trị Hệ Thống
+                {isAdmin ? "Quản trị hệ thống" : "Thông báo"}
               </div>
               <nav className="space-y-1">
-                {navItems.map((item) => {
+                {navItems.filter((item) => isAdmin || item.href === announcementsPath).map((item) => {
                   const isActive = pathname === item.href;
                   const Icon = item.icon;
                   return (

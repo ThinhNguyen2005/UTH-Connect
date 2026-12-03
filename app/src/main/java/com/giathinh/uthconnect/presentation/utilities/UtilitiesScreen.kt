@@ -283,6 +283,7 @@ private sealed interface UtilityTileTarget {
 @DrawableRes
 private fun UtilityModuleId.iconRes(): Int = when (this) {
     UtilityModuleId.EVENTS -> R.drawable.ic_utilities_events
+    UtilityModuleId.PUBLISH_ANNOUNCEMENT -> R.drawable.ic_notification
     UtilityModuleId.TIMETABLE -> R.drawable.ic_utilities_timetable
     UtilityModuleId.LOST_FOUND -> R.drawable.ic_utilities_lost_found
     UtilityModuleId.BOOKS -> R.drawable.ic_utilities_books
@@ -294,6 +295,7 @@ private fun UtilityModuleId.iconRes(): Int = when (this) {
 @StringRes
 private fun UtilityModuleId.titleRes(): Int = when (this) {
     UtilityModuleId.EVENTS -> R.string.module_events_title
+    UtilityModuleId.PUBLISH_ANNOUNCEMENT -> R.string.module_publish_announcement_title
     UtilityModuleId.TIMETABLE -> R.string.module_timetable_title
     UtilityModuleId.LOST_FOUND -> R.string.module_lost_found_title
     UtilityModuleId.BOOKS -> R.string.module_books_title
@@ -305,6 +307,7 @@ private fun UtilityModuleId.titleRes(): Int = when (this) {
 @StringRes
 private fun UtilityModuleId.descRes(): Int = when (this) {
     UtilityModuleId.EVENTS -> R.string.module_events_desc
+    UtilityModuleId.PUBLISH_ANNOUNCEMENT -> R.string.module_publish_announcement_desc
     UtilityModuleId.TIMETABLE -> R.string.module_timetable_desc
     UtilityModuleId.LOST_FOUND -> R.string.module_lost_found_desc
     UtilityModuleId.BOOKS -> R.string.module_books_desc

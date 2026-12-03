@@ -1,16 +1,18 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useGetIdentity } from "@refinedev/core";
 import { ShieldAlert, ArrowLeft } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import Link from "next/link";
+import { announcementsPath, canComposeAnnouncements } from "@/utils/announcement-access";
 
-export const AdminGuard: React.FC<{ children: React.ReactNode }> = ({
+export const AdminGuard: React.FC<{ children: React.ReactNode; allowAnnouncementStaff?: boolean }> = ({
   children,
+  allowAnnouncementStaff = false,
 }) => {
-  const router = useRouter();
+  const pathname = usePathname();
   const { data: user, isLoading } = useGetIdentity<AppUserIdentity>();
   const [mounted, setMounted] = useState(false);
 
@@ -22,13 +24,15 @@ export const AdminGuard: React.FC<{ children: React.ReactNode }> = ({
     return (
       <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
         <div className="text-xs font-semibold text-slate-500 tracking-wider uppercase animate-pulse">
-          Đang xác thực quyền Admin...
+          Đang xác thực quyền truy cập...
         </div>
       </div>
     );
   }
 
-  if (user?.role !== "admin") {
+  const canAccess = user?.role === "admin" ||
+    (allowAnnouncementStaff && pathname === announcementsPath && canComposeAnnouncements(user?.role));
+  if (!canAccess) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
         <div className="w-full max-w-md bg-white rounded-xl p-8 shadow-subtle text-center">

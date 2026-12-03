@@ -4,14 +4,18 @@ import com.giathinh.uthconnect.domain.model.AppSettings
 import com.giathinh.uthconnect.domain.model.DeliveryPhase
 import com.giathinh.uthconnect.domain.model.LANGUAGE_TAG_ENGLISH
 import com.giathinh.uthconnect.domain.model.LANGUAGE_TAG_VIETNAMESE
+import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.model.ThemeMode
 import com.giathinh.uthconnect.domain.model.TrainingCriteria
 import com.giathinh.uthconnect.domain.model.TrainingPointInfo
 import com.giathinh.uthconnect.domain.model.TuitionCourse
 import com.giathinh.uthconnect.domain.model.TuitionInfo
+import com.giathinh.uthconnect.domain.model.UserRole
 import com.giathinh.uthconnect.domain.model.UtilityModule
 import com.giathinh.uthconnect.domain.model.UtilityModuleId
+import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.SettingsRepository
+import com.giathinh.uthconnect.domain.repository.StudentSession
 import com.giathinh.uthconnect.domain.repository.TrainingPointRepository
 import com.giathinh.uthconnect.domain.repository.TuitionRepository
 import com.giathinh.uthconnect.domain.repository.UtilityModuleRepository
@@ -53,13 +57,32 @@ class UtilitiesViewModelTest {
         tuitionRepo: TuitionRepository = FakeTuitionRepository(),
         trainingPointRepo: TrainingPointRepository = FakeTrainingPointRepository(),
         settingsRepo: SettingsRepository = FakeSettingsRepository(),
+        sessionRepo: SessionRepository = FakeSessionRepository(),
     ): UtilitiesViewModel = UtilitiesViewModel(
-        getUtilityModules = GetUtilityModulesUseCase(utilityRepo),
+        getUtilityModules = GetUtilityModulesUseCase(utilityRepo, sessionRepo),
         getTuition = GetTuitionUseCase(tuitionRepo),
         getTrainingPoint = GetTrainingPointUseCase(trainingPointRepo),
         getSettings = GetSettingsUseCase(settingsRepo),
         updateSettings = UpdateSettingsUseCase(settingsRepo),
     )
+
+    @Test
+    fun `announcement utility follows the signed-in role`() = runTest {
+        val publishing = UtilityModule(UtilityModuleId.PUBLISH_ANNOUNCEMENT, DeliveryPhase.MVP, enabled = true)
+        val sessions = FakeSessionRepository()
+        val viewModel = createViewModel(FakeUtilityRepository(modules + publishing), sessionRepo = sessions)
+        val profile = StudentProfile("1", "staff@example.org", "Test", "", "", "")
+
+        for (role in listOf(UserRole.ORGANIZER, UserRole.STUDENT, UserRole.LECTURER, UserRole.ADMIN)) {
+            sessions.start(profile.copy(role = role), remember = false)
+            advanceUntilIdle()
+            val expected = if (role == UserRole.STUDENT) modules else modules + publishing
+            assertEquals(expected, viewModel.uiState.value.modules)
+        }
+        sessions.signOut()
+        advanceUntilIdle()
+        assertEquals(modules, viewModel.uiState.value.modules)
+    }
 
     @Test
     fun `mo tab - danh sach don tu repository va loading tat di`() {
@@ -161,6 +184,23 @@ class UtilitiesViewModelTest {
         var failed: Boolean = false,
     ) : UtilityModuleRepository {
         override suspend fun modules(): Result<List<UtilityModule>> = if (failed) Result.failure(IllegalStateException("mat mang")) else Result.success(modules)
+    }
+
+    private class FakeSessionRepository : SessionRepository {
+        override val session = MutableStateFlow(StudentSession(isRestoring = false))
+
+        override suspend fun restore() = Unit
+        override suspend fun start(profile: StudentProfile, remember: Boolean) {
+            session.value = StudentSession(isRestoring = false, profile = profile, remembered = remember)
+        }
+        override suspend fun updateProfile(profile: StudentProfile) {
+            session.value = session.value.copy(profile = profile)
+        }
+        override suspend fun enableBiometric(studentId: String) = Unit
+        override suspend fun disableBiometric() = Unit
+        override suspend fun signOut() {
+            session.value = StudentSession(isRestoring = false)
+        }
     }
 
     private class FakeTuitionRepository : TuitionRepository {

@@ -95,4 +95,4 @@ Không bao giờ dùng đường viền để chia card. Hãy phân tầng theo 
 ## 7. Phân Tách Không Gian Làm Việc Web
 
 - **`/` (UTH Connect Portal - Dành cho Sinh viên & Giảng viên)**: Nhẹ nhàng, trực quan, phục vụ tra cứu thông báo, đăng ký sự kiện, đăng tin ghép trọ.
-- **`/admin` (Management Console - Dành riêng cho Quản trị viên)**: Mật độ dữ liệu cao (Data-dense), bảng biểu quản lý người dùng, phân quyền RBAC và kiểm duyệt tin. Chặn 100% truy cập trái phép bằng `AdminGuard`.
+- **`/admin` (Management Console)**: Mật độ dữ liệu cao (Data-dense), bảng biểu quản lý người dùng, phân quyền RBAC và kiểm duyệt tin. `AdminGuard` giới hạn khu quản trị cho Admin. Riêng `/admin/announcements` cho phép Ban tổ chức và Giảng viên soạn thông báo chung hoặc cá nhân; lịch sử gửi cá nhân dành cho Admin.

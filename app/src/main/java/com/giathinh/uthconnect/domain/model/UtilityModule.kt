@@ -27,6 +27,7 @@ enum class UtilityModuleId {
     RIDE_SHARE,
     BOOKS,
     INCIDENTS,
+    PUBLISH_ANNOUNCEMENT,
 }
 
 /**

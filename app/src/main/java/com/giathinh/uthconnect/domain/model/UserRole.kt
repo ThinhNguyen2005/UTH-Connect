@@ -10,4 +10,6 @@ enum class UserRole {
 
     /** Preserve the existing organizer UI for lecturers; the server enforces access. */
     val hasOrganizerCapabilities: Boolean get() = this == ORGANIZER || this == LECTURER
+
+    val canPublishAnnouncements: Boolean get() = this == ADMIN || hasOrganizerCapabilities
 }

@@ -304,6 +304,11 @@ class SupabaseRestClient @Inject constructor() {
     /** Inserts a row through PostgREST and returns the server response. */
     suspend fun insertTable(path: String, body: JsonObject): JsonElement = authorized("/rest/v1/$path", "POST", body)
 
+    /** Inserts without requesting the row back, so only INSERT permission is needed. */
+    suspend fun insertTableMinimal(path: String, body: JsonObject, expectedUserId: String) {
+        authorized("/rest/v1/$path", "POST", body, prefer = "return=minimal", expectedUserId = expectedUserId)
+    }
+
     /** Deletes matching rows through PostgREST. */
     suspend fun deleteTable(path: String, requestTimeoutMs: Int? = null): JsonElement = authorized("/rest/v1/$path", "DELETE", requestTimeoutMs = requestTimeoutMs)
 

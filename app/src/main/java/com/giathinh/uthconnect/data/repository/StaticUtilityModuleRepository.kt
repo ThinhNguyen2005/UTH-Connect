@@ -23,6 +23,7 @@ class StaticUtilityModuleRepository @Inject constructor() : UtilityModuleReposit
             // Sự kiện và Đồ thất lạc không còn là tab đáy nên lưới Tiện ích là điểm vào
             // duy nhất — để disabled ở đây nghĩa là mất đường vào tính năng đã code xong.
             UtilityModule(UtilityModuleId.EVENTS, DeliveryPhase.MVP, enabled = true),
+            UtilityModule(UtilityModuleId.PUBLISH_ANNOUNCEMENT, DeliveryPhase.MVP, enabled = true),
             UtilityModule(UtilityModuleId.TIMETABLE, DeliveryPhase.PHASE_2, enabled = false),
             UtilityModule(UtilityModuleId.LOST_FOUND, DeliveryPhase.PHASE_3, enabled = true),
             UtilityModule(UtilityModuleId.BOOKS, DeliveryPhase.PHASE_3, enabled = true),

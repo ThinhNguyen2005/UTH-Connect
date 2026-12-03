@@ -68,6 +68,7 @@ import com.giathinh.uthconnect.presentation.notification.notificationGraph
 import com.giathinh.uthconnect.presentation.notificationshub.NotificationBadgeViewModel
 import com.giathinh.uthconnect.presentation.notificationshub.UserNotificationsRoute
 import com.giathinh.uthconnect.presentation.profile.ProfileRoute
+import com.giathinh.uthconnect.presentation.publishannouncement.PublishAnnouncementRoute
 import com.giathinh.uthconnect.presentation.scanner.ScannerDestination
 import com.giathinh.uthconnect.presentation.scanner.scannerGraph
 import com.giathinh.uthconnect.presentation.schedule.ScheduleRoute
@@ -121,7 +122,6 @@ private fun SignedInUthApp(
     DisposableEffect(badgeViewModel) {
         onDispose { badgeViewModel.onSignedInSessionEnded() }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { badgeViewModel.refresh() }
 
     LaunchedEffect(pushNotificationId) {
         pushNotificationId?.let { id ->
@@ -184,6 +184,7 @@ private fun SignedInUthApp(
                 UthNavHost(
                     navController = navController,
                     unreadNotificationCount = unreadNotificationCount,
+                    onHomeResumed = badgeViewModel::refresh,
                     modifier = Modifier.padding(innerPadding),
                 )
             }
@@ -221,6 +222,7 @@ private fun SignedInUthApp(
                     UthNavHost(
                         navController = navController,
                         unreadNotificationCount = unreadNotificationCount,
+                        onHomeResumed = badgeViewModel::refresh,
                         modifier = contentModifier,
                     )
                 }
@@ -244,6 +246,7 @@ private fun SignedInUthApp(
 private fun UthNavHost(
     navController: NavHostController,
     unreadNotificationCount: Int,
+    onHomeResumed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     NavHost(
@@ -258,6 +261,7 @@ private fun UthNavHost(
         // ba tab còn lại chưa có dữ liệu nên đang gọi thẳng Screen stateless.
         // Screen không được tự cầm repository (README mục 5.2); ViewModel do Hilt cung cấp.
         composable<HomeDestination> {
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME, onEvent = onHomeResumed)
             HomeRoute(
                 unreadNotificationCount = unreadNotificationCount,
                 onOpenAnnouncement = { announcementId ->
@@ -305,6 +309,8 @@ private fun UthNavHost(
 
                         UtilityModuleId.HOUSING -> navController.navigate(HousingDestination)
 
+                        UtilityModuleId.PUBLISH_ANNOUNCEMENT -> navController.navigate(PublishAnnouncementDestination)
+
                         UtilityModuleId.INCIDENTS -> navController.navigate(IncidentsDestination)
 
                         // Module chưa có graph riêng thì ở lại lưới Tiện ích với badge giai đoạn;
@@ -316,6 +322,9 @@ private fun UthNavHost(
         }
         composable<SettingsDestination> {
             SettingsRoute(onBack = { navController.popBackStack() })
+        }
+        composable<PublishAnnouncementDestination> {
+            PublishAnnouncementRoute(onBack = { navController.popBackStack() })
         }
         composable<ProfileDestination> {
             // Vé chuyển từ tab đáy vào tab Cá nhân (docs/Design.md mục 8.2).
