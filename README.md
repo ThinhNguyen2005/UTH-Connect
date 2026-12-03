@@ -605,7 +605,7 @@ cd uth-connect
 
 ### 8.3. Backend và dịch vụ vận hành
 
-Android dùng Supabase Auth/PostgreSQL/Storage cho dữ liệu và Firebase cho Crashlytics, Performance, Remote Config, FCM. Cấu hình credentials theo hướng dẫn tương ứng; không đặt service-role key trong ứng dụng.
+Android dùng Supabase Auth/PostgreSQL/Storage cho dữ liệu và Firebase cho Crashlytics, Remote Config và FCM. Cấu hình credentials theo hướng dẫn tương ứng; không đặt service-role key trong ứng dụng.
 
 Cấu hình URL và publishable key Supabase cho môi trường sử dụng; tham khảo `supabase/README.md`.
 

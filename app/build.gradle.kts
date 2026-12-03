@@ -109,8 +109,6 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     // Supabase Auth SDK + Google Credential Manager.
-    // Declared unconditionally: the source set is shared, so SupabaseGoogleExchange must
-    // compile even in mock/Firebase builds. Runtime use is gated by BuildConfig.USE_SUPABASE.
     implementation(platform(libs.supabase.bom))
     implementation(libs.supabase.auth)
     implementation(libs.ktor.client.okhttp)
@@ -126,9 +124,6 @@ dependencies {
 
     // Firebase
     implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.auth)
-    implementation(libs.firebase.firestore)
-    implementation(libs.firebase.storage)
     implementation(libs.firebase.messaging)
     implementation(libs.firebase.crashlytics)
     implementation(libs.firebase.config)

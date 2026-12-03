@@ -17,6 +17,14 @@ UTH Connect là hệ thống phục vụ riêng cho cộng đồng sinh viên, g
 
 - Callback xác thực chỉ chuyển tới đường dẫn nội bộ đã kiểm tra. Đặt `NEXT_PUBLIC_SITE_URL` thành origin tin cậy của từng môi trường. Mặc định production dùng `https://uth-connect-web.vercel.app`. Khi phát triển cục bộ, callback có thể dùng origin loopback. Cấu hình URL được Supabase cho phép phải bao gồm `/auth/callback` của môi trường tương ứng.
 
+**Demo trên Vercel Preview**
+
+1. Chọn URL HTTPS cố định của bản demo. Trong Vercel, đặt `NEXT_PUBLIC_SITE_URL` cho môi trường **Preview** của nhánh demo bằng chính origin đó, ví dụ `https://<demo-host>`. Sau khi lưu biến, redeploy bản Preview.
+2. Trong Supabase **Authentication → URL Configuration → Redirect URLs**, thêm đúng URL `https://<demo-host>/auth/callback`. Khi người trình bày đổi sang URL Preview khác, cập nhật cả hai cấu hình.
+3. Mở bản Preview bằng cửa sổ riêng tư và đăng nhập Google bằng tài khoản trường. Sau callback, xác nhận thanh địa chỉ vẫn ở domain Preview và phiên đăng nhập hoạt động.
+
+Tham khảo [Vercel Environment Variables](https://vercel.com/docs/environment-variables) và [Supabase Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls).
+
 ## 2. Quy trình xác minh MSSV
 
 ### 2.1. Trigger tự động trong cơ sở dữ liệu Postgres

@@ -10,7 +10,6 @@
     <ID>CyclomaticComplexMethod:BookListingUseCases.kt$BookListingUseCases$suspend fun save(listing: BookListing): Result&lt;Unit&gt;</ID>
     <ID>CyclomaticComplexMethod:CompletePasswordResetUseCase.kt$CompletePasswordResetUseCase$suspend operator fun invoke(email: String, otp: String, password: String, confirmPassword: String): CompletePasswordResetOutcome</ID>
     <ID>CyclomaticComplexMethod:CreateHousingPostViewModel.kt$CreateHousingPostViewModel$private fun handleFieldChange(action: CreateHousingPostAction)</ID>
-    <ID>CyclomaticComplexMethod:FirestoreEventRepository.kt$FirestoreEventRepository$private fun DocumentSnapshot.toEvent(): Event?</ID>
     <ID>CyclomaticComplexMethod:LostFoundViewModel.kt$LostFoundViewModel$fun onAction(action: LostFoundAction)</ID>
     <ID>CyclomaticComplexMethod:PasswordChangeValidator.kt$PasswordChangeValidator$fun validate(old: String, updated: String, confirmation: String): PasswordValidation</ID>
     <ID>CyclomaticComplexMethod:ProfileViewModel.kt$ProfileViewModel$fun onAction(action: ProfileAction)</ID>
@@ -19,7 +18,6 @@
     <ID>CyclomaticComplexMethod:SupabaseBookListingRepository.kt$SupabaseBookListingRepository.Companion$internal fun validateImageBytes(bytes: ByteArray): Pair&lt;ByteArray, String&gt;</ID>
     <ID>LongMethod:AuthViewModel.kt$AuthViewModel$fun onAction(action: AuthAction)</ID>
     <ID>LongMethod:AuthViewModel.kt$AuthViewModel$private fun submitFirstTimeSetup()</ID>
-    <ID>LongMethod:FirestoreEventSeeder.kt$FirestoreEventSeeder$suspend fun seedSampleEvents(firestore: FirebaseFirestore): Result&lt;Int&gt;</ID>
     <ID>LongMethod:HomeScreen.kt$private fun LazyListScope.homeFeed( state: HomeUiState, onOpen: (String) -&gt; Unit, onOpenFilter: () -&gt; Unit, onOpenArchive: () -&gt; Unit, onSelectCategory: (AnnouncementCategory?) -&gt; Unit, )</ID>
     <ID>LongMethod:LostFoundViewModel.kt$LostFoundViewModel$fun onAction(action: LostFoundAction)</ID>
     <ID>LongMethod:LostFoundViewModel.kt$LostFoundViewModel$private fun submitReport()</ID>
@@ -46,21 +44,6 @@
     <ID>MagicNumber:EventsScreen.kt$120</ID>
     <ID>MagicNumber:EventsScreen.kt$5L</ID>
     <ID>MagicNumber:EventsScreen.kt$60</ID>
-    <ID>MagicNumber:FirestoreEventSeeder.kt$FirestoreEventSeeder$11</ID>
-    <ID>MagicNumber:FirestoreEventSeeder.kt$FirestoreEventSeeder$17</ID>
-    <ID>MagicNumber:FirestoreEventSeeder.kt$FirestoreEventSeeder$18</ID>
-    <ID>MagicNumber:FirestoreEventSeeder.kt$FirestoreEventSeeder$200</ID>
-    <ID>MagicNumber:FirestoreEventSeeder.kt$FirestoreEventSeeder$21</ID>
-    <ID>MagicNumber:FirestoreEventSeeder.kt$FirestoreEventSeeder$3</ID>
-    <ID>MagicNumber:FirestoreEventSeeder.kt$FirestoreEventSeeder$30</ID>
-    <ID>MagicNumber:FirestoreEventSeeder.kt$FirestoreEventSeeder$42</ID>
-    <ID>MagicNumber:FirestoreEventSeeder.kt$FirestoreEventSeeder$5</ID>
-    <ID>MagicNumber:FirestoreEventSeeder.kt$FirestoreEventSeeder$58</ID>
-    <ID>MagicNumber:FirestoreEventSeeder.kt$FirestoreEventSeeder$60</ID>
-    <ID>MagicNumber:FirestoreEventSeeder.kt$FirestoreEventSeeder$7</ID>
-    <ID>MagicNumber:FirestoreEventSeeder.kt$FirestoreEventSeeder$72</ID>
-    <ID>MagicNumber:FirestoreEventSeeder.kt$FirestoreEventSeeder$80</ID>
-    <ID>MagicNumber:FirestoreEventSeeder.kt$FirestoreEventSeeder$9</ID>
     <ID>MagicNumber:ForgotPasswordUseCase.kt$ForgotPasswordUseCase$12</ID>
     <ID>MagicNumber:ForgotPasswordUseCase.kt$ForgotPasswordUseCase$8</ID>
     <ID>MagicNumber:InMemoryLostFoundRepository.kt$InMemoryLostFoundRepository$6</ID>
@@ -227,9 +210,6 @@
     <ID>MaxLineLength:EventsViewModel.kt$EventsViewModel$fun setStatus(eventId: String, status: EventStatus)</ID>
     <ID>MaxLineLength:FakeNotificationRepository.kt$FakeNotificationRepository$summary = "Khoa CNTT tổ chức workshop 'Nghề nghiệp CNTT 2025' với sự tham gia của doanh nghiệp FPT, Viettel."</ID>
     <ID>MaxLineLength:FakeScheduleRepository.kt$FakeScheduleRepository$override</ID>
-    <ID>MaxLineLength:FirestoreEventSeeder.kt$FirestoreEventSeeder$"description" to "Buổi giao lưu chia sẻ về các hoạt động thiện nguyện, chiến dịch Mùa hè xanh và rèn luyện kỹ năng mềm."</ID>
-    <ID>MaxLineLength:FirestoreEventSeeder.kt$FirestoreEventSeeder$"description" to "Học cách xây dựng ứng dụng với Gemini API và Firebase Cloud Functions cùng diễn giả GDG."</ID>
-    <ID>MaxLineLength:FirestoreEventSeeder.kt$FirestoreEventSeeder$"description" to "Hội thao truyền thống sinh viên toàn trường. Thi đấu bóng đá, cầu lông, kéo co và cờ vua."</ID>
     <ID>MaxLineLength:ForgotPasswordUseCase.kt$ForgotPasswordUseCase$// Anti-enumeration: treat unknown backend responses as Success unless explicit network/rate limit</ID>
     <ID>MaxLineLength:ForgotPasswordUseCase.kt$ForgotPasswordUseCase$return ForgotPasswordOutcome.InvalidEmail("Vui lòng nhập đúng email sinh viên (@ut.edu.vn hoặc @uth.edu.vn)")</ID>
     <ID>MaxLineLength:ForgotPasswordUseCaseTest.kt$ForgotPasswordUseCaseTest$val repo = createAuthRepo { Result.failure(IllegalStateException("429 Too Many Requests (rate limit exceeded)")) }</ID>
@@ -348,7 +328,6 @@
     <ID>ReturnCount:ChangePasswordUseCase.kt$ChangePasswordUseCase$suspend operator fun invoke(old: String, updated: String, confirmed: String): ChangePasswordResult</ID>
     <ID>ReturnCount:CheckInUseCase.kt$CheckInUseCase$suspend operator fun invoke(rawCode: String): CheckInResult</ID>
     <ID>ReturnCount:CompletePasswordResetUseCase.kt$CompletePasswordResetUseCase$suspend operator fun invoke(email: String, otp: String, password: String, confirmPassword: String): CompletePasswordResetOutcome</ID>
-    <ID>ReturnCount:FirebaseAuthRepository.kt$FirebaseAuthRepository$private suspend fun resolveEmail(identifier: String): String?</ID>
     <ID>ReturnCount:GoogleIdTokenSource.kt$GoogleIdTokenSource$suspend fun request(activity: Activity, webClientId: String): GoogleIdTokenResult</ID>
     <ID>ReturnCount:QrFrameDecoder.kt$QrFrameDecoder$fun compactLuminance(plane: ByteBuffer, width: Int, height: Int, rowStride: Int): ByteArray</ID>
     <ID>ReturnCount:QrScannerRoute.kt$private fun decodeFrame(frame: ImageProxy): String?</ID>
@@ -480,8 +459,6 @@
     <ID>UnusedPrivateMember:UtilitiesScreen.kt$@Preview(name = "loading light", showBackground = true) @Composable private fun UtilitiesLoadingPreview()</ID>
     <ID>UnusedPrivateProperty:ScheduleViewModelTest.kt$ScheduleViewModelTest$private val emptyEvents = object : EventRepository { override fun getEvents(campus: String?): Flow&lt;List&lt;Event&gt;&gt; = flowOf(emptyList()) override suspend fun getEventDetail(eventId: String): Result&lt;Event?&gt; = Result.success(null) override suspend fun registerEvent(eventId: String, uid: String, studentId: String, studentName: String): Result&lt;Unit&gt; = Result.failure(UnsupportedOperationException()) override suspend fun cancelRegistration(eventId: String, uid: String): Result&lt;Unit&gt; = Result.failure(UnsupportedOperationException()) override fun isRegistered(eventId: String, uid: String): Flow&lt;Boolean&gt; = flowOf(false) }</ID>
     <ID>UnusedPrivateProperty:SupabaseMappersTest.kt$SupabaseMappersTest$val base = """ { "event_id": "33333333-3333-4333-8333-333333333333", "events": { "title": "Sự kiện" } } """</ID>
-    <ID>UseCheckOrError:FirestoreEventRepository.kt$FirestoreEventRepository$throw IllegalStateException("Sự kiện không tồn tại")</ID>
-    <ID>UseCheckOrError:FirestoreEventRepository.kt$FirestoreEventRepository$throw IllegalStateException("Sự kiện đã hết số lượng đăng ký")</ID>
     <ID>UseCheckOrError:ProfileViewModelTest.kt$ProfileViewModelTest.FakeSession$throw IllegalStateException("Simulated profile storage failure")</ID>
     <ID>UseCheckOrError:ProfileViewModelTest.kt$ProfileViewModelTest.FakeSession$throw IllegalStateException("Simulated storage failure")</ID>
   </CurrentIssues>
