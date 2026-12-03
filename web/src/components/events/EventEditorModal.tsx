@@ -140,8 +140,9 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            disabled={saving}
             aria-label="Đóng"
-            className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition shrink-0"
+            className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition shrink-0 disabled:opacity-50 disabled:pointer-events-none"
           >
             <X className="w-4 h-4 stroke-[1.75]" />
           </button>
@@ -188,8 +189,8 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
                 className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition"
               >
                 <option value="CS1">Cơ sở 1 (Bình Thạnh)</option>
-                <option value="CS2">Cơ sở 2 (Quận 12)</option>
-                <option value="CS3">Cơ sở 3 (Thủ Đức)</option>
+                <option value="CS2">Cơ sở 2 (An Khánh)</option>
+                <option value="CS3">Cơ sở 3 (Quận 12)</option>
               </select>
             </div>
 
@@ -264,7 +265,8 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition"
+            disabled={saving}
+            className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition disabled:opacity-50 disabled:pointer-events-none"
           >
             Hủy bỏ
           </button>

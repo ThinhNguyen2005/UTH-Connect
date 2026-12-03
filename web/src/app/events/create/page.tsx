@@ -136,8 +136,8 @@ export default function CreateEventPage() {
                   className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition"
                 >
                   <option value="CS1">Cơ sở 1 (Bình Thạnh)</option>
-                  <option value="CS2">Cơ sở 2 (Quận 12)</option>
-                  <option value="CS3">Cơ sở 3 (Thủ Đức)</option>
+                  <option value="CS2">Cơ sở 2 (An Khánh)</option>
+                  <option value="CS3">Cơ sở 3 (Quận 12)</option>
                 </select>
               </div>
 

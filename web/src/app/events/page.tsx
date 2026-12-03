@@ -56,8 +56,8 @@ export default function EventsListPage() {
   const campuses = [
     { label: "Tất cả cơ sở", value: "ALL" },
     { label: "Cơ sở 1 (Bình Thạnh)", value: "CS1" },
-    { label: "Cơ sở 2 (Quận 12)", value: "CS2" },
-    { label: "Cơ sở 3 (Thủ Đức)", value: "CS3" },
+    { label: "Cơ sở 2 (An Khánh)", value: "CS2" },
+    { label: "Cơ sở 3 (Quận 12)", value: "CS3" },
   ];
 
   const loadEvents = useCallback(async () => {

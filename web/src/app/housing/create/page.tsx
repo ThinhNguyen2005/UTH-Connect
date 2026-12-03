@@ -151,7 +151,7 @@ export default function CreateHousingPostPage() {
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="vd: Tìm 1 bạn nam ở ghép phòng trọ gần CS2 Quận 12"
+                placeholder="vd: Tìm 1 bạn nam ở ghép phòng trọ gần CS2 An Khánh"
                 className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition"
               />
             </div>
@@ -182,8 +182,8 @@ export default function CreateHousingPostPage() {
                   className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition"
                 >
                   <option value="CS1">Cơ sở 1 (Bình Thạnh)</option>
-                  <option value="CS2">Cơ sở 2 (Quận 12)</option>
-                  <option value="CS3">Cơ sở 3 (Thủ Đức)</option>
+                  <option value="CS2">Cơ sở 2 (An Khánh)</option>
+                  <option value="CS3">Cơ sở 3 (Quận 12)</option>
                 </select>
               </div>
 

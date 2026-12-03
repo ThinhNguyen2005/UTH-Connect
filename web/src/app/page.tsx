@@ -348,15 +348,15 @@ export default function PortalHomePage() {
             <div className="space-y-2 text-xs text-slate-600">
               <div className="p-2.5 rounded-lg bg-[#F8FAFC]">
                 <div className="font-semibold text-slate-800">Cơ sở 1 (Trụ sở chính)</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">Số 2 Võ Oanh, P.25, Bình Thạnh</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Số 2 Võ Oanh, P. Thạnh Mỹ Tây</div>
               </div>
               <div className="p-2.5 rounded-lg bg-[#F8FAFC]">
                 <div className="font-semibold text-slate-800">Cơ sở 2 (Thực hành & KTX)</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">Số 10 Tô Ký, P. Tân Chánh Hiệp, Q.12</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Số 10 đường số 12, P. An Khánh</div>
               </div>
               <div className="p-2.5 rounded-lg bg-[#F8FAFC]">
                 <div className="font-semibold text-slate-800">Cơ sở 3 (Khuôn viên mới)</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">Số 70 Tô Ký, P. Tân Chánh Hiệp, Q.12</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Số 70 Tô Ký, P. Trung Mỹ Tây (Q.12 cũ)</div>
               </div>
             </div>
           </div>
