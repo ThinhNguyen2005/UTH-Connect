@@ -126,6 +126,9 @@ data class HousingListing(
     val depositVnd: Int,
     /** `true` = tiền điện nước đã nằm trong giá thuê. */
     val utilitiesIncluded: Boolean,
+    val electricityPrice: String = "",
+    val waterPrice: String = "",
+    val serviceFee: String = "",
     /** Số chỗ còn trống; 0 là tin hết hạn sử dụng và nên ở trạng thái `FULFILLED`. */
     val availableSlots: Int,
     val genderPreference: GenderPreference,

@@ -27,6 +27,7 @@ fun MyListingsRoute(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     onListingClick: (String) -> Unit = {},
+    onEditListing: (String) -> Unit = {},
     viewModel: MyListingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -38,6 +39,8 @@ fun MyListingsRoute(
         viewModel.events.collect { event ->
             when (event) {
                 is MyListingsEvent.OpenListing -> onListingClick(event.listingId)
+
+                is MyListingsEvent.EditListing -> onEditListing(event.listingId)
 
                 MyListingsEvent.RefreshFailed ->
                     snackbars.showSnackbar(context.getString(R.string.housing_refresh_error))

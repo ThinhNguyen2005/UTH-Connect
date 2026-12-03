@@ -202,3 +202,19 @@ data class LostFoundUiState(
             !showResolved
     val isEmpty: Boolean get() = !isLoading && !isError && filteredListings.isEmpty()
 }
+
+internal fun shouldShowContactAction(
+    isOwner: Boolean,
+    isResolved: Boolean,
+    contactPhone: String,
+): Boolean = !isOwner && !isResolved && contactPhone.isNotBlank()
+
+@StringRes
+internal fun resolveToggleActionLabelRes(
+    kind: ListingKind,
+    isResolved: Boolean,
+): Int = when {
+    isResolved -> R.string.lostfound_action_reopen
+    kind == ListingKind.LOST -> R.string.lostfound_action_mark_lost
+    else -> R.string.lostfound_action_mark_found
+}

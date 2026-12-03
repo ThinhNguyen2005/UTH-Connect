@@ -9,6 +9,8 @@ export interface AppUserIdentity {
   name: string;
   avatar?: string;
   role: AppUserRole;
+  studentId?: string | null;
+  studentIdVerified?: boolean;
 }
 
 export const authProvider: AuthProvider = {
@@ -256,7 +258,7 @@ export const authProvider: AuthProvider = {
 
     const { data: profile } = await supabaseBrowserClient
       .from("profiles")
-      .select("display_name, avatar_url, role")
+      .select("display_name, avatar_url, role, student_id, student_id_verified")
       .eq("id", user.id)
       .maybeSingle();
 
@@ -274,6 +276,8 @@ export const authProvider: AuthProvider = {
         user.user_metadata?.avatar_url ||
         user.user_metadata?.picture,
       role: appRole || (profile?.role as AppUserRole) || "student",
+      studentId: profile?.student_id ?? null,
+      studentIdVerified: Boolean(profile?.student_id_verified),
     };
   },
 };

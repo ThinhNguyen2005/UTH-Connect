@@ -271,3 +271,19 @@ test('Admin xác nhận xóa tin nhắc xóa cả tệp ảnh, bỏ cảnh báo 
   assert.ok(html.includes('tệp ảnh'));
   assert.ok(!html.includes('chưa bị xóa'));
 });
+
+test('Migration 20261202 siết RBAC housing_posts, report_housing_listing và chuẩn hóa status HOA', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261202000000_housing_rbac_hardening.sql'), 'utf8');
+  assert.ok(sql.includes("check (status in ('PENDING', 'OPEN', 'REJECTED', 'FULFILLED', 'HIDDEN_BY_REPORTS'))"));
+  assert.ok(sql.includes('housing_posts_insert'));
+  assert.ok(sql.includes('p.student_id_verified = true'));
+  assert.ok(sql.includes('HOUSING_REPORT_SELF'));
+  assert.ok(sql.includes('revoke all on function public.report_housing_listing(uuid, text) from public, anon;'));
+});
+
+test('Web housing create gửi trạng thái PENDING và kiểm tra studentIdVerified', () => {
+  const createSrc = fs.readFileSync(path.join(__dirname, 'src/app/housing/create/page.tsx'), 'utf8');
+  assert.ok(createSrc.includes('status: "PENDING"'));
+  assert.ok(!createSrc.includes('status: "pending"'));
+  assert.ok(createSrc.includes('studentIdVerified'));
+});

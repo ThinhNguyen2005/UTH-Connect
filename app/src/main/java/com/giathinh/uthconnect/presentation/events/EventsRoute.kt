@@ -40,6 +40,7 @@ fun EventsRoute(
         onSave = viewModel::saveEvent,
         onSetStatus = viewModel::setStatus,
         onOpenAttendance = onOpenAttendance,
+        onOpenEventQr = { event -> viewModel.onEventQrAction(EventQrAction.Open(event)) },
         focusedEventId = focusedEventId,
         onNavigateBack = onNavigateBack,
         onScan = {
@@ -48,6 +49,16 @@ fun EventsRoute(
         },
         onDiscussionAction = viewModel::onDiscussionAction,
     )
+    state.activeEventQrEvent?.let { qrEvent ->
+        EventCheckInQrDialog(
+            eventTitle = state.eventQr?.eventTitle?.ifBlank { qrEvent.title } ?: qrEvent.title,
+            qr = state.eventQr,
+            loading = state.loadingEventQr,
+            errorMessage = state.eventQrErrorCode?.messageText(state.eventQrError) ?: state.eventQrError,
+            onRefresh = { viewModel.onEventQrAction(EventQrAction.Refresh) },
+            onDismiss = { viewModel.onEventQrAction(EventQrAction.Close) },
+        )
+    }
     if (scannerOpen) {
         QrScannerDialog(
             busy = state.checkingIn,

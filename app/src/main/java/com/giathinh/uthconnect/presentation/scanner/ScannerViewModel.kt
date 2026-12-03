@@ -2,76 +2,134 @@ package com.giathinh.uthconnect.presentation.scanner
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.giathinh.uthconnect.domain.repository.SessionRepository
-import com.giathinh.uthconnect.domain.usecase.CheckInResult
-import com.giathinh.uthconnect.domain.usecase.CheckInUseCase
+import com.giathinh.uthconnect.domain.model.QrTokenClassifier
+import com.giathinh.uthconnect.domain.model.ScannedQrKind
+import com.giathinh.uthconnect.domain.model.ServerErrorCode
+import com.giathinh.uthconnect.domain.model.UserRole
+import com.giathinh.uthconnect.domain.repository.TicketQrCheckIn
+import com.giathinh.uthconnect.domain.repository.TicketQrCheckInStatus
+import com.giathinh.uthconnect.domain.repository.TicketRepository
+import com.giathinh.uthconnect.domain.usecase.GetProfileUseCase
+import com.giathinh.uthconnect.presentation.events.formatCheckInTime
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class ScannerViewModel @Inject constructor(
-    private val checkIn: CheckInUseCase,
-    private val session: SessionRepository,
+    private val tickets: TicketRepository,
+    getProfile: GetProfileUseCase,
 ) : ViewModel() {
     private val state = MutableStateFlow(ScannerUiState())
     val uiState = state.asStateFlow()
-    private val resultEvents = Channel<CheckInResult>(Channel.BUFFERED)
-    val events = resultEvents.receiveAsFlow()
 
     init {
         viewModelScope.launch {
-            session.session.collect { current ->
-                val allowed = current.profile?.role?.hasOrganizerCapabilities == true
-                state.update { if (allowed) it.copy(authorized = true) else ScannerUiState() }
+            getProfile.observe().collect { profile ->
+                state.update { it.copy(role = profile?.role ?: UserRole.STUDENT) }
             }
         }
     }
 
-    fun onAction(action: ScannerAction) {
-        if (session.session.value.profile?.role?.hasOrganizerCapabilities != true) return
-        when (action) {
-            is ScannerAction.CameraPermissionChanged -> state.update { it.copy(cameraPermissionGranted = action.granted, cameraError = false) }
+    fun onToken(rawToken: String) {
+        if (state.value.checkingIn) return
+        when (val kind = QrTokenClassifier.classify(rawToken)) {
+            ScannedQrKind.Unrecognized -> {
+                emitFailure(ServerErrorCode.InvalidQr, detail = null)
+            }
 
-            is ScannerAction.CameraErrorChanged -> state.update { it.copy(cameraError = action.hasError) }
-
-            is ScannerAction.CameraCodeDetected -> {
-                if (state.value.code.isBlank() && !state.value.isSubmitting) {
-                    state.update { it.copy(code = action.value, result = null) }
-                    submitCode(action.value)
+            is ScannedQrKind.StudentTicketQr -> {
+                val canScanTickets =
+                    state.value.role == UserRole.ADMIN || state.value.role.hasOrganizerCapabilities
+                if (!canScanTickets) {
+                    emitFailure(ServerErrorCode.WrongQrTypeForStudent, detail = null)
+                } else {
+                    submitCheckIn { tickets.checkInTicketQr(kind.token) }
                 }
             }
 
-            ScannerAction.ClearScan -> if (!state.value.isSubmitting) {
-                state.update { it.copy(code = "", result = null, cameraError = false, scanSession = it.scanSession + 1) }
+            is ScannedQrKind.EventCheckInQr -> {
+                submitCheckIn { tickets.selfCheckInEventQr(kind.token) }
             }
-
-            is ScannerAction.CodeChanged -> if (!state.value.isSubmitting) {
-                state.update { it.copy(code = action.value, result = null) }
-            }
-
-            ScannerAction.Submit -> submitCode(state.value.code)
         }
     }
 
-    private fun submitCode(code: String) {
-        if (state.value.isSubmitting) return
-        state.update { it.copy(isSubmitting = true, result = null) }
+    fun clearResult() {
+        state.update {
+            it.copy(
+                checkInSucceeded = false,
+                successEventTitle = null,
+                successCheckedInAt = null,
+                alreadyCheckedInEventTitle = null,
+                alreadyCheckedInAt = null,
+                errorCode = null,
+                errorDetail = null,
+            )
+        }
+    }
+
+    private fun submitCheckIn(call: suspend () -> Result<TicketQrCheckIn>) {
+        state.update {
+            it.copy(
+                checkingIn = true,
+                checkInSucceeded = false,
+                successEventTitle = null,
+                successCheckedInAt = null,
+                alreadyCheckedInEventTitle = null,
+                alreadyCheckedInAt = null,
+                errorCode = null,
+                errorDetail = null,
+            )
+        }
         viewModelScope.launch {
-            val result = checkIn(code)
-            state.update {
-                it.copy(
-                    result = result,
-                    isSubmitting = false,
-                    successCount = it.successCount + if (result == CheckInResult.SUCCESS) 1 else 0,
-                )
-            }
-            resultEvents.send(result)
+            call().fold(
+                onSuccess = { outcome ->
+                    val formattedTime = runCatching { formatCheckInTime(outcome.checkedInAt) }
+                        .getOrDefault(outcome.checkedInAt)
+                    when (outcome.status) {
+                        TicketQrCheckInStatus.CHECKED_IN -> state.update {
+                            it.copy(
+                                checkingIn = false,
+                                checkInSucceeded = true,
+                                successEventTitle = outcome.eventTitle,
+                                successCheckedInAt = formattedTime,
+                                checkedInCount = it.checkedInCount + 1,
+                            )
+                        }
+
+                        TicketQrCheckInStatus.ALREADY_CHECKED_IN -> state.update {
+                            it.copy(
+                                checkingIn = false,
+                                alreadyCheckedInEventTitle = outcome.eventTitle,
+                                alreadyCheckedInAt = formattedTime,
+                            )
+                        }
+                    }
+                },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    emitFailure(ServerErrorCode.of(error), detail = error.message ?: "Không thể điểm danh")
+                },
+            )
+        }
+    }
+
+    private fun emitFailure(code: ServerErrorCode, detail: String?) {
+        state.update {
+            it.copy(
+                checkingIn = false,
+                checkInSucceeded = false,
+                successEventTitle = null,
+                successCheckedInAt = null,
+                alreadyCheckedInEventTitle = null,
+                alreadyCheckedInAt = null,
+                errorCode = code,
+                errorDetail = detail,
+            )
         }
     }
 }

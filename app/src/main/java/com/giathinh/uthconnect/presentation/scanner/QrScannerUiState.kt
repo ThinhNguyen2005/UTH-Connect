@@ -40,6 +40,8 @@ data class QrScannerUiState(
 
     val torchOn: Boolean = false,
     val torchAvailable: Boolean = false,
+    val hintOverride: String? = null,
+    val countTextOverride: String? = null,
 ) {
     /** Đã bấm từ chối nên xin lại từ app vô ích, phải đưa người dùng sang Cài đặt. */
     val permissionBlocked: Boolean

@@ -60,6 +60,7 @@ import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
+import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -90,6 +91,7 @@ fun ScheduleScreen(
 ) {
     var selectedCategory by remember { mutableIntStateOf(0) }
     val selectedTicket = uiState.selectedEvent?.toTicket(uiState.studentId.orEmpty())
+    val bottomBarPadding = LocalUthBottomBarPadding.current
 
     Box(
         modifier = modifier
@@ -100,7 +102,7 @@ fun ScheduleScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = UthDimens.Spacing.Xxl),
+                .padding(bottom = UthDimens.Spacing.Xxl + bottomBarPadding),
         ) {
             ScheduleHeader(
                 onAction = onAction,

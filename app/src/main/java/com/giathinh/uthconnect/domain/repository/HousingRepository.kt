@@ -5,6 +5,24 @@ import com.giathinh.uthconnect.domain.model.HousingListing
 interface HousingRepository {
     suspend fun getListings(): Result<List<HousingListing>>
 
+    /** Tải phân trang kèm tìm kiếm phía server (`limit`/`offset`/`searchQuery`). */
+    suspend fun getListingsPage(
+        limit: Int,
+        offset: Int,
+        searchQuery: String? = null,
+    ): Result<List<HousingListing>> = getListings().map { all ->
+        val q = searchQuery?.trim().orEmpty()
+        val matched = if (q.isEmpty()) {
+            all
+        } else {
+            all.filter {
+                it.title.contains(q, ignoreCase = true) ||
+                    it.addressLabel.contains(q, ignoreCase = true)
+            }
+        }
+        matched.drop(offset).take(limit)
+    }
+
     /** Tin của chính người đăng — mọi trạng thái, kể cả PENDING/REJECTED (màn "Tin của tôi"). */
     suspend fun getMyListings(): Result<List<HousingListing>>
 
