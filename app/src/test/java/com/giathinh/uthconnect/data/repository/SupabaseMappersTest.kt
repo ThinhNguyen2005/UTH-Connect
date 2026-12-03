@@ -216,6 +216,30 @@ class SupabaseMappersTest {
         assertEquals("33333333-3333-4333-8333-333333333333", urlEncode(validId))
     }
 
+    @Test fun incidentNotificationsMapTargetTypeToIncident() {
+        for (type in listOf(
+            "INCIDENT_SUBMITTED",
+            "INCIDENT_STATUS_UPDATED",
+            "INCIDENT_RESOLVED",
+            "INCIDENT_REJECTED",
+        )) {
+            val mapped = objectFromJson(
+                """
+                {
+                  "id":"44444444-4444-4444-8444-444444444444",
+                  "recipient_id":"11111111-1111-4111-8111-111111111111",
+                  "title":"Cập nhật báo cáo sự cố",
+                  "content":"Phiếu INC-2026-000001 đã được tiếp nhận.",
+                  "type":"$type",
+                  "created_at":"2026-12-03T04:00:00Z"
+                }
+            """,
+            ).toUniversityNotification()
+            assertEquals("INCIDENT", mapped.targetType)
+            assertNull(mapped.targetId)
+        }
+    }
+
     /**
      * Parses a JSON string literal into a [JsonObject] instance.
      */

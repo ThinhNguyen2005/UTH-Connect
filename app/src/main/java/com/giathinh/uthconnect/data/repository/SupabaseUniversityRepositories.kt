@@ -189,7 +189,15 @@ internal fun JsonObject.toUniversityNotification(
     imageUrl = string("image_url"),
     targetType = when (string("type")) {
         "HOUSING_APPROVED", "HOUSING_REJECTED" -> "HOUSING"
+
         "EVENT_REMINDER" -> "EVENT"
+
+        "INCIDENT_SUBMITTED",
+        "INCIDENT_STATUS_UPDATED",
+        "INCIDENT_RESOLVED",
+        "INCIDENT_REJECTED",
+        -> "INCIDENT"
+
         else -> null
     },
     targetId = string("target_id"),
