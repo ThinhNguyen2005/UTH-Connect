@@ -95,10 +95,17 @@ export default function AdminEventsPage() {
 
   const loadEvents = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await supabaseBrowserClient
-      .from("events")
-      .select("*")
-      .order("start_at", { ascending: false });
+    const { data, error } = await fetchAllRows<AdminEvent>(
+      async (from, to) => {
+        const { data, error } = await supabaseBrowserClient
+          .from("events")
+          .select("*")
+          .order("start_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to);
+        return { data, error };
+      }
+    );
     setLoading(false);
 
     if (error) {
@@ -108,7 +115,7 @@ export default function AdminEventsPage() {
       });
       return;
     }
-    setEvents((data || []) as AdminEvent[]);
+    setEvents(data);
   }, []);
 
   useEffect(() => {

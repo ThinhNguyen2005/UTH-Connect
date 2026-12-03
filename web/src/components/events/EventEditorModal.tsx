@@ -169,10 +169,14 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
           className="space-y-4 min-w-0 border-0 p-0 m-0"
         >
           <div>
-            <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+            <label
+              htmlFor="event-title"
+              className="block text-[11px] font-semibold text-slate-700 mb-1"
+            >
               Tên sự kiện *
             </label>
             <input
+              id="event-title"
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -183,10 +187,14 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+              <label
+                htmlFor="event-campus"
+                className="block text-[11px] font-semibold text-slate-700 mb-1"
+              >
                 Cơ sở tổ chức
               </label>
               <select
+                id="event-campus"
                 value={campus}
                 onChange={(e) => setCampus(e.target.value)}
                 className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition"
@@ -198,10 +206,14 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+              <label
+                htmlFor="event-location"
+                className="block text-[11px] font-semibold text-slate-700 mb-1"
+              >
                 Địa điểm cụ thể *
               </label>
               <input
+                id="event-location"
                 type="text"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
@@ -213,10 +225,14 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+              <label
+                htmlFor="event-start"
+                className="block text-[11px] font-semibold text-slate-700 mb-1"
+              >
                 Thời gian bắt đầu *
               </label>
               <input
+                id="event-start"
                 type="datetime-local"
                 value={startAt}
                 onChange={(e) => setStartAt(e.target.value)}
@@ -225,10 +241,14 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+              <label
+                htmlFor="event-end"
+                className="block text-[11px] font-semibold text-slate-700 mb-1"
+              >
                 Thời gian kết thúc *
               </label>
               <input
+                id="event-end"
                 type="datetime-local"
                 value={endAt}
                 onChange={(e) => setEndAt(e.target.value)}
@@ -238,10 +258,14 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+            <label
+              htmlFor="event-capacity"
+              className="block text-[11px] font-semibold text-slate-700 mb-1"
+            >
               Số lượng người tối đa (0 = Không giới hạn)
             </label>
             <input
+              id="event-capacity"
               type="number"
               min={0}
               value={maxParticipants}
@@ -251,10 +275,14 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+            <label
+              htmlFor="event-description"
+              className="block text-[11px] font-semibold text-slate-700 mb-1"
+            >
               Mô tả chi tiết sự kiện
             </label>
             <textarea
+              id="event-description"
               rows={4}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
