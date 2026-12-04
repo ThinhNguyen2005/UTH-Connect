@@ -176,4 +176,48 @@ class SignUpUseCaseTest {
         )
         assertTrue(result is SignUpOutcome.EmailAlreadyExists)
     }
+
+    @Test
+    fun `bao EmailAlreadyExists khi GoTrue v2 tra ve error_code user_already_exists`() = runBlocking {
+        val repo = createAuthRepo { _, _, _, _ ->
+            Result.failure(
+                com.giathinh.uthconnect.data.repository.SupabaseHttpException(
+                    status = 422,
+                    message = "User already registered (user_already_exists)",
+                    errorCode = "user_already_exists",
+                ),
+            )
+        }
+        val useCase = SignUpUseCase(repo)
+        val result = useCase(
+            identifier = "student@ut.edu.vn",
+            password = "securePassword123",
+            confirmPassword = "securePassword123",
+            displayName = "Nguyễn Văn A",
+            faculty = "CNTT",
+        )
+        assertEquals(SignUpOutcome.EmailAlreadyExists("student@ut.edu.vn"), result)
+    }
+
+    @Test
+    fun `bao RateLimited khi GoTrue v2 tra ve 429 khong chua chuoi 429 trong msg`() = runBlocking {
+        val repo = createAuthRepo { _, _, _, _ ->
+            Result.failure(
+                com.giathinh.uthconnect.data.repository.SupabaseHttpException(
+                    status = 429,
+                    message = "For security purposes, you can only request this after 45 seconds.",
+                    errorCode = "over_email_send_rate_limit",
+                ),
+            )
+        }
+        val useCase = SignUpUseCase(repo)
+        val result = useCase(
+            identifier = "student@ut.edu.vn",
+            password = "securePassword123",
+            confirmPassword = "securePassword123",
+            displayName = "Nguyễn Văn A",
+            faculty = "CNTT",
+        )
+        assertEquals(SignUpOutcome.RateLimited, result)
+    }
 }

@@ -105,7 +105,7 @@ export default function VerifyEmailPage() {
           <>
             <h1 className="text-lg font-semibold text-neutral-900">Kiểm tra hộp thư của bạn</h1>
             <p className="mt-1.5 text-sm leading-relaxed text-neutral-500">
-              Chúng tôi đã gửi liên kết và mã xác thực 6 chữ số tới{" "}
+              Chúng tôi đã gửi liên kết và mã xác thực OTP tới{" "}
               <span className="font-medium text-neutral-900">{email}</span>
               <Link
                 href="/register"
@@ -161,7 +161,7 @@ export default function VerifyEmailPage() {
             >
               <path d="m5 12.5 4.25 4.25L19 7" />
             </svg>
-            <span>Bạn có thể nhập trực tiếp mã OTP 6 chữ số hoặc nhấn vào liên kết trong email.</span>
+            <span>Bạn có thể nhập trực tiếp mã OTP hoặc nhấn vào liên kết trong email.</span>
           </li>
           <li className="flex items-start gap-2">
             <svg
@@ -200,7 +200,7 @@ export default function VerifyEmailPage() {
             href={`/verify-otp?email=${encodeURIComponent(email.trim())}`}
             className="mt-5 inline-flex w-full items-center justify-center rounded-lg bg-neutral-900 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-800"
           >
-            Nhập mã xác thực 6 chữ số
+            Nhập mã xác thực OTP
           </Link>
         )}
 

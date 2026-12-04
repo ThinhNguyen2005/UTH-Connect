@@ -517,7 +517,7 @@
     <string name="auth_open_email_app">Mở ứng dụng Email</string>
     <string name="auth_resend_link_cooldown">Gửi lại liên kết sau %1$ds</string>
     <string name="auth_resend_email">Gửi lại email xác thực</string>
-    <string name="auth_reset_otp_label">Mã xác minh OTP (6 số)</string>
+    <string name="auth_reset_otp_label">Mã xác minh OTP (6–8 chữ số)</string>
     <!-- Auth/Profile V3.1: login retry -->
     <string name="auth_login_retry">Thử đăng nhập lại</string>
     <string name="scanner_open">Mở soát vé</string>
@@ -1259,7 +1259,7 @@
     <string name="auth_registration_failed">Không thể đăng ký. Vui lòng thử lại.</string>
     <string name="auth_email_already_exists">Email này đã được đăng ký. Vui lòng đăng nhập hoặc chọn Quên mật khẩu.</string>
     <string name="auth_setup_student_id_label">Mã số sinh viên (8–12 số, tùy chọn)</string>
-    <string name="auth_verify_otp_label">Mã OTP 6 chữ số</string>
+    <string name="auth_verify_otp_label">Mã xác thực OTP (6–8 chữ số)</string>
     <string name="auth_verify_otp_submit">Xác nhận mã OTP</string>
     <string name="auth_signup_password_short">Mật khẩu phải có ít nhất 6 ký tự.</string>
     <string name="auth_link_checking">Đang xác thực liên kết…</string>

@@ -512,7 +512,7 @@
     <string name="auth_open_email_app">Open Email app</string>
     <string name="auth_resend_link_cooldown">Resend link in %1$ds</string>
     <string name="auth_resend_email">Resend verification email</string>
-    <string name="auth_reset_otp_label">OTP verification code (6 digits)</string>
+    <string name="auth_reset_otp_label">OTP verification code (6–8 digits)</string>
     <!-- Auth/Profile V3.1: login retry -->
     <string name="auth_login_retry">Retry sign-in</string>
     <!-- Lost & Found -->
@@ -1253,7 +1253,7 @@
     <string name="auth_registration_failed">Could not register. Try again.</string>
     <string name="auth_email_already_exists">This email is already registered. Please sign in or reset your password.</string>
     <string name="auth_setup_student_id_label">Student ID (8–12 digits, optional)</string>
-    <string name="auth_verify_otp_label">6-digit OTP code</string>
+    <string name="auth_verify_otp_label">OTP verification code (6–8 digits)</string>
     <string name="auth_verify_otp_submit">Verify OTP</string>
     <string name="auth_signup_password_short">The password must have at least 6 characters.</string>
     <string name="auth_link_checking">Verifying the link…</string>

@@ -276,7 +276,12 @@ fun AuthScreen(
                                 color = MaterialTheme.colorScheme.onPrimary,
                             )
                         } else if (uiState.forgotCooldownSeconds > 0) {
-                            Text("Gửi lại sau ${uiState.forgotCooldownSeconds}s")
+                            Text(
+                                stringResource(
+                                    R.string.auth_verify_email_resend_cooldown,
+                                    uiState.forgotCooldownSeconds,
+                                ),
+                            )
                         } else {
                             Text(stringResource(R.string.auth_forgot_submit))
                         }

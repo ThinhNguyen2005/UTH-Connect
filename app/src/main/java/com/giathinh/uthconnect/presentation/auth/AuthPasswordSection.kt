@@ -83,8 +83,13 @@ internal fun ModernPasswordContent(
         )
         Spacer(Modifier.height(UthDimens.Spacing.Xl))
 
-        // Success notice after new student setup
-        AnimatedVisibility(visible = uiState.setupSuccessNotice) {
+        // Success notice after new student setup or password reset
+        AnimatedVisibility(visible = uiState.setupSuccessNotice || uiState.resetSuccessNotice) {
+            val noticeRes = if (uiState.resetSuccessNotice) {
+                R.string.auth_reset_success
+            } else {
+                R.string.auth_new_student_success
+            }
             Surface(
                 shape = UthDimens.Radius.MdShape,
                 color = extended.successContainer,
@@ -94,14 +99,15 @@ internal fun ModernPasswordContent(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = UthDimens.Spacing.Lg),
+                    .padding(bottom = UthDimens.Spacing.Lg)
+                    .testTag("auth_success_notice"),
             ) {
                 Row(
                     modifier = Modifier.padding(UthDimens.Spacing.Md),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = stringResource(R.string.auth_new_student_success),
+                        text = stringResource(noticeRes),
                         style = MaterialTheme.typography.bodySmall,
                         color = extended.onSuccessContainer,
                         modifier = Modifier.weight(1f),

@@ -7,10 +7,15 @@ import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { hasVerifiedStudentId, normalizeAndValidateUthIdentifier, verificationPath } from "@/utils/uth-auth";
 import { ArrowLeft, ShieldAlert, CheckCircle2 } from "lucide-react";
 
+const OTP_PATTERN = /^\d{6,8}$/;
+const OTP_MAX_LENGTH = 8;
+
+const sanitizeOtp = (raw: string) => raw.replace(/\D/g, "").slice(0, OTP_MAX_LENGTH);
+
 export default function VerifyOtpPage() {
   const router = useRouter();
   const [email, setEmail] = useState<string>("");
-  const [digits, setDigits] = useState<string[]>(["", "", "", "", "", ""]);
+  const [otp, setOtp] = useState<string>("");
   const [timeLeft, setTimeLeft] = useState<number>(0);
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -18,7 +23,7 @@ export default function VerifyOtpPage() {
 
   const [isResending, setIsResending] = useState(false);
   const requestInProgress = useRef(false);
-  const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -43,58 +48,26 @@ export default function VerifyOtpPage() {
     return () => clearInterval(interval);
   }, [timeLeft]);
 
-  // Focus first input on mount
+  // Focus OTP input once email is resolved
   useEffect(() => {
-    inputRefs.current[0]?.focus();
-  }, []);
+    if (email) {
+      inputRef.current?.focus();
+    }
+  }, [email]);
 
-  const isComplete = digits.every((d) => d.trim() !== "");
+  const isComplete = OTP_PATTERN.test(otp);
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>, index: number) => {
-    const rawVal = e.target.value.replace(/\D/g, "");
-    const singleDigit = rawVal.slice(-1); // Take last digit if user types over
-
-    const newDigits = [...digits];
-    newDigits[index] = singleDigit;
-    setDigits(newDigits);
+  const handleOtpChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setOtp(sanitizeOtp(e.target.value));
     setErrorMessage(null);
-
-    // Advance to next box if digit entered
-    if (singleDigit && index < digits.length - 1) {
-      inputRefs.current[index + 1]?.focus();
-    }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, index: number) => {
-    if (e.key === "Backspace" && !digits[index] && index > 0) {
-      // Step back on Backspace from an empty box
-      inputRefs.current[index - 1]?.focus();
-    } else if (e.key === "ArrowLeft" && index > 0) {
-      inputRefs.current[index - 1]?.focus();
-    } else if (e.key === "ArrowRight" && index < digits.length - 1) {
-      inputRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>, startIndex: number) => {
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
-    const pastedText = e.clipboardData.getData("text");
-    const cleanDigits = pastedText.replace(/\D/g, "");
-
-    if (!cleanDigits) return;
-
-    const newDigits = [...digits];
-    for (let k = 0; k < digits.length; k++) {
-      if (cleanDigits[k]) {
-        newDigits[k] = cleanDigits[k];
-      }
-    }
-    setDigits(newDigits);
+    const cleaned = sanitizeOtp(e.clipboardData.getData("text"));
+    if (!cleaned) return;
+    setOtp(cleaned);
     setErrorMessage(null);
-
-    // Focus the box right after the last pasted digit (up to 5)
-    const nextFocus = Math.min(cleanDigits.length, digits.length - 1);
-    inputRefs.current[nextFocus]?.focus();
   };
 
   const handleVerify = async (e?: React.FormEvent) => {
@@ -108,7 +81,7 @@ export default function VerifyOtpPage() {
     try {
       const { data, error } = await supabaseBrowserClient.auth.verifyOtp({
         email,
-        token: digits.join(""),
+        token: otp,
         type: "email",
       });
       if (error) {
@@ -156,9 +129,9 @@ export default function VerifyOtpPage() {
         return;
       }
       setTimeLeft(30);
-      setDigits(["", "", "", "", "", ""]);
+      setOtp("");
       setSuccessMessage("Đã gửi mã xác thực mới vào email.");
-      inputRefs.current[0]?.focus();
+      inputRef.current?.focus();
     } catch {
       setErrorMessage("Không thể gửi lại mã. Vui lòng kiểm tra kết nối và thử lại.");
     } finally {
@@ -170,77 +143,74 @@ export default function VerifyOtpPage() {
   if (!email) return null;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-neutral-100 p-6">
-      <div className="w-full max-w-sm rounded-2xl border border-neutral-200 bg-white p-8 text-center shadow-sm">
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+      <div className="w-full max-w-sm rounded-xl bg-white p-8 text-center">
         {/* Back Link */}
-        <div className="flex items-center justify-start mb-4">
+        <div className="mb-4 flex items-center justify-start">
           <Link
             href="/login"
-            className="inline-flex items-center gap-1.5 text-xs text-neutral-500 hover:text-neutral-900 transition font-medium"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-slate-900"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
             <span>Quay lại</span>
           </Link>
         </div>
 
-        <h1 className="text-lg font-semibold text-neutral-900">Kiểm tra email</h1>
-        <p className="mt-1 text-sm text-neutral-500">
-          Nhập mã 6 chữ số đã gửi tới <span className="font-medium text-neutral-800">{email}</span>
+        <h1 className="text-lg font-semibold leading-tight tracking-tight text-slate-900">Kiểm tra email</h1>
+        <p className="mt-1 text-sm leading-relaxed text-slate-600">
+          Nhập mã xác thực (6–8 chữ số) đã gửi tới <span className="font-medium text-slate-900">{email}</span>
         </p>
 
         {/* Feedback message */}
         {errorMessage && (
-          <div className="mt-4 p-3 rounded-xl bg-red-50 text-red-700 text-xs flex items-center justify-center gap-2 text-left">
-            <ShieldAlert className="w-4 h-4 shrink-0 text-red-600" />
+          <div className="mt-4 flex items-center justify-center gap-2 rounded-lg bg-red-50 p-3 text-left text-xs text-red-700">
+            <ShieldAlert className="h-4 w-4 shrink-0 text-red-600" strokeWidth={1.5} />
             <span>{errorMessage}</span>
           </div>
         )}
 
         {successMessage && (
-          <div className="mt-4 p-3 rounded-xl bg-emerald-50 text-emerald-800 text-xs flex items-center justify-center gap-2 text-left">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+          <div className="mt-4 flex items-center justify-center gap-2 rounded-lg bg-emerald-50 p-3 text-left text-xs text-emerald-800">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" strokeWidth={1.5} />
             <span>{successMessage}</span>
           </div>
         )}
 
-        {/* 6-digit OTP Inputs */}
-        <div id="otp" className="mt-6 flex justify-center gap-2">
-          {digits.map((digit, i) => (
-            <input
-              key={i}
-              ref={(el) => {
-                inputRefs.current[i] = el;
-              }}
-              type="text"
-              inputMode="numeric"
-              maxLength={1}
-              autoComplete={i === 0 ? "one-time-code" : "off"}
-              value={digit}
-              onChange={(e) => handleInputChange(e, i)}
-              onKeyDown={(e) => handleKeyDown(e, i)}
-              onPaste={(e) => handlePaste(e, i)}
-              className="size-12 rounded-xl border border-neutral-200 text-center text-lg font-semibold outline-none transition focus:border-neutral-900 focus:ring-4 focus:ring-neutral-900/10"
-            />
-          ))}
-        </div>
+        {/* OTP Input Form (supports 6–8 digit codes) */}
+        <form onSubmit={handleVerify} className="mt-6">
+          <label htmlFor="otp" className="sr-only">
+            Mã xác thực OTP (6–8 chữ số)
+          </label>
+          <input
+            id="otp"
+            ref={inputRef}
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]{6,8}"
+            maxLength={OTP_MAX_LENGTH}
+            autoComplete="one-time-code"
+            value={otp}
+            onChange={handleOtpChange}
+            onPaste={handlePaste}
+            placeholder="12345678"
+            className="w-full rounded-lg bg-slate-100 px-4 py-3 text-center font-mono text-xl font-semibold tracking-widest tabular-nums text-slate-900 outline-none transition placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-slate-900"
+          />
 
-        {/* Verify Button */}
-        <button
-          id="verify"
-          type="button"
-          onClick={() => handleVerify()}
-          disabled={!isComplete || isVerifying || isResending}
-          className={`mt-6 w-full rounded-xl bg-neutral-900 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-800 ${
-            !isComplete || isVerifying ? "cursor-not-allowed opacity-40" : ""
-          }`}
-        >
-          {isVerifying ? "Đang xác thực…" : "Xác thực"}
-        </button>
+          {/* Verify Button */}
+          <button
+            id="verify"
+            type="submit"
+            disabled={!isComplete || isVerifying || isResending}
+            className="mt-6 w-full rounded-lg bg-slate-900 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {isVerifying ? "Đang xác thực…" : "Xác thực"}
+          </button>
+        </form>
 
         {/* Resend Countdown */}
-        <div id="resend" className="mt-4 text-xs text-neutral-400 space-y-2">
+        <div id="resend" className="mt-4 space-y-2 text-xs text-slate-500">
           {timeLeft > 0 ? (
-            <div>
+            <div className="tabular-nums">
               Gửi lại mã sau 0:{timeLeft < 10 ? `0${timeLeft}` : timeLeft}
             </div>
           ) : (
@@ -250,7 +220,7 @@ export default function VerifyOtpPage() {
                 type="button"
                 onClick={handleResend}
                 disabled={isResending || isVerifying}
-                className="font-medium text-neutral-900 underline hover:text-black"
+                className="font-medium text-slate-900 underline hover:text-black"
               >
                 {isResending ? "Đang gửi…" : "Gửi lại mã"}
               </button>
@@ -259,7 +229,7 @@ export default function VerifyOtpPage() {
           <div>
             <Link
               href={`/verify-email?email=${encodeURIComponent(email)}`}
-              className="text-neutral-500 underline hover:text-neutral-800"
+              className="text-slate-500 underline hover:text-slate-900"
             >
               Hoặc gửi lại liên kết xác thực qua email
             </Link>

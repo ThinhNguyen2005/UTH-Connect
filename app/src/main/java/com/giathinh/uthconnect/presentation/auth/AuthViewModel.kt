@@ -179,6 +179,7 @@ class AuthViewModel @Inject constructor(
                         identifier = action.value,
                         identifierError = null,
                         failure = null,
+                        setupError = null,
                         forgotEmail = action.value,
                         registeredEmail = if (changed) "" else it.registeredEmail,
                         verifyEmailSent = if (changed) false else it.verifyEmailSent,
@@ -189,7 +190,7 @@ class AuthViewModel @Inject constructor(
             }
 
             is AuthAction.PasswordChanged -> _uiState.update {
-                it.copy(password = action.value, passwordError = null, failure = null)
+                it.copy(password = action.value, passwordError = null, failure = null, setupError = null)
             }
 
             is AuthAction.RememberChanged -> _uiState.update { it.copy(rememberMe = action.value) }
@@ -226,17 +227,27 @@ class AuthViewModel @Inject constructor(
 
             is AuthAction.SelectStep -> selectStep(action.step)
 
-            is AuthAction.NewStudentIdChanged -> _uiState.update { it.copy(newStudentId = action.value) }
+            is AuthAction.NewStudentIdChanged -> _uiState.update {
+                it.copy(newStudentId = action.value, setupError = null)
+            }
 
-            is AuthAction.NewStudentNameChanged -> _uiState.update { it.copy(newStudentName = action.value) }
+            is AuthAction.NewStudentNameChanged -> _uiState.update {
+                it.copy(newStudentName = action.value, setupError = null)
+            }
 
-            is AuthAction.NewStudentFacultyChanged -> _uiState.update { it.copy(newStudentFaculty = action.value) }
+            is AuthAction.NewStudentFacultyChanged -> _uiState.update {
+                it.copy(newStudentFaculty = action.value, setupError = null)
+            }
 
-            is AuthAction.ConfirmPasswordChanged -> _uiState.update { it.copy(confirmPassword = action.value) }
+            is AuthAction.ConfirmPasswordChanged -> _uiState.update {
+                it.copy(confirmPassword = action.value, setupError = null)
+            }
 
             AuthAction.SubmitFirstTimeSetup -> submitFirstTimeSetup()
 
-            AuthAction.ClearSetupNotice -> _uiState.update { it.copy(setupSuccessNotice = false) }
+            AuthAction.ClearSetupNotice -> _uiState.update {
+                it.copy(setupSuccessNotice = false, resetSuccessNotice = false)
+            }
 
             // Student ID verification actions
             is AuthAction.VerificationStudentIdChanged -> _uiState.update { it.copy(verificationStudentId = action.value) }
@@ -245,7 +256,10 @@ class AuthViewModel @Inject constructor(
 
             // Reset password actions
             is AuthAction.ResetOtpChanged -> _uiState.update {
-                it.copy(resetOtp = action.value.take(8).filter(Char::isDigit), resetPasswordError = null)
+                it.copy(
+                    resetOtp = action.value.filter(Char::isDigit).take(RECOVERY_OTP_MAX_LENGTH),
+                    resetPasswordError = null,
+                )
             }
 
             is AuthAction.ResetNewPasswordChanged -> _uiState.update { it.copy(resetNewPassword = action.value, resetPasswordError = null) }
@@ -260,7 +274,7 @@ class AuthViewModel @Inject constructor(
 
             // Email verification actions
             is AuthAction.VerifyOtpChanged -> _uiState.update {
-                val filteredOtp = action.value.take(EMAIL_OTP_LENGTH).filter(Char::isDigit)
+                val filteredOtp = action.value.filter(Char::isDigit).take(EMAIL_OTP_MAX_LENGTH)
                 it.copy(verifyOtp = filteredOtp, verifyOtpError = null, failure = null)
             }
 
@@ -286,18 +300,7 @@ class AuthViewModel @Inject constructor(
             openVerifyEmail()
             return
         }
-        _uiState.update {
-            it.copy(
-                screenStep = step,
-                resetOtp = if (staysInRecovery) it.resetOtp else "",
-                resetNewPassword = if (staysInRecovery) it.resetNewPassword else "",
-                resetConfirmPassword = if (staysInRecovery) it.resetConfirmPassword else "",
-                resetPasswordError = null,
-                failure = null,
-                identifierError = null,
-                passwordError = null,
-            )
-        }
+        _uiState.update { it.withSelectedStep(step, staysInRecovery) }
     }
 
     private fun openForgotPassword() {
@@ -380,6 +383,7 @@ class AuthViewModel @Inject constructor(
                 verifyEmailSent = snapshot.verifyEmailSent && sameEmail,
                 verifyOtp = if (sameEmail) it.verifyOtp else "",
                 verifyOtpError = null,
+                setupError = null,
                 failure = null,
                 identifierError = null,
                 passwordError = null,
@@ -424,9 +428,9 @@ class AuthViewModel @Inject constructor(
 
     private fun submitFirstTimeSetup() {
         val snapshot = _uiState.value
-        _uiState.update { it.copy(isSigningIn = true, failure = null) }
+        _uiState.update { it.copy(isSigningIn = true, failure = null, setupError = null) }
         viewModelScope.launchReporting(LOG_TAG, "submitFirstTimeSetup", {
-            _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.Unexpected) }
+            _uiState.update { it.withSignUpFailure(AuthMessage.RegistrationFailed) }
         }) {
             val outcome = signUp(
                 identifier = snapshot.identifier,
@@ -443,70 +447,30 @@ class AuthViewModel @Inject constructor(
     private suspend fun handleSignUpOutcome(outcome: SignUpOutcome) {
         when (outcome) {
             is SignUpOutcome.Success -> handleSignUpSuccess(outcome)
-
-            is SignUpOutcome.InvalidForm -> {
-                _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.Unexpected) }
-                eventChannel.send(AuthEvent.GeneralMessage(firstSignUpFieldMessage(outcome)))
-            }
-
-            is SignUpOutcome.DomainRestriction -> {
-                _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.Unexpected) }
-                eventChannel.send(AuthEvent.GeneralMessage(AuthMessage.InvalidIdentifier))
-            }
-
-            is SignUpOutcome.EmailAlreadyExists -> {
-                _uiState.update { it.copy(isSigningIn = false, failure = null) }
-                eventChannel.send(AuthEvent.GeneralMessage(AuthMessage.EmailAlreadyExists))
-            }
-
-            SignUpOutcome.RateLimited -> {
-                _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.RateLimited) }
-                eventChannel.send(AuthEvent.GeneralMessage(AuthMessage.RateLimited))
-            }
-
-            is SignUpOutcome.Failure -> {
-                _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.Unexpected) }
-                eventChannel.send(AuthEvent.GeneralMessage(AuthMessage.RegistrationFailed))
-            }
+            is SignUpOutcome.InvalidForm -> notifySignUpFailure(outcome.firstFieldMessage())
+            is SignUpOutcome.DomainRestriction -> notifySignUpFailure(AuthMessage.InvalidIdentifier)
+            is SignUpOutcome.EmailAlreadyExists -> notifySignUpFailure(AuthMessage.EmailAlreadyExists, null)
+            SignUpOutcome.RateLimited -> notifySignUpFailure(AuthMessage.RateLimited, AuthFailure.RateLimited)
+            is SignUpOutcome.Failure -> notifySignUpFailure(AuthMessage.RegistrationFailed)
         }
+    }
+
+    private suspend fun notifySignUpFailure(
+        message: AuthMessage,
+        failure: AuthFailure? = AuthFailure.Unexpected,
+    ) {
+        _uiState.update { it.withSignUpFailure(message, failure) }
+        eventChannel.send(AuthEvent.GeneralMessage(message))
     }
 
     private fun handleSignUpSuccess(outcome: SignUpOutcome.Success) {
         if (outcome.needsEmailConfirmation) {
             val currentGeneration = verifyEmailGeneration
-            _uiState.update {
-                it.copy(
-                    isSigningIn = false,
-                    screenStep = AuthScreenStep.VerifyEmail,
-                    registeredEmail = outcome.email,
-                    verifyEmailSent = true,
-                    verifyEmailCooldownSeconds = 60,
-                    verifyOtp = "",
-                    verifyOtpError = null,
-                )
-            }
+            _uiState.update { it.withPendingEmailVerification(outcome.email) }
             startVerifyEmailCooldown(currentGeneration)
         } else {
-            _uiState.update {
-                it.copy(
-                    isSigningIn = false,
-                    screenStep = AuthScreenStep.Password,
-                    setupSuccessNotice = true,
-                    password = "",
-                    confirmPassword = "",
-                    newStudentId = "",
-                    failure = null,
-                )
-            }
+            _uiState.update { it.withSetupComplete() }
         }
-    }
-
-    private fun firstSignUpFieldMessage(outcome: SignUpOutcome.InvalidForm): AuthMessage = when {
-        outcome.nameError != null -> AuthMessage.NameRequired
-        outcome.emailError != null -> AuthMessage.InvalidIdentifier
-        outcome.studentIdError != null -> AuthMessage.InvalidStudentId
-        outcome.passwordError != null -> AuthMessage.SignupPasswordShort
-        else -> AuthMessage.PasswordMismatch
     }
 
     private fun submitForgotPassword() {
@@ -645,7 +609,9 @@ class AuthViewModel @Inject constructor(
     }
 
     private companion object {
-        const val EMAIL_OTP_LENGTH = 6
+        const val EMAIL_OTP_MAX_LENGTH = 8
+        const val RECOVERY_OTP_MAX_LENGTH = 8
+        const val HTTP_TOO_MANY_REQUESTS = 429
         const val LOG_TAG = "AuthViewModel"
     }
 
@@ -666,39 +632,19 @@ class AuthViewModel @Inject constructor(
                 )
             ) {
                 CompletePasswordResetOutcome.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            isResettingPassword = false,
-                            resetSuccessNotice = true,
-                            screenStep = AuthScreenStep.Password,
-                            resetNewPassword = "",
-                            resetConfirmPassword = "",
-                            resetOtp = "",
-                            recoveryAccessToken = null,
-                            setupSuccessNotice = true,
-                            forgotEmail = "",
-                        )
-                    }
+                    _uiState.update { it.withResetSuccess() }
                     eventChannel.send(AuthEvent.GeneralMessage(AuthMessage.ResetSucceeded))
                 }
 
                 CompletePasswordResetOutcome.TokenExpired -> _uiState.update {
-                    it.copy(
-                        isResettingPassword = false,
-                        resetPasswordError = AuthMessage.LinkExpired,
-                    )
+                    it.copy(isResettingPassword = false, resetPasswordError = AuthMessage.LinkExpired)
                 }
 
                 is CompletePasswordResetOutcome.InvalidForm -> _uiState.update {
-                    it.copy(
-                        isResettingPassword = false,
-                        resetPasswordError = outcome.error.toAuthMessage(),
-                    )
+                    it.copy(isResettingPassword = false, resetPasswordError = outcome.error.toAuthMessage())
                 }
 
-                CompletePasswordResetOutcome.InvalidOtp -> _uiState.update {
-                    it.copy(isResettingPassword = false, resetPasswordError = AuthMessage.InvalidOtp)
-                }
+                CompletePasswordResetOutcome.InvalidOtp -> _uiState.update { it.withResetInvalidOtp() }
 
                 CompletePasswordResetOutcome.Failure -> _uiState.update {
                     it.copy(isResettingPassword = false, resetPasswordError = AuthMessage.ResetFailed)
@@ -751,7 +697,8 @@ class AuthViewModel @Inject constructor(
             throw cancelled
         } catch (error: com.giathinh.uthconnect.data.repository.SupabaseHttpException) {
             AppErrorReporter.warn(LOG_TAG, "Resend verification rejected with HTTP ${error.status}", error)
-            val isRateLimited = error.status == 429
+            val isRateLimited = error.status == HTTP_TOO_MANY_REQUESTS ||
+                error.errorCode?.contains("rate_limit", ignoreCase = true) == true
             applyVerificationError(
                 requestGeneration = requestGeneration,
                 failure = if (isRateLimited) AuthFailure.RateLimited else AuthFailure.Unexpected,
@@ -883,9 +830,7 @@ class AuthViewModel @Inject constructor(
             _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.Unexpected) }
         }) {
             when (val outcome = signIn(snapshot.identifier, snapshot.password, snapshot.rememberMe)) {
-                is SignInResult.Success -> _uiState.update {
-                    it.copy(isSigningIn = false, password = "", identifierError = null, passwordError = null)
-                }
+                is SignInResult.Success -> _uiState.update { it.withSignInSuccess() }
 
                 is SignInResult.InvalidForm -> _uiState.update {
                     it.copy(isSigningIn = false, identifierError = outcome.identifier, passwordError = outcome.password)
@@ -968,4 +913,90 @@ private fun PasswordResetFormError.toAuthMessage(): AuthMessage = when (this) {
     PasswordResetFormError.WeakPassword -> AuthMessage.PasswordWeak
     PasswordResetFormError.RequiredConfirmation -> AuthMessage.PasswordConfirmationRequired
     PasswordResetFormError.Mismatch -> AuthMessage.PasswordMismatch
+}
+
+private fun SignUpOutcome.InvalidForm.firstFieldMessage(): AuthMessage = when {
+    nameError != null -> AuthMessage.NameRequired
+    emailError != null -> AuthMessage.InvalidIdentifier
+    studentIdError != null -> AuthMessage.InvalidStudentId
+    passwordError != null -> AuthMessage.SignupPasswordShort
+    else -> AuthMessage.PasswordMismatch
+}
+
+private const val VERIFY_EMAIL_COOLDOWN_SECONDS = 60
+
+private fun AuthUiState.withSignUpFailure(
+    message: AuthMessage,
+    failure: AuthFailure? = AuthFailure.Unexpected,
+): AuthUiState = copy(isSigningIn = false, failure = failure, setupError = message)
+
+private fun AuthUiState.withPendingEmailVerification(email: String): AuthUiState = copy(
+    isSigningIn = false,
+    screenStep = AuthScreenStep.VerifyEmail,
+    registeredEmail = email,
+    verifyEmailSent = true,
+    verifyEmailCooldownSeconds = VERIFY_EMAIL_COOLDOWN_SECONDS,
+    verifyOtp = "",
+    verifyOtpError = null,
+    setupError = null,
+)
+
+private fun AuthUiState.withSetupComplete(): AuthUiState = copy(
+    isSigningIn = false,
+    screenStep = AuthScreenStep.Password,
+    setupSuccessNotice = true,
+    resetSuccessNotice = false,
+    setupError = null,
+    password = "",
+    confirmPassword = "",
+    newStudentId = "",
+    failure = null,
+)
+
+private fun AuthUiState.withResetSuccess(): AuthUiState = copy(
+    isResettingPassword = false,
+    resetSuccessNotice = true,
+    setupSuccessNotice = false,
+    screenStep = AuthScreenStep.Password,
+    resetNewPassword = "",
+    resetConfirmPassword = "",
+    resetOtp = "",
+    recoveryAccessToken = null,
+    showManualOtpField = false,
+    forgotEmail = "",
+)
+
+private fun AuthUiState.withResetInvalidOtp(): AuthUiState = copy(
+    isResettingPassword = false,
+    resetPasswordError = AuthMessage.InvalidOtp,
+    showManualOtpField = if (recoveryAccessToken == null) true else showManualOtpField,
+)
+
+private fun AuthUiState.withSignInSuccess(): AuthUiState = copy(
+    isSigningIn = false,
+    password = "",
+    identifierError = null,
+    passwordError = null,
+    setupSuccessNotice = false,
+    resetSuccessNotice = false,
+)
+
+private fun AuthUiState.withSelectedStep(step: AuthScreenStep, staysInRecovery: Boolean): AuthUiState {
+    val clearPassword = screenStep != step &&
+        (step == AuthScreenStep.FirstTimeSetup || screenStep == AuthScreenStep.FirstTimeSetup)
+    return copy(
+        screenStep = step,
+        password = if (clearPassword) "" else password,
+        confirmPassword = if (clearPassword) "" else confirmPassword,
+        resetOtp = if (staysInRecovery) resetOtp else "",
+        resetNewPassword = if (staysInRecovery) resetNewPassword else "",
+        resetConfirmPassword = if (staysInRecovery) resetConfirmPassword else "",
+        resetPasswordError = null,
+        setupError = null,
+        setupSuccessNotice = false,
+        resetSuccessNotice = false,
+        failure = null,
+        identifierError = null,
+        passwordError = null,
+    )
 }

@@ -14,8 +14,11 @@ import com.giathinh.uthconnect.domain.repository.VerificationRequestResult
 import com.giathinh.uthconnect.domain.repository.VerificationStatus
 import com.giathinh.uthconnect.domain.validation.LoginValidator
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -31,6 +34,32 @@ internal fun passwordRecoveryRedirect(origin: String = BuildConfig.WEB_BASE_URL)
 internal fun emailVerificationRedirect(origin: String = BuildConfig.WEB_BASE_URL): String {
     val baseUrl = origin.trimEnd('/')
     return "$baseUrl/auth/callback"
+}
+
+internal data class ParsedSignUpResponse(
+    val hasSession: Boolean,
+    val needsEmailConfirmation: Boolean,
+)
+
+/**
+ * GoTrue `/auth/v1/signup` returns user fields either under `response["user"]` (when a session
+ * is issued) or directly at the JSON root (when email confirmation is required or GoTrue returns
+ * an obfuscated duplicate user with `identities: []`).
+ */
+internal fun parseSignUpResponse(response: JsonObject, email: String): ParsedSignUpResponse {
+    val hasSession = (response["access_token"] as? JsonPrimitive)?.contentOrNull?.isNotBlank() == true
+    val userObj = (response["user"] as? JsonObject)
+        ?: response.takeIf { it.containsKey("id") || it.containsKey("identities") }
+    val identities = userObj?.get("identities") as? JsonArray
+    if (identities != null && identities.isEmpty()) {
+        throw EmailAlreadyRegisteredException(email)
+    }
+    val confirmedAt = (userObj?.get("email_confirmed_at") as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+        ?: (userObj?.get("confirmed_at") as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+    return ParsedSignUpResponse(
+        hasSession = hasSession,
+        needsEmailConfirmation = !hasSession && confirmedAt.isNullOrBlank(),
+    )
 }
 
 @Singleton
@@ -54,15 +83,8 @@ class SupabaseAuthRepository @Inject constructor(
         try {
             client.signIn(email, password)
         } catch (e: SupabaseHttpException) {
-            val msg = e.message.orEmpty()
-            if (e.status == 400 && (
-                    msg.contains("email_not_confirmed", ignoreCase = true) ||
-                        msg.contains("Email not confirmed", ignoreCase = true)
-                    )
-            ) {
-                throw EmailNotConfirmedException(email)
-            }
-            if (e.status == 400 || e.status == 401) return@suspendResult null
+            if (e.isEmailNotConfirmed()) throw EmailNotConfirmedException(email)
+            if (e.status == HTTP_BAD_REQUEST || e.status == HTTP_UNAUTHORIZED) return@suspendResult null
             throw e
         }
 
@@ -137,14 +159,9 @@ class SupabaseAuthRepository @Inject constructor(
                 redirectTo = emailVerificationRedirect(),
                 studentId = studentId,
             )
-            val hasSession = response.containsKey("access_token")
-            val userObj = response["user"]?.jsonObject
-            val identities = userObj?.get("identities")?.jsonArray
-            if (identities != null && identities.isEmpty()) {
-                throw EmailAlreadyRegisteredException(email)
-            }
-            val confirmedAt = userObj?.get("confirmed_at")?.jsonPrimitive?.content
-            val needsConfirmation = !hasSession && confirmedAt.isNullOrBlank()
+            val parsed = parseSignUpResponse(response, email)
+            val hasSession = parsed.hasSession
+            val needsConfirmation = parsed.needsEmailConfirmation
 
             if (hasSession) {
                 try {
@@ -272,4 +289,17 @@ class SupabaseAuthRepository @Inject constructor(
     }
 
     override suspend fun signOut() = client.signOut()
+
+    private fun SupabaseHttpException.isEmailNotConfirmed(): Boolean {
+        if (status != HTTP_BAD_REQUEST) return false
+        val msg = message.orEmpty()
+        return errorCode.equals("email_not_confirmed", ignoreCase = true) ||
+            msg.contains("email_not_confirmed", ignoreCase = true) ||
+            msg.contains("Email not confirmed", ignoreCase = true)
+    }
+
+    private companion object {
+        const val HTTP_BAD_REQUEST = 400
+        const val HTTP_UNAUTHORIZED = 401
+    }
 }
