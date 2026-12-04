@@ -19,6 +19,7 @@ fun NavGraphBuilder.eventsGraph(navController: NavHostController) {
         EventsRoute(
             onOpenAttendance = { eventId -> navController.navigate(AttendanceDestination(eventId)) },
             onOpenDetail = { eventId -> navController.navigate(EventDetailDestination(eventId)) },
+            onNavigateBack = { navController.popBackStack() },
         )
     }
 }

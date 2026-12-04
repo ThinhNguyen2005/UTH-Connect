@@ -31,3 +31,13 @@ export function getRegistrationEndsAt(
 ): number {
   return Number.isFinite(deadlineMs) ? (deadlineMs as number) : startMs;
 }
+
+/** Điểm danh mở trước giờ bắt đầu 30 phút và đóng sau giờ bắt đầu 30 phút. */
+export function getCheckInWindow(
+  startMs: number
+): { from: number; to: number } | null {
+  if (!Number.isFinite(startMs)) return null;
+  const graceMs = 30 * 60 * 1000;
+  return { from: startMs - graceMs, to: startMs + graceMs };
+}
+

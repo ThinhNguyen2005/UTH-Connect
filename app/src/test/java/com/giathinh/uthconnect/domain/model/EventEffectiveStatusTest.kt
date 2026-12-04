@@ -57,4 +57,11 @@ class EventEffectiveStatusTest {
         val deadline = start - 86_400_000L
         assertEquals(deadline, event(EventStatus.PUBLISHED, deadline).registrationEndsAt())
     }
+
+    @Test
+    fun `điểm danh mở trước 30 phút và đóng sau giờ bắt đầu 30 phút`() {
+        val event = event(EventStatus.PUBLISHED)
+        assertEquals(start - 1_800_000L, event.checkInOpensAt())
+        assertEquals(start + 1_800_000L, event.checkInClosesAt())
+    }
 }

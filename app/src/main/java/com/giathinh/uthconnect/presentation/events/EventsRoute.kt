@@ -27,6 +27,7 @@ private data class PendingBanner(val uri: Uri, val bytes: ByteArray)
 fun EventsRoute(
     onOpenAttendance: (String) -> Unit,
     onOpenDetail: (String) -> Unit = {},
+    onNavigateBack: () -> Unit = {},
     viewModel: EventsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -45,6 +46,7 @@ fun EventsRoute(
         scope.launch {
             when (val compressed = ImageCompressor.compress(context.contentResolver, uri)) {
                 is ImageCompressor.Result.Success -> pendingBanner = PendingBanner(uri, compressed.bytes)
+
                 is ImageCompressor.Result.Failure -> {
                     pendingBanner = null
                     bannerError = invalidBannerMessage
@@ -79,6 +81,7 @@ fun EventsRoute(
         onOpenEventQr = { event -> viewModel.onEventQrAction(EventQrAction.Open(event)) },
         onOpenDetail = onOpenDetail,
         onSelectCampus = viewModel::selectCampus,
+        onNavigateBack = onNavigateBack,
         bannerPreviewUri = pendingBanner?.uri,
         bannerError = bannerError,
         onPickBanner = {

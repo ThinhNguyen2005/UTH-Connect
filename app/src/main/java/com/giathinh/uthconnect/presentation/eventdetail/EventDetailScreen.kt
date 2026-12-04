@@ -40,6 +40,8 @@ import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.Event
 import com.giathinh.uthconnect.domain.model.EventStatus
+import com.giathinh.uthconnect.domain.model.checkInClosesAt
+import com.giathinh.uthconnect.domain.model.checkInOpensAt
 import com.giathinh.uthconnect.domain.model.effectiveStatus
 import com.giathinh.uthconnect.domain.model.registrationEndsAt
 import com.giathinh.uthconnect.presentation.common.messageText
@@ -49,10 +51,6 @@ import java.time.format.DateTimeFormatter
 
 private val detailDateFormatter = DateTimeFormatter.ofPattern("HH:mm · dd/MM/yyyy")
     .withZone(ZoneId.of("Asia/Ho_Chi_Minh"))
-
-/** Khung điểm danh quanh sự kiện, khớp điều kiện −30/+30 phút của các RPC quét QR. */
-private const val CHECKIN_EARLY_MS = 30L * 60L * 1000L
-private const val CHECKIN_LATE_MS = 30L * 60L * 1000L
 
 /**
  * Bài viết chi tiết một sự kiện: ảnh bìa, thông tin tổ chức, mô tả đầy đủ và nút tham gia.
@@ -272,15 +270,9 @@ private fun EventTimeInfo(event: Event) {
         )
         TimeInfoRow(
             text = stringResource(
-                R.string.event_detail_time_end,
-                detailDateFormatter.format(Instant.ofEpochMilli(event.endAt)),
-            ),
-        )
-        TimeInfoRow(
-            text = stringResource(
                 R.string.event_detail_checkin_window,
-                detailDateFormatter.format(Instant.ofEpochMilli(event.startAt - CHECKIN_EARLY_MS)),
-                detailDateFormatter.format(Instant.ofEpochMilli(event.endAt + CHECKIN_LATE_MS)),
+                detailDateFormatter.format(Instant.ofEpochMilli(event.checkInOpensAt())),
+                detailDateFormatter.format(Instant.ofEpochMilli(event.checkInClosesAt())),
             ),
         )
     }

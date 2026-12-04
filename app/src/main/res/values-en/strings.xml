@@ -131,7 +131,6 @@
     <string name="event_detail_registration_open">Registration open</string>
     <string name="event_detail_registration_closed">Registration closed</string>
     <string name="event_detail_time_start">Starts: %1$s</string>
-    <string name="event_detail_time_end">Ends: %1$s</string>
     <string name="event_detail_checkin_window">Check-in: %1$s → %2$s</string>
 
     <string name="schedule_wip_title">Schedule</string>

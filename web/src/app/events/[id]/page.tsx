@@ -9,6 +9,7 @@ import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { formatQrErrorMessage, parseQrErrorCode } from "@/utils/eventQr";
 import {
   getEffectiveEventStatus,
+  getCheckInWindow,
   getRegistrationEndsAt,
 } from "@/utils/eventTime";
 import {
@@ -50,9 +51,6 @@ const STATUS_LABEL: Record<string, string> = {
   COMPLETED: "Đã kết thúc",
   CANCELLED: "Đã hủy",
 };
-
-const CHECKIN_EARLY_MS = 30 * 60 * 1000;
-const CHECKIN_LATE_MS = 30 * 60 * 1000;
 
 export default function EventDetailPage() {
   const params = useParams<{ id: string }>();
@@ -180,12 +178,7 @@ export default function EventDetailPage() {
   const isClosedByState = effectiveStatus !== "PUBLISHED";
   const isClosedByTime =
     Number.isFinite(registrationEndsAt) && registrationEndsAt <= now;
-  const checkInFrom = Number.isFinite(startMs)
-    ? new Date(startMs - CHECKIN_EARLY_MS).toISOString()
-    : null;
-  const checkInTo = Number.isFinite(endMs)
-    ? new Date(endMs + CHECKIN_LATE_MS).toISOString()
-    : null;
+  const checkInWindow = getCheckInWindow(startMs);
   const canJoin = !registered && !isClosedByState && !isClosedByTime && !isFull;
 
   let joinLabel = "Tham gia sự kiện";
@@ -288,14 +281,14 @@ export default function EventDetailPage() {
               <div className="flex items-start gap-2">
                 <Calendar className="w-4 h-4 text-slate-400 stroke-[1.5] shrink-0 mt-0.5" />
                 <span className="tabular-nums">
-                  Kết thúc: {formatDateTime(event.end_at)}
-                </span>
-              </div>
-              <div className="flex items-start gap-2">
-                <Calendar className="w-4 h-4 text-slate-400 stroke-[1.5] shrink-0 mt-0.5" />
-                <span className="tabular-nums">
-                  Điểm danh: {formatDateTime(checkInFrom)} →{" "}
-                  {formatDateTime(checkInTo)}
+                  Điểm danh:{" "}
+                  {formatDateTime(
+                    checkInWindow ? new Date(checkInWindow.from).toISOString() : null
+                  )}{" "}
+                  →{" "}
+                  {formatDateTime(
+                    checkInWindow ? new Date(checkInWindow.to).toISOString() : null
+                  )}
                 </span>
               </div>
               <div className="flex items-start gap-2">

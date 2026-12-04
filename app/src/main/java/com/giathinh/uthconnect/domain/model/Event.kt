@@ -25,6 +25,16 @@ data class Event(
 /** Mốc đóng đăng ký thực tế: hạn riêng nếu có, ngược lại là giờ bắt đầu. */
 fun Event.registrationEndsAt(): Long = registrationDeadline ?: startAt
 
+private const val CHECKIN_GRACE_MS = 30L * 60L * 1000L
+
+/**
+ * Khung điểm danh mở trước giờ bắt đầu 30 phút và đóng sau giờ bắt đầu 30 phút,
+ * không phụ thuộc giờ kết thúc (nhiều sự kiện không có giờ kết thúc đáng tin cậy).
+ */
+fun Event.checkInOpensAt(): Long = startAt - CHECKIN_GRACE_MS
+
+fun Event.checkInClosesAt(): Long = startAt + CHECKIN_GRACE_MS
+
 /**
  * Trạng thái hiển thị theo giờ thực tế, không phụ thuộc cron tự chuyển trạng thái:
  * PUBLISHED quá giờ bắt đầu → HAPPENING, quá giờ kết thúc → COMPLETED.

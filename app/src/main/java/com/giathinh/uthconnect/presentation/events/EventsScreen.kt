@@ -23,6 +23,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -41,6 +42,7 @@ import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEventCard
+import com.giathinh.uthconnect.core.designsystem.component.UthFeatureHeader
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.Event
@@ -73,6 +75,7 @@ fun EventsScreen(
     onOpenEventQr: (Event) -> Unit = {},
     onOpenDetail: (String) -> Unit = {},
     onSelectCampus: (String?) -> Unit = {},
+    onNavigateBack: () -> Unit = {},
     bannerPreviewUri: Uri? = null,
     bannerError: String? = null,
     onPickBanner: () -> Unit = {},
@@ -118,93 +121,103 @@ fun EventsScreen(
             dismissButton = { OutlinedButton(onClick = { cancelEvent = null }) { Text("Quay lại") } },
         )
     }
-    PullToRefreshBox(
-        isRefreshing = state.refreshing,
-        onRefresh = onRefresh,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(UthDimens.Spacing.Xl),
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg),
+    Scaffold(
+        topBar = {
+            UthFeatureHeader(
+                title = stringResource(R.string.module_events_title),
+                onNavigateBack = onNavigateBack,
+            )
+        },
+    ) { innerPadding ->
+        PullToRefreshBox(
+            isRefreshing = state.refreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
         ) {
-            item {
-                Text("Sự kiện UTH", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("Đăng ký sự kiện và quản lý vé tham gia", style = MaterialTheme.typography.bodyMedium)
-                if (isOrganizer) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
-                        OutlinedButton(onClick = { editor = EventEditorTarget(null) }) { Text("Tạo sự kiện") }
-                        Button(onClick = onScan, enabled = !state.checkingIn) {
-                            Text(if (state.checkingIn) "Đang điểm danh…" else "Quét QR điểm danh")
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(UthDimens.Spacing.Xl),
+                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg),
+            ) {
+                item {
+                    Text("Đăng ký sự kiện và quản lý vé tham gia", style = MaterialTheme.typography.bodyMedium)
+                    if (isOrganizer) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
+                            OutlinedButton(onClick = { editor = EventEditorTarget(null) }) { Text("Tạo sự kiện") }
+                            Button(onClick = onScan, enabled = !state.checkingIn) {
+                                Text(if (state.checkingIn) "Đang điểm danh…" else "Quét QR điểm danh")
+                            }
                         }
                     }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-                ) {
-                    CAMPUS_FILTERS.forEach { campus ->
-                        val isSelected = campus == state.selectedCampus
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { onSelectCampus(campus) },
-                            label = {
-                                Text(
-                                    text = when (campus) {
-                                        null -> stringResource(R.string.home_campus_all)
-                                        "Cơ sở 1" -> stringResource(R.string.home_campus_1)
-                                        "Cơ sở 2" -> stringResource(R.string.home_campus_2)
-                                        "Cơ sở 3" -> stringResource(R.string.home_campus_3)
-                                        else -> campus
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                    ) {
+                        CAMPUS_FILTERS.forEach { campus ->
+                            val isSelected = campus == state.selectedCampus
+                            FilterChip(
                                 selected = isSelected,
-                                borderColor = MaterialTheme.colorScheme.outlineVariant,
-                            ),
-                        )
-                    }
-                }
-                state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-                // Ưu tiên câu dịch theo mã server; chuỗi thô chỉ còn dùng khi mã không nhận diện được.
-                (state.errorCode?.messageText(state.error) ?: state.error)
-                    ?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                checkInResultMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-                checkInErrorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            }
-            if (state.loading && state.events.isEmpty()) item { UthContentSkeleton() }
-            if (!state.loading && visibleEvents.isEmpty()) {
-                item { Text(stringResource(R.string.events_empty_open)) }
-            }
-            items(visibleEvents, key = { it.id }) { event ->
-                val registered = event.id in state.registeredIds
-                EventCard(
-                    event = event,
-                    registered = registered,
-                    busy = state.busyEvent != null,
-                    canManage = isOrganizer && (state.role == UserRole.ADMIN || event.orgId == state.currentUserId),
-                    onOpen = { onOpenDetail(event.id) },
-                    onEdit = { editor = EventEditorTarget(event) },
-                    onOpenAttendance = { onOpenAttendance(event.id) },
-                    onShowEventQr = { onOpenEventQr(event) },
-                    onSetStatus = { status ->
-                        if (status == EventStatus.CANCELLED) {
-                            cancelEvent = event
-                        } else {
-                            onSetStatus(event.id, status)
+                                onClick = { onSelectCampus(campus) },
+                                label = {
+                                    Text(
+                                        text = when (campus) {
+                                            null -> stringResource(R.string.home_campus_all)
+                                            "Cơ sở 1" -> stringResource(R.string.home_campus_1)
+                                            "Cơ sở 2" -> stringResource(R.string.home_campus_2)
+                                            "Cơ sở 3" -> stringResource(R.string.home_campus_3)
+                                            else -> campus
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isSelected,
+                                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                ),
+                            )
                         }
-                    },
-                )
+                    }
+                    state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                    // Ưu tiên câu dịch theo mã server; chuỗi thô chỉ còn dùng khi mã không nhận diện được.
+                    (state.errorCode?.messageText(state.error) ?: state.error)
+                        ?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    checkInResultMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                    checkInErrorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+                if (state.loading && state.events.isEmpty()) item { UthContentSkeleton() }
+                if (!state.loading && visibleEvents.isEmpty()) {
+                    item { Text(stringResource(R.string.events_empty_open)) }
+                }
+                items(visibleEvents, key = { it.id }) { event ->
+                    val registered = event.id in state.registeredIds
+                    EventCard(
+                        event = event,
+                        registered = registered,
+                        busy = state.busyEvent != null,
+                        canManage = isOrganizer && (state.role == UserRole.ADMIN || event.orgId == state.currentUserId),
+                        onOpen = { onOpenDetail(event.id) },
+                        onEdit = { editor = EventEditorTarget(event) },
+                        onOpenAttendance = { onOpenAttendance(event.id) },
+                        onShowEventQr = { onOpenEventQr(event) },
+                        onSetStatus = { status ->
+                            if (status == EventStatus.CANCELLED) {
+                                cancelEvent = event
+                            } else {
+                                onSetStatus(event.id, status)
+                            }
+                        },
+                    )
+                }
             }
         }
     }
@@ -325,8 +338,8 @@ private data class EventEditorTarget(val event: Event?)
 internal val editableDateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 
 /**
- * Độ rộng cửa sổ điểm danh quanh sự kiện, khớp các khoảng trừ trong `check_in_ticket_qr`:
- * quét sớm nhất `start_at - 30 phút`, muộn nhất `end_at + 30 phút`.
+ * Độ rộng cửa sổ điểm danh quanh sự kiện, khớp khoảng trừ trong các RPC quét QR:
+ * quét sớm nhất `start_at - 30 phút`, muộn nhất `start_at + 30 phút`.
  */
 private const val CHECKIN_EARLY_MINUTES = 30L
 private const val CHECKIN_LATE_MINUTES = 30L
@@ -388,9 +401,8 @@ private fun EventEditorDialog(
     var capacity by remember(event?.id) { mutableStateOf((event?.capacity ?: 0).toString()) }
     var validationError by remember(event?.id) { mutableStateOf<String?>(null) }
     val parsedStart = parseEditableDateTime(startsAt.trim())
-    val parsedEnd = parseEditableDateTime(endsAt.trim())
     val openFrom = parsedStart?.minusMinutes(CHECKIN_EARLY_MINUTES)
-    val closeAfter = parsedEnd?.plusMinutes(CHECKIN_LATE_MINUTES)
+    val closeAfter = parsedStart?.plusMinutes(CHECKIN_LATE_MINUTES)
     val showWindow = openFrom != null && closeAfter != null && closeAfter.isAfter(openFrom)
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -497,15 +509,23 @@ private fun EventEditorDialog(
                     ?.isBefore(Instant.now().plusSeconds(MIN_LEAD_SECONDS)) == true
                 validationError = when {
                     title.trim().length < 3 -> errTitle
+
                     location.isBlank() || campus.isBlank() -> errPlace
+
                     start == null || end == null -> errFormat
+
                     deadlineText.isNotEmpty() && deadline == null ->
                         "Hạn đăng ký không hợp lệ (dd/MM/yyyy HH:mm)."
+
                     !end.isAfter(start) -> errOrder
+
                     deadline != null && !deadline.isBefore(start) ->
                         "Hạn đăng ký phải trước thời gian bắt đầu."
+
                     count == null || count < 0 -> errCapacity
+
                     event == null && startsTooSoon -> errFuture
+
                     else -> null
                 }
                 if (validationError == null && start != null && end != null && count != null) {

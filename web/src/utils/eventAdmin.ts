@@ -158,10 +158,10 @@ export async function persistEvent(
 
   if (!eventId) {
     const { data, error } = await rpc("create_event", toCreateEventRpcArgs(values));
-    if (error || !data) {
+    if (error || typeof data !== "string" || !data) {
       return { eventId: null, error: describeEventAdminError(error) };
     }
-    eventId = data as string;
+    eventId = data;
   } else {
     // Draft đã tồn tại (ví dụ lần publish trước lỗi): ghi đè giá trị mới nhất
     // trước khi publish để bản nháp không giữ dữ liệu cũ.

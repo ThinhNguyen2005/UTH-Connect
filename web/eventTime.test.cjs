@@ -63,3 +63,13 @@ test("getRegistrationEndsAt mặc định là giờ bắt đầu", () => {
   assert.equal(getRegistrationEndsAt("", start), start);
   assert.equal(getRegistrationEndsAt(start - 86_400_000, start), start - 86_400_000);
 });
+
+test("getCheckInWindow mở trước 30 phút và đóng sau giờ bắt đầu 30 phút", () => {
+  const { getCheckInWindow } = loadEventTime();
+  assert.deepEqual(getCheckInWindow(start), {
+    from: start - 30 * 60 * 1000,
+    to: start + 30 * 60 * 1000,
+  });
+  assert.equal(getCheckInWindow(Number.NaN), null);
+});
+
