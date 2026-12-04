@@ -69,8 +69,10 @@ class EventDetailViewModelTest {
         assertEquals(ServerErrorCode.EventNotFound, state.errorCode)
     }
 
-    private fun createViewModel(repository: FakeEventRepository): EventDetailViewModel =
-        EventDetailViewModel(repository, SavedStateHandle(mapOf("eventId" to EVENT_ID)))
+    private fun createViewModel(repository: FakeEventRepository): EventDetailViewModel {
+        val savedStateHandle = SavedStateHandle(mapOf("eventId" to EVENT_ID))
+        return EventDetailViewModel(repository, savedStateHandle)
+    }
 
     companion object {
         const val EVENT_ID = "event-1"
@@ -106,8 +108,7 @@ private class FakeEventRepository(
         studentName: String,
     ): Result<Unit> = Result.success(Unit)
 
-    override suspend fun cancelRegistration(eventId: String, uid: String): Result<Unit> =
-        Result.success(Unit)
+    override suspend fun cancelRegistration(eventId: String, uid: String): Result<Unit> = Result.success(Unit)
 
     override fun isRegistered(eventId: String, uid: String): Flow<Boolean> = flowOf(false)
 

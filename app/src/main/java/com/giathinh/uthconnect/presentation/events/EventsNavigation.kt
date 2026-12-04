@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName")
+
 package com.giathinh.uthconnect.presentation.events
 
 import androidx.navigation.NavGraphBuilder

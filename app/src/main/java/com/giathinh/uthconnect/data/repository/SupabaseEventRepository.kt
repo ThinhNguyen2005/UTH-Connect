@@ -121,5 +121,4 @@ class SupabaseEventRepository @Inject constructor(
         )
         refresh()
     }
-
 }

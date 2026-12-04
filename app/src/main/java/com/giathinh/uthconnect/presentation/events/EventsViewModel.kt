@@ -139,7 +139,11 @@ class EventsViewModel @Inject constructor(
         events.refresh()
     }
 
-    fun saveEvent(eventId: String?, draft: EventDraft, bannerBytes: ByteArray? = null) =
+    fun saveEvent(
+        eventId: String?,
+        draft: EventDraft,
+        bannerBytes: ByteArray? = null,
+    ) {
         mutate(eventId ?: "new", "Đã lưu sự kiện") {
             val withBanner = if (bannerBytes == null) {
                 draft
@@ -148,6 +152,7 @@ class EventsViewModel @Inject constructor(
             }
             events.saveEvent(eventId, withBanner)
         }
+    }
 
     fun setStatus(eventId: String, status: EventStatus) = mutate(eventId, "Đã cập nhật trạng thái sự kiện") { events.setStatus(eventId, status) }
 
@@ -292,7 +297,6 @@ class EventsViewModel @Inject constructor(
             )
         }
     }
-
 }
 
 /**
