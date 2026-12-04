@@ -642,6 +642,24 @@ class NotificationViewModelTest {
         assertEquals(1, badgeRepository.scheduledRefreshCalls)
     }
 
+    @Test
+    fun `empty cache emission keeps loading skeleton while inbox sync is in progress`() = runTest {
+        val repository = FakeNotificationRepository()
+        val viewModel = createViewModel(repository)
+
+        repository.startSync(userId = "user-1", requestId = 1)
+        advanceUntilIdle()
+        repository.emit(emptyList())
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.isLoading)
+
+        repository.completeSync(userId = "user-1", requestId = 1)
+        advanceUntilIdle()
+
+        assertTrue(!viewModel.uiState.value.isLoading)
+    }
+
     private fun createViewModel(
         repository: NotificationRepository,
         userRepository: FakeUserNotificationRepository = FakeUserNotificationRepository(),
@@ -690,6 +708,10 @@ class NotificationViewModelTest {
 
         suspend fun emitConfirmedReads(ids: Set<String>, userId: String = "user-1") {
             readSnapshots.emit(InboxReadSnapshot(userId, ids))
+        }
+
+        suspend fun startSync(userId: String, requestId: Long) {
+            syncStatuses.emit(InboxSyncStatus(userId, requestId, isSyncing = true))
         }
 
         suspend fun completeSync(userId: String, requestId: Long) {

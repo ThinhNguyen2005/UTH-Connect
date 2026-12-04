@@ -48,6 +48,7 @@
     <string name="tickets_status_valid">Có hiệu lực</string>
     <string name="tickets_status_checked_in">Đã điểm danh</string>
     <string name="tickets_status_cancelled">Đã hủy</string>
+    <string name="tickets_status_expired">Hết hạn</string>
     <string name="tickets_qr_title">Chi tiết vé</string>
     <string name="tickets_detail_time">Thời gian</string>
     <string name="tickets_detail_seat">Chỗ ngồi</string>
@@ -143,7 +144,7 @@
 
     <!-- Tiện ích -->
     <string name="utilities_title">Trung tâm Tiện ích</string>
-    <string name="utilities_subtitle">Tra cứu học phí, điểm rèn luyện, cơ sở UTH và cài đặt.</string>
+    <string name="utilities_subtitle">Cơ sở UTH, sự kiện, tiện ích sinh viên và cài đặt.</string>
     <string name="utilities_grid_tuition">Tra cứu học phí</string>
     <string name="utilities_grid_tuition_desc">Tình trạng nộp học phí</string>
     <string name="utilities_grid_training_point">Điểm rèn luyện</string>
@@ -507,6 +508,7 @@
     <string name="auth_verified_demo_badge">Sinh viên UTH đã xác thực</string>
     <string name="auth_unverified_badge">Chưa xác minh UTH</string>
     <string name="auth_organizer_demo_badge">Ban tổ chức sự kiện</string>
+    <string name="auth_admin_badge">Quản trị viên</string>
     <string name="auth_logout_retry">Thử lại</string>
     <string name="auth_recovery_email_verified_title">✓ Đã xác thực thành công liên kết email</string>
     <string name="auth_recovery_email_verified_desc">Phiên khôi phục hợp lệ. Vui lòng tạo mật khẩu mới cho tài khoản của bạn.</string>

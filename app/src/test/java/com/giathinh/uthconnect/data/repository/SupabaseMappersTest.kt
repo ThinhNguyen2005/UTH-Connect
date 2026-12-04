@@ -204,6 +204,19 @@ class SupabaseMappersTest {
         assertNull(missingEvent)
     }
 
+    /** Verifies completed or cancelled embedded events never stay VALID unless checked in. */
+    @Test fun toDomainTicketRespectsEmbeddedEventStatus() {
+        val eventId = "33333333-3333-4333-8333-333333333333"
+        fun mapTicket(eventStatus: String, attended: Set<String> = emptySet()) = objectFromJson(
+            """{"event_id":"$eventId","status":"REGISTERED","events":{"title":"T","status":"$eventStatus"}}""",
+        ).toDomainTicket("23510001", "uid-1", attended)
+
+        assertEquals(TicketStatus.EXPIRED, mapTicket("COMPLETED")?.status)
+        assertEquals(TicketStatus.CHECKED_IN, mapTicket("COMPLETED", setOf(eventId))?.status)
+        assertEquals(TicketStatus.CANCELLED, mapTicket("CANCELLED")?.status)
+        assertEquals(TicketStatus.VALID, mapTicket("PUBLISHED")?.status)
+    }
+
     @Test fun toDomainLostFoundListingMapsAllFieldsCorrectly() {
         val raw = """
             {

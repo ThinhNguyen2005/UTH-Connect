@@ -93,13 +93,14 @@ fun TicketsScreen(
     uiState: TicketsUiState,
     onAction: (TicketsAction) -> Unit,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        TicketsTopBar()
+        TicketsTopBar(onBack = onBack)
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -190,7 +191,10 @@ fun TicketsScreen(
  * ảnh hưởng TalkBack.
  */
 @Composable
-private fun TicketsTopBar(modifier: Modifier = Modifier) {
+private fun TicketsTopBar(
+    onBack: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
 
     Row(
@@ -206,9 +210,27 @@ private fun TicketsTopBar(modifier: Modifier = Modifier) {
                     style = Stroke(width = size.width * UthDimens.Layout.TicketRingStrokeFraction),
                 )
             }
-            .padding(horizontal = UthDimens.Spacing.Xl, vertical = UthDimens.Spacing.Lg),
+            .padding(
+                start = if (onBack != null) UthDimens.Spacing.Sm else UthDimens.Spacing.Xl,
+                end = UthDimens.Spacing.Xl,
+                top = UthDimens.Spacing.Lg,
+                bottom = UthDimens.Spacing.Lg,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (onBack != null) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.common_back),
+                    tint = colors.onPrimary,
+                )
+            }
+            Spacer(Modifier.width(UthDimens.Spacing.Xs))
+        }
         Box(
             modifier = Modifier
                 .size(UthDimens.Size.Avatar)
@@ -619,7 +641,7 @@ private fun DrawScope.drawQrMatrix(matrix: BitMatrix, ink: Color, paper: Color) 
 @Composable
 private fun ticketStripeColor(status: TicketStatus): Color = when (status) {
     TicketStatus.VALID -> MaterialTheme.colorScheme.primary
-    TicketStatus.CHECKED_IN -> MaterialTheme.colorScheme.outlineVariant
+    TicketStatus.CHECKED_IN, TicketStatus.EXPIRED -> MaterialTheme.colorScheme.outlineVariant
     TicketStatus.CANCELLED -> MaterialTheme.colorScheme.error
 }
 
@@ -628,12 +650,14 @@ private fun ticketStatusLabel(status: TicketStatus): String = when (status) {
     TicketStatus.VALID -> stringResource(R.string.tickets_status_valid)
     TicketStatus.CHECKED_IN -> stringResource(R.string.tickets_status_checked_in)
     TicketStatus.CANCELLED -> stringResource(R.string.tickets_status_cancelled)
+    TicketStatus.EXPIRED -> stringResource(R.string.tickets_status_expired)
 }
 
 private fun ticketStatusTone(status: TicketStatus): BadgeTone = when (status) {
     TicketStatus.VALID -> BadgeTone.Success
     TicketStatus.CHECKED_IN -> BadgeTone.Info
     TicketStatus.CANCELLED -> BadgeTone.Danger
+    TicketStatus.EXPIRED -> BadgeTone.Neutral
 }
 
 /**
@@ -820,13 +844,13 @@ private fun TicketPassCard(
                             onCopy = { onCopy(code) },
                         )
                     }
+                    Text(
+                        text = stringResource(R.string.tickets_qr_notice),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = UthTheme.extendedColors.textSecondary,
+                        textAlign = TextAlign.Center,
+                    )
                 }
-                Text(
-                    text = stringResource(R.string.tickets_qr_notice),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = UthTheme.extendedColors.textSecondary,
-                    textAlign = TextAlign.Center,
-                )
             }
         }
     }

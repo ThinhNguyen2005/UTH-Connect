@@ -297,7 +297,14 @@ private fun UthNavHost(
                 },
             )
         }
-        composable<ScheduleDestination> { ScheduleRoute() }
+        composable<ScheduleDestination> {
+            ScheduleRoute(
+                unreadNotificationCount = unreadNotificationCount,
+                onOpenNotifications = {
+                    navController.navigate(NotificationDestination(markAllOnOpen = true)) { launchSingleTop = true }
+                },
+            )
+        }
         composable<UtilitiesDestination> {
             UtilitiesRoute(
                 onOpenModule = { module ->

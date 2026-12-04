@@ -17,7 +17,7 @@ data class Ticket(
 )
 
 /** Trạng thái nghiệp vụ của vé. */
-enum class TicketStatus { VALID, CHECKED_IN, CANCELLED }
+enum class TicketStatus { VALID, CHECKED_IN, CANCELLED, EXPIRED }
 
 /** Nội dung QR của vé demo; nonce làm mới hình mỗi 60 giây, không phải chữ ký bảo mật. */
 object TicketQrPayload {

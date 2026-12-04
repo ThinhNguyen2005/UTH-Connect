@@ -232,7 +232,23 @@ private fun ProfileBadges(student: StudentProfile) {
                 modifier = Modifier.testTag("profile_unverified_badge"),
             )
         }
-        if (student.role.hasOrganizerCapabilities) {
+        if (student.role == UserRole.ADMIN) {
+            Surface(
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.testTag("profile_admin_badge"),
+            ) {
+                Text(
+                    stringResource(R.string.auth_admin_badge),
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(
+                        horizontal = UthDimens.Spacing.Sm,
+                        vertical = UthDimens.Spacing.Xs,
+                    ),
+                )
+            }
+        } else if (student.role.hasOrganizerCapabilities) {
             Surface(
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 shape = MaterialTheme.shapes.small,
