@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.domain.usecase
 
 import com.giathinh.uthconnect.domain.repository.AuthRepository
+import com.giathinh.uthconnect.domain.repository.isOtpExpiredCode
 import com.giathinh.uthconnect.domain.validation.LoginValidator
 import javax.inject.Inject
 
@@ -36,7 +37,10 @@ class CompletePasswordResetUseCase @Inject constructor(
             onSuccess = { CompletePasswordResetOutcome.Success },
             onFailure = { error ->
                 val msg = error.message.orEmpty()
-                if (msg.contains("expired", ignoreCase = true) || msg.contains("invalid", ignoreCase = true)) {
+                val expiredOrInvalid = error.isOtpExpiredCode() ||
+                    msg.contains("expired", ignoreCase = true) ||
+                    msg.contains("invalid", ignoreCase = true)
+                if (expiredOrInvalid) {
                     CompletePasswordResetOutcome.TokenExpired
                 } else {
                     CompletePasswordResetOutcome.Failure

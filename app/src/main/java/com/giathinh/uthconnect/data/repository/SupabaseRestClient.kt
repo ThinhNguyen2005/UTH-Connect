@@ -2,6 +2,7 @@ package com.giathinh.uthconnect.data.repository
 
 import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.core.util.AppErrorReporter
+import com.giathinh.uthconnect.domain.repository.HttpStatusError
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -23,7 +24,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -167,13 +170,14 @@ class SupabaseRestClient @Inject constructor() {
             )
         }
         val response = send(if (redirectTo.isBlank()) "/auth/v1/signup" else "/auth/v1/signup?redirect_to=$encodedRedirect", "POST", payload, bearer = null).jsonObject
-        if (response.containsKey("access_token") && response.containsKey("user")) {
+        val hasAccessToken = (response["access_token"] as? JsonPrimitive)?.contentOrNull?.isNotBlank() == true
+        if (hasAccessToken && response["user"] is JsonObject) {
             credentials = parseCredentials(response)
         }
         response
     }
 
-    /** Verifies a 6-digit signup/email OTP and stores the resulting session if returned. */
+    /** Verifies a 6–8 digit signup/email OTP and stores the resulting session if returned. */
     suspend fun verifySignupOtp(email: String, token: String): JsonObject = sessionMutex.withLock {
         val response = send(
             "/auth/v1/verify",
@@ -610,7 +614,18 @@ class SupabaseRestClient @Inject constructor() {
         val responseBody = response.bodyAsText()
         val status = response.status.value
         if (status !in 200..299) {
-            throw SupabaseHttpException(status, supabaseErrorMessage(responseBody, status))
+            val parsed = parseSupabaseError(responseBody, status, json)
+            val exception = SupabaseHttpException(status, parsed.message, parsed.errorCode)
+            if (path.startsWith("/auth/v1/")) {
+                val endpointPath = path.substringBefore('?')
+                val codeSuffix = parsed.errorCode?.let { " error_code=$it" }.orEmpty()
+                AppErrorReporter.warn(
+                    "SupabaseRestClient",
+                    "Auth request failed: $method $endpointPath HTTP $status$codeSuffix",
+                    exception,
+                )
+            }
+            throw exception
         }
         return if (responseBody.isBlank()) JsonNull else json.parseToJsonElement(responseBody)
     }
@@ -645,13 +660,6 @@ class SupabaseRestClient @Inject constructor() {
         else -> null
     }
 
-    private fun supabaseErrorMessage(responseBody: String, status: Int): String = runCatching {
-        val error = json.parseToJsonElement(responseBody).jsonObject
-        (error["error_description"] ?: error["message"] ?: error["error"])
-            ?.jsonPrimitive
-            ?.content
-    }.getOrNull() ?: "Supabase HTTP $status"
-
     private data class RestRequest(
         val path: String,
         val method: String,
@@ -669,4 +677,45 @@ class SupabaseRestClient @Inject constructor() {
     )
 }
 
-class SupabaseHttpException(val status: Int, message: String) : IllegalStateException(message)
+internal data class ParsedSupabaseError(
+    val message: String,
+    val errorCode: String? = null,
+)
+
+internal fun parseSupabaseError(
+    responseBody: String,
+    status: Int,
+    json: Json = Json { ignoreUnknownKeys = true },
+): ParsedSupabaseError {
+    val errorObj = runCatching { json.parseToJsonElement(responseBody) as? JsonObject }.getOrNull()
+    val errorCode = errorObj?.nonBlankPrimitive("error_code")
+    val rawMessage = errorObj?.let { obj ->
+        obj.nonBlankPrimitive("error_description")
+            ?: obj.nonBlankPrimitive("message")
+            ?: obj.nonBlankPrimitive("msg")
+            ?: obj.nonBlankPrimitive("error")
+    }
+    val message = when {
+        rawMessage != null && errorCode != null && !rawMessage.contains(errorCode, ignoreCase = true) ->
+            "$rawMessage ($errorCode)"
+
+        rawMessage != null -> rawMessage
+
+        errorCode != null -> errorCode
+
+        else -> "Supabase HTTP $status"
+    }
+    return ParsedSupabaseError(message = message, errorCode = errorCode)
+}
+
+private fun JsonObject.nonBlankPrimitive(key: String): String? {
+    val value = (this[key] as? JsonPrimitive)?.contentOrNull
+    return value?.takeIf(String::isNotBlank)
+}
+
+class SupabaseHttpException(
+    override val status: Int,
+    message: String,
+    override val errorCode: String? = null,
+) : IllegalStateException(message),
+    HttpStatusError

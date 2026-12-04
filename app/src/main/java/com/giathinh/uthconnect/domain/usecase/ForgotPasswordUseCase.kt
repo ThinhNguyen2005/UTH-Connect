@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.domain.usecase
 
 import com.giathinh.uthconnect.domain.repository.AuthRepository
+import com.giathinh.uthconnect.domain.repository.isRateLimitedError
 import com.giathinh.uthconnect.domain.validation.LoginValidator
 import java.io.IOException
 import javax.inject.Inject
@@ -39,8 +40,7 @@ class ForgotPasswordUseCase @Inject constructor(
                     error is IOException || error.message?.contains("timeout", ignoreCase = true) == true ->
                         ForgotPasswordOutcome.NetworkError
 
-                    error.message?.contains("429", ignoreCase = true) == true ||
-                        error.message?.contains("rate limit", ignoreCase = true) == true ->
+                    error.isRateLimitedError() ->
                         ForgotPasswordOutcome.RateLimited
 
                     else ->

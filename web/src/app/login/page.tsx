@@ -252,7 +252,7 @@ export default function LoginPage() {
                   href={unconfirmedEmail}
                   className="inline-block pl-6 font-semibold text-red-800 underline hover:text-red-950"
                 >
-                  Nhập mã xác thực 6 chữ số →
+                  Nhập mã xác thực OTP →
                 </Link>
               )}
             </div>

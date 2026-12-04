@@ -2,6 +2,8 @@ package com.giathinh.uthconnect.domain.usecase
 
 import com.giathinh.uthconnect.domain.repository.AuthRepository
 import com.giathinh.uthconnect.domain.repository.EmailAlreadyRegisteredException
+import com.giathinh.uthconnect.domain.repository.HttpStatusError
+import com.giathinh.uthconnect.domain.repository.isRateLimitedError
 import com.giathinh.uthconnect.domain.validation.LoginValidator
 import javax.inject.Inject
 
@@ -99,15 +101,16 @@ class SignUpUseCase @Inject constructor(
     }
 
     private fun mapFailure(email: String, error: Throwable): SignUpOutcome {
+        val code = (error as? HttpStatusError)?.errorCode.orEmpty()
         val msg = error.message.orEmpty()
         return when {
             error is EmailAlreadyRegisteredException ||
+                code.equals("user_already_exists", ignoreCase = true) ||
+                msg.contains("user_already_exists", ignoreCase = true) ||
                 msg.contains("User already registered", ignoreCase = true) ->
                 SignUpOutcome.EmailAlreadyExists(email)
 
-            msg.contains("429", ignoreCase = true) ||
-                msg.contains("rate limit", ignoreCase = true) ||
-                msg.contains("over_email_send_rate_limit", ignoreCase = true) ->
+            error.isRateLimitedError() ->
                 SignUpOutcome.RateLimited
 
             msg.contains("DOMAIN_RESTRICTION", ignoreCase = true) ->

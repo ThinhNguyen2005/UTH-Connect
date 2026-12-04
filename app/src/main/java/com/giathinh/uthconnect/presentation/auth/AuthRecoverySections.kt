@@ -419,7 +419,7 @@ private fun VerifyEmailOtpSection(
             unfocusedContainerColor = extended.surfaceSubtle,
         ),
         label = { Text(stringResource(R.string.auth_verify_otp_label)) },
-        placeholder = { Text("123456") },
+        placeholder = { Text("12345678") },
         isError = uiState.verifyOtpError != null,
         supportingText = {
             uiState.verifyOtpError?.let {
@@ -441,7 +441,7 @@ private fun VerifyEmailOtpSection(
     ModernPrimaryButton(
         text = stringResource(R.string.auth_verify_otp_submit),
         onClick = { onAction(AuthAction.SubmitVerifyEmailOtp) },
-        enabled = enabled && uiState.verifyOtp.length == EMAIL_OTP_LENGTH,
+        enabled = enabled && uiState.verifyOtp.length in EMAIL_OTP_MIN_LENGTH..EMAIL_OTP_MAX_LENGTH,
         loading = uiState.isVerifyingOtp,
         modifier = Modifier
             .fillMaxWidth()
@@ -449,4 +449,5 @@ private fun VerifyEmailOtpSection(
     )
 }
 
-private const val EMAIL_OTP_LENGTH = 6
+private const val EMAIL_OTP_MIN_LENGTH = 6
+private const val EMAIL_OTP_MAX_LENGTH = 8

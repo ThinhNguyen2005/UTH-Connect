@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -208,6 +210,15 @@ internal fun ModernFirstTimeSetupContent(
 
         FirstTimeSetupFields(uiState = uiState, onAction = onAction, enabled = enabled)
 
+        uiState.setupError?.let { error ->
+            Spacer(Modifier.height(UthDimens.Spacing.Md))
+            FirstTimeSetupErrorBanner(
+                error = error,
+                enabled = enabled,
+                onAction = onAction,
+            )
+        }
+
         Spacer(Modifier.height(UthDimens.Spacing.Lg))
 
         ModernPrimaryButton(
@@ -258,6 +269,8 @@ private fun FirstTimeSetupFields(
         modifier = Modifier.fillMaxWidth().testTag("auth_setup_identifier"),
         enabled = enabled,
         singleLine = true,
+        isError = uiState.setupError == AuthMessage.EmailAlreadyExists ||
+            uiState.setupError == AuthMessage.InvalidIdentifier,
         shape = textFieldShape,
         colors = fieldColors,
         label = { Text(stringResource(R.string.auth_forgot_email_label)) },
@@ -332,6 +345,69 @@ private fun FirstTimeSetupFields(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onAction(AuthAction.SubmitFirstTimeSetup) }),
     )
+}
+
+@Composable
+private fun FirstTimeSetupErrorBanner(
+    error: AuthMessage,
+    enabled: Boolean,
+    onAction: (AuthAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = UthDimens.Radius.MdShape,
+        color = MaterialTheme.colorScheme.errorContainer,
+        border = BorderStroke(
+            UthDimens.Size.Stroke,
+            MaterialTheme.colorScheme.error.copy(alpha = UthDimens.Opacity.AuthSuccessBannerBorder),
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("auth_setup_error"),
+    ) {
+        Column(modifier = Modifier.padding(UthDimens.Spacing.Md)) {
+            Text(
+                text = stringResource(error.labelRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            if (error == AuthMessage.EmailAlreadyExists) {
+                Spacer(Modifier.height(UthDimens.Spacing.Xs))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                ) {
+                    TextButton(
+                        onClick = { onAction(AuthAction.SelectStep(AuthScreenStep.Password)) },
+                        enabled = enabled,
+                        modifier = Modifier
+                            .heightIn(min = UthDimens.Size.MinTouchTarget)
+                            .testTag("auth_setup_existing_sign_in"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.auth_back_to_sign_in),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                    TextButton(
+                        onClick = { onAction(AuthAction.ForgotPassword) },
+                        enabled = enabled,
+                        modifier = Modifier
+                            .heightIn(min = UthDimens.Size.MinTouchTarget)
+                            .testTag("auth_setup_existing_forgot"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.auth_forgot),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

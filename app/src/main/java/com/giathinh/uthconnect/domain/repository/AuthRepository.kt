@@ -85,3 +85,34 @@ class GoogleSignInUnsupportedException : IllegalStateException("Google Sign-In r
 class DomainRestrictionException(
     val email: String,
 ) : IllegalArgumentException("Chỉ chấp nhận tài khoản Google sinh viên (.edu.vn, ví dụ @ut.edu.vn)")
+
+/** Transport-agnostic HTTP error metadata implemented by data-layer HTTP exceptions. */
+interface HttpStatusError {
+    val status: Int
+    val errorCode: String?
+}
+
+internal const val HTTP_FORBIDDEN = 403
+internal const val HTTP_TOO_MANY_REQUESTS = 429
+
+internal fun Throwable.isRateLimitedError(): Boolean {
+    val http = this as? HttpStatusError
+    val code = http?.errorCode.orEmpty()
+    val msg = message.orEmpty()
+    return http?.status == HTTP_TOO_MANY_REQUESTS ||
+        code.equals("over_email_send_rate_limit", ignoreCase = true) ||
+        code.contains("rate_limit", ignoreCase = true) ||
+        msg.contains("429", ignoreCase = true) ||
+        msg.contains("rate limit", ignoreCase = true) ||
+        msg.contains("rate_limit", ignoreCase = true) ||
+        msg.contains("over_email_send_rate_limit", ignoreCase = true)
+}
+
+internal fun Throwable.isOtpExpiredCode(): Boolean {
+    val http = this as? HttpStatusError
+    val code = http?.errorCode.orEmpty()
+    val msg = message.orEmpty()
+    return http?.status == HTTP_FORBIDDEN ||
+        code.equals("otp_expired", ignoreCase = true) ||
+        msg.contains("otp_expired", ignoreCase = true)
+}

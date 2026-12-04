@@ -68,6 +68,8 @@ data class AuthUiState(
     val confirmPassword: String = "",
     /** First-time setup success banner flag. */
     val setupSuccessNotice: Boolean = false,
+    /** Inline error message on the first-time setup form (e.g. EmailAlreadyExists). */
+    val setupError: AuthMessage? = null,
     val registeredEmail: String = "",
     val verifyEmailCooldownSeconds: Int = 0,
     val verifyEmailSent: Boolean = false,

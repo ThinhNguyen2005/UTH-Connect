@@ -75,4 +75,20 @@ class ForgotPasswordUseCaseTest {
         val result = useCase("student@ut.edu.vn")
         assertEquals(ForgotPasswordOutcome.Success, result)
     }
+
+    @Test
+    fun `bat loi GoTrue v2 429 over_email_send_rate_limit khong chua chuoi 429 trong msg`() = runBlocking {
+        val repo = createAuthRepo {
+            Result.failure(
+                com.giathinh.uthconnect.data.repository.SupabaseHttpException(
+                    status = 429,
+                    message = "For security purposes, you can only request this after 45 seconds.",
+                    errorCode = "over_email_send_rate_limit",
+                ),
+            )
+        }
+        val useCase = ForgotPasswordUseCase(repo)
+        val result = useCase("student@ut.edu.vn")
+        assertEquals(ForgotPasswordOutcome.RateLimited, result)
+    }
 }

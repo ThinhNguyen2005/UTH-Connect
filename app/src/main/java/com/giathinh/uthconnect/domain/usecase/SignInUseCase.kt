@@ -6,6 +6,8 @@ import com.giathinh.uthconnect.domain.repository.EmailNotConfirmedException
 import com.giathinh.uthconnect.domain.repository.EmailOtpVerificationResult
 import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.StudentVerificationRequiredException
+import com.giathinh.uthconnect.domain.repository.isOtpExpiredCode
+import com.giathinh.uthconnect.domain.repository.isRateLimitedError
 import com.giathinh.uthconnect.domain.validation.LoginFieldError
 import com.giathinh.uthconnect.domain.validation.LoginValidator
 import java.io.IOException
@@ -50,7 +52,7 @@ class SignInUseCase @Inject constructor(
 
     suspend fun verifyEmailOtp(email: String, otp: String, remember: Boolean): VerifyEmailOtpOutcome {
         val trimmedOtp = otp.trim()
-        if (trimmedOtp.length != EMAIL_OTP_LENGTH || !trimmedOtp.all(Char::isDigit)) {
+        if (trimmedOtp.length !in EMAIL_OTP_MIN_LENGTH..EMAIL_OTP_MAX_LENGTH || !trimmedOtp.all(Char::isDigit)) {
             return VerifyEmailOtpOutcome.InvalidOtp
         }
         return session.verifyEmailOtp(email.trim(), trimmedOtp).fold(
@@ -70,10 +72,11 @@ class SignInUseCase @Inject constructor(
                 when {
                     error is IOException -> VerifyEmailOtpOutcome.NetworkError
 
-                    msg.contains("429") || msg.contains("rate limit", ignoreCase = true) ->
+                    error.isRateLimitedError() ->
                         VerifyEmailOtpOutcome.RateLimited
 
-                    msg.contains("otp", ignoreCase = true) ||
+                    error.isOtpExpiredCode() ||
+                        msg.contains("otp", ignoreCase = true) ||
                         msg.contains("expired", ignoreCase = true) ||
                         msg.contains("token", ignoreCase = true) ->
                         VerifyEmailOtpOutcome.InvalidOtp
@@ -85,7 +88,8 @@ class SignInUseCase @Inject constructor(
     }
 
     private companion object {
-        const val EMAIL_OTP_LENGTH = 6
+        const val EMAIL_OTP_MIN_LENGTH = 6
+        const val EMAIL_OTP_MAX_LENGTH = 8
     }
 }
 

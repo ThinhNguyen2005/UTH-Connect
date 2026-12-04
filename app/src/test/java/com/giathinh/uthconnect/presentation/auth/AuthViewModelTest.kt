@@ -536,4 +536,102 @@ class AuthViewModelTest {
         assertFalse(vm.uiState.value.verifyEmailSent)
         assertEquals(0, vm.uiState.value.verifyEmailCooldownSeconds)
     }
+
+    @Test fun `OTP paste strips spaces and dashes before enforcing length`() = runTest {
+        val vm = newViewModelWithSignUp(FakeSession())
+        runCurrent()
+
+        vm.onAction(AuthAction.VerifyOtpChanged(" 123-456 "))
+        assertEquals("123456", vm.uiState.value.verifyOtp)
+
+        vm.onAction(AuthAction.VerifyOtpChanged("OTP: 22 07 72 80"))
+        assertEquals("22077280", vm.uiState.value.verifyOtp)
+
+        vm.onAction(AuthAction.VerifyOtpChanged("1234-5678-90"))
+        assertEquals("12345678", vm.uiState.value.verifyOtp)
+
+        vm.onAction(AuthAction.ResetOtpChanged(" 1234-5678-90 "))
+        assertEquals("12345678", vm.uiState.value.resetOtp)
+    }
+
+    @Test fun `EmailAlreadyExists surfaces inline setupError on FirstTimeSetup and clears on edit`() = runTest {
+        val existingAuth = object : AuthRepository {
+            override suspend fun authenticate(identifier: String, password: String): Result<StudentProfile?> = Result.success(null)
+            override suspend fun findStudent(studentId: String): Result<StudentProfile?> = Result.success(null)
+            override suspend fun changePassword(studentId: String, oldPassword: String, newPassword: String) = Result.success(false)
+            override suspend fun signUp(
+                email: String,
+                password: String,
+                displayName: String,
+                faculty: String,
+                studentId: String?,
+            ): Result<SignUpResult> = Result.failure(
+                com.giathinh.uthconnect.domain.repository.EmailAlreadyRegisteredException(email),
+            )
+        }
+        val vm = newViewModelWithSignUp(FakeSession(), existingAuth)
+        runCurrent()
+        vm.onAction(AuthAction.SelectStep(AuthScreenStep.FirstTimeSetup))
+        vm.onAction(AuthAction.IdentifierChanged("student@ut.edu.vn"))
+        vm.onAction(AuthAction.NewStudentNameChanged("Nguyễn Văn A"))
+        vm.onAction(AuthAction.PasswordChanged("secret123"))
+        vm.onAction(AuthAction.ConfirmPasswordChanged("secret123"))
+
+        vm.onAction(AuthAction.SubmitFirstTimeSetup)
+        runCurrent()
+
+        assertEquals(AuthScreenStep.FirstTimeSetup, vm.uiState.value.screenStep)
+        assertEquals(AuthMessage.EmailAlreadyExists, vm.uiState.value.setupError)
+        assertNull(vm.uiState.value.failure)
+
+        vm.onAction(AuthAction.IdentifierChanged("other@ut.edu.vn"))
+        assertNull(vm.uiState.value.setupError)
+    }
+
+    @Test fun `SubmitResetPassword success sets resetSuccessNotice without setupSuccessNotice`() = runTest {
+        val auth = PendingAuth()
+        val vm = newViewModelWithSignUp(FakeSession(), auth)
+        vm.onAction(AuthAction.HandleDeepLink("uthconnect://auth/reset-password#type=recovery&access_token=token"))
+        runCurrent()
+        vm.onAction(AuthAction.ResetNewPasswordChanged("ExamplePass123!"))
+        vm.onAction(AuthAction.ResetConfirmPasswordChanged("ExamplePass123!"))
+        vm.onAction(AuthAction.SubmitResetPassword)
+
+        auth.requestGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(AuthScreenStep.Password, vm.uiState.value.screenStep)
+        assertTrue(vm.uiState.value.resetSuccessNotice)
+        assertFalse(vm.uiState.value.setupSuccessNotice)
+    }
+
+    @Test fun `SubmitResetPassword with hidden manual OTP reveals manual OTP field on InvalidOtp`() = runTest {
+        val vm = newViewModelWithSignUp(FakeSession())
+        runCurrent()
+        vm.onAction(AuthAction.SelectStep(AuthScreenStep.ResetPassword))
+        vm.onAction(AuthAction.ForgotEmailChanged("student@ut.edu.vn"))
+        vm.onAction(AuthAction.ResetNewPasswordChanged("ExamplePass123!"))
+        vm.onAction(AuthAction.ResetConfirmPasswordChanged("ExamplePass123!"))
+        assertFalse(vm.uiState.value.showManualOtpField)
+
+        vm.onAction(AuthAction.SubmitResetPassword)
+        runCurrent()
+
+        assertEquals(AuthMessage.InvalidOtp, vm.uiState.value.resetPasswordError)
+        assertTrue(vm.uiState.value.showManualOtpField)
+    }
+
+    @Test fun `Navigating from Login to FirstTimeSetup clears typed login password`() = runTest {
+        val vm = newViewModelWithSignUp(FakeSession())
+        runCurrent()
+        vm.onAction(AuthAction.IdentifierChanged("student@ut.edu.vn"))
+        vm.onAction(AuthAction.PasswordChanged("WrongPass1234"))
+
+        vm.onAction(AuthAction.SelectStep(AuthScreenStep.FirstTimeSetup))
+
+        assertEquals(AuthScreenStep.FirstTimeSetup, vm.uiState.value.screenStep)
+        assertEquals("student@ut.edu.vn", vm.uiState.value.identifier)
+        assertEquals("", vm.uiState.value.password)
+        assertEquals("", vm.uiState.value.confirmPassword)
+    }
 }
