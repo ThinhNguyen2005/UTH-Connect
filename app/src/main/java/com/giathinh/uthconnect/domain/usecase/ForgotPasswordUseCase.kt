@@ -29,7 +29,7 @@ class ForgotPasswordUseCase @Inject constructor(
         }
 
         if (!validator.isUniversityEmail(email)) {
-            return ForgotPasswordOutcome.InvalidEmail("Vui lòng nhập đúng email sinh viên (@ut.edu.vn hoặc @uth.edu.vn)")
+            return ForgotPasswordOutcome.InvalidEmail("Vui lòng nhập đúng email sinh viên (.edu.vn)")
         }
 
         return authRepository.sendPasswordReset(email).fold(

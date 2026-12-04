@@ -290,7 +290,7 @@
     <string name="auth_new_student_confirm_password">Xác nhận mật khẩu</string>
     <string name="auth_new_student_submit">Hoàn tất kích hoạt</string>
     <string name="auth_new_student_success">Kích hoạt tài khoản thành công! Hãy đăng nhập bằng mật khẩu vừa tạo.</string>
-    <string name="auth_identifier_label">MSSV (8–12 số) hoặc email trường</string>
+    <string name="auth_identifier_label">Email sinh viên (.edu.vn) hoặc MSSV</string>
     <string name="auth_password_label">Mật khẩu</string>
     <string name="auth_remember">Ghi nhớ đăng nhập</string>
     <string name="auth_forgot">Quên mật khẩu?</string>
@@ -298,12 +298,12 @@
     <string name="auth_show">Hiện</string>
     <string name="auth_sign_in">Đăng nhập</string>
     <string name="auth_required">Vui lòng không để trống trường này.</string>
-    <string name="auth_invalid_identifier">MSSV phải có 8–12 chữ số hoặc email @ut.edu.vn / @uth.edu.vn hợp lệ.</string>
+    <string name="auth_invalid_identifier">Vui lòng nhập email sinh viên (.edu.vn) hoặc MSSV gồm 8–12 chữ số.</string>
     <string name="auth_invalid_credentials">Sai MSSV/email hoặc mật khẩu.</string>
     <string name="auth_unexpected">Không thể đăng nhập. Vui lòng thử lại.</string>
     <string name="auth_restore_failed">Không đọc được phiên đăng nhập cũ. Vui lòng đăng nhập lại.</string>
     <string name="auth_forgot_title">Khôi phục mật khẩu</string>
-    <string name="auth_forgot_message">Nhập email sinh viên (@ut.edu.vn hoặc @uth.edu.vn) để nhận liên kết đặt lại mật khẩu.</string>
+    <string name="auth_forgot_message">Nhập email sinh viên (.edu.vn) để nhận liên kết đặt lại mật khẩu.</string>
     <string name="auth_forgot_email_label">Email sinh viên</string>
     <string name="auth_forgot_submit">Gửi liên kết</string>
     <string name="auth_forgot_success">Nếu tài khoản tồn tại trong hệ thống, hướng dẫn đặt lại mật khẩu đã được gửi đến hòm thư sinh viên của bạn.</string>
@@ -312,8 +312,8 @@
     <string name="auth_verify_email_prompt">Chưa kích hoạt email?</string>
     <string name="auth_verify_email_action">Kích hoạt ngay</string>
     <string name="auth_network_error">Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng.</string>
-    <string name="auth_verification_submit">Gửi xác minh</string>
-    <string name="auth_verification_input_label">Nhập MSSV của bạn</string>
+    <string name="auth_verification_submit">Lưu và vào ứng dụng</string>
+    <string name="auth_verification_input_label">Nhập MSSV của bạn (8–12 chữ số)</string>
     <string name="auth_verification_sent_success">Yêu cầu xác minh MSSV %1$s đã được gửi thành công và đang chờ Ban quản trị duyệt.</string>
     <string name="auth_verification_status_pending">Yêu cầu xác minh MSSV đang chờ Ban quản trị duyệt.</string>
     <string name="auth_verification_status_rejected">Yêu cầu xác minh bị từ chối: %1$s. Bạn có thể gửi lại yêu cầu mới.</string>
@@ -335,9 +335,9 @@
     <string name="auth_google_signing_in">Đang đăng nhập bằng Google…</string>
     <string name="auth_google_unavailable">Thiết bị này chưa có tài khoản Google để đăng nhập.</string>
     <string name="auth_google_rejected">Không xác thực được với Google. Hãy thử lại hoặc đăng nhập bằng MSSV.</string>
-    <string name="auth_google_pending_title">Đang chờ xác minh MSSV</string>
-    <string name="auth_google_pending_body">Tài khoản %1$s đã đăng nhập nhưng chưa được quản trị viên xác nhận mã số sinh viên, nên chưa thể đăng ký hay check-in sự kiện.</string>
-    <string name="auth_google_pending_generic">Tài khoản của bạn chưa được quản trị viên xác nhận mã số sinh viên.</string>
+    <string name="auth_google_pending_title">Bổ sung mã số sinh viên</string>
+    <string name="auth_google_pending_body">Email %1$s đã được xác thực. Vui lòng nhập mã số sinh viên (8–12 số) của bạn để hoàn tất hồ sơ và truy cập đầy đủ tính năng.</string>
+    <string name="auth_google_pending_generic">Email sinh viên đã xác thực. Vui lòng nhập mã số sinh viên để hoàn tất.</string>
     <string name="auth_badge_pro">PRO</string>
     <string name="auth_lang_vi">VI</string>
     <string name="auth_lang_en">EN</string>
@@ -1241,6 +1241,10 @@
     <string name="auth_reset_failed">Không thể đặt lại mật khẩu. Vui lòng thử lại.</string>
     <string name="auth_name_required">Vui lòng nhập họ và tên.</string>
     <string name="auth_registration_failed">Không thể đăng ký. Vui lòng thử lại.</string>
+    <string name="auth_email_already_exists">Email này đã được đăng ký. Vui lòng đăng nhập hoặc chọn Quên mật khẩu.</string>
+    <string name="auth_setup_student_id_label">Mã số sinh viên (8–12 số, tùy chọn)</string>
+    <string name="auth_verify_otp_label">Mã OTP 6 chữ số</string>
+    <string name="auth_verify_otp_submit">Xác nhận mã OTP</string>
     <string name="auth_signup_password_short">Mật khẩu phải có ít nhất 6 ký tự.</string>
     <string name="auth_link_checking">Đang xác thực liên kết…</string>
 </resources>

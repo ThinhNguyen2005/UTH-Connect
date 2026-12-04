@@ -335,11 +335,15 @@ internal fun ModernVerifyEmailContent(
             )
         }
 
-        Spacer(Modifier.height(UthDimens.Spacing.Xl))
+        Spacer(Modifier.height(UthDimens.Spacing.Lg))
+
+        VerifyEmailOtpSection(uiState = uiState, onAction = onAction, enabled = enabled)
+
+        Spacer(Modifier.height(UthDimens.Spacing.Md))
 
         if (uiState.verifyEmailSent) {
             val context = LocalContext.current
-            Button(
+            OutlinedButton(
                 onClick = {
                     val emailIntent = Intent(Intent.ACTION_MAIN).apply {
                         addCategory(Intent.CATEGORY_APP_EMAIL)
@@ -348,10 +352,6 @@ internal fun ModernVerifyEmailContent(
                     runCatching { context.startActivity(emailIntent) }
                 },
                 shape = UthDimens.Radius.LgShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = UthDimens.Size.ButtonHeight),
@@ -397,3 +397,56 @@ internal fun ModernVerifyEmailContent(
         }
     }
 }
+
+@Composable
+private fun VerifyEmailOtpSection(
+    uiState: AuthUiState,
+    onAction: (AuthAction) -> Unit,
+    enabled: Boolean,
+) {
+    val extended = UthTheme.extendedColors
+    OutlinedTextField(
+        value = uiState.verifyOtp,
+        onValueChange = { onAction(AuthAction.VerifyOtpChanged(it)) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("auth_verify_otp"),
+        enabled = enabled && !uiState.isVerifyingOtp,
+        singleLine = true,
+        shape = UthDimens.Radius.LgShape,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = extended.surfaceSubtle,
+            unfocusedContainerColor = extended.surfaceSubtle,
+        ),
+        label = { Text(stringResource(R.string.auth_verify_otp_label)) },
+        placeholder = { Text("123456") },
+        isError = uiState.verifyOtpError != null,
+        supportingText = {
+            uiState.verifyOtpError?.let {
+                Text(
+                    text = stringResource(it.labelRes),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Number,
+            imeAction = ImeAction.Done,
+        ),
+        keyboardActions = KeyboardActions(onDone = { onAction(AuthAction.SubmitVerifyEmailOtp) }),
+    )
+
+    Spacer(Modifier.height(UthDimens.Spacing.Sm))
+
+    ModernPrimaryButton(
+        text = stringResource(R.string.auth_verify_otp_submit),
+        onClick = { onAction(AuthAction.SubmitVerifyEmailOtp) },
+        enabled = enabled && uiState.verifyOtp.length == EMAIL_OTP_LENGTH,
+        loading = uiState.isVerifyingOtp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("auth_verify_otp_submit"),
+    )
+}
+
+private const val EMAIL_OTP_LENGTH = 6

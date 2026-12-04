@@ -4,14 +4,14 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
-import { normalizeAndValidateUthIdentifier, verificationPath } from "@/utils/uth-auth";
+import { hasVerifiedStudentId, normalizeAndValidateUthIdentifier, verificationPath } from "@/utils/uth-auth";
 import { ArrowLeft, ShieldAlert, CheckCircle2 } from "lucide-react";
 
 export default function VerifyOtpPage() {
   const router = useRouter();
   const [email, setEmail] = useState<string>("");
   const [digits, setDigits] = useState<string[]>(["", "", "", "", "", ""]);
-  const [timeLeft, setTimeLeft] = useState<number>(30);
+  const [timeLeft, setTimeLeft] = useState<number>(0);
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -21,10 +21,15 @@ export default function VerifyOtpPage() {
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
-    const queryEmail = new URLSearchParams(window.location.search).get("email");
+    const params = new URLSearchParams(window.location.search);
+    const queryEmail = params.get("email");
     const normalized = normalizeAndValidateUthIdentifier(queryEmail);
-    if (normalized) setEmail(normalized);
-    else router.replace("/login");
+    if (normalized) {
+      setEmail(normalized);
+      if (params.get("sent") === "1") setTimeLeft(30);
+    } else {
+      router.replace("/verify-email");
+    }
   }, [router]);
 
   // Countdown timer from 30 seconds
@@ -110,7 +115,20 @@ export default function VerifyOtpPage() {
         setErrorMessage(error.message || "Mã xác thực không hợp lệ hoặc đã hết hạn.");
         return;
       }
-      router.replace(data.session ? verificationPath : "/login?verified=true");
+      if (data.session?.user?.id) {
+        const { data: profile } = await supabaseBrowserClient
+          .from("profiles")
+          .select("student_id, student_id_verified, role")
+          .eq("id", data.session.user.id)
+          .maybeSingle();
+        if (profile?.role === "admin") {
+          router.replace("/admin");
+          return;
+        }
+        router.replace(hasVerifiedStudentId(profile) ? "/" : verificationPath);
+        return;
+      }
+      router.replace("/login?verified=true");
     } catch {
       setErrorMessage("Không thể xác thực mã. Vui lòng kiểm tra kết nối và thử lại.");
     } finally {
@@ -220,13 +238,13 @@ export default function VerifyOtpPage() {
         </button>
 
         {/* Resend Countdown */}
-        <div id="resend" className="mt-4 text-xs text-neutral-400">
+        <div id="resend" className="mt-4 text-xs text-neutral-400 space-y-2">
           {timeLeft > 0 ? (
-            <span>
+            <div>
               Gửi lại mã sau 0:{timeLeft < 10 ? `0${timeLeft}` : timeLeft}
-            </span>
+            </div>
           ) : (
-            <span>
+            <div>
               Chưa nhận được mã?{" "}
               <button
                 type="button"
@@ -236,8 +254,16 @@ export default function VerifyOtpPage() {
               >
                 {isResending ? "Đang gửi…" : "Gửi lại mã"}
               </button>
-            </span>
+            </div>
           )}
+          <div>
+            <Link
+              href={`/verify-email?email=${encodeURIComponent(email)}`}
+              className="text-neutral-500 underline hover:text-neutral-800"
+            >
+              Hoặc gửi lại liên kết xác thực qua email
+            </Link>
+          </div>
         </div>
       </div>
     </div>

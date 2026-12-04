@@ -223,18 +223,19 @@ class AuthAdversarialStressTest {
 
     @Test
     fun `adversarial Email inputs - subdomains, spoofing, and domain traversal`() {
-        // Valid official student domain
+        // Valid .edu.vn student domains (including subdomains)
         assertNull(validator.identifierError("sv2023@ut.edu.vn"))
         assertNull(validator.identifierError("nguyen.va23@ut.edu.vn"))
         assertNull(validator.identifierError("STUDENT.OFFICIAL@UT.EDU.VN")) // case insensitive
+        assertNull(validator.identifierError("sv2023@sv.ut.edu.vn"))
+        assertNull(validator.identifierError("attacker@uth.edu.vn"))
 
         // Domain spoofing attacks
         assertEquals(LoginFieldError.InvalidIdentifier, validator.identifierError("attacker@ut.edu.vn.com"))
         assertEquals(LoginFieldError.InvalidIdentifier, validator.identifierError("attacker@ut.edu.vn.evil.io"))
-        assertEquals(LoginFieldError.InvalidIdentifier, validator.identifierError("attacker@subdomain.ut.edu.vn"))
-        assertEquals(LoginFieldError.InvalidIdentifier, validator.identifierError("attacker@notut.edu.vn"))
-        assertEquals(LoginFieldError.InvalidIdentifier, validator.identifierError("attacker@fake-ut.edu.vn"))
-        assertNull(validator.identifierError("attacker@uth.edu.vn")) // UTH university domain is accepted
+        assertEquals(LoginFieldError.InvalidIdentifier, validator.identifierError("attacker@edu.vn"))
+        assertEquals(LoginFieldError.InvalidIdentifier, validator.identifierError("attacker@notedu.vn"))
+        assertEquals(LoginFieldError.InvalidIdentifier, validator.identifierError("attacker@fake-ut.com"))
         assertEquals(LoginFieldError.InvalidIdentifier, validator.identifierError("@ut.edu.vn")) // empty local-part
     }
 

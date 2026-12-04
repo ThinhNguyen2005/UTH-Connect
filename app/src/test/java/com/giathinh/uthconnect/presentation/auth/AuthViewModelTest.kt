@@ -317,6 +317,7 @@ class AuthViewModelTest {
                 password: String,
                 displayName: String,
                 faculty: String,
+                studentId: String?,
             ): Result<SignUpResult> = Result.success(SignUpResult(needsEmailConfirmation = true, email = email))
         }
         val settingsRepo = object : SettingsRepository {

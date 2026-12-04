@@ -8,10 +8,10 @@ Tài liệu này quy định đầy đủ các ràng buộc nghiệp vụ, chín
 
 UTH Connect là hệ thống phục vụ riêng cho cộng đồng sinh viên, giảng viên và cán bộ Trường Đại học Giao thông vận tải TP.HCM (UTH). Mọi cơ chế đăng nhập đều phải kiểm soát chặt chẽ danh tính thuộc miền quản lý của nhà trường.
 
-### 1.2. Quy tắc áp dụng cho đăng nhập bằng mật khẩu
+### 1.2. Quy tắc áp dụng cho đăng nhập và đăng ký
 
-- Đăng nhập và yêu cầu đặt lại mật khẩu chấp nhận mã số sinh viên (MSSV) gồm 8–12 chữ số hoặc email thuộc `@ut.edu.vn` hay `@uth.edu.vn`. Khi nhập MSSV, ứng dụng dùng địa chỉ `<MSSV>@ut.edu.vn`. Web áp dụng cùng quy tắc cho đăng ký.
-- Migration `20261104000000_auth_security_expansion.sql` kiểm tra miền khi tạo hoặc đổi email trong Supabase Auth. Ứng dụng kiểm tra lại miền của email xác thực sau Google OAuth và thu hồi phiên nếu email nằm ngoài miền trường.
+- Đăng nhập và yêu cầu đặt lại mật khẩu chấp nhận mã số sinh viên (MSSV) gồm 8–12 chữ số hoặc email sinh viên kết thúc bằng `.edu.vn` (ví dụ `@ut.edu.vn`, `@uth.edu.vn`, `@sv.ut.edu.vn`...). Đăng ký mới yêu cầu email `.edu.vn` hợp lệ (tùy chọn kèm MSSV 8–12 chữ số do sinh viên tự nhập).
+- Migration `20261204220000_edu_vn_auth_and_self_student_id.sql` (kế thừa `20261104000000_auth_security_expansion.sql`) kiểm tra miền `.edu.vn` khi tạo hoặc đổi email trong Supabase Auth (giữ ngoại lệ tài khoản admin hiện hữu). Ứng dụng và Web kiểm tra lại miền `.edu.vn` sau Google OAuth và thu hồi phiên nếu không hợp lệ.
 
 ### 1.3. Callback xác thực trên Web
 
@@ -37,9 +37,10 @@ Khi tạo người dùng, trigger `handle_new_user()` tạo hồ sơ với `stud
 - Android hiển thị màn chờ xác minh và xóa thông tin xác thực cục bộ khi người dùng chọn đổi tài khoản hoặc rời luồng chờ. Web chuyển tới `/student-verification` và kết thúc phiên trước khi quay lại form đăng nhập khi người dùng chọn đổi tài khoản.
 - Middleware xác thực người dùng bằng `getUser()` trước khi cho truy cập `/admin`, `/settings`, các trang tạo nội dung và trang xác minh MSSV. Vai trò được đọc từ `profiles.role`, kể cả khi access token vẫn chứa vai trò cũ.
 
-### 2.3. Phê duyệt MSSV của quản trị viên
+### 2.3. Tự kích hoạt MSSV sau khi xác thực email `.edu.vn`
 
-- `admin_verify_student(p_user_id, p_student_id)` kiểm tra quyền quản trị viên và định dạng MSSV trước khi cập nhật `student_id_verified`. Sinh viên chỉ có thể gửi yêu cầu xác minh cho chính mình.
+- Khi email `.edu.vn` đã được xác thực (`email_confirmed_at IS NOT NULL`), trigger `on_auth_user_email_confirmed` tự động kích hoạt `student_id_verified = true` nếu sinh viên đã nhập MSSV lúc đăng ký.
+- Trường hợp sinh viên đăng nhập qua Google hoặc chưa nhập MSSV lúc đăng ký, RPC `submit_student_verification_request(p_student_id)` kiểm tra email `.edu.vn` đã xác thực, định dạng MSSV 8–12 chữ số và tính duy nhất trên `profiles`, rồi cập nhật ngay `student_id` và `student_id_verified = true` (trả trạng thái `APPROVED`) mà không cần chờ quản trị viên duyệt thủ công.
 - Index `profiles_verified_student_id_unique` trong `20261103050000_identity_uniqueness.sql` bảo đảm mỗi MSSV đã xác minh chỉ gắn với một hồ sơ.
 
 ### 2.4. Kiểm tra quyền ở máy chủ

@@ -28,5 +28,6 @@ enum class AuthMessage(@StringRes val labelRes: Int) {
     ResetFailed(R.string.auth_reset_failed),
     NameRequired(R.string.auth_name_required),
     RegistrationFailed(R.string.auth_registration_failed),
+    EmailAlreadyExists(R.string.auth_email_already_exists),
     SignupPasswordShort(R.string.auth_signup_password_short),
 }
