@@ -8,11 +8,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Danh sách module khai báo theo đúng tiến độ trong `docs/Design.md` mục 3.
- * Đây là nguồn tĩnh tạm thời cho tới khi có Firestore + repository thật (M0).
- *
- * `@Singleton` vì repository không giữ trạng thái và chỉ cần một instance cho cả
- * app; binding interface → impl nằm trong `data/di/UtilitiesDataModule.kt`.
+ * Static catalog of utility modules aligned with `docs/Design.md` section 3.
+ * Intentionally retained and bound in `data/di/UtilitiesDataModule.kt` to drive
+ * feature availability in the Utilities grid without an extra backend table.
  */
 @Singleton
 class StaticUtilityModuleRepository @Inject constructor() : UtilityModuleRepository {

@@ -2,6 +2,7 @@ package com.giathinh.uthconnect.data.repository
 
 import android.content.Context
 import android.util.Log
+import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.data.push.FcmTokenRegistrar
 import com.giathinh.uthconnect.data.push.PushNotificationCoordinator
 import com.giathinh.uthconnect.domain.model.StudentProfile
@@ -49,23 +50,29 @@ class PreferencesSessionRepository @Inject constructor(
             if (restored) return
             restored = true
             try {
-                val hasSession = client.restoreSavedSession()
-                val candidateProfile = if (hasSession) supabaseAuth.currentVerifiedProfile() else null
-                _session.value = StudentSession(
-                    isRestoring = false,
-                    profile = candidateProfile,
-                    remembered = hasSession,
-                )
-                if (candidateProfile != null) {
-                    pushNotificationCoordinator.sessionStarted(client.userIdOrNull)
-                    fcmTokenRegistrar.registerForSignedInUser()
+                AppErrorReporter.runReporting(
+                    tag = TAG,
+                    operation = "restore",
+                    onFailure = {
+                        restored = false // Allow retry after connectivity/timeout failures.
+                        _session.value = StudentSession(isRestoring = false, failure = SessionFailure.RestoreFailed)
+                    },
+                ) {
+                    val hasSession = client.restoreSavedSession()
+                    val candidateProfile = if (hasSession) supabaseAuth.currentVerifiedProfile() else null
+                    _session.value = StudentSession(
+                        isRestoring = false,
+                        profile = candidateProfile,
+                        remembered = hasSession,
+                    )
+                    if (candidateProfile != null) {
+                        pushNotificationCoordinator.sessionStarted(client.userIdOrNull)
+                        fcmTokenRegistrar.registerForSignedInUser()
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 restored = false
                 throw cancelled
-            } catch (_: Exception) {
-                restored = false // Allow retry after connectivity/timeout failures.
-                _session.value = StudentSession(isRestoring = false, failure = SessionFailure.RestoreFailed)
             }
         }
     }

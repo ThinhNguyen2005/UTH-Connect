@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.giathinh.uthconnect.MainActivity
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.data.repository.LocalNotificationCache
 import com.giathinh.uthconnect.data.repository.SecureSessionStore
 import com.giathinh.uthconnect.data.repository.SupabaseRestClient
@@ -146,9 +147,12 @@ class UthFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     /** Restores a remembered session so background FCM delivery can validate its recipient. */
-    @Suppress("TooGenericExceptionCaught")
     private fun currentRecipientId(): String? = runBlocking(Dispatchers.IO) {
-        try {
+        AppErrorReporter.runReporting(
+            tag = TAG,
+            operation = "currentRecipientId",
+            onFailure = { null },
+        ) {
             if (supabaseClient.userIdOrNull == null) {
                 supabaseClient.attachSecureStore(secureSessionStore)
                 withTimeoutOrNull(SESSION_RESTORE_TIMEOUT_MS) {
@@ -156,8 +160,6 @@ class UthFirebaseMessagingService : FirebaseMessagingService() {
                 }
             }
             supabaseClient.userIdOrNull
-        } catch (_: Exception) {
-            null
         }
     }
 
