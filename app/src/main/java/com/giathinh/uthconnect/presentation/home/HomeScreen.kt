@@ -3,77 +3,42 @@ package com.giathinh.uthconnect.presentation.home
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
@@ -84,18 +49,9 @@ import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
 import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
-import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
-import com.giathinh.uthconnect.domain.model.Announcement
 import com.giathinh.uthconnect.domain.model.AnnouncementCategory
-import com.giathinh.uthconnect.domain.model.Event
-import com.giathinh.uthconnect.domain.model.EventStatus
-import com.giathinh.uthconnect.domain.model.HomeBanner
-import java.time.Instant
-import java.time.LocalDateTime
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlin.math.abs
 
 /**
  * Tab Trang chủ — cổng thông tin sinh viên: khối nhận diện nhà trường (nền `primary`),
@@ -147,7 +103,7 @@ fun HomeScreen(
     }
 }
 
-private fun LazyListScope.homeFeed(
+internal fun LazyListScope.homeFeed(
     state: HomeUiState,
     onAction: (HomeAction) -> Unit,
 ) {
@@ -185,7 +141,7 @@ private fun LazyListScope.homeFeed(
     homeAnnouncements(state = state, onAction = onAction)
 }
 
-private fun LazyListScope.homeAnnouncements(
+internal fun LazyListScope.homeAnnouncements(
     state: HomeUiState,
     onAction: (HomeAction) -> Unit,
 ) {
@@ -252,7 +208,7 @@ private fun LazyListScope.homeAnnouncements(
  * không phẳng, không mang thông tin nên không ảnh hưởng TalkBack.
  */
 @Composable
-private fun HomeHeader(
+internal fun HomeHeader(
     unreadCount: Int,
     onOpenNotifications: () -> Unit,
     modifier: Modifier = Modifier,
@@ -327,7 +283,7 @@ private fun HomeHeader(
 
 /** Ô vuông trắng mang chữ tắt trường — dấu nhận diện, không phải nút bấm được. */
 @Composable
-private fun HomeBrandMark(modifier: Modifier = Modifier) {
+internal fun HomeBrandMark(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .size(UthDimens.Size.Avatar)
@@ -349,7 +305,7 @@ private fun HomeBrandMark(modifier: Modifier = Modifier) {
  * đi kèm số chưa đọc trong `contentDescription` — trạng thái không truyền tải chỉ bằng màu.
  */
 @Composable
-private fun HomeNotificationButton(
+internal fun HomeNotificationButton(
     unreadCount: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1486,7 +1442,7 @@ private fun HomeEmpty(modifier: Modifier = Modifier) {
  * hằng cấp file cần SCREAMING_SNAKE.
  */
 @Suppress("ktlint:standard:property-naming")
-private object HomeKey {
+internal object HomeKey {
     const val Header = "home_header"
     const val Highlights = "home_highlights"
     const val Events = "home_events"
@@ -1501,14 +1457,14 @@ private object HomeKey {
 }
 
 /** Key của chip "Tất cả" — tách khỏi key item khác của `LazyRow`. */
-private const val CATEGORY_ALL_KEY = "home_category_all"
+internal const val CATEGORY_ALL_KEY = "home_category_all"
 
 /** Định dạng ngày theo locale trường: `dd/MM/yyyy`. */
-private val FEED_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+internal val FEED_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
 /** Nhãn nhóm trong `strings.xml`; prefix `home_` giữ đúng quy ước mục 8. */
 @StringRes
-private fun AnnouncementCategory.labelRes(): Int = when (this) {
+internal fun AnnouncementCategory.labelRes(): Int = when (this) {
     AnnouncementCategory.TRAINING -> R.string.home_category_training
     AnnouncementCategory.STUDENT_AFFAIRS -> R.string.home_category_student_affairs
     AnnouncementCategory.TUITION -> R.string.home_category_tuition
@@ -1516,152 +1472,9 @@ private fun AnnouncementCategory.labelRes(): Int = when (this) {
 }
 
 /** Icon đại diện khi chưa có ảnh thật; bộ `material-icons-core` đã đóng băng (mục 7). */
-private fun AnnouncementCategory.icon(): ImageVector = when (this) {
+internal fun AnnouncementCategory.icon(): ImageVector = when (this) {
     AnnouncementCategory.TRAINING -> Icons.Filled.DateRange
     AnnouncementCategory.STUDENT_AFFAIRS -> Icons.Filled.Person
     AnnouncementCategory.TUITION -> Icons.Filled.ShoppingCart
     AnnouncementCategory.YOUTH_UNION -> Icons.Filled.Star
 }
-
-private val PreviewAnnouncements = listOf(
-    Announcement(
-        id = "preview-1",
-        category = AnnouncementCategory.TRAINING,
-        title = "Kế hoạch đăng ký học phần học kỳ mới",
-        summary = "Cổng đăng ký mở từ 08:00 ngày 01/11 cho sinh viên khóa 2023 - 2025.",
-        publisher = "Phòng Đào tạo",
-        publishedAt = LocalDateTime.of(2026, 10, 29, 8, 30),
-        isUnread = true,
-    ),
-    Announcement(
-        id = "preview-2",
-        category = AnnouncementCategory.STUDENT_AFFAIRS,
-        title = "Chính sách hỗ trợ sinh viên có hoàn cảnh khó khăn",
-        summary = "Hướng dẫn nộp hồ sơ xét trợ cấp xã hội đợt 1.",
-        publisher = "Phòng CTSV",
-        publishedAt = LocalDateTime.of(2026, 10, 27, 14, 0),
-        source = "Cơ sở 1 & 2",
-    ),
-    Announcement(
-        id = "preview-3",
-        category = AnnouncementCategory.YOUTH_UNION,
-        title = "Cập nhật hoạt động sinh viên sắp diễn ra",
-        summary = "Ghi nhận điểm rèn luyện cho sinh viên tham gia Hội thao UTH.",
-        publisher = "Đoàn Trường UTH",
-        publishedAt = LocalDateTime.of(2026, 10, 24, 11, 0),
-        source = "Cộng điểm ĐRL",
-    ),
-)
-
-private val PreviewBanners = listOf(
-    HomeBanner(
-        announcement = PreviewAnnouncements.first(),
-        documentCode = "108/TB-ĐHGTVT",
-        isMandatory = true,
-    ),
-    HomeBanner(
-        announcement = PreviewAnnouncements[1],
-        documentCode = "92/TB-CTSV",
-    ),
-    HomeBanner(announcement = PreviewAnnouncements[2]),
-)
-
-private val PreviewEvents = listOf(
-    Event(
-        id = "e1",
-        title = "Hội thảo Công nghệ và AI trong Giao thông Vận tải 2026",
-        description = "Chia sẻ từ các chuyên gia đầu ngành.",
-        orgId = "org1",
-        orgName = "CLB Tin học UTH",
-        location = "Hội trường A, Tầng 3",
-        campus = "Cơ sở 1",
-        startAt = System.currentTimeMillis() + 86_400_000L,
-        endAt = System.currentTimeMillis() + 90_000_000L,
-        capacity = 150,
-        registeredCount = 45,
-        status = EventStatus.PUBLISHED,
-        points = 5,
-    ),
-    Event(
-        id = "e2",
-        title = "Giải Bóng đá Sinh viên UTH Mở rộng - Vòng Bảng",
-        description = "Các trận đấu hấp dẫn giữa các khoa.",
-        orgId = "org2",
-        orgName = "Đoàn Thanh niên - Hội Sinh viên",
-        location = "Sân bóng đá mini",
-        campus = "Cơ sở 2",
-        startAt = System.currentTimeMillis() + 172_800_000L,
-        endAt = System.currentTimeMillis() + 180_000_000L,
-        capacity = 300,
-        registeredCount = 280,
-        status = EventStatus.PUBLISHED,
-        points = 8,
-    ),
-)
-
-@Composable
-private fun HomeStatePreview(state: HomeUiState, darkTheme: Boolean = false) = UthPreview(darkTheme = darkTheme) { HomeScreen(uiState = state, onAction = {}) }
-
-@Preview(name = "content light", showBackground = true)
-@Composable
-private fun HomeContentPreview() = HomeStatePreview(
-    HomeUiState(
-        isLoading = false,
-        banners = PreviewBanners,
-        announcements = PreviewAnnouncements,
-        events = PreviewEvents,
-    ),
-)
-
-@Preview(name = "content dark", showBackground = true)
-@Composable
-private fun HomeContentDarkPreview() = HomeStatePreview(
-    HomeUiState(
-        isLoading = false,
-        banners = PreviewBanners,
-        announcements = PreviewAnnouncements,
-        events = PreviewEvents,
-    ),
-    darkTheme = true,
-)
-
-@Preview(name = "loading light", showBackground = true)
-@Composable
-private fun HomeLoadingPreview() = HomeStatePreview(HomeUiState(isLoading = true))
-
-@Preview(name = "loading dark", showBackground = true)
-@Composable
-private fun HomeLoadingDarkPreview() = HomeStatePreview(HomeUiState(isLoading = true), darkTheme = true)
-
-@Preview(name = "error light", showBackground = true)
-@Composable
-private fun HomeErrorPreview() = HomeStatePreview(
-    HomeUiState(isLoading = false, failure = HomeFailure.LoadFailed),
-)
-
-@Preview(name = "error dark", showBackground = true)
-@Composable
-private fun HomeErrorDarkPreview() = HomeStatePreview(
-    HomeUiState(isLoading = false, failure = HomeFailure.LoadFailed),
-    darkTheme = true,
-)
-
-@Preview(name = "empty light", showBackground = true)
-@Composable
-private fun HomeEmptyPreview() = HomeStatePreview(HomeUiState(isLoading = false))
-
-@Preview(name = "empty dark", showBackground = true)
-@Composable
-private fun HomeEmptyDarkPreview() = HomeStatePreview(HomeUiState(isLoading = false), darkTheme = true)
-
-/** Font scale 130 % — kiểm tra layout không tràn/cắt chữ (`docs/Design-system.md` mục 8). */
-@Preview(name = "content fontScale 130%", showBackground = true, fontScale = 1.3f)
-@Composable
-private fun HomeContentFontScalePreview() = HomeStatePreview(
-    HomeUiState(
-        isLoading = false,
-        banners = PreviewBanners,
-        announcements = PreviewAnnouncements,
-        events = PreviewEvents,
-    ),
-)

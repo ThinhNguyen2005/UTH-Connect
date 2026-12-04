@@ -26,6 +26,11 @@ val supabasePublishableKey = providers.gradleProperty("supabasePublishableKey").
  * Google ID token. It is a public identifier, not a secret, so it can live in BuildConfig.
  */
 val googleWebClientId = providers.gradleProperty("googleWebClientId").orElse("").get()
+val webBaseUrl = providers.gradleProperty("webBaseUrl")
+    .orElse("https://uth-connect-web.vercel.app").get().trimEnd('/')
+require(webBaseUrl.matches(Regex("https://[A-Za-z0-9.-]+(?::[0-9]+)?"))) {
+    "Supply -PwebBaseUrl as a trusted HTTPS origin"
+}
 require(useSupabase) { "UTH Connect requires Supabase" }
 if (useSupabase) {
     require(supabaseUrl.startsWith("https://") && supabasePublishableKey.startsWith("sb_publishable_")) {
@@ -54,6 +59,7 @@ android {
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${supabasePublishableKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
 
+        buildConfigField("String", "WEB_BASE_URL", "\"$webBaseUrl\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -103,8 +109,6 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     // Supabase Auth SDK + Google Credential Manager.
-    // Declared unconditionally: the source set is shared, so SupabaseGoogleExchange must
-    // compile even in mock/Firebase builds. Runtime use is gated by BuildConfig.USE_SUPABASE.
     implementation(platform(libs.supabase.bom))
     implementation(libs.supabase.auth)
     implementation(libs.ktor.client.okhttp)
@@ -120,9 +124,6 @@ dependencies {
 
     // Firebase
     implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.auth)
-    implementation(libs.firebase.firestore)
-    implementation(libs.firebase.storage)
     implementation(libs.firebase.messaging)
     implementation(libs.firebase.crashlytics)
     implementation(libs.firebase.config)

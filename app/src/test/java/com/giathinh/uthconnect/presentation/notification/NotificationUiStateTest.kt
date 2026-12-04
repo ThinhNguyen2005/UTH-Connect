@@ -4,6 +4,7 @@ import com.giathinh.uthconnect.domain.model.NotificationAudience
 import com.giathinh.uthconnect.domain.model.NotificationCategory
 import com.giathinh.uthconnect.domain.model.PostNotification
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -101,6 +102,17 @@ class NotificationUiStateTest {
 
         assertEquals(1, state.totalUnreadCount)
         assertTrue(state.previousNotifications.all { it.id in setOf(academic.id, event.id) })
+    }
+
+    @Test
+    fun `incident notification can open source without target id while event and housing require target id`() {
+        assertTrue(system.copy(targetType = "INCIDENT", targetId = null).canOpenSource())
+        assertTrue(event.copy(targetType = "EVENT", targetId = "evt-1").canOpenSource())
+        assertTrue(system.copy(targetType = "HOUSING", targetId = "house-1").canOpenSource())
+        assertFalse(event.copy(targetType = "EVENT", targetId = " ").canOpenSource())
+        assertFalse(system.copy(targetType = "HOUSING", targetId = null).canOpenSource())
+        assertFalse(system.copy(targetType = "SYSTEM", targetId = "sys-1").canOpenSource())
+        assertFalse(system.copy(targetType = null, targetId = "any-1").canOpenSource())
     }
 
     private fun notification(id: String, category: NotificationCategory) = PostNotification(

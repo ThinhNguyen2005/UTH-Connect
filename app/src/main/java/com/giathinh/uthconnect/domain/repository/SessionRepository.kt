@@ -7,6 +7,14 @@ interface SessionRepository {
     val session: StateFlow<StudentSession>
     suspend fun restore()
     suspend fun start(profile: StudentProfile, remember: Boolean)
+    suspend fun completePendingSession(
+        remember: Boolean,
+    ): Result<StudentProfile> = Result.failure(UnsupportedOperationException("Not implemented"))
+
+    suspend fun verifyEmailOtp(
+        email: String,
+        otp: String,
+    ): Result<EmailOtpVerificationResult> = Result.failure(UnsupportedOperationException("Not implemented"))
     suspend fun updateProfile(profile: StudentProfile)
 
     /** Only invoke after Android BiometricPrompt returned successful authentication. */

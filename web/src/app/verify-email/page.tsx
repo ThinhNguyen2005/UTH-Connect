@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { invalidIdentifierMessage, normalizeAndValidateUthIdentifier } from "@/utils/uth-auth";
 
 export default function VerifyEmailPage() {
   const [email, setEmail] = useState("");
@@ -38,23 +39,17 @@ export default function VerifyEmailPage() {
   const handleResend = async () => {
     if (left > 0 || isResending) return;
 
-    const cleanEmail = email.trim();
-    if (!cleanEmail) {
-      setErrorMessage("Vui lòng nhập email trường hoặc MSSV để gửi liên kết xác thực.");
+    const targetEmail = normalizeAndValidateUthIdentifier(email);
+    if (!targetEmail) {
+      setErrorMessage(invalidIdentifierMessage);
       return;
     }
-
-    const targetEmail = cleanEmail.includes("@") ? cleanEmail : `${cleanEmail}@ut.edu.vn`;
 
     setIsResending(true);
     setErrorMessage(null);
 
     try {
-      const origin =
-        typeof window !== "undefined"
-          ? window.location.origin
-          : "https://uth-connect-web-git-main-nguyenthinhk52005-5982.vercel.app";
-
+      const origin = window.location.origin;
       const { error } = await supabaseBrowserClient.auth.resend({
         type: "signup",
         email: targetEmail,
@@ -63,7 +58,11 @@ export default function VerifyEmailPage() {
         },
       });
       if (error) {
-        setErrorMessage(error.message || "Không thể gửi email xác thực. Vui lòng thử lại.");
+        setErrorMessage(
+          error.status === 429 || error.message.toLowerCase().includes("rate limit")
+            ? "Bạn đã gửi quá nhiều yêu cầu. Vui lòng đợi ít phút rồi thử lại."
+            : error.message || "Không thể gửi email xác thực. Vui lòng thử lại."
+        );
       } else {
         setEmail(targetEmail);
         // Each retry costs a little more patience than the last
@@ -104,23 +103,23 @@ export default function VerifyEmailPage() {
 
         {sends > 0 ? (
           <>
-            <h1 className="text-lg font-semibold text-neutral-900">Check your inbox</h1>
+            <h1 className="text-lg font-semibold text-neutral-900">Kiểm tra hộp thư của bạn</h1>
             <p className="mt-1.5 text-sm leading-relaxed text-neutral-500">
-              We sent a verification link to{" "}
+              Chúng tôi đã gửi liên kết và mã xác thực 6 chữ số tới{" "}
               <span className="font-medium text-neutral-900">{email}</span>
               <Link
                 href="/register"
                 className="ml-1 text-neutral-500 underline underline-offset-4 hover:text-neutral-900"
               >
-                change
+                đổi email
               </Link>
             </p>
           </>
         ) : (
           <>
-            <h1 className="text-lg font-semibold text-neutral-900">Verify your email</h1>
+            <h1 className="text-lg font-semibold text-neutral-900">Xác thực email sinh viên</h1>
             <p className="mt-1.5 text-sm leading-relaxed text-neutral-500">
-              Enter your student email or Student ID to receive a verification link.
+              Nhập email sinh viên (.edu.vn) để nhận mã OTP và liên kết xác thực.
             </p>
             <div className="mt-4 text-left">
               <input
@@ -130,9 +129,9 @@ export default function VerifyEmailPage() {
                   setEmail(e.target.value);
                   setErrorMessage(null);
                 }}
-                placeholder="you@ut.edu.vn or 2151050000"
-                aria-label="Student email or Student ID"
-                className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none ring-neutral-900/10 focus:border-neutral-900 focus:ring-4 transition"
+                placeholder="sinhvien@ut.edu.vn"
+                aria-label="Email sinh viên (.edu.vn)"
+                className="w-full rounded-lg border border-neutral-200 px-3.5 py-2.5 text-sm outline-none ring-neutral-900/10 focus:border-neutral-900 focus:ring-4 transition"
               />
             </div>
           </>
@@ -162,7 +161,7 @@ export default function VerifyEmailPage() {
             >
               <path d="m5 12.5 4.25 4.25L19 7" />
             </svg>
-            <span>The link signs you in once, then stops working.</span>
+            <span>Bạn có thể nhập trực tiếp mã OTP 6 chữ số hoặc nhấn vào liên kết trong email.</span>
           </li>
           <li className="flex items-start gap-2">
             <svg
@@ -177,7 +176,7 @@ export default function VerifyEmailPage() {
             >
               <path d="m5 12.5 4.25 4.25L19 7" />
             </svg>
-            <span>It expires 60 minutes after it was sent.</span>
+            <span>Mã và liên kết có hiệu lực trong 60 phút, dùng một lần.</span>
           </li>
           <li className="flex items-start gap-2">
             <svg
@@ -192,9 +191,18 @@ export default function VerifyEmailPage() {
             >
               <path d="m5 12.5 4.25 4.25L19 7" />
             </svg>
-            <span>You can close this tab — we will pick up where you left off.</span>
+            <span>Kiểm tra cả thư mục Spam / Junk nếu chưa thấy email đến.</span>
           </li>
         </ul>
+
+        {email.trim() && (
+          <Link
+            href={`/verify-otp?email=${encodeURIComponent(email.trim())}`}
+            className="mt-5 inline-flex w-full items-center justify-center rounded-lg bg-neutral-900 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-800"
+          >
+            Nhập mã xác thực 6 chữ số
+          </Link>
+        )}
 
         {/* Resend Button */}
         <button
@@ -202,19 +210,19 @@ export default function VerifyEmailPage() {
           type="button"
           onClick={handleResend}
           disabled={isLocked}
-          className={`mt-6 w-full rounded-xl border border-neutral-200 py-2.5 text-sm font-medium transition ${
+          className={`mt-3 w-full rounded-lg border border-neutral-200 py-2.5 text-sm font-medium transition ${
             isLocked
               ? "cursor-not-allowed text-neutral-400"
               : "text-neutral-700 hover:bg-neutral-50 active:scale-[0.99]"
           }`}
         >
           {isResending
-            ? "Sending..."
+            ? "Đang gửi..."
             : left > 0
-            ? `Resend email in ${left}s`
+            ? `Gửi lại email sau ${left}s`
             : sends > 0
-            ? "Resend email"
-            : "Send verification email"}
+            ? "Gửi lại email xác thực"
+            : "Gửi email xác thực"}
         </button>
 
         {/* Sent Counter Note */}

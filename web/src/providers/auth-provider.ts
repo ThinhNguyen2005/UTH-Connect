@@ -1,5 +1,14 @@
 import { AuthProvider } from "@refinedev/core";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import {
+  hasVerifiedStudentId,
+  invalidIdentifierMessage,
+  isUniversityEmail,
+  normalizeAndValidateUthIdentifier,
+  profileUnavailableMessage,
+  verificationPath,
+  verificationRetryPath,
+} from "@/utils/uth-auth";
 
 export type AppUserRole = "admin" | "lecturer" | "organizer" | "student";
 
@@ -11,6 +20,35 @@ export interface AppUserIdentity {
   role: AppUserRole;
   studentId?: string | null;
   studentIdVerified?: boolean;
+}
+
+async function loadLiveProfile(userId: string) {
+  const { data, error } = await supabaseBrowserClient.from("profiles")
+    .select("display_name, avatar_url, role, student_id, student_id_verified")
+    .eq("id", userId).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+async function getUniversitySession() {
+  const { data: { user }, error } = await supabaseBrowserClient.auth.getUser();
+  if (error || !user) return null;
+  const profile = await loadLiveProfile(user.id).catch(() => null);
+  if (!isUniversityEmail(user.email) && profile?.role !== "admin") return null;
+  return { user, profile };
+}
+
+function normalizeLoginIdentifier(value: string): string | null {
+  const trimmed = value.trim().toLowerCase();
+  if (!trimmed) return null;
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+    return trimmed;
+  }
+  return normalizeAndValidateUthIdentifier(trimmed);
+}
+
+function liveRole(role: string | undefined): AppUserRole {
+  return role === "admin" || role === "organizer" || role === "lecturer" ? role : "student";
 }
 
 export const authProvider: AuthProvider = {
@@ -48,9 +86,9 @@ export const authProvider: AuthProvider = {
         };
       }
 
-      let normalizedEmail = email.trim();
-      if (!normalizedEmail.includes("@")) {
-        normalizedEmail = `${normalizedEmail}@ut.edu.vn`;
+      const normalizedEmail = normalizeLoginIdentifier(email);
+      if (!normalizedEmail) {
+        return { success: false, error: { name: "ValidationError", message: invalidIdentifierMessage } };
       }
 
       const { data, error } = await supabaseBrowserClient.auth.signInWithPassword({
@@ -60,25 +98,43 @@ export const authProvider: AuthProvider = {
 
       if (error) {
         let msg = error.message;
+        let errorName = "AuthError";
         if (error.message.includes("Invalid login credentials")) {
           msg = "Tài khoản hoặc mật khẩu không chính xác.";
         } else if (error.message.includes("Email not confirmed")) {
-          msg = "Tài khoản chưa được xác nhận email.";
+          msg = "Tài khoản chưa được xác nhận email. Vui lòng nhập mã xác thực đã gửi về hộp thư.";
+          errorName = "EmailNotConfirmedError";
+        } else if (error.status === 429 || error.message.toLowerCase().includes("rate limit")) {
+          msg = "Bạn đã thao tác quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.";
         }
         return {
           success: false,
+          redirectTo: errorName === "EmailNotConfirmedError"
+            ? `/verify-otp?email=${encodeURIComponent(normalizedEmail)}`
+            : undefined,
           error: {
-            name: "AuthError",
+            name: errorName,
             message: msg,
           },
         };
       }
 
       if (data?.user) {
-        const role = data.user.app_metadata?.role;
+        const profile = await loadLiveProfile(data.user.id);
+        const role = liveRole(profile?.role);
+        if (!isUniversityEmail(data.user.email) && role !== "admin") {
+          await supabaseBrowserClient.auth.signOut({ scope: "local" });
+          return {
+            success: false,
+            error: {
+              name: "DomainRestrictionError",
+              message: invalidIdentifierMessage,
+            },
+          };
+        }
         return {
           success: true,
-          redirectTo: role === "admin" ? "/admin" : "/",
+          redirectTo: role === "admin" ? "/admin" : (hasVerifiedStudentId(profile) ? "/" : verificationPath),
         };
       }
     } catch (error: any) {
@@ -120,16 +176,30 @@ export const authProvider: AuthProvider = {
         };
       }
 
-      let normalizedEmail = email.trim();
-      if (!normalizedEmail.includes("@")) {
-        normalizedEmail = `${normalizedEmail}@ut.edu.vn`;
+      const cleanEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+      if (!isUniversityEmail(cleanEmail)) {
+        return {
+          success: false,
+          error: {
+            name: "ValidationError",
+            message: "Vui lòng nhập email sinh viên có đuôi .edu.vn hợp lệ.",
+          },
+        };
+      }
+      const normalizedEmail = cleanEmail;
+
+      const cleanStudentId = typeof studentId === "string" ? studentId.trim() : "";
+      if (cleanStudentId && !/^[0-9]{8,12}$/.test(cleanStudentId)) {
+        return {
+          success: false,
+          error: {
+            name: "ValidationError",
+            message: "Mã số sinh viên (MSSV) phải gồm 8–12 chữ số.",
+          },
+        };
       }
 
-      const derivedStudentId =
-        studentId?.trim() ||
-        (normalizedEmail.endsWith("@ut.edu.vn")
-          ? normalizedEmail.replace("@ut.edu.vn", "")
-          : null);
+      const derivedStudentId = cleanStudentId || null;
 
       const { data, error } = await supabaseBrowserClient.auth.signUp({
         email: normalizedEmail,
@@ -154,9 +224,13 @@ export const authProvider: AuthProvider = {
       if (error) {
         let msg = error.message;
         if (error.message.includes("User already registered")) {
-          msg = "Email hoặc MSSV này đã được đăng ký tài khoản.";
+          msg = "Email này đã được đăng ký tài khoản.";
         } else if (error.message.includes("Password should be at least")) {
           msg = "Mật khẩu phải có tối thiểu 6 ký tự.";
+        } else if (error.status === 429 || error.message.toLowerCase().includes("rate limit")) {
+          msg = "Bạn đã gửi quá nhiều yêu cầu xác thực. Vui lòng đợi ít phút rồi thử lại.";
+        } else if (error.message.includes("DOMAIN_RESTRICTION")) {
+          msg = "Chỉ chấp nhận địa chỉ email thuộc hệ thống giáo dục .edu.vn.";
         }
         return {
           success: false,
@@ -167,16 +241,30 @@ export const authProvider: AuthProvider = {
         };
       }
 
-      if (data?.session) {
+      if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
         return {
-          success: true,
-          redirectTo: "/",
+          success: false,
+          error: {
+            name: "RegisterError",
+            message: "Email này đã được đăng ký. Vui lòng đăng nhập hoặc chọn Quên mật khẩu.",
+          },
         };
+      }
+
+      if (data?.session) {
+        let redirectTo = verificationPath;
+        try {
+          const profile = await loadLiveProfile(data.session.user.id);
+          if (hasVerifiedStudentId(profile)) redirectTo = "/";
+        } catch {
+          redirectTo = verificationRetryPath;
+        }
+        return { success: true, redirectTo };
       }
 
       return {
         success: true,
-        redirectTo: `/verify-email?email=${encodeURIComponent(normalizedEmail)}&sent=1`,
+        redirectTo: `/verify-otp?email=${encodeURIComponent(normalizedEmail)}&sent=1`,
       };
     } catch (err: any) {
       return {
@@ -200,9 +288,7 @@ export const authProvider: AuthProvider = {
 
   check: async () => {
     try {
-      const { data } = await supabaseBrowserClient.auth.getSession();
-      const session = data?.session;
-
+      const session = await getUniversitySession();
       if (!session) {
         return {
           authenticated: false,
@@ -210,12 +296,15 @@ export const authProvider: AuthProvider = {
           redirectTo: "/login",
         };
       }
+      if (session.profile?.role !== "admin" && !hasVerifiedStudentId(session.profile)) {
+        return { authenticated: false, redirectTo: verificationPath };
+      }
       return { authenticated: true };
     } catch {
       return {
         authenticated: false,
-        logout: true,
-        redirectTo: "/login",
+        redirectTo: verificationRetryPath,
+        error: new Error(profileUnavailableMessage),
       };
     }
   },
@@ -232,36 +321,17 @@ export const authProvider: AuthProvider = {
   },
 
   getPermissions: async (): Promise<AppUserRole | null> => {
-    const { data } = await supabaseBrowserClient.auth.getSession();
-    const session = data?.session;
-    if (!session?.user) return null;
-
-    const appRole = session.user.app_metadata?.role as AppUserRole | undefined;
-    if (appRole) return appRole;
-
-    const { data: profile } = await supabaseBrowserClient
-      .from("profiles")
-      .select("role")
-      .eq("id", session.user.id)
-      .maybeSingle();
-
-    return (profile?.role as AppUserRole) || "student";
+    const session = await getUniversitySession();
+    if (!session) return null;
+    if (session.profile?.role !== "admin" && !hasVerifiedStudentId(session.profile)) return null;
+    return liveRole(session.profile?.role);
   },
 
   getIdentity: async (): Promise<AppUserIdentity | null> => {
-    const { data } = await supabaseBrowserClient.auth.getSession();
-    const session = data?.session;
-    if (!session?.user) return null;
-
-    const user = session.user;
-    const appRole = user.app_metadata?.role as AppUserRole | undefined;
-
-    const { data: profile } = await supabaseBrowserClient
-      .from("profiles")
-      .select("display_name, avatar_url, role, student_id, student_id_verified")
-      .eq("id", user.id)
-      .maybeSingle();
-
+    const session = await getUniversitySession();
+    if (!session) return null;
+    const { user, profile } = session;
+    if (profile?.role !== "admin" && !hasVerifiedStudentId(profile)) return null;
     return {
       id: user.id,
       email: user.email || "",
@@ -275,7 +345,7 @@ export const authProvider: AuthProvider = {
         profile?.avatar_url ||
         user.user_metadata?.avatar_url ||
         user.user_metadata?.picture,
-      role: appRole || (profile?.role as AppUserRole) || "student",
+      role: liveRole(profile?.role),
       studentId: profile?.student_id ?? null,
       studentIdVerified: Boolean(profile?.student_id_verified),
     };

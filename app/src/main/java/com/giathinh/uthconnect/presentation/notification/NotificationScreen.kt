@@ -681,16 +681,21 @@ private fun NotificationExpandedContent(
             Text(stringResource(R.string.notification_open_attachment))
         }
     }
-    val targetId = item.targetId
     val targetType = item.targetType
-    if (!targetId.isNullOrBlank() && (targetType == "EVENT" || targetType == "HOUSING")) {
-        TextButton(onClick = { onOpenSource(targetType, targetId) }) {
+    if (item.canOpenSource() && targetType != null) {
+        TextButton(onClick = { onOpenSource(targetType, item.targetId.orEmpty()) }) {
             Text(stringResource(R.string.notification_open_source))
         }
     }
     TextButton(onClick = onDelete) {
         Text(stringResource(R.string.notification_delete), color = MaterialTheme.colorScheme.error)
     }
+}
+
+internal fun PostNotification.canOpenSource(): Boolean = when (targetType) {
+    "INCIDENT" -> true
+    "EVENT", "HOUSING" -> !targetId.isNullOrBlank()
+    else -> false
 }
 
 @Composable

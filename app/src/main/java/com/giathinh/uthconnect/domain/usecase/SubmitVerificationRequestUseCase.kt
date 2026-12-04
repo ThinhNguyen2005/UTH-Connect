@@ -1,10 +1,15 @@
 package com.giathinh.uthconnect.domain.usecase
 
 import com.giathinh.uthconnect.domain.repository.AuthRepository
+import com.giathinh.uthconnect.domain.repository.VerificationStatus
+import com.giathinh.uthconnect.domain.validation.LoginValidator
 import javax.inject.Inject
 
 sealed interface SubmitVerificationOutcome {
-    data class Success(val requestId: String) : SubmitVerificationOutcome
+    data class Success(
+        val requestId: String,
+        val status: VerificationStatus = VerificationStatus.PENDING,
+    ) : SubmitVerificationOutcome
     data class InvalidStudentId(val message: String) : SubmitVerificationOutcome
     data object AlreadyVerified : SubmitVerificationOutcome
     data object AlreadyTaken : SubmitVerificationOutcome
@@ -14,15 +19,17 @@ sealed interface SubmitVerificationOutcome {
 class SubmitVerificationRequestUseCase @Inject constructor(
     private val authRepository: AuthRepository,
 ) {
+    private val validator = LoginValidator()
+
     suspend operator fun invoke(rawStudentId: String): SubmitVerificationOutcome {
         val studentId = rawStudentId.trim()
-        if (studentId.length !in 5..32) {
-            return SubmitVerificationOutcome.InvalidStudentId("Mã số sinh viên phải có từ 5 đến 32 ký tự")
+        if (!validator.isValidStudentId(studentId)) {
+            return SubmitVerificationOutcome.InvalidStudentId("Mã số sinh viên phải gồm 8 đến 12 chữ số")
         }
 
         return authRepository.submitVerificationRequest(studentId).fold(
             onSuccess = { result ->
-                SubmitVerificationOutcome.Success(result.requestId)
+                SubmitVerificationOutcome.Success(result.requestId, result.status)
             },
             onFailure = { error ->
                 val msg = error.message.orEmpty()

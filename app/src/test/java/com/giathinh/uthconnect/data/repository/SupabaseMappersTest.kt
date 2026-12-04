@@ -271,6 +271,91 @@ class SupabaseMappersTest {
         assertEquals("33333333-3333-4333-8333-333333333333", urlEncode(validId))
     }
 
+    @Test fun incidentNotificationsMapTargetTypeToIncident() {
+        for (type in listOf(
+            "INCIDENT_SUBMITTED",
+            "INCIDENT_STATUS_UPDATED",
+            "INCIDENT_RESOLVED",
+            "INCIDENT_REJECTED",
+        )) {
+            val mapped = objectFromJson(
+                """
+                {
+                  "id":"44444444-4444-4444-8444-444444444444",
+                  "recipient_id":"11111111-1111-4111-8111-111111111111",
+                  "title":"Cập nhật báo cáo sự cố",
+                  "content":"Phiếu INC-2026-000001 đã được tiếp nhận.",
+                  "type":"$type",
+                  "created_at":"2026-12-03T04:00:00Z"
+                }
+            """,
+            ).toUniversityNotification()
+            assertEquals("INCIDENT", mapped.targetType)
+            assertNull(mapped.targetId)
+        }
+    }
+
+    @Test fun dispatcherSyncedIncidentInboxPreservesIncidentTargetType() {
+        val sourceId = "44444444-4444-4444-8444-444444444444"
+        val inboxId = "55555555-5555-4555-8555-555555555555"
+        val userId = "11111111-1111-4111-8111-111111111111"
+        val source = objectFromJson(
+            """
+            {
+              "id":"$sourceId",
+              "recipient_id":"$userId",
+              "title":"Cập nhật báo cáo sự cố",
+              "content":"Phiếu INC-2026-000001 đã được khắc phục.",
+              "type":"INCIDENT_RESOLVED",
+              "created_at":"2026-12-03T04:00:00Z"
+            }
+        """,
+        ).toUniversityNotification()
+        val dispatcherInbox = objectFromJson(
+            """
+            {
+              "id":"$inboxId",
+              "recipient_id":"$userId",
+              "title":"Cập nhật báo cáo sự cố",
+              "summary":"",
+              "content":"Phiếu INC-2026-000001 đã được khắc phục.",
+              "category":"GENERAL",
+              "author":"UTH Connect",
+              "published_at":"2026-12-03T04:00:01Z",
+              "target_type":"SYSTEM",
+              "target_id":"$sourceId",
+              "read_at":null,
+              "source_table":"notifications",
+              "source_id":"$sourceId"
+            }
+        """,
+        ).toInboxNotification()
+
+        val merged = source.mergeWithInbox(dispatcherInbox)
+        assertEquals(inboxId, merged.id)
+        assertEquals("notification_inbox", merged.sourceTable)
+        assertEquals("INCIDENT", merged.targetType)
+        assertNull(merged.targetId)
+
+        for (nonIncidentType in listOf("SYSTEM", "HOUSING_APPROVED", "EVENT_REMINDER")) {
+            val nonIncidentSource = objectFromJson(
+                """
+                {
+                  "id":"$sourceId",
+                  "recipient_id":"$userId",
+                  "title":"Thông báo",
+                  "content":"Nội dung thông báo.",
+                  "type":"$nonIncidentType",
+                  "created_at":"2026-12-03T04:00:00Z"
+                }
+            """,
+            ).toUniversityNotification()
+            val nonIncidentMerged = nonIncidentSource.mergeWithInbox(dispatcherInbox)
+            assertEquals("SYSTEM", nonIncidentMerged.targetType)
+            assertEquals(sourceId, nonIncidentMerged.targetId)
+        }
+    }
+
     /**
      * Parses a JSON string literal into a [JsonObject] instance.
      */

@@ -42,7 +42,7 @@ data class AuthUiState(
     val forgotEmail: String = "",
     val isSendingForgot: Boolean = false,
     val forgotSuccessNotice: Boolean = false,
-    val forgotError: String? = null,
+    val forgotError: AuthMessage? = null,
     val forgotCooldownSeconds: Int = 0,
     /** Google button only appears when the Supabase backend and a Web client ID are configured. */
     val googleSignInAvailable: Boolean = false,
@@ -52,11 +52,14 @@ data class AuthUiState(
     val verificationStudentId: String = "",
     val isSubmittingVerification: Boolean = false,
     val verificationStatus: VerificationStatus? = null,
-    val verificationNotice: String? = null,
+    val verificationNotice: AuthMessage? = null,
+    val isSwitchingAccount: Boolean = false,
     /** Selected display language ([LANGUAGE_CODE_VIETNAMESE] or [LANGUAGE_CODE_ENGLISH]). */
     val selectedLanguage: String = LANGUAGE_CODE_VIETNAMESE,
     /** Active step in the identifier-first auth flow. */
     val screenStep: AuthScreenStep = AuthScreenStep.Password,
+    /** First-time setup student ID (optional). */
+    val newStudentId: String = "",
     /** First-time setup student name. */
     val newStudentName: String = "",
     /** First-time setup faculty/major. */
@@ -69,13 +72,17 @@ data class AuthUiState(
     val verifyEmailCooldownSeconds: Int = 0,
     val verifyEmailSent: Boolean = false,
     val isSendingVerifyEmail: Boolean = false,
+    val verifyOtp: String = "",
+    val isVerifyingOtp: Boolean = false,
+    val verifyOtpError: AuthMessage? = null,
     /** Reset password fields */
     val resetOtp: String = "",
     val resetNewPassword: String = "",
     val resetConfirmPassword: String = "",
     val resetPasswordVisible: Boolean = false,
     val isResettingPassword: Boolean = false,
-    val resetPasswordError: String? = null,
+    val resetPasswordError: AuthMessage? = null,
+    val isVerifyingAuthLink: Boolean = false,
     val resetSuccessNotice: Boolean = false,
     val recoveryAccessToken: String? = null,
     val showManualOtpField: Boolean = false,
@@ -84,7 +91,7 @@ data class AuthUiState(
 /** One-off notification (not a navigation command; the signed-in gate is state driven). */
 sealed interface AuthEvent {
     data object InvalidCredentials : AuthEvent
-    data class GeneralMessage(val message: String) : AuthEvent
+    data class GeneralMessage(val message: AuthMessage) : AuthEvent
 
     /**
      * Người dùng vừa chọn ngôn ngữ khác trên pill VI/EN. Không có thông điệp snackbar:
