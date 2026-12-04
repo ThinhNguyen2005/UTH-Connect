@@ -42,6 +42,11 @@ private const val DEFAULT_REQUEST_TIMEOUT_MS = 15_000L
 class SupabaseRestClient @Inject constructor() {
     private val json = Json { ignoreUnknownKeys = true }
     private val httpClient = HttpClient(OkHttp) {
+        engine {
+            config {
+                addInterceptor { chain -> chain.proceed(chain.request().preventReelToggleReplay()) }
+            }
+        }
         expectSuccess = false
         install(HttpTimeout)
     }
