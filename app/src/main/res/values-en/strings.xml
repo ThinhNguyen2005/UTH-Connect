@@ -10,7 +10,7 @@
     <string name="common_retry">Retry</string>
     <string name="common_meta_separator">•</string>
     <string name="tab_home">Home</string>
-    <string name="tab_schedule">Event schedule</string>
+    <string name="tab_schedule">Events</string>
     <string name="tab_scanner">Scan QR</string>
     <string name="tab_utilities">Utilities</string>
     <string name="tab_profile">Me</string>
@@ -44,6 +44,7 @@
     <string name="tickets_status_valid">Valid</string>
     <string name="tickets_status_checked_in">Checked in</string>
     <string name="tickets_status_cancelled">Cancelled</string>
+    <string name="tickets_status_expired">Expired</string>
     <string name="tickets_qr_title">Ticket details</string>
     <string name="tickets_detail_time">Time</string>
     <string name="tickets_detail_seat">Seat</string>
@@ -138,7 +139,7 @@
 
     <!-- Utilities -->
     <string name="utilities_title">Utilities Center</string>
-    <string name="utilities_subtitle">Tuition lookup, training points, UTH campuses and settings.</string>
+    <string name="utilities_subtitle">UTH campuses, campus services, student utilities and settings.</string>
     <string name="utilities_grid_tuition">Tuition lookup</string>
     <string name="utilities_grid_tuition_desc">Payment status &amp; guide</string>
     <string name="utilities_grid_training_point">Training points</string>
@@ -502,6 +503,7 @@
     <string name="auth_verified_demo_badge">Verified UTH Student</string>
     <string name="auth_unverified_badge">Not UTH verified</string>
     <string name="auth_organizer_demo_badge">Event Organizer</string>
+    <string name="auth_admin_badge">Administrator</string>
     <string name="auth_logout_retry">Retry</string>
     <string name="auth_recovery_email_verified_title">✓ Email link verified successfully</string>
     <string name="auth_recovery_email_verified_desc">Valid recovery session. Please create a new password for your account.</string>

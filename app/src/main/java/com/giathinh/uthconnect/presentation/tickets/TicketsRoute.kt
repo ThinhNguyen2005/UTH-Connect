@@ -36,6 +36,7 @@ fun TicketsRoute(
     TicketsScreen(
         uiState = state,
         onAction = viewModel::onAction,
+        onBack = { navController.popBackStack() },
     )
 }
 

@@ -51,6 +51,11 @@ class CheckInUseCaseTest {
         assertEquals(CheckInResult.FORBIDDEN, checkIn(TicketQrPayload.create("ticket-sports", 1L)))
     }
 
+    @Test fun `quản trị viên có quyền check-in`() = runBlocking {
+        session.session.value = StudentSession(isRestoring = false, profile = profile.copy(role = UserRole.ADMIN))
+        assertEquals(CheckInResult.SUCCESS, checkIn(TicketQrPayload.create("ticket-sports", 1L)))
+    }
+
     private class FakeSession : SessionRepository {
         override val session = MutableStateFlow(StudentSession(isRestoring = false, profile = profile))
         override suspend fun restore() = Unit

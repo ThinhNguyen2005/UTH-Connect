@@ -4,6 +4,7 @@ import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.model.Ticket
 import com.giathinh.uthconnect.domain.model.TicketStatus
+import com.giathinh.uthconnect.domain.model.UserRole
 import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.StudentSession
 import com.giathinh.uthconnect.domain.repository.TicketCheckInOutcome
@@ -91,11 +92,20 @@ class TicketsViewModelTest {
     fun `hồ sơ đã đăng nhập - tên sinh viên vào state để màn chi tiết vé in kèm MSSV`() {
         val viewModel = viewModel(FakeTicketRepository(Result.success(tickets)))
         assertEquals("Sinh viên", viewModel.uiState.value.studentName)
+        assertFalse(viewModel.uiState.value.isOrganizer)
     }
 
-    private fun viewModel(repository: FakeTicketRepository) = TicketsViewModel(
+    @Test
+    fun `vai trò admin và ban tổ chức đều mở được soát vé`() {
+        val adminViewModel = viewModel(FakeTicketRepository(Result.success(tickets)), UserRole.ADMIN)
+        val organizerViewModel = viewModel(FakeTicketRepository(Result.success(tickets)), UserRole.ORGANIZER)
+        assertTrue(adminViewModel.uiState.value.isOrganizer)
+        assertTrue(organizerViewModel.uiState.value.isOrganizer)
+    }
+
+    private fun viewModel(repository: FakeTicketRepository, role: UserRole = UserRole.STUDENT) = TicketsViewModel(
         GetTicketsUseCase(repository),
-        GetProfileUseCase(FakeSessionRepository()),
+        GetProfileUseCase(FakeSessionRepository(role)),
         repository,
     )
 
@@ -108,9 +118,12 @@ class TicketsViewModelTest {
         override suspend fun checkIn(identifier: String, organizerId: String): Result<TicketCheckInOutcome> = Result.success(TicketCheckInOutcome.NOT_REGISTERED)
     }
 
-    private class FakeSessionRepository : SessionRepository {
+    private class FakeSessionRepository(role: UserRole = UserRole.STUDENT) : SessionRepository {
         override val session: StateFlow<StudentSession> = MutableStateFlow(
-            StudentSession(isRestoring = false, profile = StudentProfile(STUDENT_ID, "s@uth.edu.vn", "Sinh viên", "CN23A", "CNTT", "CNTT")),
+            StudentSession(
+                isRestoring = false,
+                profile = StudentProfile(STUDENT_ID, "s@uth.edu.vn", "Sinh viên", "CN23A", "CNTT", "CNTT", role = role),
+            ),
         )
         override suspend fun restore() = Unit
         override suspend fun start(profile: StudentProfile, remember: Boolean) = Unit

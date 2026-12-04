@@ -34,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -88,6 +89,8 @@ fun ScheduleScreen(
     uiState: ScheduleUiState,
     onAction: (ScheduleAction) -> Unit,
     modifier: Modifier = Modifier,
+    unreadNotificationCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
 ) {
     var selectedCategory by remember { mutableIntStateOf(0) }
     val selectedTicket = uiState.selectedEvent?.toTicket(uiState.studentId.orEmpty())
@@ -106,6 +109,8 @@ fun ScheduleScreen(
         ) {
             ScheduleHeader(
                 onAction = onAction,
+                unreadNotificationCount = unreadNotificationCount,
+                onOpenNotifications = onOpenNotifications,
             )
             WeekPicker(uiState, onAction)
             CategoryFilterRow(
@@ -244,6 +249,8 @@ fun ScheduleScreen(
 @Composable
 private fun ScheduleHeader(
     onAction: (ScheduleAction) -> Unit,
+    unreadNotificationCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
 ) {
     val ext = UthTheme.extendedColors
     val colors = MaterialTheme.colorScheme
@@ -342,30 +349,42 @@ private fun ScheduleHeader(
                     }
                 }
 
-                // Chuông thông báo: chấm vàng chỉ là nền, tình trạng đọc được qua
-                Surface(
-                    modifier = Modifier.size(UthDimens.Size.HeaderAction),
-                    shape = MaterialTheme.shapes.small,
-                    color = onHeader.copy(alpha = UthDimens.Opacity.HeaderActionFill),
-                    border = BorderStroke(
-                        UthDimens.Size.Stroke,
-                        onHeader.copy(alpha = UthDimens.Opacity.HeaderActionBorder),
-                    ),
+                // Chuông thông báo: vùng chạm 48dp (WCAG AA), chấm chỉ hiện khi có thông báo chưa đọc.
+                val notificationsLabel = if (unreadNotificationCount > 0) {
+                    stringResource(R.string.home_notifications_unread, unreadNotificationCount)
+                } else {
+                    stringResource(R.string.schedule_notifications)
+                }
+                IconButton(
+                    onClick = onOpenNotifications,
+                    modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.Notifications,
-                            contentDescription = stringResource(R.string.schedule_notifications),
-                            tint = onHeader,
-                            modifier = Modifier.size(UthDimens.Size.IconInline),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(UthDimens.Spacing.Xxs)
-                                .size(UthDimens.Size.IndicatorDot)
-                                .background(colors.secondary, CircleShape),
-                        )
+                    Surface(
+                        modifier = Modifier.size(UthDimens.Size.HeaderAction),
+                        shape = MaterialTheme.shapes.small,
+                        color = onHeader.copy(alpha = UthDimens.Opacity.HeaderActionFill),
+                        border = BorderStroke(
+                            UthDimens.Size.Stroke,
+                            onHeader.copy(alpha = UthDimens.Opacity.HeaderActionBorder),
+                        ),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Notifications,
+                                contentDescription = notificationsLabel,
+                                tint = onHeader,
+                                modifier = Modifier.size(UthDimens.Size.IconInline),
+                            )
+                            if (unreadNotificationCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(UthDimens.Spacing.Xxs)
+                                        .size(UthDimens.Size.IndicatorDot)
+                                        .background(colors.secondary, CircleShape),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -769,76 +788,73 @@ private fun CampusEventCard(
                     }
                 }
 
-                // Hàng trạng thái đăng ký + hành động
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    when {
-                        isCancelled -> RegistrationHint(
-                            icon = Icons.Filled.DateRange,
-                            label = stringResource(R.string.tickets_status_cancelled),
-                            tint = colors.onSurfaceVariant,
-                        )
+                // Hàng trạng thái đăng ký + hành động (không lặp nhãn Đã hủy / Đã kết thúc đã có ở badge trên).
+                val showInactiveTicketRow = (isCancelled || isEnded) && canOpenTicket && !isCancelled
+                if (!isInactive || showInactiveTicketRow) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        when {
+                            showInactiveTicketRow -> {
+                                RegistrationHint(
+                                    icon = Icons.Filled.DateRange,
+                                    label = stringResource(R.string.event_ended),
+                                    tint = colors.onSurfaceVariant,
+                                )
+                                EventDetailsButton(onClick = { onViewDetails(event) })
+                            }
 
-                        isEnded -> {
-                            RegistrationHint(
+                            isOngoing && !isRegistered -> RegistrationHint(
                                 icon = Icons.Filled.DateRange,
-                                label = stringResource(R.string.event_ended),
+                                label = stringResource(R.string.event_registration_closed),
                                 tint = colors.onSurfaceVariant,
                             )
-                            if (canOpenTicket) EventDetailsButton(onClick = { onViewDetails(event) })
-                        }
 
-                        isOngoing && !isRegistered -> RegistrationHint(
-                            icon = Icons.Filled.DateRange,
-                            label = stringResource(R.string.event_registration_closed),
-                            tint = colors.onSurfaceVariant,
-                        )
-
-                        isCheckedIn -> {
-                            RegistrationHint(
-                                icon = Icons.Filled.Check,
-                                label = stringResource(R.string.event_checked_in),
-                                tint = ext.onSuccessContainer,
-                            )
-                            if (canOpenTicket) EventDetailsButton(onClick = { onViewDetails(event) })
-                        }
-
-                        isRegistered -> {
-                            RegistrationHint(
-                                icon = Icons.Filled.CheckCircle,
-                                label = stringResource(R.string.event_registered),
-                                tint = ext.onInfoContainer,
-                            )
-                            if (canOpenTicket) EventDetailsButton(onClick = { onViewDetails(event) })
-                        }
-
-                        else -> {
-                            RegistrationHint(
-                                icon = Icons.Filled.DateRange,
-                                label = stringResource(R.string.event_not_registered),
-                                tint = ext.textSecondary,
-                            )
-                            Button(
-                                onClick = { onAction(ScheduleAction.RegisterEvent(event.id)) },
-                                enabled = event.status == EventStatus.PUBLISHED && registrationStatusAvailable,
-                                shape = MaterialTheme.shapes.small,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colors.secondary,
-                                    contentColor = colors.onSecondary,
-                                ),
-                                contentPadding = PaddingValues(
-                                    horizontal = UthDimens.Spacing.Lg,
-                                    vertical = UthDimens.Spacing.Xs,
-                                ),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.event_register),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
+                            isCheckedIn -> {
+                                RegistrationHint(
+                                    icon = Icons.Filled.Check,
+                                    label = stringResource(R.string.event_checked_in),
+                                    tint = ext.onSuccessContainer,
                                 )
+                                if (canOpenTicket) EventDetailsButton(onClick = { onViewDetails(event) })
+                            }
+
+                            isRegistered -> {
+                                RegistrationHint(
+                                    icon = Icons.Filled.CheckCircle,
+                                    label = stringResource(R.string.event_registered),
+                                    tint = ext.onInfoContainer,
+                                )
+                                if (canOpenTicket) EventDetailsButton(onClick = { onViewDetails(event) })
+                            }
+
+                            else -> {
+                                RegistrationHint(
+                                    icon = Icons.Filled.DateRange,
+                                    label = stringResource(R.string.event_not_registered),
+                                    tint = ext.textSecondary,
+                                )
+                                Button(
+                                    onClick = { onAction(ScheduleAction.RegisterEvent(event.id)) },
+                                    enabled = event.status == EventStatus.PUBLISHED && registrationStatusAvailable,
+                                    shape = MaterialTheme.shapes.small,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.secondary,
+                                        contentColor = colors.onSecondary,
+                                    ),
+                                    contentPadding = PaddingValues(
+                                        horizontal = UthDimens.Spacing.Lg,
+                                        vertical = UthDimens.Spacing.Xs,
+                                    ),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.event_register),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
                             }
                         }
                     }

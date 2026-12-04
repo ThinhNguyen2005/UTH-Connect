@@ -2,6 +2,7 @@ package com.giathinh.uthconnect.presentation.incidents
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.domain.model.IncidentDraft
 import com.giathinh.uthconnect.domain.model.IncidentReport
 import com.giathinh.uthconnect.domain.model.IncidentStatus
@@ -80,6 +81,9 @@ class IncidentsViewModel @Inject constructor(
             val myResult = myDeferred.await()
             val openResult = openDeferred.await()
             val failure = myResult.exceptionOrNull() ?: openResult.exceptionOrNull()
+            if (failure != null) {
+                AppErrorReporter.warn("IncidentsViewModel", "Failed to load incidents", failure)
+            }
             mutableState.update { state ->
                 state.copy(
                     isLoading = false,

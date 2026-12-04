@@ -300,6 +300,12 @@ private fun EventCard(
                     }
                 }
 
+                canManage && event.status == EventStatus.COMPLETED -> OutlinedButton(
+                    onClick = onOpenAttendance,
+                ) {
+                    Text(stringResource(R.string.attendance_open))
+                }
+
                 else -> Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

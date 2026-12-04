@@ -128,6 +128,7 @@ internal fun JsonObject.toDomainTicket(
         ?: (get("events") as? JsonArray)?.firstOrNull() as? JsonObject
         ?: return null
     val statusStr = string("status")
+    val eventStatus = event.string("status")?.uppercase()
     return Ticket(
         id = "$eventId:$userId",
         studentId = studentId,
@@ -138,8 +139,9 @@ internal fun JsonObject.toDomainTicket(
             runCatching { TICKET_DATE_FORMATTER.format(Instant.parse(it)) }.getOrNull()
         }.orEmpty(),
         status = when {
-            statusStr == "CANCELLED" -> TicketStatus.CANCELLED
+            statusStr == "CANCELLED" || eventStatus == "CANCELLED" -> TicketStatus.CANCELLED
             eventId in attendedEventIds -> TicketStatus.CHECKED_IN
+            eventStatus == "COMPLETED" -> TicketStatus.EXPIRED
             else -> TicketStatus.VALID
         },
         fallbackCode = string("fallback_code").orEmpty(),

@@ -62,6 +62,7 @@ class NotificationViewModel @Inject constructor(
     private var hasResumedInbox = false
     private var detailLoadGeneration = 0L
     private var lastCompletedInboxSyncRequestId = 0L
+    private var isInboxSyncing = false
     private var currentAccountId: String? = userNotificationRepository.currentUserId
 
     init {
@@ -93,7 +94,9 @@ class NotificationViewModel @Inject constructor(
         }
         viewModelScope.launch {
             notificationRepository.inboxSyncStatus.collect { status ->
-                if (status == null || status.userId != currentAccountId || status.isSyncing) return@collect
+                if (status == null || status.userId != currentAccountId) return@collect
+                isInboxSyncing = status.isSyncing
+                if (status.isSyncing) return@collect
                 if (status.requestId <= lastCompletedInboxSyncRequestId) return@collect
                 lastCompletedInboxSyncRequestId = status.requestId
                 _uiState.update { it.copy(isLoading = false, isRefreshing = false) }
@@ -183,6 +186,7 @@ class NotificationViewModel @Inject constructor(
             serverConfirmedReadIds += readSnapshotsByUser[latestAccountId].orEmpty()
             completedReadMutations.clear()
             failedReadMutations.clear()
+            isInboxSyncing = false
             _uiState.value = NotificationUiState(
                 isLoading = true,
                 readNotificationIds = serverConfirmedReadIds.toSet(),
@@ -230,7 +234,7 @@ class NotificationViewModel @Inject constructor(
                             }
                         }
                         it.copy(
-                            isLoading = false,
+                            isLoading = list.isEmpty() && isInboxSyncing && it.inboxErrorMessage == null,
                             notifications = list,
                             readNotificationIds = readIds + pendingReadIds,
                             readMutationFailed = failedReadMutations.isNotEmpty(),
