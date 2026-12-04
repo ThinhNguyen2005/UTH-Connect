@@ -34,16 +34,20 @@ export async function GET(request: Request) {
       ? "/reset-password#error=access_denied&error_code=otp_expired"
       : "/login?error=auth_callback_failed");
   }
-  if (!isUniversityEmail(user.email)) {
-    await supabase.auth.signOut({ scope: "local" });
-    return redirect("/login?error=domain_restriction");
-  }
-  if (recovery) return redirect("/reset-password");
 
   const { data: profile, error } = await supabase.from("profiles")
     .select("student_id, student_id_verified, role").eq("id", user.id).maybeSingle();
   if (error) return redirect("/login?error=auth_callback_failed");
+
+  if (!isUniversityEmail(user.email) && profile?.role !== "admin") {
+    await supabase.auth.signOut({ scope: "local" });
+    return redirect("/login?error=domain_restriction");
+  }
+  if (recovery) return redirect("/reset-password");
+  if (profile?.role === "admin") {
+    return redirect(requestedNext === null ? "/admin" : next);
+  }
   if (!hasVerifiedStudentId(profile)) return redirect(verificationPath);
-  if (type === "signup" || type === "email") return redirect("/login?verified=true");
-  return redirect(profile?.role === "admin" && requestedNext === null ? "/admin" : next);
+  if (type === "signup" || type === "email") return redirect(next === "/" ? "/" : next);
+  return redirect(next);
 }

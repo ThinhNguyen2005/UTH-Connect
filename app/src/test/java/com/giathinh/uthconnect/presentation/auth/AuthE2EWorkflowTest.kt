@@ -179,16 +179,19 @@ class AuthE2EWorkflowTest {
 
     @Test
     fun tier1_studentEmailDomain_acceptsOnlyUtEduVn() {
-        // Official student domain
+        // Official .edu.vn student domains
         assertNull(validator.identifierError("student@ut.edu.vn"))
         assertNull(validator.identifierError("STUDENT.2023@UT.EDU.VN"))
         assertNull(validator.identifierError("anh.nm23@ut.edu.vn"))
+        assertNull(validator.identifierError("student@uth.edu.vn"))
+        assertNull(validator.identifierError("student@hcmut.edu.vn"))
+        assertNull(validator.identifierError("student@sv.ut.edu.vn"))
 
         // Rejected domains
         assertEquals(LoginFieldError.InvalidIdentifier, validator.identifierError("student@gmail.com"))
         assertEquals(LoginFieldError.InvalidIdentifier, validator.identifierError("student@yahoo.com"))
-        assertNull(validator.identifierError("student@uth.edu.vn"))
-        assertEquals(LoginFieldError.InvalidIdentifier, validator.identifierError("student@hcmut.edu.vn"))
+        assertEquals(LoginFieldError.InvalidIdentifier, validator.identifierError("student@edu.vn"))
+        assertEquals(LoginFieldError.InvalidIdentifier, validator.identifierError("student@ut.edu.vn.evil.com"))
     }
 
     @Test

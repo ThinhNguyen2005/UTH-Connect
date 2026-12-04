@@ -149,6 +149,7 @@ class SupabaseRestClient @Inject constructor() {
         displayName: String,
         faculty: String,
         redirectTo: String = "",
+        studentId: String? = null,
     ): JsonObject = sessionMutex.withLock {
         val encodedRedirect = urlEncode(redirectTo)
         val payload = buildJsonObject {
@@ -159,10 +160,29 @@ class SupabaseRestClient @Inject constructor() {
                 buildJsonObject {
                     put("display_name", displayName)
                     put("faculty", faculty)
+                    studentId?.trim()?.takeIf(String::isNotBlank)?.let { put("student_id", it) }
                 },
             )
         }
         val response = send(if (redirectTo.isBlank()) "/auth/v1/signup" else "/auth/v1/signup?redirect_to=$encodedRedirect", "POST", payload, bearer = null).jsonObject
+        if (response.containsKey("access_token") && response.containsKey("user")) {
+            credentials = parseCredentials(response)
+        }
+        response
+    }
+
+    /** Verifies a 6-digit signup/email OTP and stores the resulting session if returned. */
+    suspend fun verifySignupOtp(email: String, token: String): JsonObject = sessionMutex.withLock {
+        val response = send(
+            "/auth/v1/verify",
+            "POST",
+            buildJsonObject {
+                put("type", "email")
+                put("email", email)
+                put("token", token)
+            },
+            bearer = null,
+        ).jsonObject
         if (response.containsKey("access_token") && response.containsKey("user")) {
             credentials = parseCredentials(response)
         }
@@ -235,9 +255,14 @@ class SupabaseRestClient @Inject constructor() {
     ).jsonObject
 
     /** Sends a signup verification email, never a password-recovery email. */
-    suspend fun resendSignupConfirmation(email: String) {
+    suspend fun resendSignupConfirmation(email: String, redirectTo: String = "") {
+        val path = if (redirectTo.isBlank()) {
+            "/auth/v1/resend"
+        } else {
+            "/auth/v1/resend?redirect_to=${urlEncode(redirectTo)}"
+        }
         send(
-            "/auth/v1/resend",
+            path,
             "POST",
             buildJsonObject {
                 put("type", "signup")

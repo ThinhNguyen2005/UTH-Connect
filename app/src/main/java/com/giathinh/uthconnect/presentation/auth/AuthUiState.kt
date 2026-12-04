@@ -58,6 +58,8 @@ data class AuthUiState(
     val selectedLanguage: String = LANGUAGE_CODE_VIETNAMESE,
     /** Active step in the identifier-first auth flow. */
     val screenStep: AuthScreenStep = AuthScreenStep.Password,
+    /** First-time setup student ID (optional). */
+    val newStudentId: String = "",
     /** First-time setup student name. */
     val newStudentName: String = "",
     /** First-time setup faculty/major. */
@@ -70,6 +72,9 @@ data class AuthUiState(
     val verifyEmailCooldownSeconds: Int = 0,
     val verifyEmailSent: Boolean = false,
     val isSendingVerifyEmail: Boolean = false,
+    val verifyOtp: String = "",
+    val isVerifyingOtp: Boolean = false,
+    val verifyOtpError: AuthMessage? = null,
     /** Reset password fields */
     val resetOtp: String = "",
     val resetNewPassword: String = "",

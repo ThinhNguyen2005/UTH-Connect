@@ -206,93 +206,7 @@ internal fun ModernFirstTimeSetupContent(
         )
         Spacer(Modifier.height(UthDimens.Spacing.Xl))
 
-        OutlinedTextField(
-            value = uiState.identifier,
-            onValueChange = { onAction(AuthAction.IdentifierChanged(it)) },
-            modifier = Modifier.fillMaxWidth().testTag("auth_setup_identifier"),
-            enabled = enabled,
-            singleLine = true,
-            shape = textFieldShape,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = extended.surfaceSubtle,
-                unfocusedContainerColor = extended.surfaceSubtle,
-            ),
-            label = { Text(stringResource(R.string.auth_identifier_label)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-        )
-        Spacer(Modifier.height(UthDimens.Spacing.Sm))
-
-        OutlinedTextField(
-            value = uiState.newStudentName,
-            onValueChange = { onAction(AuthAction.NewStudentNameChanged(it)) },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled,
-            singleLine = true,
-            shape = textFieldShape,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = extended.surfaceSubtle,
-                unfocusedContainerColor = extended.surfaceSubtle,
-            ),
-            label = { Text(stringResource(R.string.auth_new_student_name)) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-        )
-        Spacer(Modifier.height(UthDimens.Spacing.Sm))
-
-        OutlinedTextField(
-            value = uiState.newStudentFaculty,
-            onValueChange = { onAction(AuthAction.NewStudentFacultyChanged(it)) },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled,
-            singleLine = true,
-            shape = textFieldShape,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = extended.surfaceSubtle,
-                unfocusedContainerColor = extended.surfaceSubtle,
-            ),
-            label = { Text(stringResource(R.string.auth_new_student_faculty)) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-        )
-        Spacer(Modifier.height(UthDimens.Spacing.Sm))
-
-        OutlinedTextField(
-            value = uiState.password,
-            onValueChange = { onAction(AuthAction.PasswordChanged(it)) },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled,
-            singleLine = true,
-            shape = textFieldShape,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = extended.surfaceSubtle,
-                unfocusedContainerColor = extended.surfaceSubtle,
-            ),
-            label = { Text(stringResource(R.string.auth_new_student_password)) },
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Next,
-            ),
-        )
-        Spacer(Modifier.height(UthDimens.Spacing.Sm))
-
-        OutlinedTextField(
-            value = uiState.confirmPassword,
-            onValueChange = { onAction(AuthAction.ConfirmPasswordChanged(it)) },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled,
-            singleLine = true,
-            shape = textFieldShape,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = extended.surfaceSubtle,
-                unfocusedContainerColor = extended.surfaceSubtle,
-            ),
-            label = { Text(stringResource(R.string.auth_new_student_confirm_password)) },
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(onDone = { onAction(AuthAction.SubmitFirstTimeSetup) }),
-        )
+        FirstTimeSetupFields(uiState = uiState, onAction = onAction, enabled = enabled)
 
         Spacer(Modifier.height(UthDimens.Spacing.Lg))
 
@@ -300,8 +214,17 @@ internal fun ModernFirstTimeSetupContent(
             text = stringResource(R.string.auth_new_student_submit),
             onClick = { onAction(AuthAction.SubmitFirstTimeSetup) },
             enabled = enabled,
+            loading = uiState.isSigningIn,
             modifier = Modifier.fillMaxWidth(),
         )
+
+        if (uiState.googleSignInAvailable) {
+            Spacer(Modifier.height(UthDimens.Spacing.Md))
+            FirstTimeSetupGoogleButton(
+                enabled = enabled && !uiState.isSigningInWithGoogle,
+                onClick = { onAction(AuthAction.RequestGoogleSignIn) },
+            )
+        }
 
         Spacer(Modifier.height(UthDimens.Spacing.Lg))
         TextButton(
@@ -313,6 +236,137 @@ internal fun ModernFirstTimeSetupContent(
                 style = MaterialTheme.typography.labelLarge,
             )
         }
+    }
+}
+
+@Composable
+private fun FirstTimeSetupFields(
+    uiState: AuthUiState,
+    onAction: (AuthAction) -> Unit,
+    enabled: Boolean,
+) {
+    val extended = UthTheme.extendedColors
+    val textFieldShape = UthDimens.Radius.LgShape
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = extended.surfaceSubtle,
+        unfocusedContainerColor = extended.surfaceSubtle,
+    )
+
+    OutlinedTextField(
+        value = uiState.identifier,
+        onValueChange = { onAction(AuthAction.IdentifierChanged(it)) },
+        modifier = Modifier.fillMaxWidth().testTag("auth_setup_identifier"),
+        enabled = enabled,
+        singleLine = true,
+        shape = textFieldShape,
+        colors = fieldColors,
+        label = { Text(stringResource(R.string.auth_forgot_email_label)) },
+        placeholder = { Text("sinhvien@ut.edu.vn") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+    )
+    Spacer(Modifier.height(UthDimens.Spacing.Sm))
+
+    OutlinedTextField(
+        value = uiState.newStudentId,
+        onValueChange = { onAction(AuthAction.NewStudentIdChanged(it)) },
+        modifier = Modifier.fillMaxWidth().testTag("auth_setup_student_id"),
+        enabled = enabled,
+        singleLine = true,
+        shape = textFieldShape,
+        colors = fieldColors,
+        label = { Text(stringResource(R.string.auth_setup_student_id_label)) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+    )
+    Spacer(Modifier.height(UthDimens.Spacing.Sm))
+
+    OutlinedTextField(
+        value = uiState.newStudentName,
+        onValueChange = { onAction(AuthAction.NewStudentNameChanged(it)) },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled,
+        singleLine = true,
+        shape = textFieldShape,
+        colors = fieldColors,
+        label = { Text(stringResource(R.string.auth_new_student_name)) },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+    )
+    Spacer(Modifier.height(UthDimens.Spacing.Sm))
+
+    OutlinedTextField(
+        value = uiState.newStudentFaculty,
+        onValueChange = { onAction(AuthAction.NewStudentFacultyChanged(it)) },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled,
+        singleLine = true,
+        shape = textFieldShape,
+        colors = fieldColors,
+        label = { Text(stringResource(R.string.auth_new_student_faculty)) },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+    )
+    Spacer(Modifier.height(UthDimens.Spacing.Sm))
+
+    OutlinedTextField(
+        value = uiState.password,
+        onValueChange = { onAction(AuthAction.PasswordChanged(it)) },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled,
+        singleLine = true,
+        shape = textFieldShape,
+        colors = fieldColors,
+        label = { Text(stringResource(R.string.auth_new_student_password)) },
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
+    )
+    Spacer(Modifier.height(UthDimens.Spacing.Sm))
+
+    OutlinedTextField(
+        value = uiState.confirmPassword,
+        onValueChange = { onAction(AuthAction.ConfirmPasswordChanged(it)) },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled,
+        singleLine = true,
+        shape = textFieldShape,
+        colors = fieldColors,
+        label = { Text(stringResource(R.string.auth_new_student_confirm_password)) },
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onAction(AuthAction.SubmitFirstTimeSetup) }),
+    )
+}
+
+@Composable
+private fun FirstTimeSetupGoogleButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val extended = UthTheme.extendedColors
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = UthDimens.Radius.LgShape,
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = extended.surfaceSubtle),
+        border = BorderStroke(
+            UthDimens.Size.Stroke,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = UthDimens.Opacity.AuthOutlineButtonBorder),
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = UthDimens.Size.ButtonHeight)
+            .testTag("auth_setup_google_sign_in"),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_google_logo),
+            contentDescription = null,
+            tint = Color.Unspecified,
+            modifier = Modifier.size(UthDimens.Size.IconInline),
+        )
+        Spacer(Modifier.width(UthDimens.Spacing.Sm))
+        Text(
+            text = stringResource(R.string.auth_google_sign_in),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 

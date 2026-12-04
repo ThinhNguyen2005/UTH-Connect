@@ -42,7 +42,7 @@ export async function updateSession(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!isProtectedAuthPath(pathname)) return response;
 
-  const profile = user && isUniversityEmail(user.email)
+  const profile = user
     ? await supabase.from("profiles").select("student_id, student_id_verified, role")
       .eq("id", user.id).maybeSingle()
     : null;
@@ -51,7 +51,9 @@ export async function updateSession(request: NextRequest) {
   const target = protectedAuthRedirect(pathname, user, profile?.data ?? null, needsProfileRetry);
   if (!target) return response;
 
-  if (user && !isUniversityEmail(user.email)) await supabase.auth.signOut({ scope: "local" });
+  if (user && !isUniversityEmail(user.email) && profile?.data?.role !== "admin") {
+    await supabase.auth.signOut({ scope: "local" });
+  }
   const redirect = NextResponse.redirect(new URL(target, siteOrigin));
   pendingCookies.forEach(({ name, value, options }) => redirect.cookies.set(name, value, options));
   return redirect;

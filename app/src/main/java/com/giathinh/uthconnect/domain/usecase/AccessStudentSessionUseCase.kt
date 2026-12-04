@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.domain.usecase
 
+import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.StudentSession
 import kotlinx.coroutines.flow.StateFlow
@@ -11,4 +12,5 @@ class AccessStudentSessionUseCase @Inject constructor(
 ) {
     fun observe(): StateFlow<StudentSession> = sessions.session
     suspend fun restore() = sessions.restore()
+    suspend fun completePendingSession(remember: Boolean) = sessions.completePendingSession(remember)
 }

@@ -5,6 +5,7 @@ import {
   normalizeAndValidateUthIdentifier,
   protectedAuthRedirect,
   safeAuthDestination,
+  trustedSiteOrigin,
 } from "./src/utils/uth-auth.ts";
 
 test("callback accepts only an internal redirect destination", () => {
@@ -14,11 +15,24 @@ test("callback accepts only an internal redirect destination", () => {
   }
 });
 
-test("normalizes both university domains and only 8–12 digit student IDs", () => {
+test("normalizes .edu.vn domains and 8–12 digit student IDs", () => {
   assert.equal(normalizeAndValidateUthIdentifier(" 12345678 "), "12345678@ut.edu.vn");
   assert.equal(normalizeAndValidateUthIdentifier("Student@UTH.EDU.VN"), "student@uth.edu.vn");
+  assert.equal(normalizeAndValidateUthIdentifier("sv@sv.ut.edu.vn"), "sv@sv.ut.edu.vn");
+  assert.equal(normalizeAndValidateUthIdentifier("student@hcmut.edu.vn"), "student@hcmut.edu.vn");
   assert.equal(normalizeAndValidateUthIdentifier("student@example.invalid"), null);
   assert.equal(normalizeAndValidateUthIdentifier("1234567"), null);
+});
+
+test("trustedSiteOrigin preserves UTH Connect Vercel preview origins", () => {
+  assert.equal(
+    trustedSiteOrigin("https://uth-connect-web-git-main-nguyenthinhk52005-5982.vercel.app"),
+    "https://uth-connect-web-git-main-nguyenthinhk52005-5982.vercel.app",
+  );
+  assert.equal(
+    trustedSiteOrigin("https://evil.example"),
+    "https://uth-connect-web.vercel.app",
+  );
 });
 
 test("middleware uses live role and verification state for protected routes", () => {

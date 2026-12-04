@@ -65,4 +65,27 @@ class SignInUseCaseTest {
         val result = SignInUseCase(auth, session)("gmail.com", "", false)
         assertEquals(SignInResult.InvalidForm(LoginFieldError.InvalidIdentifier, LoginFieldError.Required), result)
     }
+
+    @Test fun `verifyEmailOtp bat buoc 6 chu so va tao session khi du MSSV`() = runBlocking {
+        val otpSession = object : SessionRepository {
+            private val current = MutableStateFlow(StudentSession(isRestoring = false))
+            override val session: StateFlow<StudentSession> = current
+            override suspend fun restore() = Unit
+            override suspend fun start(profile: StudentProfile, remember: Boolean) {
+                current.value = StudentSession(isRestoring = false, profile = profile, remembered = remember)
+            }
+            override suspend fun verifyEmailOtp(email: String, otp: String) = Result.success(
+                com.giathinh.uthconnect.domain.repository.EmailOtpVerificationResult.Authenticated(student),
+            )
+            override suspend fun updateProfile(profile: StudentProfile) = Unit
+            override suspend fun enableBiometric(studentId: String) = Unit
+            override suspend fun disableBiometric() = Unit
+            override suspend fun signOut() = Unit
+        }
+        val useCase = SignInUseCase(auth, otpSession)
+        assertEquals(VerifyEmailOtpOutcome.InvalidOtp, useCase.verifyEmailOtp("demo@ut.edu.vn", "123", true))
+        val ok = useCase.verifyEmailOtp("demo@ut.edu.vn", "123456", true)
+        assertTrue(ok is VerifyEmailOtpOutcome.Authenticated)
+        assertEquals("2023040123", otpSession.session.value.profile?.studentId)
+    }
 }

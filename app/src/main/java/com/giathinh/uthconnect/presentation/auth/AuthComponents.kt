@@ -160,30 +160,30 @@ internal fun AuthPasswordAlternatives(
 ) {
     val extended = UthTheme.extendedColors
     Column(modifier = modifier.fillMaxWidth()) {
-        Spacer(Modifier.height(UthDimens.Spacing.Lg))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HorizontalDivider(
-                modifier = Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = UthDimens.Opacity.AuthDivider),
-                thickness = UthDimens.Size.Stroke,
-            )
-            Text(
-                text = stringResource(R.string.auth_divider_or_continue_with),
-                style = MaterialTheme.typography.bodySmall,
-                color = extended.textSecondary,
-                modifier = Modifier.padding(horizontal = UthDimens.Spacing.Md),
-            )
-            HorizontalDivider(
-                modifier = Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = UthDimens.Opacity.AuthDivider),
-                thickness = UthDimens.Size.Stroke,
-            )
-        }
-
         if (uiState.googleSignInAvailable) {
+            Spacer(Modifier.height(UthDimens.Spacing.Lg))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HorizontalDivider(
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = UthDimens.Opacity.AuthDivider),
+                    thickness = UthDimens.Size.Stroke,
+                )
+                Text(
+                    text = stringResource(R.string.auth_divider_or_continue_with),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.textSecondary,
+                    modifier = Modifier.padding(horizontal = UthDimens.Spacing.Md),
+                )
+                HorizontalDivider(
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = UthDimens.Opacity.AuthDivider),
+                    thickness = UthDimens.Size.Stroke,
+                )
+            }
+
             Spacer(Modifier.height(UthDimens.Spacing.Lg))
             OutlinedButton(
                 onClick = { onAction(AuthAction.RequestGoogleSignIn) },

@@ -26,6 +26,7 @@ import com.giathinh.uthconnect.domain.usecase.SignUpUseCase
 import com.giathinh.uthconnect.domain.usecase.SubmitVerificationOutcome
 import com.giathinh.uthconnect.domain.usecase.SubmitVerificationRequestUseCase
 import com.giathinh.uthconnect.domain.usecase.UpdateSettingsUseCase
+import com.giathinh.uthconnect.domain.usecase.VerifyEmailOtpOutcome
 import com.giathinh.uthconnect.domain.validation.LoginFieldError
 import com.giathinh.uthconnect.domain.validation.LoginValidator
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -226,6 +227,8 @@ class AuthViewModel @Inject constructor(
 
             is AuthAction.SelectStep -> selectStep(action.step)
 
+            is AuthAction.NewStudentIdChanged -> _uiState.update { it.copy(newStudentId = action.value) }
+
             is AuthAction.NewStudentNameChanged -> _uiState.update { it.copy(newStudentName = action.value) }
 
             is AuthAction.NewStudentFacultyChanged -> _uiState.update { it.copy(newStudentFaculty = action.value) }
@@ -257,6 +260,13 @@ class AuthViewModel @Inject constructor(
             AuthAction.SubmitResetPassword -> submitResetPassword()
 
             // Email verification actions
+            is AuthAction.VerifyOtpChanged -> _uiState.update {
+                val filteredOtp = action.value.take(EMAIL_OTP_LENGTH).filter(Char::isDigit)
+                it.copy(verifyOtp = filteredOtp, verifyOtpError = null, failure = null)
+            }
+
+            AuthAction.SubmitVerifyEmailOtp -> submitVerifyEmailOtp()
+
             AuthAction.ResendVerificationEmail -> resendVerificationEmail()
 
             is AuthAction.HandleDeepLink -> handleDeepLink(action.uriString)
@@ -373,6 +383,8 @@ class AuthViewModel @Inject constructor(
                 screenStep = AuthScreenStep.VerifyEmail,
                 registeredEmail = email,
                 verifyEmailSent = snapshot.verifyEmailSent && sameEmail,
+                verifyOtp = if (sameEmail) it.verifyOtp else "",
+                verifyOtpError = null,
                 failure = null,
                 identifierError = null,
                 passwordError = null,
@@ -383,14 +395,8 @@ class AuthViewModel @Inject constructor(
     private fun continueIdentifier() {
         val snapshot = _uiState.value
         val id = snapshot.identifier.trim()
-        if (id.isBlank()) {
-            _uiState.update { it.copy(identifierError = LoginFieldError.Required) }
-            return
-        }
-        val isNumericId = id.all { it.isDigit() } && id.length in 8..12
-        val isUtEmail = (id.endsWith("@ut.edu.vn", ignoreCase = true) || id.endsWith("@uth.edu.vn", ignoreCase = true)) && id.indexOf('@') > 0
-        if (!isNumericId && !isUtEmail) {
-            _uiState.update { it.copy(identifierError = LoginFieldError.InvalidIdentifier) }
+        validator.identifierError(id)?.let { error ->
+            _uiState.update { it.copy(identifierError = error) }
             return
         }
         _uiState.update { it.copy(identifierError = null, failure = null, forgotEmail = id) }
@@ -426,69 +432,90 @@ class AuthViewModel @Inject constructor(
         _uiState.update { it.copy(isSigningIn = true, failure = null) }
         viewModelScope.launch {
             try {
-                when (
-                    val outcome = signUp(
-                        identifier = snapshot.identifier,
-                        password = snapshot.password,
-                        confirmPassword = snapshot.confirmPassword,
-                        displayName = snapshot.newStudentName,
-                        faculty = snapshot.newStudentFaculty,
-                    )
-                ) {
-                    is SignUpOutcome.Success -> {
-                        if (outcome.needsEmailConfirmation) {
-                            val currentGeneration = verifyEmailGeneration
-                            _uiState.update {
-                                it.copy(
-                                    isSigningIn = false,
-                                    screenStep = AuthScreenStep.VerifyEmail,
-                                    registeredEmail = outcome.email,
-                                    verifyEmailSent = true,
-                                    verifyEmailCooldownSeconds = 60,
-                                )
-                            }
-                            startVerifyEmailCooldown(currentGeneration)
-                        } else {
-                            _uiState.update {
-                                it.copy(
-                                    isSigningIn = false,
-                                    screenStep = AuthScreenStep.Password,
-                                    setupSuccessNotice = true,
-                                    password = "",
-                                    confirmPassword = "",
-                                    failure = null,
-                                )
-                            }
-                        }
-                    }
-
-                    is SignUpOutcome.InvalidForm -> {
-                        _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.Unexpected) }
-                        val message = when {
-                            outcome.nameError != null -> AuthMessage.NameRequired
-                            outcome.emailError != null -> AuthMessage.InvalidIdentifier
-                            outcome.passwordError != null -> AuthMessage.SignupPasswordShort
-                            else -> AuthMessage.PasswordMismatch
-                        }
-                        eventChannel.send(AuthEvent.GeneralMessage(message))
-                    }
-
-                    is SignUpOutcome.DomainRestriction -> {
-                        _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.Unexpected) }
-                        eventChannel.send(AuthEvent.GeneralMessage(AuthMessage.InvalidIdentifier))
-                    }
-
-                    is SignUpOutcome.Failure -> {
-                        _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.Unexpected) }
-                        eventChannel.send(AuthEvent.GeneralMessage(AuthMessage.RegistrationFailed))
-                    }
-                }
+                val outcome = signUp(
+                    identifier = snapshot.identifier,
+                    password = snapshot.password,
+                    confirmPassword = snapshot.confirmPassword,
+                    displayName = snapshot.newStudentName,
+                    faculty = snapshot.newStudentFaculty,
+                    studentId = snapshot.newStudentId,
+                )
+                handleSignUpOutcome(outcome)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.Unexpected) }
             }
         }
+    }
+
+    private suspend fun handleSignUpOutcome(outcome: SignUpOutcome) {
+        when (outcome) {
+            is SignUpOutcome.Success -> handleSignUpSuccess(outcome)
+
+            is SignUpOutcome.InvalidForm -> {
+                _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.Unexpected) }
+                eventChannel.send(AuthEvent.GeneralMessage(firstSignUpFieldMessage(outcome)))
+            }
+
+            is SignUpOutcome.DomainRestriction -> {
+                _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.Unexpected) }
+                eventChannel.send(AuthEvent.GeneralMessage(AuthMessage.InvalidIdentifier))
+            }
+
+            is SignUpOutcome.EmailAlreadyExists -> {
+                _uiState.update { it.copy(isSigningIn = false, failure = null) }
+                eventChannel.send(AuthEvent.GeneralMessage(AuthMessage.EmailAlreadyExists))
+            }
+
+            SignUpOutcome.RateLimited -> {
+                _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.RateLimited) }
+                eventChannel.send(AuthEvent.GeneralMessage(AuthMessage.RateLimited))
+            }
+
+            is SignUpOutcome.Failure -> {
+                _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.Unexpected) }
+                eventChannel.send(AuthEvent.GeneralMessage(AuthMessage.RegistrationFailed))
+            }
+        }
+    }
+
+    private fun handleSignUpSuccess(outcome: SignUpOutcome.Success) {
+        if (outcome.needsEmailConfirmation) {
+            val currentGeneration = verifyEmailGeneration
+            _uiState.update {
+                it.copy(
+                    isSigningIn = false,
+                    screenStep = AuthScreenStep.VerifyEmail,
+                    registeredEmail = outcome.email,
+                    verifyEmailSent = true,
+                    verifyEmailCooldownSeconds = 60,
+                    verifyOtp = "",
+                    verifyOtpError = null,
+                )
+            }
+            startVerifyEmailCooldown(currentGeneration)
+        } else {
+            _uiState.update {
+                it.copy(
+                    isSigningIn = false,
+                    screenStep = AuthScreenStep.Password,
+                    setupSuccessNotice = true,
+                    password = "",
+                    confirmPassword = "",
+                    newStudentId = "",
+                    failure = null,
+                )
+            }
+        }
+    }
+
+    private fun firstSignUpFieldMessage(outcome: SignUpOutcome.InvalidForm): AuthMessage = when {
+        outcome.nameError != null -> AuthMessage.NameRequired
+        outcome.emailError != null -> AuthMessage.InvalidIdentifier
+        outcome.studentIdError != null -> AuthMessage.InvalidStudentId
+        outcome.passwordError != null -> AuthMessage.SignupPasswordShort
+        else -> AuthMessage.PasswordMismatch
     }
 
     private fun submitForgotPassword() {
@@ -562,20 +589,10 @@ class AuthViewModel @Inject constructor(
         verificationJob = viewModelScope.launch {
             try {
                 when (val outcome = submitVerification(studentId)) {
-                    is SubmitVerificationOutcome.Success -> _uiState.update {
-                        it.copy(
-                            isSubmittingVerification = false,
-                            verificationStatus = VerificationStatus.PENDING,
-                            verificationNotice = AuthMessage.VerificationPending,
-                        )
-                    }
+                    is SubmitVerificationOutcome.Success -> handleVerificationSuccess(outcome, snapshot.rememberMe)
 
-                    SubmitVerificationOutcome.AlreadyVerified -> _uiState.update {
-                        it.copy(
-                            isSubmittingVerification = false,
-                            verificationNotice = AuthMessage.AlreadyVerified,
-                        )
-                    }
+                    SubmitVerificationOutcome.AlreadyVerified ->
+                        activatePendingStudentSession(snapshot.rememberMe, AuthMessage.AlreadyVerified)
 
                     SubmitVerificationOutcome.AlreadyTaken -> _uiState.update {
                         it.copy(
@@ -600,6 +617,52 @@ class AuthViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private suspend fun handleVerificationSuccess(
+        outcome: SubmitVerificationOutcome.Success,
+        rememberMe: Boolean,
+    ) {
+        if (outcome.status == VerificationStatus.APPROVED) {
+            activatePendingStudentSession(rememberMe, AuthMessage.VerificationFailed)
+        } else {
+            _uiState.update {
+                it.copy(
+                    isSubmittingVerification = false,
+                    verificationStatus = outcome.status,
+                    verificationNotice = AuthMessage.VerificationPending,
+                )
+            }
+        }
+    }
+
+    private suspend fun activatePendingStudentSession(rememberMe: Boolean, fallbackNotice: AuthMessage) {
+        sessions.completePendingSession(rememberMe).fold(
+            onSuccess = {
+                _uiState.update {
+                    it.copy(
+                        isSubmittingVerification = false,
+                        verificationStatus = VerificationStatus.APPROVED,
+                        googleVerification = null,
+                        verificationStudentId = "",
+                        verificationNotice = null,
+                    )
+                }
+            },
+            onFailure = {
+                _uiState.update {
+                    it.copy(
+                        isSubmittingVerification = false,
+                        verificationStatus = VerificationStatus.APPROVED,
+                        verificationNotice = fallbackNotice,
+                    )
+                }
+            },
+        )
+    }
+
+    private companion object {
+        const val EMAIL_OTP_LENGTH = 6
     }
 
     private fun submitResetPassword() {
@@ -689,7 +752,8 @@ class AuthViewModel @Inject constructor(
 
     private suspend fun sendVerificationRequest(targetEmail: String, requestGeneration: Long) {
         try {
-            supabaseRestClient.resendSignupConfirmation(targetEmail)
+            val redirectTo = "${BuildConfig.WEB_BASE_URL.trimEnd('/')}/auth/callback"
+            supabaseRestClient.resendSignupConfirmation(targetEmail, redirectTo)
             if (requestGeneration != verifyEmailGeneration) return
             _uiState.update {
                 it.copy(
@@ -716,6 +780,58 @@ class AuthViewModel @Inject constructor(
             applyVerificationError(requestGeneration, AuthFailure.NetworkError)
         } catch (_: Exception) {
             applyVerificationError(requestGeneration, AuthFailure.Unexpected)
+        }
+    }
+
+    private fun submitVerifyEmailOtp() {
+        val snapshot = _uiState.value
+        val email = snapshot.registeredEmail.trim()
+        if (snapshot.isVerifyingOtp || email.isBlank()) return
+        _uiState.update { it.copy(isVerifyingOtp = true, verifyOtpError = null, failure = null) }
+        viewModelScope.launch {
+            try {
+                when (val outcome = signIn.verifyEmailOtp(email, snapshot.verifyOtp, snapshot.rememberMe)) {
+                    is VerifyEmailOtpOutcome.Authenticated -> _uiState.update {
+                        it.copy(
+                            isVerifyingOtp = false,
+                            verifyOtp = "",
+                            verifyOtpError = null,
+                            screenStep = AuthScreenStep.Password,
+                        )
+                    }
+
+                    is VerifyEmailOtpOutcome.NeedsStudentId -> _uiState.update {
+                        it.copy(
+                            isVerifyingOtp = false,
+                            verifyOtp = "",
+                            verifyOtpError = null,
+                            screenStep = AuthScreenStep.Password,
+                            googleVerification = GoogleVerificationNotice(outcome.email, outcome.displayName),
+                            verificationStudentId = "",
+                        )
+                    }
+
+                    VerifyEmailOtpOutcome.InvalidOtp -> _uiState.update {
+                        it.copy(isVerifyingOtp = false, verifyOtpError = AuthMessage.InvalidOtp)
+                    }
+
+                    VerifyEmailOtpOutcome.RateLimited -> _uiState.update {
+                        it.copy(isVerifyingOtp = false, verifyOtpError = AuthMessage.RateLimited)
+                    }
+
+                    VerifyEmailOtpOutcome.NetworkError -> _uiState.update {
+                        it.copy(isVerifyingOtp = false, verifyOtpError = AuthMessage.NetworkError)
+                    }
+
+                    VerifyEmailOtpOutcome.Failure -> _uiState.update {
+                        it.copy(isVerifyingOtp = false, verifyOtpError = AuthMessage.Unexpected)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isVerifyingOtp = false, verifyOtpError = AuthMessage.Unexpected) }
+            }
         }
     }
 
@@ -793,12 +909,25 @@ class AuthViewModel @Inject constructor(
                         it.copy(isSigningIn = false, identifierError = outcome.identifier, passwordError = outcome.password)
                     }
 
+                    is SignInResult.EmailNotConfirmed -> _uiState.update {
+                        it.copy(
+                            isSigningIn = false,
+                            screenStep = AuthScreenStep.VerifyEmail,
+                            registeredEmail = outcome.email,
+                            verifyEmailSent = false,
+                            verifyOtp = "",
+                            verifyOtpError = null,
+                            failure = AuthFailure.VerificationRequired,
+                        )
+                    }
+
                     is SignInResult.VerificationRequired -> _uiState.update {
                         it.copy(
                             isSigningIn = false,
-                            failure = AuthFailure.VerificationRequired,
+                            failure = null,
                             googleVerification = GoogleVerificationNotice(outcome.email, outcome.displayName),
                             registeredEmail = outcome.email,
+                            verificationStudentId = "",
                         )
                     }
 

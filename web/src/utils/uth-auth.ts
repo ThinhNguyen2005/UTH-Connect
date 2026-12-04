@@ -1,11 +1,12 @@
 const studentIdPattern = /^[0-9]{8,12}$/;
-const universityEmailPattern = /^[a-z0-9._%+-]+@(?:ut|uth)\.edu\.vn$/i;
+const universityEmailPattern = /^[a-z0-9._%+-]+@(?:[a-z0-9-]+\.)+edu\.vn$/i;
 const publicOrigin = "https://uth-connect-web.vercel.app";
+const vercelPreviewOriginPattern = /^https:\/\/uth-connect(?:-[a-z0-9-]+)?\.vercel\.app$/i;
 
 export const verificationPath = "/student-verification";
 export const verificationRetryPath = `${verificationPath}?retry=profile`;
 export const profileUnavailableMessage = "Chưa thể kiểm tra hồ sơ. Vui lòng thử lại.";
-export const invalidIdentifierMessage = "Vui lòng nhập MSSV gồm 8–12 số hoặc email @ut.edu.vn / @uth.edu.vn.";
+export const invalidIdentifierMessage = "Vui lòng nhập email sinh viên (.edu.vn) hoặc MSSV gồm 8–12 số.";
 
 export function isUniversityEmail(value: string | undefined): boolean {
   return universityEmailPattern.test(value?.trim() ?? "");
@@ -24,6 +25,9 @@ export function trustedSiteOrigin(requestOrigin: string): string {
   const request = new URL(requestOrigin);
   if (process.env.NODE_ENV === "development" &&
       ["localhost", "127.0.0.1", "[::1]"].includes(request.hostname)) {
+    return request.origin;
+  }
+  if (vercelPreviewOriginPattern.test(request.origin)) {
     return request.origin;
   }
   return publicOrigin;
@@ -73,6 +77,7 @@ export function protectedAuthRedirect(
 ): string | null {
   if (!isProtectedAuthPath(path)) return null;
   if (!user) return "/login";
+  if (profile?.role === "admin") return path === verificationPath ? "/admin" : null;
   if (!isUniversityEmail(user.email)) return "/login?error=domain_restriction";
   if (needsProfileRetry) return verificationRetryPath;
   if (path === verificationPath) return hasVerifiedStudentId(profile) ? "/" : null;

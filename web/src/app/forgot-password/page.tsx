@@ -48,7 +48,11 @@ export default function ForgotPasswordPage() {
       );
 
       if (error) {
-        setErrorMessage(error.message);
+        setErrorMessage(
+          error.status === 429 || error.message.toLowerCase().includes("rate limit")
+            ? "Bạn đã gửi quá nhiều yêu cầu. Vui lòng đợi ít phút rồi thử lại."
+            : error.message
+        );
       } else {
         setSuccessEmail(normalizedEmail);
         setCooldown(60);
