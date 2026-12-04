@@ -55,24 +55,35 @@ internal fun JsonObject.int(name: String): Int = (get(name) as? JsonPrimitive)?.
 internal fun JsonObject.bool(name: String): Boolean = (get(name) as? JsonPrimitive)?.booleanOrNull ?: false
 
 /**
+ * Quản trị nhập tay cột `campus` nên dữ liệu tồn tại nhiều biến thể ("CS3", "3", "cơ sở 3", "cs2", "ca 1").
+ * Quy về nhãn chuẩn để bộ lọc cơ sở và hiển thị khớp nhau.
+ */
+private val CAMPUS_ALIAS = Regex("""(?i)^(?:cs|ca|cơ\s*sở)?\s*([1-3])$""")
+
+/**
  * Maps a PostgREST JSON object representing an event row to domain [Event].
  */
-internal fun JsonObject.toDomainEvent(): Event = Event(
-    id = requireNotNull(string("id")) { "Missing event ID" },
-    title = string("title").orEmpty(),
-    description = string("description").orEmpty(),
-    orgId = string("organizer_id").orEmpty(),
-    orgName = string("organizer_name").orEmpty(),
-    location = string("location").orEmpty(),
-    campus = string("campus").orEmpty(),
-    startAt = Instant.parse(requireNotNull(string("start_at"))).toEpochMilli(),
-    endAt = Instant.parse(requireNotNull(string("end_at"))).toEpochMilli(),
-    capacity = int("max_participants"),
-    registeredCount = int("current_registered"),
-    status = EventStatus.fromString(string("status")),
-    coverUrl = string("banner_url"),
-    points = int("points"),
-)
+internal fun JsonObject.toDomainEvent(): Event {
+    val campus = string("campus").orEmpty().trim()
+    val campusLabel = CAMPUS_ALIAS.matchEntire(campus)?.groupValues?.get(1)?.let { "Cơ sở $it" } ?: campus
+    return Event(
+        id = requireNotNull(string("id")) { "Missing event ID" },
+        title = string("title").orEmpty(),
+        description = string("description").orEmpty(),
+        orgId = string("organizer_id").orEmpty(),
+        orgName = string("organizer_name").orEmpty(),
+        location = string("location").orEmpty(),
+        campus = campusLabel,
+        startAt = Instant.parse(requireNotNull(string("start_at"))).toEpochMilli(),
+        endAt = Instant.parse(requireNotNull(string("end_at"))).toEpochMilli(),
+        capacity = int("max_participants"),
+        registeredCount = int("current_registered"),
+        status = EventStatus.fromString(string("status")),
+        coverUrl = string("banner_url"),
+        points = int("points"),
+        registrationDeadline = string("registration_deadline")?.let { Instant.parse(it).toEpochMilli() },
+    )
+}
 
 /**
  * Maps a PostgREST JSON object representing a student profile to domain [StudentProfile].

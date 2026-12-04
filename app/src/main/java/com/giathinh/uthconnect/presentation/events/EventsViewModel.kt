@@ -3,14 +3,13 @@ package com.giathinh.uthconnect.presentation.events
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.domain.model.Event
-import com.giathinh.uthconnect.domain.model.EventComment
 import com.giathinh.uthconnect.domain.model.EventDraft
 import com.giathinh.uthconnect.domain.model.EventStatus
 import com.giathinh.uthconnect.domain.model.QrTokenClassifier
 import com.giathinh.uthconnect.domain.model.ScannedQrKind
 import com.giathinh.uthconnect.domain.model.ServerErrorCode
-import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.model.UserRole
+import com.giathinh.uthconnect.domain.model.registrationEndsAt
 import com.giathinh.uthconnect.domain.repository.EventCheckInQr
 import com.giathinh.uthconnect.domain.repository.EventRepository
 import com.giathinh.uthconnect.domain.repository.TicketQrCheckInStatus
@@ -36,6 +35,8 @@ data class EventsUiState(
     val role: UserRole = UserRole.STUDENT,
     val currentUserId: String? = null,
     val loading: Boolean = true,
+    /** Đang kéo xuống để tải lại; giữ nguyên danh sách thay vì hiện skeleton. */
+    val refreshing: Boolean = false,
     val busyEvent: String? = null,
     val checkingIn: Boolean = false,
     val checkedInCount: Int = 0,
@@ -51,12 +52,7 @@ data class EventsUiState(
     val error: String? = null,
     /** Mã lỗi server nhận diện được để màn hình dịch ra câu có người đọc được. */
     val errorCode: ServerErrorCode? = null,
-    val activeDiscussionEvent: Event? = null,
-    val commentsByEvent: Map<String, List<EventComment>> = emptyMap(),
-    val commentDraft: String = "",
-    val isPostingComment: Boolean = false,
-    val selectedGuestProfile: StudentProfile? = null,
-    val isLoadingGuestProfile: Boolean = false,
+    val selectedCampus: String? = null,
     val activeEventQrEvent: Event? = null,
     val eventQr: EventCheckInQr? = null,
     val loadingEventQr: Boolean = false,
@@ -94,22 +90,38 @@ class EventsViewModel @Inject constructor(
         reload()
     }
 
-    fun reload() {
+    /** Kéo xuống để tải lại: không nháy skeleton và bỏ qua nếu lượt kéo trước chưa xong. */
+    fun pullToRefresh() {
+        if (_state.value.refreshing) return
+        reload(showRefreshing = true)
+    }
+
+    fun reload(showRefreshing: Boolean = false) {
         eventJob?.cancel()
         registrationJob?.cancel()
-        _state.update { it.copy(loading = true, error = null, errorCode = null) }
+        _state.update {
+            it.copy(
+                loading = !showRefreshing && it.events.isEmpty(),
+                refreshing = showRefreshing,
+                error = null,
+                errorCode = null,
+            )
+        }
         eventJob = viewModelScope.launch {
             events.getEvents().catch { error ->
                 if (error is CancellationException) throw error
                 _state.update {
                     it.copy(
                         loading = false,
+                        refreshing = false,
                         error = error.message ?: "Không thể tải sự kiện",
                         errorCode = ServerErrorCode.of(error),
                     )
                 }
             }.collect { result ->
-                _state.update { it.copy(loading = false, events = result, error = null, errorCode = null) }
+                _state.update {
+                    it.copy(loading = false, refreshing = false, events = result, error = null, errorCode = null)
+                }
             }
         }
         registrationJob = viewModelScope.launch {
@@ -117,6 +129,7 @@ class EventsViewModel @Inject constructor(
                 if (error is CancellationException) throw error
                 _state.update {
                     it.copy(
+                        refreshing = false,
                         error = error.message ?: "Không thể tải đăng ký",
                         errorCode = ServerErrorCode.of(error),
                     )
@@ -126,13 +139,24 @@ class EventsViewModel @Inject constructor(
         events.refresh()
     }
 
-    fun register(eventId: String) = mutate(eventId) { events.registerCurrentUser(eventId) }
-
-    fun cancel(eventId: String) = mutate(eventId) { events.cancelCurrentRegistration(eventId) }
-
-    fun saveEvent(eventId: String?, draft: EventDraft) = mutate(eventId ?: "new", "Đã lưu sự kiện") { events.saveEvent(eventId, draft) }
+    fun saveEvent(
+        eventId: String?,
+        draft: EventDraft,
+        bannerBytes: ByteArray? = null,
+    ) {
+        mutate(eventId ?: "new", "Đã lưu sự kiện") {
+            val withBanner = if (bannerBytes == null) {
+                draft
+            } else {
+                draft.copy(bannerUrl = events.uploadEventBanner(bannerBytes).getOrThrow())
+            }
+            events.saveEvent(eventId, withBanner)
+        }
+    }
 
     fun setStatus(eventId: String, status: EventStatus) = mutate(eventId, "Đã cập nhật trạng thái sự kiện") { events.setStatus(eventId, status) }
+
+    fun selectCampus(campus: String?) = _state.update { it.copy(selectedCampus = campus) }
 
     private fun mutate(
         eventId: String,
@@ -273,57 +297,28 @@ class EventsViewModel @Inject constructor(
             )
         }
     }
+}
 
-    fun onDiscussionAction(action: EventDiscussionAction) {
-        when (action) {
-            is EventDiscussionAction.Open -> {
-                _state.update { it.copy(activeDiscussionEvent = action.event, commentDraft = "") }
-                viewModelScope.launch {
-                    events.getEventComments(action.event.id).collect { comments ->
-                        _state.update { it.copy(commentsByEvent = it.commentsByEvent + (action.event.id to comments)) }
-                    }
-                }
-            }
-
-            EventDiscussionAction.Close -> _state.update { it.copy(activeDiscussionEvent = null, commentDraft = "") }
-
-            is EventDiscussionAction.DraftChange -> _state.update { it.copy(commentDraft = action.text) }
-
-            is EventDiscussionAction.Send -> {
-                val draft = _state.value.commentDraft.trim()
-                if (draft.isNotBlank() && !_state.value.isPostingComment) {
-                    _state.update { it.copy(isPostingComment = true) }
-                    viewModelScope.launch {
-                        events.addEventComment(action.eventId, draft).fold(
-                            onSuccess = { comment ->
-                                _state.update { state ->
-                                    val updated = state.commentsByEvent[action.eventId].orEmpty() + comment
-                                    state.copy(
-                                        isPostingComment = false,
-                                        commentDraft = "",
-                                        commentsByEvent = state.commentsByEvent + (action.eventId to updated),
-                                    )
-                                }
-                            },
-                            onFailure = { error ->
-                                if (error is CancellationException) throw error
-                                _state.update { it.copy(isPostingComment = false) }
-                            },
-                        )
-                    }
-                }
-            }
-
-            is EventDiscussionAction.OpenGuestProfile -> if (action.studentId.isNotBlank()) {
-                _state.update { it.copy(isLoadingGuestProfile = true) }
-                viewModelScope.launch {
-                    val profile = runCatching { events.getGuestProfile(action.studentId).getOrNull() }.getOrNull()
-                    _state.update { it.copy(selectedGuestProfile = profile, isLoadingGuestProfile = false) }
-                }
-            }
-
-            EventDiscussionAction.CloseGuestProfile -> _state.update { it.copy(selectedGuestProfile = null) }
-        }
+/**
+ * Sinh viên chỉ thấy sự kiện còn mở đăng ký (PUBLISHED, chưa bắt đầu, còn chỗ).
+ * BTC/admin giữ toàn bộ danh sách để chuyển trạng thái và mở QR điểm danh.
+ */
+internal fun visibleEventsFor(
+    events: List<Event>,
+    role: UserRole,
+    campus: String?,
+    nowMillis: Long,
+): List<Event> {
+    val byCampus = if (campus.isNullOrBlank() || campus == "Tất cả") {
+        events
+    } else {
+        events.filter { it.campus == campus }
+    }
+    if (role == UserRole.ADMIN || role.hasOrganizerCapabilities) return byCampus
+    return byCampus.filter { event ->
+        event.status == EventStatus.PUBLISHED &&
+            event.registrationEndsAt() > nowMillis &&
+            (event.capacity == 0 || event.registeredCount < event.capacity)
     }
 }
 

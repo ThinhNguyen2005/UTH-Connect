@@ -1,11 +1,12 @@
+@file:Suppress("MatchingDeclarationName")
+
 package com.giathinh.uthconnect.presentation.events
 
-import androidx.compose.runtime.Composable
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
-import androidx.navigation.toRoute
 import com.giathinh.uthconnect.presentation.attendance.AttendanceDestination
+import com.giathinh.uthconnect.presentation.eventdetail.EventDetailDestination
 import kotlinx.serialization.Serializable
 
 /**
@@ -15,18 +16,11 @@ import kotlinx.serialization.Serializable
  */
 @Serializable data object EventsDestination
 
-@Serializable
-data class EventSourceDestination(val eventId: String)
-
 fun NavGraphBuilder.eventsGraph(navController: NavHostController) {
     composable<EventsDestination> {
-        EventsRoute(onOpenAttendance = { eventId -> navController.navigate(AttendanceDestination(eventId)) })
-    }
-    composable<EventSourceDestination> { entry ->
-        val args = entry.toRoute<EventSourceDestination>()
         EventsRoute(
             onOpenAttendance = { eventId -> navController.navigate(AttendanceDestination(eventId)) },
-            focusedEventId = args.eventId,
+            onOpenDetail = { eventId -> navController.navigate(EventDetailDestination(eventId)) },
             onNavigateBack = { navController.popBackStack() },
         )
     }

@@ -1,16 +1,11 @@
 package com.giathinh.uthconnect.presentation.home
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,31 +14,22 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
+import com.giathinh.uthconnect.core.designsystem.component.UthEventCard
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.Event
@@ -189,193 +175,56 @@ internal fun HomeEventCard(
     modifier: Modifier = Modifier,
 ) {
     val eventInstant = Instant.ofEpochMilli(event.startAt)
-    UthCard(
-        onClick = onOpen,
-        contentPadding = false,
-        modifier = modifier.semantics(mergeDescendants = true) {
-            role = Role.Button
-            contentDescription = event.title
-        },
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Header Cover Gradient + Calendar Badge
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(100.dp)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.primaryContainer,
-                            ),
-                        ),
+    val zonedDateTime = eventInstant.atZone(ZoneId.of("Asia/Ho_Chi_Minh"))
+    val isHappening = event.status == EventStatus.HAPPENING
+    val locationDisplay = listOfNotNull(
+        event.campus.takeIf { it.isNotBlank() },
+        event.location.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
+
+    UthEventCard(
+        title = event.title,
+        orgName = event.orgName,
+        dateText = EVENT_CARD_DATE_FORMATTER.format(eventInstant),
+        locationText = locationDisplay,
+        coverUrl = event.coverUrl,
+        dayOfMonth = zonedDateTime.dayOfMonth.toString(),
+        monthLabel = "T${zonedDateTime.monthValue}",
+        statusText = stringResource(
+            if (isHappening) R.string.home_event_happening else R.string.home_event_upcoming,
+        ),
+        statusTone = if (isHappening) BadgeTone.Danger else BadgeTone.Info,
+        pointsText = if (event.points > 0) stringResource(R.string.home_event_points, event.points) else null,
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isRegistered) {
+                    UthStatusBadge(
+                        text = stringResource(R.string.home_event_registered),
+                        tone = BadgeTone.Success,
                     )
-                    .padding(UthDimens.Spacing.Md),
-            ) {
-                val zonedDateTime = eventInstant.atZone(ZoneId.of("Asia/Ho_Chi_Minh"))
-                val dayOfMonth = zonedDateTime.dayOfMonth.toString()
-                val monthStr = "T${zonedDateTime.monthValue}"
-
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = UthDimens.Elevation.Card,
-                    modifier = Modifier.align(Alignment.TopStart),
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = UthDimens.Spacing.Sm, vertical = UthDimens.Spacing.Xs),
-                    ) {
-                        Text(
-                            text = monthStr,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = dayOfMonth,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Black,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
-
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-                    modifier = Modifier.align(Alignment.TopEnd),
-                ) {
-                    if (event.status == EventStatus.HAPPENING) {
-                        UthStatusBadge(
-                            text = stringResource(R.string.home_event_happening),
-                            tone = BadgeTone.Danger,
-                            icon = null,
-                        )
+                } else {
+                    val slotText = if (event.capacity > 0) {
+                        val remaining = (event.capacity - event.registeredCount).coerceAtLeast(0)
+                        stringResource(R.string.home_event_slots, remaining, event.capacity)
                     } else {
-                        UthStatusBadge(
-                            text = stringResource(R.string.home_event_upcoming),
-                            tone = BadgeTone.Info,
-                            icon = null,
-                        )
+                        stringResource(R.string.home_event_unlimited)
                     }
-
-                    if (event.points > 0) {
-                        UthStatusBadge(
-                            text = stringResource(R.string.home_event_points, event.points),
-                            tone = BadgeTone.Warning,
-                            icon = null,
-                        )
-                    }
-                }
-            }
-
-            // Body Card
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(UthDimens.Spacing.Md),
-                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-            ) {
-                if (event.orgName.isNotBlank()) {
                     Text(
-                        text = event.orgName,
+                        text = slotText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium,
                     )
-                }
-
-                Text(
-                    text = event.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    minLines = 2,
-                )
-
-                Spacer(Modifier.height(UthDimens.Spacing.Xs))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DateRange,
-                        contentDescription = null,
-                        modifier = Modifier.size(UthDimens.Size.IconBadge),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = EVENT_CARD_DATE_FORMATTER.format(eventInstant),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-
-                val locationDisplay = listOfNotNull(
-                    event.campus.takeIf { it.isNotBlank() },
-                    event.location.takeIf { it.isNotBlank() },
-                ).joinToString(" · ")
-                if (locationDisplay.isNotBlank()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.LocationOn,
-                            contentDescription = null,
-                            modifier = Modifier.size(UthDimens.Size.IconBadge),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = locationDisplay,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = UthDimens.Spacing.Xs),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (isRegistered) {
-                        UthStatusBadge(
-                            text = stringResource(R.string.home_event_registered),
-                            tone = BadgeTone.Success,
-                        )
-                    } else {
-                        val slotText = if (event.capacity > 0) {
-                            val remaining = (event.capacity - event.registeredCount).coerceAtLeast(0)
-                            stringResource(R.string.home_event_slots, remaining, event.capacity)
-                        } else {
-                            stringResource(R.string.home_event_unlimited)
-                        }
-                        Text(
-                            text = slotText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
                 }
             }
-        }
-    }
+        },
+        onClick = onOpen,
+        modifier = modifier,
+    )
 }
 
 /** Trạng thái rỗng nhỏ gọn khi chưa có sự kiện theo bộ lọc. */

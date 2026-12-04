@@ -36,6 +36,7 @@ enum class ServerErrorCode(val token: String) {
     RegistrationClosed("REGISTRATION_CLOSED"),
     EventLocked("EVENT_LOCKED"),
     EventAlreadyStarted("EVENT_ALREADY_STARTED"),
+    EventImageRequired("EVENT_IMAGE_REQUIRED"),
     InvalidEvent("INVALID_EVENT"),
     InvalidEventStatus("INVALID_EVENT_STATUS"),
     InvalidEventTransition("INVALID_EVENT_TRANSITION"),

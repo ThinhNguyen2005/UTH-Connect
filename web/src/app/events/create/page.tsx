@@ -1,10 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { uploadEventBanner } from "@/utils/eventImages";
+import {
+  persistEvent,
+  validateEventForm,
+} from "@/utils/eventAdmin";
 import { ArrowLeft, Send, AlertCircle } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import Link from "next/link";
@@ -19,10 +24,18 @@ export default function CreateEventPage() {
   const [campus, setCampus] = useState("CS1");
   const [startAt, setStartAt] = useState("");
   const [endAt, setEndAt] = useState("");
+  const [registrationDeadline, setRegistrationDeadline] = useState("");
   const [maxParticipants, setMaxParticipants] = useState<number>(100);
-  const [points, setPoints] = useState<number>(5);
+  const [bannerUrl, setBannerUrl] = useState("");
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [createdEventId, setCreatedEventId] = useState<string | null>(null);
+
+  const bannerPreview = useMemo(() => {
+    if (bannerFile) return URL.createObjectURL(bannerFile);
+    return bannerUrl;
+  }, [bannerFile, bannerUrl]);
 
   const role = user?.role || "student";
   const canCreate = role === "admin" || role === "lecturer" || role === "organizer";
@@ -32,38 +45,80 @@ export default function CreateEventPage() {
     setErrorMsg(null);
 
     if (!canCreate) {
-      setErrorMsg("Bạn không có quyền tạo sự kiện (Chỉ Admin và Giảng viên).");
+      setErrorMsg(
+        "Bạn không có quyền tạo sự kiện (Chỉ Admin, Giảng viên và Ban tổ chức)."
+      );
       return;
     }
 
-    if (!title.trim() || !startAt || !endAt || !location.trim()) {
-      setErrorMsg("Vui lòng điền đầy đủ các trường bắt buộc.");
+    const values = {
+      title,
+      description,
+      location,
+      campus,
+      startAt,
+      endAt,
+      maxParticipants,
+      bannerUrl,
+      registrationDeadline,
+    };
+    const validationError = validateEventForm(
+      { ...values, bannerUrl: bannerFile ? "pending" : bannerUrl },
+      { requireFutureStart: true, requireBanner: true }
+    );
+    if (validationError) {
+      setErrorMsg(validationError);
       return;
     }
 
     setLoading(true);
 
-    const { error } = await supabaseBrowserClient.from("events").insert({
-      title: title.trim(),
-      description: description.trim(),
-      location: location.trim(),
-      campus: campus,
-      start_at: new Date(startAt).toISOString(),
-      end_at: new Date(endAt).toISOString(),
-      max_participants: Number(maxParticipants),
-      points: Number(points),
-      status: "PUBLISHED",
-      organizer_id: user?.id,
-      organizer_name: user?.name || "Ban Tổ Chức",
-    });
+    let resolvedBanner = bannerUrl;
+    if (bannerFile) {
+      if (!user?.id) {
+        setLoading(false);
+        setErrorMsg("Vui lòng đăng nhập lại để tải ảnh bìa.");
+        return;
+      }
+      try {
+        resolvedBanner = await uploadEventBanner(bannerFile, user.id);
+        setBannerUrl(resolvedBanner);
+        setBannerFile(null);
+      } catch (uploadError) {
+        setLoading(false);
+        setErrorMsg(
+          uploadError instanceof Error
+            ? uploadError.message
+            : "Không thể tải ảnh bìa lên máy chủ."
+        );
+        return;
+      }
+    }
+
+    const { eventId, error } = await persistEvent(
+      async (fn, args) => {
+        const { data, error: rpcError } = await supabaseBrowserClient.rpc(
+          fn,
+          args
+        );
+        return { data, error: rpcError };
+      },
+      {
+        mode: "create",
+        eventId: createdEventId,
+        values: { ...values, bannerUrl: resolvedBanner },
+        publish: true,
+      }
+    );
 
     setLoading(false);
+    if (eventId) setCreatedEventId(eventId);
 
     if (error) {
-      setErrorMsg(`Lỗi khi tạo sự kiện: ${error.message}`);
-    } else {
-      router.push("/events");
+      setErrorMsg(error);
+      return;
     }
+    router.push("/events");
   };
 
   return (
@@ -96,6 +151,32 @@ export default function CreateEventPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
+              <label
+                htmlFor="create-event-banner"
+                className="block text-[11px] font-semibold text-slate-700 mb-1"
+              >
+                Ảnh bìa sự kiện *
+              </label>
+              <input
+                id="create-event-banner"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => setBannerFile(e.target.files?.[0] ?? null)}
+                className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-900 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-slate-800"
+              />
+              <p className="mt-1 text-[11px] text-slate-400">
+                Ảnh được nén WebP, tối đa 150KB. Bắt buộc trước khi xuất bản.
+              </p>
+              {bannerPreview && (
+                <img
+                  src={bannerPreview}
+                  alt="Ảnh bìa sự kiện"
+                  className="mt-2 h-32 w-full rounded-lg object-cover"
+                />
+              )}
+            </div>
+
+            <div>
               <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                 Tên sự kiện *
               </label>
@@ -120,8 +201,8 @@ export default function CreateEventPage() {
                   className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition"
                 >
                   <option value="CS1">Cơ sở 1 (Bình Thạnh)</option>
-                  <option value="CS2">Cơ sở 2 (Quận 12)</option>
-                  <option value="CS3">Cơ sở 3 (Thủ Đức)</option>
+                  <option value="CS2">Cơ sở 2 (An Khánh)</option>
+                  <option value="CS3">Cơ sở 3 (Quận 12)</option>
                 </select>
               </div>
 
@@ -168,32 +249,32 @@ export default function CreateEventPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Số lượng người tối đa (0 = Không giới hạn)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={maxParticipants}
-                  onChange={(e) => setMaxParticipants(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition tabular-nums"
-                />
-              </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                Hạn đăng ký (để trống = đăng ký đến khi sự kiện bắt đầu)
+              </label>
+              <input
+                type="datetime-local"
+                value={registrationDeadline}
+                onChange={(e) => setRegistrationDeadline(e.target.value)}
+                className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition tabular-nums"
+              />
+              <p className="mt-1 text-[11px] text-slate-400">
+                Sinh viên chỉ đăng ký được trước mốc này; phải sớm hơn giờ bắt đầu.
+              </p>
+            </div>
 
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Điểm rèn luyện (+ĐRL)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={points}
-                  onChange={(e) => setPoints(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition tabular-nums"
-                />
-              </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                Số lượng người tối đa (0 = Không giới hạn)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={maxParticipants}
+                onChange={(e) => setMaxParticipants(Number(e.target.value))}
+                className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition tabular-nums"
+              />
             </div>
 
             <div>

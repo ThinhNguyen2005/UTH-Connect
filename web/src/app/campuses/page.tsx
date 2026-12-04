@@ -8,7 +8,7 @@ export default function CampusesDirectoryPage() {
   const campuses = [
     {
       name: "Trụ sở chính (Cơ sở 1)",
-      address: "Số 2, Đường Võ Oanh, Phường 25, Quận Bình Thạnh, TP. Hồ Chí Minh",
+      address: "Số 2, Đường Võ Oanh, Phường Thạnh Mỹ Tây, TP. Hồ Chí Minh",
       phone: "028 3899 1373",
       email: "ut-hcmc@ut.edu.vn",
       mapUrl: "https://maps.google.com/?q=Trường+Đại+học+Giao+thông+vận+tải+TP.HCM+Võ+Oanh",
@@ -22,7 +22,7 @@ export default function CampusesDirectoryPage() {
     },
     {
       name: "Cơ sở 2 (Khuôn viên Công nghệ & Thực hành)",
-      address: "Số 10, Đường Tô Ký, Phường Tân Chánh Hiệp, Quận 12, TP. Hồ Chí Minh",
+      address: "Số 10, Đường số 12, Phường An Khánh, TP. Hồ Chí Minh",
       phone: "028 3883 2341",
       email: "cs2@ut.edu.vn",
       mapUrl: "https://maps.google.com/?q=Đại+học+Giao+thông+vận+tải+TP.HCM+Cơ+sở+2",
@@ -35,7 +35,7 @@ export default function CampusesDirectoryPage() {
     },
     {
       name: "Cơ sở 3 (Khuôn viên Mở rộng)",
-      address: "Số 70, Đường Tô Ký, Phường Tân Chánh Hiệp, Quận 12, TP. Hồ Chí Minh",
+      address: "Số 70, Đường Tô Ký, Phường Trung Mỹ Tây, TP. Hồ Chí Minh (khu vực Quận 12 cũ)",
       phone: "028 3883 2342",
       email: "cs3@ut.edu.vn",
       mapUrl: "https://maps.google.com/?q=Đại+học+Giao+thông+vận+tải+TP.HCM+Cơ+sở+3",

@@ -11,6 +11,7 @@ import {
   Home,
   BookOpen,
   Bell,
+  Calendar,
   FileSpreadsheet,
   Wrench,
   LogOut,
@@ -46,6 +47,11 @@ export const AdminLayout: React.FC<{ children: React.ReactNode; allowAnnouncemen
       name: "Kiểm duyệt Tin trọ",
       href: "/admin/moderation",
       icon: Home,
+    },
+    {
+      name: "Quản lý Sự kiện",
+      href: "/admin/events",
+      icon: Calendar,
     },
     {
       name: "Quản lý Chợ sách",

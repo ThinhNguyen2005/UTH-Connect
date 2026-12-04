@@ -30,7 +30,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.LocationOn
@@ -61,11 +60,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -83,6 +79,7 @@ import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
+import com.giathinh.uthconnect.core.designsystem.component.UthFeatureHeader
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
@@ -141,7 +138,12 @@ fun HousingScreen(
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { HousingHeader(onNavigateBack = onNavigateBack) },
+        topBar = {
+            UthFeatureHeader(
+                title = stringResource(R.string.housing_title),
+                onNavigateBack = onNavigateBack,
+            )
+        },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onCreatePost,
@@ -296,79 +298,6 @@ fun HousingScreen(
 }
 
 /** Header nền xanh thương hiệu UTH: nút Back + Logo UTH + tiêu đề Ghép trọ thu gọn trên một hàng. */
-@Composable
-private fun HousingHeader(
-    onNavigateBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .fillMaxWidth()
-            .background(colors.primary)
-            .drawBehind {
-                val ringRadius = size.width * UthDimens.Layout.HomeRingRadiusFraction
-                val ringStroke = size.width * UthDimens.Layout.HomeRingStrokeFraction
-                drawCircle(
-                    color = colors.onPrimary.copy(alpha = UthDimens.Opacity.HomeHeaderRing),
-                    radius = ringRadius,
-                    center = Offset(size.width + ringRadius * UthDimens.Layout.HomeRingOffsetFraction, size.height),
-                    style = Stroke(width = ringStroke),
-                )
-                drawCircle(
-                    color = colors.secondary.copy(alpha = UthDimens.Opacity.HomeHeaderAccentRing),
-                    radius = ringRadius * UthDimens.Layout.HomeAccentRingRadiusFactor,
-                    center = Offset(size.width * UthDimens.Layout.HomeAccentRingCenterFraction, 0f),
-                    style = Stroke(width = ringStroke * UthDimens.Layout.HomeAccentRingStrokeFactor),
-                )
-            }
-            .padding(
-                start = UthDimens.Spacing.Sm,
-                end = UthDimens.Spacing.Lg,
-                top = UthDimens.Spacing.Sm,
-                bottom = UthDimens.Spacing.Sm,
-            ),
-    ) {
-        IconButton(
-            onClick = onNavigateBack,
-            modifier = Modifier.size(UthDimens.Size.Avatar),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.nav_back),
-                tint = colors.onPrimary,
-            )
-        }
-        Spacer(Modifier.width(UthDimens.Spacing.Sm))
-        Box(
-            modifier = Modifier
-                .size(UthDimens.Size.Avatar)
-                .clip(MaterialTheme.shapes.small)
-                .background(colors.onPrimary),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stringResource(R.string.home_logo_abbr),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = colors.primary,
-            )
-        }
-        Spacer(Modifier.width(UthDimens.Spacing.Md))
-        Text(
-            text = stringResource(R.string.housing_title),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = colors.onPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
 @Composable
 private fun HousingSearchBar(
     input: String,

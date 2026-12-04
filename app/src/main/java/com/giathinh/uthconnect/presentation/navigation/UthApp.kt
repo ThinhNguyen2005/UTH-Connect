@@ -52,7 +52,8 @@ import com.giathinh.uthconnect.presentation.attendance.attendanceGraph
 import com.giathinh.uthconnect.presentation.auth.AuthRoute
 import com.giathinh.uthconnect.presentation.books.navigation.BooksDestination
 import com.giathinh.uthconnect.presentation.books.navigation.booksGraph
-import com.giathinh.uthconnect.presentation.events.EventSourceDestination
+import com.giathinh.uthconnect.presentation.eventdetail.EventDetailDestination
+import com.giathinh.uthconnect.presentation.eventdetail.eventDetailGraph
 import com.giathinh.uthconnect.presentation.events.EventsDestination
 import com.giathinh.uthconnect.presentation.events.eventsGraph
 import com.giathinh.uthconnect.presentation.home.HomeRoute
@@ -271,7 +272,7 @@ private fun UthNavHost(
                     navController.navigate(NotificationDestination(markAllOnOpen = true)) { launchSingleTop = true }
                 },
                 onOpenEvent = { eventId ->
-                    navController.navigate(EventSourceDestination(eventId))
+                    navController.navigate(EventDetailDestination(eventId))
                 },
                 onOpenAllEvents = {
                     navController.navigate(EventsDestination)
@@ -335,7 +336,7 @@ private fun UthNavHost(
                 onBack = { navController.popBackStack() },
                 onOpenSource = { type, id ->
                     when (type) {
-                        "EVENT" -> navController.navigate(EventSourceDestination(id))
+                        "EVENT" -> navController.navigate(EventDetailDestination(id))
                         "HOUSING" -> navController.navigate(HousingDetailDestination(listingId = id))
                         "INCIDENT" -> navController.navigate(IncidentsDestination)
                     }
@@ -346,6 +347,7 @@ private fun UthNavHost(
         ticketsGraph(navController)
         scannerGraph(navController)
         eventsGraph(navController)
+        eventDetailGraph(navController)
 
         notificationGraph(navController)
         announcementGraph(navController)
