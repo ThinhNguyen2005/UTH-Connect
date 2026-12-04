@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.data.repository
 
 import com.giathinh.uthconnect.BuildConfig
+import com.giathinh.uthconnect.core.util.AppErrorReporter
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -17,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -284,8 +286,14 @@ class SupabaseRestClient @Inject constructor() {
                 send("/auth/v1/logout", "POST", bearer = old.accessToken)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                // A revoked local session cannot be restored, including when offline.
+            } catch (error: SupabaseHttpException) {
+                AppErrorReporter.warn("SupabaseRestClient", "Remote sign-out rejected with HTTP ${error.status}", error)
+            } catch (error: IOException) {
+                AppErrorReporter.warn("SupabaseRestClient", "Remote sign-out failed while offline or timed out", error)
+            } catch (error: SerializationException) {
+                AppErrorReporter.recordUnexpected("SupabaseRestClient", "Remote sign-out payload error", error)
+            } catch (error: IllegalStateException) {
+                AppErrorReporter.recordUnexpected("SupabaseRestClient", "Remote sign-out unexpected state", error)
             }
         }
     }
@@ -490,12 +498,12 @@ class SupabaseRestClient @Inject constructor() {
         return send(path, method, body, bearer = accessToken, prefer = prefer, deadlineNanos = deadlineNanos)
     }
 
-    private suspend fun freshTokenOrNull(deadlineNanos: Long? = null): String? = try {
+    private suspend fun freshTokenOrNull(deadlineNanos: Long? = null): String? = AppErrorReporter.runReporting(
+        tag = "SupabaseRestClient",
+        operation = "freshTokenOrNull",
+        onFailure = { null },
+    ) {
         freshToken(deadlineNanos)
-    } catch (cancellation: CancellationException) {
-        throw cancellation
-    } catch (_: Exception) {
-        null
     }
 
     private suspend fun storageRequest(
