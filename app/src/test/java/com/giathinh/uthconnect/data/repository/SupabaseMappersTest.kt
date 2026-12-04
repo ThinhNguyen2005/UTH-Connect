@@ -72,6 +72,39 @@ class SupabaseMappersTest {
         }
     }
 
+    /** Hạn đăng ký riêng phải giữ đúng mốc; cột null nghĩa là đăng ký đến khi sự kiện bắt đầu. */
+    @Test fun eventRegistrationDeadlineMapsToMillisOrNull() {
+        val deadline = objectFromJson(
+            """
+            {
+              "id":"33333333-3333-4333-8333-333333333333",
+              "title":"Ngày hội UTH",
+              "start_at":"2026-11-03T12:30:00+07:00",
+              "end_at":"2026-11-03T15:30:00+07:00",
+              "registration_deadline":"2026-11-02T12:30:00+07:00",
+              "status":"PUBLISHED"
+            }
+            """,
+        ).toDomainEvent()
+        assertEquals(
+            Instant.parse("2026-11-02T05:30:00Z").toEpochMilli(),
+            deadline.registrationDeadline,
+        )
+
+        val noDeadline = objectFromJson(
+            """
+            {
+              "id":"33333333-3333-4333-8333-333333333333",
+              "title":"Ngày hội UTH",
+              "start_at":"2026-11-03T12:30:00+07:00",
+              "end_at":"2026-11-03T15:30:00+07:00",
+              "status":"PUBLISHED"
+            }
+            """,
+        ).toDomainEvent()
+        assertNull(noDeadline.registrationDeadline)
+    }
+
     /** Verifies a valid profile maps its role and student fields. */
     @Test fun verifiedProfileMapsRolesAndStudentData() {
         for ((remote, expected) in listOf(

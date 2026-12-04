@@ -380,6 +380,11 @@ private fun EventEditorDialog(
         val fromEvent = event?.let { editableDateTime(it.endAt, localZone) }
         mutableStateOf(fromEvent ?: defaults.second.format(editableDateFormatter))
     }
+    var deadlineAt by remember(event?.id) {
+        mutableStateOf(
+            event?.registrationDeadline?.let { editableDateTime(it, localZone) }.orEmpty(),
+        )
+    }
     var capacity by remember(event?.id) { mutableStateOf((event?.capacity ?: 0).toString()) }
     var validationError by remember(event?.id) { mutableStateOf<String?>(null) }
     val parsedStart = parseEditableDateTime(startsAt.trim())
@@ -429,6 +434,13 @@ private fun EventEditorDialog(
                 )
                 OutlinedTextField(value = startsAt, onValueChange = { startsAt = it }, label = { Text("Bắt đầu (dd/MM/yyyy HH:mm)") }, singleLine = true)
                 OutlinedTextField(value = endsAt, onValueChange = { endsAt = it }, label = { Text("Kết thúc (dd/MM/yyyy HH:mm)") }, singleLine = true)
+                OutlinedTextField(
+                    value = deadlineAt,
+                    onValueChange = { deadlineAt = it },
+                    label = { Text("Hạn đăng ký (dd/MM/yyyy HH:mm)") },
+                    placeholder = { Text("Để trống = đăng ký đến khi bắt đầu") },
+                    singleLine = true,
+                )
                 OutlinedTextField(value = capacity, onValueChange = { capacity = it }, label = { Text("Sức chứa (0 = không giới hạn)") }, singleLine = true)
                 if (showWindow) {
                     val now = LocalDateTime.now(localZone)
@@ -479,13 +491,19 @@ private fun EventEditorDialog(
                 val count = capacity.trim().toIntOrNull()
                 val start = parseEditableDateTime(startsAt.trim())
                 val end = parseEditableDateTime(endsAt.trim())
+                val deadlineText = deadlineAt.trim()
+                val deadline = if (deadlineText.isEmpty()) null else parseEditableDateTime(deadlineText)
                 val startsTooSoon = start?.atZone(localZone)?.toInstant()
                     ?.isBefore(Instant.now().plusSeconds(MIN_LEAD_SECONDS)) == true
                 validationError = when {
                     title.trim().length < 3 -> errTitle
                     location.isBlank() || campus.isBlank() -> errPlace
                     start == null || end == null -> errFormat
+                    deadlineText.isNotEmpty() && deadline == null ->
+                        "Hạn đăng ký không hợp lệ (dd/MM/yyyy HH:mm)."
                     !end.isAfter(start) -> errOrder
+                    deadline != null && !deadline.isBefore(start) ->
+                        "Hạn đăng ký phải trước thời gian bắt đầu."
                     count == null || count < 0 -> errCapacity
                     event == null && startsTooSoon -> errFuture
                     else -> null
@@ -500,6 +518,10 @@ private fun EventEditorDialog(
                             start.atZone(localZone).toInstant().toEpochMilli(),
                             end.atZone(localZone).toInstant().toEpochMilli(),
                             count,
+                            registrationDeadline = deadline
+                                ?.atZone(localZone)
+                                ?.toInstant()
+                                ?.toEpochMilli(),
                         ),
                     )
                 }

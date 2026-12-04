@@ -24,6 +24,7 @@ export default function CreateEventPage() {
   const [campus, setCampus] = useState("CS1");
   const [startAt, setStartAt] = useState("");
   const [endAt, setEndAt] = useState("");
+  const [registrationDeadline, setRegistrationDeadline] = useState("");
   const [maxParticipants, setMaxParticipants] = useState<number>(100);
   const [bannerUrl, setBannerUrl] = useState("");
   const [bannerFile, setBannerFile] = useState<File | null>(null);
@@ -59,6 +60,7 @@ export default function CreateEventPage() {
       endAt,
       maxParticipants,
       bannerUrl,
+      registrationDeadline,
     };
     const validationError = validateEventForm(
       { ...values, bannerUrl: bannerFile ? "pending" : bannerUrl },
@@ -245,6 +247,21 @@ export default function CreateEventPage() {
                   className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition tabular-nums"
                 />
               </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                Hạn đăng ký (để trống = đăng ký đến khi sự kiện bắt đầu)
+              </label>
+              <input
+                type="datetime-local"
+                value={registrationDeadline}
+                onChange={(e) => setRegistrationDeadline(e.target.value)}
+                className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition tabular-nums"
+              />
+              <p className="mt-1 text-[11px] text-slate-400">
+                Sinh viên chỉ đăng ký được trước mốc này; phải sớm hơn giờ bắt đầu.
+              </p>
             </div>
 
             <div>

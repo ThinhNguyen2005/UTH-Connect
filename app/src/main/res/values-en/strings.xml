@@ -126,6 +126,13 @@
     <string name="event_detail_retry">Try again</string>
     <string name="event_detail_about">About</string>
     <string name="event_detail_no_description">The organizer has not added a description yet.</string>
+    <string name="event_detail_registration_until">Register by: %1$s</string>
+    <string name="event_detail_registration_until_start">Registration closes when the event starts</string>
+    <string name="event_detail_registration_open">Registration open</string>
+    <string name="event_detail_registration_closed">Registration closed</string>
+    <string name="event_detail_time_start">Starts: %1$s</string>
+    <string name="event_detail_time_end">Ends: %1$s</string>
+    <string name="event_detail_checkin_window">Check-in: %1$s → %2$s</string>
 
     <string name="schedule_wip_title">Schedule</string>
     <string name="schedule_wip_body">Phase 2 module. This screen is waiting for the feature/timetable-&lt;your-name&gt; branch.</string>

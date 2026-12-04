@@ -9,6 +9,7 @@ import com.giathinh.uthconnect.domain.model.QrTokenClassifier
 import com.giathinh.uthconnect.domain.model.ScannedQrKind
 import com.giathinh.uthconnect.domain.model.ServerErrorCode
 import com.giathinh.uthconnect.domain.model.UserRole
+import com.giathinh.uthconnect.domain.model.registrationEndsAt
 import com.giathinh.uthconnect.domain.repository.EventCheckInQr
 import com.giathinh.uthconnect.domain.repository.EventRepository
 import com.giathinh.uthconnect.domain.repository.TicketQrCheckInStatus
@@ -312,7 +313,7 @@ internal fun visibleEventsFor(
     if (role == UserRole.ADMIN || role.hasOrganizerCapabilities) return byCampus
     return byCampus.filter { event ->
         event.status == EventStatus.PUBLISHED &&
-            event.startAt > nowMillis &&
+            event.registrationEndsAt() > nowMillis &&
             (event.capacity == 0 || event.registeredCount < event.capacity)
     }
 }

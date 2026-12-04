@@ -20,6 +20,7 @@ export interface AdminEventLike {
   campus: string | null;
   start_at: string;
   end_at: string;
+  registration_deadline?: string | null;
   max_participants: number;
   current_registered?: number;
   status: string;
@@ -61,6 +62,11 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
   const [endAt, setEndAt] = useState(
     event ? toDateTimeLocal(event.end_at) : ""
   );
+  const [registrationDeadline, setRegistrationDeadline] = useState(
+    event?.registration_deadline
+      ? toDateTimeLocal(event.registration_deadline)
+      : ""
+  );
   const [maxParticipants, setMaxParticipants] = useState(
     event?.max_participants ?? 100
   );
@@ -84,6 +90,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
     endAt,
     maxParticipants,
     bannerUrl,
+    registrationDeadline,
   };
 
   const submit = async (publish: boolean) => {
@@ -320,6 +327,25 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
                 className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition tabular-nums"
               />
             </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="event-registration-deadline"
+              className="block text-[11px] font-semibold text-slate-700 mb-1"
+            >
+              Hạn đăng ký (để trống = đến khi sự kiện bắt đầu)
+            </label>
+            <input
+              id="event-registration-deadline"
+              type="datetime-local"
+              value={registrationDeadline}
+              onChange={(e) => setRegistrationDeadline(e.target.value)}
+              className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition tabular-nums"
+            />
+            <p className="mt-1 text-[11px] text-slate-400">
+              Phải sớm hơn giờ bắt đầu. Sau mốc này sinh viên không thể đăng ký.
+            </p>
           </div>
 
           <div>

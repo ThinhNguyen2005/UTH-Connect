@@ -18,7 +18,26 @@ data class Event(
     val status: EventStatus = EventStatus.PUBLISHED,
     val coverUrl: String? = null,
     val points: Int = 0,
+    /** Hạn đăng ký riêng; null = đăng ký đóng khi sự kiện bắt đầu. */
+    val registrationDeadline: Long? = null,
 )
+
+/** Mốc đóng đăng ký thực tế: hạn riêng nếu có, ngược lại là giờ bắt đầu. */
+fun Event.registrationEndsAt(): Long = registrationDeadline ?: startAt
+
+/**
+ * Trạng thái hiển thị theo giờ thực tế, không phụ thuộc cron tự chuyển trạng thái:
+ * PUBLISHED quá giờ bắt đầu → HAPPENING, quá giờ kết thúc → COMPLETED.
+ * DRAFT/CANCELLED và COMPLETED (kết thúc thủ công) luôn giữ nguyên.
+ */
+fun Event.effectiveStatus(now: Long = System.currentTimeMillis()): EventStatus {
+    if (status != EventStatus.PUBLISHED && status != EventStatus.HAPPENING) return status
+    return when {
+        now >= endAt -> EventStatus.COMPLETED
+        now >= startAt -> EventStatus.HAPPENING
+        else -> status
+    }
+}
 
 /** Data an organizer can edit. Ownership and status are decided by the server. */
 data class EventDraft(
@@ -31,6 +50,8 @@ data class EventDraft(
     val capacity: Int,
     /** URL ảnh bìa công khai; null/blank giữ nguyên ảnh cũ khi sửa, bỏ trống khi tạo mới. */
     val bannerUrl: String? = null,
+    /** Hạn đăng ký riêng; null = đăng ký đến khi sự kiện bắt đầu. */
+    val registrationDeadline: Long? = null,
 )
 
 enum class EventStatus {

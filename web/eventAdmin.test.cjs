@@ -30,6 +30,7 @@ const baseForm = {
   endAt: "2026-12-04T11:00",
   maxParticipants: 120,
   bannerUrl: "https://x.test/a.webp",
+  registrationDeadline: "",
 };
 
 test("getEventStatusActions chỉ trả chuyển trạng thái hợp lệ", () => {
@@ -127,6 +128,7 @@ test("toCreateEventRpcArgs và toEditEventRpcArgs dùng đúng tham số p_*", (
     "p_end_at",
     "p_location",
     "p_max_participants",
+    "p_registration_deadline",
     "p_start_at",
     "p_title",
   ]);
@@ -256,4 +258,44 @@ test("persistEvent: lỗi tạo sự kiện trả eventId null và thông điệ
   });
   assert.equal(result.eventId, null);
   assert.equal(result.error, "Bạn không có quyền thực hiện thao tác này.");
+});
+
+test("hạn đăng ký phải trước giờ bắt đầu", () => {
+  const { validateEventForm } = loadEventAdmin();
+  assert.equal(
+    validateEventForm(
+      { ...baseForm, registrationDeadline: "2026-12-04T09:30" },
+      { requireFutureStart: false }
+    ),
+    "Hạn đăng ký phải trước thời gian bắt đầu."
+  );
+  assert.equal(
+    validateEventForm(
+      { ...baseForm, registrationDeadline: "2026-12-04T08:30" },
+      { requireFutureStart: false }
+    ),
+    null
+  );
+  assert.equal(
+    validateEventForm(
+      { ...baseForm, registrationDeadline: "không-phải-ngày" },
+      { requireFutureStart: false }
+    ),
+    "Hạn đăng ký không hợp lệ."
+  );
+});
+
+test("RPC tạo/sửa gửi hạn đăng ký null hoặc ISO", () => {
+  const { toCreateEventRpcArgs } = loadEventAdmin();
+  assert.equal(
+    toCreateEventRpcArgs({ ...baseForm }).p_registration_deadline,
+    null
+  );
+  assert.equal(
+    toCreateEventRpcArgs({
+      ...baseForm,
+      registrationDeadline: "2026-12-03T08:30",
+    }).p_registration_deadline,
+    new Date("2026-12-03T08:30").toISOString()
+  );
 });

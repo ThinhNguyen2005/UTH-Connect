@@ -14,6 +14,7 @@ export interface EventFormValues {
   endAt: string;
   maxParticipants: number;
   bannerUrl: string;
+  registrationDeadline: string;
 }
 
 export interface EventStatusAction {
@@ -72,6 +73,16 @@ export function validateEventForm(
   if (endMs <= startMs) {
     return "Thời gian kết thúc phải sau thời gian bắt đầu.";
   }
+  const deadlineText = values.registrationDeadline.trim();
+  if (deadlineText.length > 0) {
+    const deadlineMs = Date.parse(deadlineText);
+    if (Number.isNaN(deadlineMs)) {
+      return "Hạn đăng ký không hợp lệ.";
+    }
+    if (deadlineMs >= startMs) {
+      return "Hạn đăng ký phải trước thời gian bắt đầu.";
+    }
+  }
   if (!Number.isFinite(values.maxParticipants) || values.maxParticipants < 0) {
     return "Sức chứa không được âm.";
   }
@@ -99,6 +110,9 @@ export function toCreateEventRpcArgs(
     p_end_at: new Date(values.endAt).toISOString(),
     p_max_participants: Number(values.maxParticipants),
     p_banner_url: values.bannerUrl.trim() || null,
+    p_registration_deadline: values.registrationDeadline.trim()
+      ? new Date(values.registrationDeadline).toISOString()
+      : null,
   };
 }
 

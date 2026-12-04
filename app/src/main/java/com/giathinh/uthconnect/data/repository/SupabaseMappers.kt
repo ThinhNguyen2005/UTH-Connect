@@ -81,6 +81,7 @@ internal fun JsonObject.toDomainEvent(): Event {
         status = EventStatus.fromString(string("status")),
         coverUrl = string("banner_url"),
         points = int("points"),
+        registrationDeadline = string("registration_deadline")?.let { Instant.parse(it).toEpochMilli() },
     )
 }
 

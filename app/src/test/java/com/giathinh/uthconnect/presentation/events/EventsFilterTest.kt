@@ -16,6 +16,7 @@ class EventsFilterTest {
         capacity: Int = 100,
         registered: Int = 10,
         campus: String = "CS1",
+        registrationDeadline: Long? = null,
     ) = Event(
         id = id,
         title = "Sự kiện $id",
@@ -29,6 +30,7 @@ class EventsFilterTest {
         capacity = capacity,
         registeredCount = registered,
         status = status,
+        registrationDeadline = registrationDeadline,
     )
 
     @Test
@@ -45,6 +47,18 @@ class EventsFilterTest {
         val visible = visibleEventsFor(events, UserRole.STUDENT, null, now)
 
         assertEquals(listOf("open"), visible.map { it.id })
+    }
+
+    @Test
+    fun `sinh viên không thấy sự kiện đã hết hạn đăng ký dù chưa bắt đầu`() {
+        val events = listOf(
+            event("deadline_passed", registrationDeadline = now - 1_000L),
+            event("deadline_left", registrationDeadline = now + 1_000L),
+        )
+
+        val visible = visibleEventsFor(events, UserRole.STUDENT, null, now)
+
+        assertEquals(listOf("deadline_left"), visible.map { it.id })
     }
 
     @Test

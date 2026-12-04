@@ -8,6 +8,10 @@ import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { formatQrErrorMessage, parseQrErrorCode } from "@/utils/eventQr";
 import {
+  getEffectiveEventStatus,
+  getRegistrationEndsAt,
+} from "@/utils/eventTime";
+import {
   AlertCircle,
   ArrowLeft,
   Calendar,
@@ -38,6 +42,17 @@ const CLOSED_REASON: Record<string, string> = {
   COMPLETED: "Sự kiện đã kết thúc.",
   CANCELLED: "Sự kiện đã bị hủy.",
 };
+
+const STATUS_LABEL: Record<string, string> = {
+  DRAFT: "Bản nháp",
+  PUBLISHED: "Sắp diễn ra",
+  HAPPENING: "Đang diễn ra",
+  COMPLETED: "Đã kết thúc",
+  CANCELLED: "Đã hủy",
+};
+
+const CHECKIN_EARLY_MS = 30 * 60 * 1000;
+const CHECKIN_LATE_MS = 30 * 60 * 1000;
 
 export default function EventDetailPage() {
   const params = useParams<{ id: string }>();
@@ -144,24 +159,40 @@ export default function EventDetailPage() {
 
   const now = Date.now();
   const startMs = Date.parse(event.start_at);
+  const endMs = Date.parse(event.end_at);
   const deadlineMs = event.registration_deadline
     ? Date.parse(event.registration_deadline)
     : Number.NaN;
+  const registrationEndsAt = getRegistrationEndsAt(deadlineMs, startMs);
+  const effectiveStatus = getEffectiveEventStatus(
+    event.status,
+    startMs,
+    endMs,
+    now
+  );
+  const registrationOpen =
+    effectiveStatus === "PUBLISHED" &&
+    Number.isFinite(registrationEndsAt) &&
+    registrationEndsAt > now;
   const isFull =
     event.max_participants > 0 &&
     (event.current_registered || 0) >= event.max_participants;
-  const isClosedByState = event.status !== "PUBLISHED";
+  const isClosedByState = effectiveStatus !== "PUBLISHED";
   const isClosedByTime =
-    Number.isFinite(startMs) && startMs <= now
-      ? true
-      : Number.isFinite(deadlineMs) && deadlineMs <= now;
+    Number.isFinite(registrationEndsAt) && registrationEndsAt <= now;
+  const checkInFrom = Number.isFinite(startMs)
+    ? new Date(startMs - CHECKIN_EARLY_MS).toISOString()
+    : null;
+  const checkInTo = Number.isFinite(endMs)
+    ? new Date(endMs + CHECKIN_LATE_MS).toISOString()
+    : null;
   const canJoin = !registered && !isClosedByState && !isClosedByTime && !isFull;
 
   let joinLabel = "Tham gia sự kiện";
   if (registered) joinLabel = "Đã có vé";
   else if (!user) joinLabel = "Đăng nhập để tham gia";
   else if (isClosedByState)
-    joinLabel = CLOSED_REASON[event.status] || "Đã đóng đăng ký";
+    joinLabel = CLOSED_REASON[effectiveStatus] || "Đã đóng đăng ký";
   else if (isClosedByTime) joinLabel = "Đã hết hạn đăng ký";
   else if (isFull) joinLabel = "Hết chỗ";
 
@@ -191,6 +222,18 @@ export default function EventDetailPage() {
 
           <div className="p-6 sm:p-8">
             <div className="flex flex-wrap items-center gap-1.5 mb-3">
+              <span
+                className={`text-[10px] font-semibold px-2 py-0.5 rounded ${
+                  effectiveStatus === "HAPPENING"
+                    ? "bg-amber-50 text-amber-800"
+                    : effectiveStatus === "COMPLETED" ||
+                        effectiveStatus === "CANCELLED"
+                      ? "bg-slate-100 text-slate-500"
+                      : "bg-sky-50 text-sky-800"
+                }`}
+              >
+                {STATUS_LABEL[effectiveStatus] || event.status}
+              </span>
               <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 tabular-nums">
                 +{event.points || 0} ĐRL
               </span>
@@ -221,8 +264,38 @@ export default function EventDetailPage() {
               <div className="flex items-start gap-2">
                 <Calendar className="w-4 h-4 text-slate-400 stroke-[1.5] shrink-0 mt-0.5" />
                 <span className="tabular-nums">
-                  {formatDateTime(event.start_at)} —{" "}
-                  {formatDateTime(event.end_at)}
+                  Đăng ký đến:{" "}
+                  {formatDateTime(
+                    event.registration_deadline || event.start_at
+                  )}{" "}
+                  <span
+                    className={
+                      registrationOpen
+                        ? "font-semibold text-emerald-700"
+                        : "font-semibold text-slate-500"
+                    }
+                  >
+                    · {registrationOpen ? "Đang mở" : "Đã đóng"}
+                  </span>
+                </span>
+              </div>
+              <div className="flex items-start gap-2">
+                <Calendar className="w-4 h-4 text-slate-400 stroke-[1.5] shrink-0 mt-0.5" />
+                <span className="tabular-nums">
+                  Bắt đầu: {formatDateTime(event.start_at)}
+                </span>
+              </div>
+              <div className="flex items-start gap-2">
+                <Calendar className="w-4 h-4 text-slate-400 stroke-[1.5] shrink-0 mt-0.5" />
+                <span className="tabular-nums">
+                  Kết thúc: {formatDateTime(event.end_at)}
+                </span>
+              </div>
+              <div className="flex items-start gap-2">
+                <Calendar className="w-4 h-4 text-slate-400 stroke-[1.5] shrink-0 mt-0.5" />
+                <span className="tabular-nums">
+                  Điểm danh: {formatDateTime(checkInFrom)} →{" "}
+                  {formatDateTime(checkInTo)}
                 </span>
               </div>
               <div className="flex items-start gap-2">

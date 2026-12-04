@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +40,8 @@ import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.Event
 import com.giathinh.uthconnect.domain.model.EventStatus
+import com.giathinh.uthconnect.domain.model.effectiveStatus
+import com.giathinh.uthconnect.domain.model.registrationEndsAt
 import com.giathinh.uthconnect.presentation.common.messageText
 import java.time.Instant
 import java.time.ZoneId
@@ -46,6 +49,10 @@ import java.time.format.DateTimeFormatter
 
 private val detailDateFormatter = DateTimeFormatter.ofPattern("HH:mm · dd/MM/yyyy")
     .withZone(ZoneId.of("Asia/Ho_Chi_Minh"))
+
+/** Khung điểm danh quanh sự kiện, khớp điều kiện −30/+30 phút của các RPC quét QR. */
+private const val CHECKIN_EARLY_MS = 30L * 60L * 1000L
+private const val CHECKIN_LATE_MS = 30L * 60L * 1000L
 
 /**
  * Bài viết chi tiết một sự kiện: ảnh bìa, thông tin tổ chức, mô tả đầy đủ và nút tham gia.
@@ -159,8 +166,9 @@ private fun EventArticleBody(event: Event) {
         modifier = Modifier.padding(horizontal = UthDimens.Spacing.Xl, vertical = UthDimens.Spacing.Lg),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
     ) {
+        val displayStatus = event.effectiveStatus()
         Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
-            UthStatusBadge(text = statusLabel(event.status), tone = statusTone(event.status))
+            UthStatusBadge(text = statusLabel(displayStatus), tone = statusTone(displayStatus))
             if (event.points > 0) {
                 UthStatusBadge(
                     text = stringResource(R.string.home_event_points, event.points),
@@ -183,21 +191,7 @@ private fun EventArticleBody(event: Event) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Default.DateRange,
-                contentDescription = null,
-                modifier = Modifier.size(UthDimens.Size.IconCompact),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = detailDateFormatter.format(Instant.ofEpochMilli(event.startAt)),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
+        EventTimeInfo(event)
         val place = listOfNotNull(
             event.location.takeIf { it.isNotBlank() },
             event.campus.takeIf { it.isNotBlank() },
@@ -244,6 +238,84 @@ private fun EventArticleBody(event: Event) {
 }
 
 @Composable
+private fun EventTimeInfo(event: Event) {
+    val now = System.currentTimeMillis()
+    val registrationOpen =
+        event.effectiveStatus(now) == EventStatus.PUBLISHED && event.registrationEndsAt() > now
+    val deadlineText = event.registrationDeadline?.let { deadline ->
+        stringResource(
+            R.string.event_detail_registration_until,
+            detailDateFormatter.format(Instant.ofEpochMilli(deadline)),
+        )
+    } ?: stringResource(R.string.event_detail_registration_until_start)
+    Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
+        TimeInfoRow(
+            text = deadlineText,
+            stateText = stringResource(
+                if (registrationOpen) {
+                    R.string.event_detail_registration_open
+                } else {
+                    R.string.event_detail_registration_closed
+                },
+            ),
+            stateColor = if (registrationOpen) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.error
+            },
+        )
+        TimeInfoRow(
+            text = stringResource(
+                R.string.event_detail_time_start,
+                detailDateFormatter.format(Instant.ofEpochMilli(event.startAt)),
+            ),
+        )
+        TimeInfoRow(
+            text = stringResource(
+                R.string.event_detail_time_end,
+                detailDateFormatter.format(Instant.ofEpochMilli(event.endAt)),
+            ),
+        )
+        TimeInfoRow(
+            text = stringResource(
+                R.string.event_detail_checkin_window,
+                detailDateFormatter.format(Instant.ofEpochMilli(event.startAt - CHECKIN_EARLY_MS)),
+                detailDateFormatter.format(Instant.ofEpochMilli(event.endAt + CHECKIN_LATE_MS)),
+            ),
+        )
+    }
+}
+
+@Composable
+private fun TimeInfoRow(
+    text: String,
+    stateText: String? = null,
+    stateColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Default.DateRange,
+            contentDescription = null,
+            modifier = Modifier.size(UthDimens.Size.IconCompact),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Column {
+            Text(text = text, style = MaterialTheme.typography.bodyMedium)
+            if (stateText != null) {
+                Text(
+                    text = stateText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = stateColor,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun JoinBar(
     event: Event,
     registered: Boolean,
@@ -251,7 +323,9 @@ private fun JoinBar(
     onRegister: () -> Unit,
     onCancelRegistration: () -> Unit,
 ) {
-    val closed = event.status != EventStatus.PUBLISHED || event.startAt <= System.currentTimeMillis()
+    val now = System.currentTimeMillis()
+    val closed =
+        event.effectiveStatus(now) != EventStatus.PUBLISHED || event.registrationEndsAt() <= now
     val full = event.capacity > 0 && event.registeredCount >= event.capacity
     Surface(shadowElevation = UthDimens.Elevation.BottomBar) {
         Box(

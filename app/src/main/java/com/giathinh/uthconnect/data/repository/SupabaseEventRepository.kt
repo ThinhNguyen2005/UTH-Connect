@@ -7,6 +7,8 @@ import com.giathinh.uthconnect.domain.repository.EventRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -89,6 +91,10 @@ class SupabaseEventRepository @Inject constructor(
             put("p_end_at", Instant.ofEpochMilli(draft.endAt).toString())
             put("p_max_participants", draft.capacity)
             put("p_banner_url", draft.bannerUrl)
+            put(
+                "p_registration_deadline",
+                draft.registrationDeadline?.let { JsonPrimitive(Instant.ofEpochMilli(it).toString()) } ?: JsonNull,
+            )
         }
         client.rpc(if (eventId == null) "create_event" else "edit_event", inputs)
         refresh()

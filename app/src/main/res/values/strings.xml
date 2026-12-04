@@ -130,6 +130,13 @@
     <string name="event_detail_retry">Thử lại</string>
     <string name="event_detail_about">Giới thiệu</string>
     <string name="event_detail_no_description">Ban tổ chức chưa thêm mô tả cho sự kiện này.</string>
+    <string name="event_detail_registration_until">Đăng ký đến: %1$s</string>
+    <string name="event_detail_registration_until_start">Đăng ký đến khi sự kiện bắt đầu</string>
+    <string name="event_detail_registration_open">Đang mở đăng ký</string>
+    <string name="event_detail_registration_closed">Đã đóng đăng ký</string>
+    <string name="event_detail_time_start">Bắt đầu: %1$s</string>
+    <string name="event_detail_time_end">Kết thúc: %1$s</string>
+    <string name="event_detail_checkin_window">Điểm danh: %1$s → %2$s</string>
 
     <!-- Thời khóa biểu (Phase 2) -->
     <string name="schedule_wip_title">Thời khóa biểu</string>
