@@ -1259,4 +1259,8 @@
     <string name="auth_verify_otp_submit">Verify OTP</string>
     <string name="auth_signup_password_short">The password must have at least 6 characters.</string>
     <string name="auth_link_checking">Verifying the link…</string>
+    <string name="auth_profile_retry">Reload profile</string>
+    <string name="timetable_title_required">Please enter a title.</string>
+    <string name="timetable_date_invalid">Invalid date. Please select a valid date.</string>
+    <string name="timetable_time_invalid">Invalid time. Please select a valid time.</string>
 </resources>
