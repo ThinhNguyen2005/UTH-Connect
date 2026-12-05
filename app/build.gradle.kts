@@ -111,6 +111,7 @@ dependencies {
     // Supabase Auth SDK + Google Credential Manager.
     implementation(platform(libs.supabase.bom))
     implementation(libs.supabase.auth)
+    implementation(libs.supabase.realtime)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.credentials.core)
     implementation(libs.credentials.play.services.auth)

@@ -235,6 +235,10 @@ class NotificationBadgeViewModel @Inject constructor(
         viewModelScope.launch { repository.refreshUnreadCount() }
     }
 
+    suspend fun observeUnreadCount(userId: String) {
+        repository.observeUnreadCount(userId)
+    }
+
     fun onSignedInSessionEnded() {
         repository.clearUnreadCount()
     }
