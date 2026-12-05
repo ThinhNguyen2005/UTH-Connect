@@ -36,7 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -64,10 +66,9 @@ import com.giathinh.uthconnect.presentation.incidents.IncidentsDestination
 import com.giathinh.uthconnect.presentation.incidents.incidentsGraph
 import com.giathinh.uthconnect.presentation.lostfound.LostFoundDestination
 import com.giathinh.uthconnect.presentation.lostfound.lostFoundGraph
+import com.giathinh.uthconnect.presentation.notification.NotificationBadgeViewModel
 import com.giathinh.uthconnect.presentation.notification.NotificationDestination
 import com.giathinh.uthconnect.presentation.notification.notificationGraph
-import com.giathinh.uthconnect.presentation.notificationshub.NotificationBadgeViewModel
-import com.giathinh.uthconnect.presentation.notificationshub.UserNotificationsRoute
 import com.giathinh.uthconnect.presentation.profile.ProfileRoute
 import com.giathinh.uthconnect.presentation.publishannouncement.PublishAnnouncementRoute
 import com.giathinh.uthconnect.presentation.scanner.ScannerDestination
@@ -119,7 +120,16 @@ private fun SignedInUthApp(
 ) {
     val badgeViewModel: NotificationBadgeViewModel = hiltViewModel()
     val unreadNotificationCount by badgeViewModel.unreadCount.collectAsStateWithLifecycle()
-    LaunchedEffect(badgeViewModel.currentUserId) { badgeViewModel.onSignedInUserChanged() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val badgeUserId = badgeViewModel.currentUserId
+    LaunchedEffect(badgeViewModel, badgeUserId, lifecycle) {
+        badgeViewModel.onSignedInUserChanged()
+        if (badgeUserId != null) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                badgeViewModel.observeUnreadCount(badgeUserId)
+            }
+        }
+    }
     DisposableEffect(badgeViewModel) {
         onDispose { badgeViewModel.onSignedInSessionEnded() }
     }
@@ -269,7 +279,7 @@ private fun UthNavHost(
                     navController.navigate(AnnouncementDetailDestination(announcementId))
                 },
                 onOpenNotifications = {
-                    navController.navigate(NotificationDestination(markAllOnOpen = true)) { launchSingleTop = true }
+                    navController.navigate(NotificationDestination()) { launchSingleTop = true }
                 },
                 onOpenEvent = { eventId ->
                     navController.navigate(EventDetailDestination(eventId))
@@ -301,7 +311,7 @@ private fun UthNavHost(
             ScheduleRoute(
                 unreadNotificationCount = unreadNotificationCount,
                 onOpenNotifications = {
-                    navController.navigate(NotificationDestination(markAllOnOpen = true)) { launchSingleTop = true }
+                    navController.navigate(NotificationDestination()) { launchSingleTop = true }
                 },
             )
         }
@@ -337,18 +347,6 @@ private fun UthNavHost(
         composable<ProfileDestination> {
             // Vé chuyển từ tab đáy vào tab Cá nhân (docs/Design.md mục 8.2).
             ProfileRoute(onOpenTickets = { navController.navigate(TicketsDestination) })
-        }
-        composable<UserNotificationsDestination> {
-            UserNotificationsRoute(
-                onBack = { navController.popBackStack() },
-                onOpenSource = { type, id ->
-                    when (type) {
-                        "EVENT" -> navController.navigate(EventDetailDestination(id))
-                        "HOUSING" -> navController.navigate(HousingDetailDestination(listingId = id))
-                        "INCIDENT" -> navController.navigate(IncidentsDestination)
-                    }
-                },
-            )
         }
         attendanceGraph(navController)
         ticketsGraph(navController)

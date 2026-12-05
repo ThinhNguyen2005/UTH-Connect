@@ -344,7 +344,11 @@ class SupabaseRestClient @Inject constructor() {
     ): JsonElement = authorized("/rest/v1/$path", "GET", allowAnonymous = allowAnonymous)
 
     /** Updates matching rows through PostgREST. */
-    suspend fun patchTable(path: String, body: JsonObject): JsonElement = authorized("/rest/v1/$path", "PATCH", body)
+    suspend fun patchTable(
+        path: String,
+        body: JsonObject,
+        expectedUserId: String? = null,
+    ): JsonElement = authorized("/rest/v1/$path", "PATCH", body, expectedUserId = expectedUserId)
 
     /** Inserts a row through PostgREST and returns the server response. */
     suspend fun insertTable(path: String, body: JsonObject): JsonElement = authorized("/rest/v1/$path", "POST", body)
@@ -541,6 +545,8 @@ class SupabaseRestClient @Inject constructor() {
     }
 
     /** Returns the current access token, refreshing it when it is close to expiration. */
+    internal suspend fun realtimeAccessToken(userId: String): String = freshToken(expectedUserId = userId)
+
     private suspend fun freshToken(deadlineNanos: Long? = null, expectedUserId: String? = null): String {
         val session = credentials ?: error("Supabase sign-in required")
         expectedUserId?.let { check(session.userId == it) { "Supabase session changed" } }

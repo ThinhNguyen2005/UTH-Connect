@@ -23,8 +23,6 @@ import kotlin.reflect.KClass
 
 @Serializable object ProfileDestination
 
-@Serializable object UserNotificationsDestination
-
 /**
  * 5 tab cấp 1 của app — khung Navigation theo `docs/Design.md` mục 8.
  *

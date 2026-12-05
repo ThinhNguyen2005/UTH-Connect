@@ -39,7 +39,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -233,12 +232,15 @@ internal fun JsonObject.toInboxNotification(): PostNotification = PostNotificati
 )
 
 internal fun PostNotification.mergeWithInbox(inbox: PostNotification): PostNotification {
-    val useIncidentSourceTarget = targetType == "INCIDENT" &&
-        (inbox.targetType.isNullOrBlank() || inbox.targetType == "SYSTEM")
+    val useSourceTarget = when (targetType) {
+        "INCIDENT" -> inbox.targetType.isNullOrBlank() || inbox.targetType == "SYSTEM"
+        "EVENT", "HOUSING" -> !targetId.isNullOrBlank()
+        else -> false
+    }
     return copy(
         id = inbox.id,
-        targetType = if (useIncidentSourceTarget) targetType else (inbox.targetType ?: targetType),
-        targetId = if (useIncidentSourceTarget) targetId else (inbox.targetId ?: targetId),
+        targetType = if (useSourceTarget) targetType else (inbox.targetType ?: targetType),
+        targetId = if (useSourceTarget) targetId else (inbox.targetId ?: targetId),
         readAt = inbox.readAt ?: readAt,
         sourceTable = inbox.sourceTable,
         recipientId = inbox.recipientId,
@@ -261,12 +263,6 @@ class SupabaseNotificationRepository @Inject constructor(
     private val _inboxSyncStatus = MutableStateFlow<InboxSyncStatus?>(null)
     private val syncStatusLock = Any()
     private var nextSyncRequestId = 0L
-    private data class MarkAllReadResults(
-        val inbox: Result<Unit>,
-        val personal: Result<Unit>,
-        val campus: Result<Unit>,
-    )
-
     override val inboxSyncErrors: StateFlow<String?> = _inboxSyncErrors
     override val inboxReadSnapshots: SharedFlow<InboxReadSnapshot> = _inboxReadSnapshots.asSharedFlow()
     override val inboxSyncStatus: StateFlow<InboxSyncStatus?> = _inboxSyncStatus
@@ -488,25 +484,22 @@ class SupabaseNotificationRepository @Inject constructor(
         }
         val userId = uuid(expectedUserId)
         val cached = localCache.current(userId).firstOrNull { it.id == notificationId }
+        val sourceId = when {
+            cached?.sourceTable == "notifications" -> cached.id
+            cached?.sourceOriginTable == "notifications" && cached.sourceAudience != null -> cached.sourceId
+            else -> null
+        }
         if (cached != null) localCache.markRead(userId, notificationId)
-        val result = when {
-            cached?.sourceTable == "notifications" && cached.isCampusWide -> {
-                markCampusNotificationsRead(expectedUserId, setOf(notificationId))
-            }
-
-            cached?.sourceTable == "notifications" -> suspendResult {
-                check(client.userIdOrNull == expectedUserId) {
-                    "Supabase session changed before notification was marked read"
+        val result = if (sourceId != null) {
+            retryReadMutation(expectedUserId) {
+                if (cached?.isCampusWide == true) {
+                    markCampusNotificationRead(expectedUserId, sourceId)
+                } else {
+                    markPersonalNotificationRead(expectedUserId, sourceId)
                 }
-                client.patchTable(
-                    "notifications?id=eq.${urlEncode(uuid(notificationId))}&is_read=eq.false" +
-                        "&or=(user_id.eq.${urlEncode(uuid(userId))},recipient_id.eq.${urlEncode(uuid(userId))})",
-                    buildJsonObject { put("is_read", true) },
-                )
-                Unit
             }
-
-            else -> readMutationScope.async {
+        } else {
+            readMutationScope.async {
                 markInboxNotificationReadUntilComplete(notificationId, userId)
             }.await()
         }
@@ -519,9 +512,22 @@ class SupabaseNotificationRepository @Inject constructor(
         return result
     }
 
-    private suspend fun markCampusNotificationsRead(
+    private suspend fun markPersonalNotificationRead(
         expectedUserId: String,
-        notificationIds: Set<String>?,
+        notificationId: String,
+    ): Result<Unit> = suspendResult {
+        val id = urlEncode(uuid(notificationId))
+        val userId = urlEncode(uuid(expectedUserId))
+        client.patchTable(
+            "notifications?id=eq.$id&is_read=eq.false&or=(user_id.eq.$userId,recipient_id.eq.$userId)",
+            buildJsonObject { put("is_read", true) },
+            expectedUserId = expectedUserId,
+        ).let { }
+    }
+
+    private suspend fun markCampusNotificationRead(
+        expectedUserId: String,
+        notificationId: String,
     ): Result<Unit> = suspendResult {
         check(client.userIdOrNull == expectedUserId) {
             "Supabase session changed before notifications were marked read"
@@ -529,12 +535,7 @@ class SupabaseNotificationRepository @Inject constructor(
         client.rpc(
             "mark_campus_notifications_read",
             buildJsonObject {
-                put(
-                    "p_notification_ids",
-                    notificationIds?.let { ids ->
-                        buildJsonArray { ids.forEach { add(JsonPrimitive(uuid(it))) } }
-                    } ?: JsonNull,
-                )
+                put("p_notification_ids", buildJsonArray { add(JsonPrimitive(uuid(notificationId))) })
             },
             expectedUserId = expectedUserId,
         ).let { }
@@ -546,16 +547,25 @@ class SupabaseNotificationRepository @Inject constructor(
     ): Result<Unit> {
         val encodedUserId = urlEncode(uuid(expectedUserId))
         val id = urlEncode(uuid(notificationId))
-        var retryExponent = 0
-        var finalResult: Result<Unit>? = null
-        while (client.userIdOrNull == expectedUserId && finalResult == null) {
-            val result = suspendResult {
+        return retryReadMutation(expectedUserId) {
+            suspendResult {
                 client.patchTable(
                     "notification_inbox?id=eq.$id&recipient_id=eq.$encodedUserId&read_at=is.null",
                     buildJsonObject { put("read_at", Instant.now().toString()) },
-                )
-                Unit
+                    expectedUserId = expectedUserId,
+                ).let { }
             }
+        }
+    }
+
+    private suspend fun retryReadMutation(
+        expectedUserId: String,
+        write: suspend () -> Result<Unit>,
+    ): Result<Unit> {
+        var retryExponent = 0
+        var finalResult: Result<Unit>? = null
+        while (client.userIdOrNull == expectedUserId && finalResult == null) {
+            val result = write()
             val error = result.exceptionOrNull()
             if (error == null || !error.isRetryableReadMutationFailure()) {
                 finalResult = result
@@ -571,95 +581,6 @@ class SupabaseNotificationRepository @Inject constructor(
         }
         return finalResult
             ?: Result.failure(IllegalStateException("Supabase session changed before notification was marked read"))
-    }
-
-    override suspend fun markAllInboxNotificationsRead(expectedUserId: String): Result<Unit> {
-        if (client.userIdOrNull != expectedUserId) {
-            return Result.failure(
-                IllegalStateException("Supabase session changed before notifications were marked read"),
-            )
-        }
-        val rawUserId = uuid(expectedUserId)
-        val userId = urlEncode(rawUserId)
-        val previous = localCache.current(rawUserId)
-        localCache.markAllRead(rawUserId)
-        val results = MarkAllReadResults(
-            inbox = patchAllInboxRows(expectedUserId, userId),
-            personal = patchAllPersonalNotifications(expectedUserId, userId),
-            campus = markCampusNotificationsRead(expectedUserId, notificationIds = null),
-        )
-        restoreFailedMarkAll(rawUserId, previous, results)
-        confirmSuccessfulMarkAll(rawUserId, previous, results)
-        return results.inbox.exceptionOrNull()?.let { Result.failure(it) }
-            ?: results.personal.exceptionOrNull()?.let { Result.failure(it) }
-            ?: results.campus
-    }
-
-    private suspend fun patchAllInboxRows(expectedUserId: String, userId: String): Result<Unit> = suspendResult {
-        check(client.userIdOrNull == expectedUserId) {
-            "Supabase session changed before notifications were marked read"
-        }
-        client.patchTable(
-            "notification_inbox?recipient_id=eq.$userId&read_at=is.null",
-            buildJsonObject { put("read_at", Instant.now().toString()) },
-        ).let { }
-    }
-
-    private suspend fun patchAllPersonalNotifications(
-        expectedUserId: String,
-        userId: String,
-    ): Result<Unit> = suspendResult {
-        check(client.userIdOrNull == expectedUserId) {
-            "Supabase session changed before notifications were marked read"
-        }
-        client.patchTable(
-            "notifications?is_read=eq.false&or=(user_id.eq.$userId,recipient_id.eq.$userId)",
-            buildJsonObject { put("is_read", true) },
-        ).let { }
-    }
-
-    private fun restoreFailedMarkAll(
-        userId: String,
-        previous: List<PostNotification>,
-        results: MarkAllReadResults,
-    ) {
-        val restore = buildMap<String, Long?> {
-            if (results.inbox.isFailure) {
-                previous.filter { it.sourceTable == "notification_inbox" }
-                    .forEach { put(it.id, it.readAt) }
-            }
-            if (results.personal.isFailure) {
-                previous.filter { it.sourceTable == "notifications" && !it.isCampusWide }
-                    .forEach { put(it.id, it.readAt) }
-            }
-            if (results.campus.isFailure) {
-                previous.filter { it.sourceTable == "notifications" && it.isCampusWide }
-                    .forEach { put(it.id, it.readAt) }
-            }
-        }
-        localCache.restoreReadStates(userId, restore)
-    }
-
-    private suspend fun confirmSuccessfulMarkAll(
-        userId: String,
-        previous: List<PostNotification>,
-        results: MarkAllReadResults,
-    ) {
-        val campusNotificationIds = previous.filter { it.sourceTable == "notifications" && it.isCampusWide }
-            .mapTo(mutableSetOf()) { it.id }
-        val personalNotificationIds = previous.filter { it.sourceTable == "notifications" && !it.isCampusWide }
-            .mapTo(mutableSetOf()) { it.id }
-        val confirmedIds = buildSet {
-            if (results.inbox.isSuccess) {
-                addAll(previous.filter { it.sourceTable == "notification_inbox" }.map { it.id })
-            }
-            if (results.personal.isSuccess) addAll(personalNotificationIds)
-            if (results.campus.isSuccess) addAll(campusNotificationIds)
-        }
-        if (confirmedIds.isNotEmpty()) {
-            localCache.confirmRead(userId, confirmedIds)
-            publishReadSnapshot(userId)
-        }
     }
 
     @Suppress("TooGenericExceptionCaught")

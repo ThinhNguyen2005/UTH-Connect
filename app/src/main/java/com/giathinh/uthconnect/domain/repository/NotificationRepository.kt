@@ -45,9 +45,6 @@ interface NotificationRepository {
     /** Marks one inbox notification as read. */
     suspend fun markInboxNotificationRead(notificationId: String, expectedUserId: String): Result<Unit>
 
-    /** Marks all inbox notifications as read. */
-    suspend fun markAllInboxNotificationsRead(expectedUserId: String): Result<Unit>
-
     /** Hides one notification for the signed-in user without deleting a shared source row. */
     suspend fun dismissNotification(notificationId: String): Result<Unit> = Result.success(Unit)
 

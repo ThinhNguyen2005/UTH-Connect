@@ -1,9 +1,7 @@
 package com.giathinh.uthconnect.presentation.notification
 
 import com.giathinh.uthconnect.domain.model.NotificationCategory
-import com.giathinh.uthconnect.domain.model.NotificationItem
 import com.giathinh.uthconnect.domain.model.PostNotification
-import com.giathinh.uthconnect.domain.model.UserNotificationType
 import com.giathinh.uthconnect.domain.repository.InboxReadSnapshot
 import com.giathinh.uthconnect.domain.repository.InboxSyncStatus
 import com.giathinh.uthconnect.domain.repository.NotificationRepository
@@ -13,8 +11,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
@@ -27,6 +26,66 @@ import org.junit.Test
 class NotificationViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule(StandardTestDispatcher())
+
+    @Test
+    fun `only a tap marks the selected notice and decreases the badge immediately`() = runTest {
+        val event = notification("event-reminder").copy(targetType = "EVENT", targetId = "event-1")
+        val other = notification("unopened")
+        val writeGate = CompletableDeferred<Unit>()
+        val notificationRepository = FakeNotificationRepository(markGates = ArrayDeque(listOf(writeGate)))
+        val badgeRepository = FakeUserNotificationRepository(initialUnreadCount = 2)
+        val viewModel = createViewModel(notificationRepository, badgeRepository)
+        val events = mutableListOf<NotificationNavigationEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.collect { events += it } }
+        advanceUntilIdle()
+        notificationRepository.emit(listOf(event, other))
+        viewModel.onInboxResumed()
+        advanceUntilIdle()
+
+        assertEquals(0, notificationRepository.markCallCount)
+        assertEquals(2, badgeRepository.unreadCount.value)
+
+        viewModel.onAction(NotificationAction.ClickNotification(event.id))
+        advanceUntilIdle()
+
+        assertEquals(setOf(event.id), viewModel.uiState.value.readNotificationIds)
+        assertEquals(1, badgeRepository.unreadCount.value)
+        assertEquals(listOf(NotificationNavigationEvent.OpenSource("EVENT", "event-1")), events)
+        assertEquals(listOf(event.id), notificationRepository.markedIds)
+
+        writeGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(1, badgeRepository.unreadCount.value)
+    }
+
+    @Test
+    fun `failed individual read restores the badge and a missing target still opens the notice`() = runTest {
+        val item = notification("housing-notice").copy(targetType = "HOUSING")
+        val writeGate = CompletableDeferred<Unit>()
+        val notificationRepository = FakeNotificationRepository(
+            markResults = ArrayDeque(listOf(Result.failure(IllegalStateException("offline")))),
+            markGates = ArrayDeque(listOf(writeGate)),
+        )
+        val badgeRepository = FakeUserNotificationRepository(initialUnreadCount = 1)
+        val viewModel = createViewModel(notificationRepository, badgeRepository)
+        val events = mutableListOf<NotificationNavigationEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.collect { events += it } }
+        advanceUntilIdle()
+        notificationRepository.emit(listOf(item))
+        advanceUntilIdle()
+
+        viewModel.onAction(NotificationAction.ClickNotification(item.id))
+        advanceUntilIdle()
+        assertEquals(0, badgeRepository.unreadCount.value)
+        assertEquals(listOf(NotificationNavigationEvent.OpenDetail(item.id)), events)
+
+        writeGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, badgeRepository.unreadCount.value)
+        assertTrue(viewModel.uiState.value.readMutationFailed)
+        assertTrue(item.id !in viewModel.uiState.value.readNotificationIds)
+    }
 
     @Test
     fun `old inbox response keeps a read mutation that previously succeeded`() = runTest {
@@ -231,170 +290,6 @@ class NotificationViewModelTest {
         assertEquals(2, repository.markCallCount)
 
         assertTrue(notification.id !in viewModel.uiState.value.readNotificationIds)
-    }
-
-    @Test
-    fun `mark all confirms an ID with an individual read mutation pending`() = runTest {
-        val notification = notification("notification-mark-all-pending-read")
-        val individualReadGate = CompletableDeferred<Unit>()
-        val repository = FakeNotificationRepository(
-            markResults = ArrayDeque(listOf(Result.failure(IllegalStateException("temporary")))),
-            markAllResults = ArrayDeque(listOf(Result.success(Unit))),
-            markGates = ArrayDeque(listOf(individualReadGate)),
-        )
-        val viewModel = createViewModel(repository)
-        advanceUntilIdle()
-        repository.emit(listOf(notification))
-        advanceUntilIdle()
-
-        viewModel.onAction(NotificationAction.ClickNotification(notification.id))
-        advanceUntilIdle()
-        viewModel.onAction(NotificationAction.MarkAllAsRead)
-        advanceUntilIdle()
-        individualReadGate.complete(Unit)
-        advanceUntilIdle()
-
-        assertTrue(notification.id in viewModel.uiState.value.readNotificationIds)
-        assertTrue(!viewModel.uiState.value.readMutationFailed)
-        assertTrue(repository.markCallCount == 1)
-        assertTrue(repository.markAllCallCount == 1)
-    }
-
-    @Test
-    fun `failed mark all read shows error and retries the mutation`() = runTest {
-        val notification = notification("notification-mark-all")
-        val repository = FakeNotificationRepository(
-            markResults = ArrayDeque(),
-            markAllResults = ArrayDeque(
-                listOf(
-                    Result.failure(IllegalStateException("temporary")),
-                    Result.success(Unit),
-                ),
-            ),
-        )
-        val viewModel = createViewModel(repository)
-        advanceUntilIdle()
-        repository.emit(listOf(notification))
-        advanceUntilIdle()
-
-        viewModel.onAction(NotificationAction.MarkAllAsRead)
-        advanceUntilIdle()
-
-        assertTrue(viewModel.uiState.value.readMutationFailed)
-        assertTrue(notification.id !in viewModel.uiState.value.readNotificationIds)
-        assertTrue(repository.markAllCallCount == 1)
-
-        viewModel.onAction(NotificationAction.RetryReadMutations)
-        advanceUntilIdle()
-
-        assertTrue(!viewModel.uiState.value.readMutationFailed)
-        assertTrue(notification.id in viewModel.uiState.value.readNotificationIds)
-        assertTrue(repository.markAllCallCount == 2)
-    }
-
-    @Test
-    fun `failed mark all before inbox loads is retained and retried`() = runTest {
-        val repository = FakeNotificationRepository(
-            markResults = ArrayDeque(),
-            markAllResults = ArrayDeque(
-                listOf(
-                    Result.failure(IllegalStateException("temporary")),
-                    Result.success(Unit),
-                ),
-            ),
-        )
-        val viewModel = createViewModel(repository)
-        advanceUntilIdle()
-
-        viewModel.onAction(NotificationAction.MarkAllAsRead)
-        advanceUntilIdle()
-
-        assertTrue(viewModel.uiState.value.notifications.isEmpty())
-        assertTrue(viewModel.uiState.value.readMutationFailed)
-        assertTrue(repository.markAllCallCount == 1)
-
-        viewModel.onAction(NotificationAction.RetryReadMutations)
-        advanceUntilIdle()
-
-        assertTrue(!viewModel.uiState.value.readMutationFailed)
-        assertTrue(repository.markAllCallCount == 2)
-    }
-
-    @Test
-    fun `superseded mark all failure is retained for retry`() = runTest {
-        val notification = notification("notification-mark-all-superseded")
-        val markAllGate = CompletableDeferred<Unit>()
-        val repository = FakeNotificationRepository(
-            markResults = ArrayDeque(listOf(Result.success(Unit))),
-            markAllResults = ArrayDeque(
-                listOf(
-                    Result.failure(IllegalStateException("temporary")),
-                    Result.success(Unit),
-                ),
-            ),
-            markAllGates = ArrayDeque(listOf(markAllGate)),
-            detail = notification,
-        )
-        val viewModel = createViewModel(repository)
-        advanceUntilIdle()
-        repository.emit(listOf(notification))
-        advanceUntilIdle()
-
-        viewModel.onAction(NotificationAction.MarkAllAsRead)
-        advanceUntilIdle()
-        viewModel.onAction(NotificationAction.LoadDetail(notification.id))
-        advanceUntilIdle()
-        markAllGate.complete(Unit)
-        advanceUntilIdle()
-
-        assertTrue(viewModel.uiState.value.readMutationFailed)
-        assertTrue(repository.markAllCallCount == 1)
-
-        viewModel.onAction(NotificationAction.RetryReadMutations)
-        advanceUntilIdle()
-
-        assertTrue(!viewModel.uiState.value.readMutationFailed)
-        assertTrue(repository.markAllCallCount == 2)
-    }
-
-    @Test
-    fun `failed mark all stays retryable after individual reads are confirmed`() = runTest {
-        val first = notification("notification-a")
-        val second = notification("notification-b")
-        val repository = FakeNotificationRepository(
-            markResults = ArrayDeque(listOf(Result.success(Unit), Result.success(Unit))),
-            markAllResults = ArrayDeque(
-                listOf(
-                    Result.failure(IllegalStateException("temporary")),
-                    Result.success(Unit),
-                ),
-            ),
-        )
-        val viewModel = createViewModel(repository)
-        advanceUntilIdle()
-        repository.emit(listOf(first, second))
-        advanceUntilIdle()
-
-        viewModel.onAction(NotificationAction.MarkAllAsRead)
-        advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.readMutationFailed)
-
-        viewModel.onAction(NotificationAction.ClickNotification(first.id))
-        advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.readMutationFailed)
-
-        viewModel.onAction(NotificationAction.ClickNotification(second.id))
-        advanceUntilIdle()
-
-        assertTrue(viewModel.uiState.value.readMutationFailed)
-        assertTrue(first.id in viewModel.uiState.value.readNotificationIds)
-        assertTrue(second.id in viewModel.uiState.value.readNotificationIds)
-
-        viewModel.onAction(NotificationAction.RetryReadMutations)
-        advanceUntilIdle()
-
-        assertTrue(!viewModel.uiState.value.readMutationFailed)
-        assertTrue(repository.markAllCallCount == 2)
     }
 
     @Test
@@ -680,9 +575,7 @@ class NotificationViewModelTest {
 
     private class FakeNotificationRepository(
         private val markResults: ArrayDeque<Result<Unit>> = ArrayDeque(listOf(Result.success(Unit))),
-        private val markAllResults: ArrayDeque<Result<Unit>> = ArrayDeque(listOf(Result.success(Unit))),
         private val markGates: ArrayDeque<CompletableDeferred<Unit>> = ArrayDeque(),
-        private val markAllGates: ArrayDeque<CompletableDeferred<Unit>> = ArrayDeque(),
         private val detail: PostNotification? = null,
         private val detailResults: ArrayDeque<CompletableDeferred<Result<PostNotification?>>> = ArrayDeque(),
         private val refreshDetailResults: ArrayDeque<Result<PostNotification?>> = ArrayDeque(),
@@ -698,8 +591,6 @@ class NotificationViewModelTest {
         var inboxRequestCount = 0
             private set
         var markCallCount = 0
-            private set
-        var markAllCallCount = 0
             private set
 
         suspend fun emit(items: List<PostNotification>) {
@@ -741,16 +632,9 @@ class NotificationViewModelTest {
         ): Result<Unit> {
             markCallCount++
             checkedUserIds += expectedUserId
+            markedIds += notificationId
             val result = markResults.removeFirst()
             markGates.removeFirstOrNull()?.await()
-            return result
-        }
-
-        override suspend fun markAllInboxNotificationsRead(expectedUserId: String): Result<Unit> {
-            markAllCallCount++
-            checkedUserIds += expectedUserId
-            val result = markAllResults.removeFirst()
-            markAllGates.removeFirstOrNull()?.await()
             return result
         }
 
@@ -775,15 +659,15 @@ class NotificationViewModelTest {
         }
 
         val checkedUserIds = mutableListOf<String>()
+        val markedIds = mutableListOf<String>()
     }
 
-    private class FakeUserNotificationRepository : UserNotificationRepository {
-        override val unreadCount = MutableStateFlow(0)
+    private class FakeUserNotificationRepository(initialUnreadCount: Int = 0) : UserNotificationRepository {
+        override val unreadCount = MutableStateFlow(initialUnreadCount)
         override var currentUserId: String? = "user-1"
         var scheduledRefreshCalls = 0
             private set
-
-        override fun getNotifications(): Flow<List<NotificationItem>> = flowOf(emptyList())
+        private val discountedReads = mutableSetOf<String>()
 
         override suspend fun refreshUnreadCount(): Result<Int> = Result.success(0)
 
@@ -793,6 +677,14 @@ class NotificationViewModelTest {
 
         override fun clearUnreadCount() = Unit
 
-        override suspend fun markAsRead(notificationId: String): Result<Boolean> = Result.success(false)
+        override fun beginBadgeRead(userId: String, notificationId: String) {
+            if (currentUserId == userId && unreadCount.value > 0 && discountedReads.add(notificationId)) {
+                unreadCount.value--
+            }
+        }
+
+        override fun finishBadgeRead(userId: String, notificationId: String, confirmed: Boolean) {
+            if (discountedReads.remove(notificationId) && !confirmed) unreadCount.value++
+        }
     }
 }
