@@ -10,21 +10,25 @@ import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 class SupabaseNotificationBadgeChanges @Inject constructor(private val client: SupabaseRestClient) {
     fun observe(userId: String): Flow<Unit> = channelFlow {
+        if (client.userIdOrNull != userId) return@channelFlow
+
         val supabase = createSupabaseClient(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY) {
             defaultLogLevel = LogLevel.WARNING
             install(Realtime) {
@@ -47,19 +51,26 @@ class SupabaseNotificationBadgeChanges @Inject constructor(private val client: S
                     if (it == RealtimeChannel.Status.SUBSCRIBED) send(Unit)
                 }
             }
-            withTimeout(SUBSCRIBE_TIMEOUT_MS) { channel.subscribe(blockUntilSubscribed = true) }
+            val joined = withTimeoutOrNull(SUBSCRIBE_TIMEOUT_MS) {
+                channel.subscribe(blockUntilSubscribed = true)
+            }
+            check(joined != null) { "Notification badge subscription timed out" }
             while (true) {
                 delay(TOKEN_CHECK_INTERVAL_MS)
                 // Recover a channel the SDK stopped rejoining after repeated failures.
-                withTimeout(SUBSCRIBE_TIMEOUT_MS) {
+                val status = withTimeoutOrNull(SUBSCRIBE_TIMEOUT_MS) {
                     channel.status.first { it == RealtimeChannel.Status.SUBSCRIBED }
                 }
+                check(status != null) { "Notification badge resubscription timed out" }
                 supabase.realtime.setAuth()
+                // Postgres Changes does not enforce RLS on DELETE events. Recount through the RPC.
+                send(Unit)
             }
         } finally {
             withContext(NonCancellable) { supabase.close() }
         }
-    }.retryWhen { _, _ ->
+    }.retryWhen { error, _ ->
+        if (error is CancellationException) throw error
         if (client.userIdOrNull != userId) {
             false
         } else {
@@ -67,6 +78,10 @@ class SupabaseNotificationBadgeChanges @Inject constructor(private val client: S
             delay(RECONNECT_DELAY_MS)
             true
         }
+    }.catch { error ->
+        if (error is CancellationException) throw error
+        // The retry policy forwards non-cancellation errors only after the account has changed.
+        Log.d(TAG, "Notification badge observation ended with the session")
     }.conflate()
 
     private companion object {

@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +26,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val USER_NOTIFICATION_PAGE_SIZE = 500
+private const val BADGE_REFRESH_RETRY_DELAY_MS = 1_000L
 
 @Singleton
 class SupabasePersonalNotificationRepository @Inject constructor(
@@ -75,7 +77,12 @@ class SupabasePersonalNotificationRepository @Inject constructor(
     override suspend fun refreshUnreadCount(): Result<Int> = refreshUnreadCount(client.userIdOrNull)
 
     override suspend fun observeUnreadCount(userId: String) {
-        badgeChanges.observe(userId).collect { refreshUnreadCount(userId) }
+        badgeChanges.observe(userId).collect {
+            if (refreshUnreadCount(userId).isFailure && currentUserId == userId) {
+                delay(BADGE_REFRESH_RETRY_DELAY_MS)
+                refreshUnreadCount(userId)
+            }
+        }
     }
 
     private suspend fun refreshUnreadCount(expectedUserId: String?): Result<Int> = countMutex.withLock {
