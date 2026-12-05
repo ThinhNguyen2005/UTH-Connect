@@ -20,23 +20,94 @@ export const accessControlProvider: AccessControlProvider = {
       return { can: true };
     }
 
-    // 2. Lecturer / Organizer:
-    if (role === "lecturer" || role === "organizer") {
-      // Cannot manage user roles or admin settings
-      if (resource === "users" || resource === "profiles" || resource === "user_roles" || resource === "student_verification_requests") {
-        if (action === "list" || action === "show") return { can: true };
+    // 2. Organizer: manages own events and event attendance/QR only
+    if (role === "organizer") {
+      if (
+        resource === "users" ||
+        resource === "profiles" ||
+        resource === "user_roles" ||
+        resource === "student_verification_requests" ||
+        resource === "reports"
+      ) {
         return {
           can: false,
-          reason: "Chỉ Quản trị viên (Admin) mới có quyền quản lý người dùng và duyệt phân quyền.",
+          reason:
+            "Chỉ Quản trị viên (Admin) mới có quyền quản lý người dùng, duyệt MSSV và xuất báo cáo tổng hợp.",
         };
       }
 
-      // Can manage events and notifications, and export reports
-      if (resource === "notifications" || resource === "events" || resource === "reports") {
+      if (resource === "events" || resource === "registrations" || resource === "attendance") {
         return { can: true };
       }
 
-      // Read-only for other resources
+      if (resource === "notifications") {
+        if (action === "list" || action === "show") return { can: true };
+        return {
+          can: false,
+          reason:
+            "Ban tổ chức chỉ quản lý sự kiện và điểm danh; quyền đăng thông báo toàn trường thuộc Giảng viên và Quản trị viên.",
+        };
+      }
+
+      if (resource === "housing_posts" || resource === "book_listings" || resource === "incident_reports") {
+        if (
+          action === "list" ||
+          action === "show" ||
+          action === "create" ||
+          action === "edit" ||
+          action === "delete"
+        ) {
+          return { can: true };
+        }
+      }
+
+      if (action === "list" || action === "show") {
+        return { can: true };
+      }
+      return { can: false, reason: "Bạn không có quyền thực hiện thao tác này." };
+    }
+
+    // 3. Lecturer: publishes campus-wide & targeted academic announcements only
+    if (role === "lecturer") {
+      if (
+        resource === "users" ||
+        resource === "profiles" ||
+        resource === "user_roles" ||
+        resource === "student_verification_requests" ||
+        resource === "reports"
+      ) {
+        return {
+          can: false,
+          reason:
+            "Chỉ Quản trị viên (Admin) mới có quyền quản lý người dùng, duyệt MSSV và xuất báo cáo tổng hợp.",
+        };
+      }
+
+      if (resource === "notifications") {
+        return { can: true };
+      }
+
+      if (resource === "events") {
+        if (action === "list" || action === "show") return { can: true };
+        return {
+          can: false,
+          reason:
+            "Giảng viên không tạo hoặc chỉnh sửa sự kiện CLB; quyền này thuộc Ban tổ chức và Quản trị viên.",
+        };
+      }
+
+      if (resource === "housing_posts" || resource === "book_listings" || resource === "incident_reports") {
+        if (
+          action === "list" ||
+          action === "show" ||
+          action === "create" ||
+          action === "edit" ||
+          action === "delete"
+        ) {
+          return { can: true };
+        }
+      }
+
       if (action === "list" || action === "show") {
         return { can: true };
       }

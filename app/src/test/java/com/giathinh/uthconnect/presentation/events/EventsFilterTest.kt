@@ -76,6 +76,20 @@ class EventsFilterTest {
     }
 
     @Test
+    fun `giảng viên chỉ thấy sự kiện mở đăng ký như sinh viên`() {
+        val events = listOf(
+            event("open"),
+            event("full", capacity = 10, registered = 10),
+            event("happening", status = EventStatus.HAPPENING),
+            event("draft", status = EventStatus.DRAFT),
+        )
+
+        val visible = visibleEventsFor(events, UserRole.LECTURER, null, now)
+
+        assertEquals(listOf("open"), visible.map { it.id })
+    }
+
+    @Test
     fun `lọc theo cơ sở`() {
         val events = listOf(
             event("cs1", campus = "CS1"),

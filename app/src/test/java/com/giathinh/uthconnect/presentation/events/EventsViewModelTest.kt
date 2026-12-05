@@ -144,13 +144,27 @@ class EventsViewModelTest {
         assertEquals(UPLOADED_BANNER_URL, repository.savedDraft?.bannerUrl)
     }
 
+    @Test
+    fun `sinh viên và giảng viên không được gọi checkIn vé từ EventsViewModel`() {
+        for (role in listOf(UserRole.STUDENT, UserRole.LECTURER)) {
+            val tickets = FakeTicketRepository()
+            val viewModel = createViewModel(tickets = tickets, role = role)
+
+            viewModel.checkIn(VALID_STUDENT_TICKET_QR)
+
+            assertEquals(ServerErrorCode.Forbidden, viewModel.state.value.checkInErrorCode)
+            assertEquals(0, tickets.ticketCheckInCalls)
+        }
+    }
+
     private fun createViewModel(
         tickets: FakeTicketRepository = FakeTicketRepository(),
         events: FakeEventRepository = FakeEventRepository(),
+        role: UserRole = UserRole.ORGANIZER,
     ): EventsViewModel = EventsViewModel(
         events = events,
         tickets = tickets,
-        getProfile = GetProfileUseCase(FakeSession()),
+        getProfile = GetProfileUseCase(FakeSession(role)),
     )
 
     private class FakeEventRepository : EventRepository {
@@ -211,8 +225,10 @@ class EventsViewModelTest {
         }
     }
 
-    private class FakeSession : SessionRepository {
-        override val session = MutableStateFlow(StudentSession(isRestoring = false, profile = organizerProfile))
+    private class FakeSession(role: UserRole = UserRole.ORGANIZER) : SessionRepository {
+        override val session = MutableStateFlow(
+            StudentSession(isRestoring = false, profile = organizerProfile.copy(role = role)),
+        )
         override suspend fun restore() = Unit
         override suspend fun start(profile: StudentProfile, remember: Boolean) = Unit
         override suspend fun updateProfile(profile: StudentProfile) = Unit

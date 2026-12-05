@@ -5,20 +5,38 @@ import { usePathname } from "next/navigation";
 import { useGetIdentity } from "@refinedev/core";
 import { ShieldAlert, ArrowLeft } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
+import { isLoggingOut } from "@/providers/auth-provider";
 import Link from "next/link";
-import { announcementsPath, canComposeAnnouncements } from "@/utils/announcement-access";
+import { announcementsPath } from "@/utils/announcement-access";
+import { buildLoginRedirect } from "@/utils/uth-auth";
+import {
+  canAccessAdminRoute,
+  normalizeRole,
+  ROLE_META,
+} from "@/utils/roles";
 
-export const AdminGuard: React.FC<{ children: React.ReactNode; allowAnnouncementStaff?: boolean }> = ({
+export const AdminGuard: React.FC<{
+  children: React.ReactNode;
+  allowAnnouncementStaff?: boolean;
+  allowEventOrganizer?: boolean;
+}> = ({
   children,
   allowAnnouncementStaff = false,
+  allowEventOrganizer = false,
 }) => {
   const pathname = usePathname();
+  const cleanPath = (pathname ?? "").replace(/\/+$/, "") || "/";
   const { data: user, isLoading } = useGetIdentity<AppUserIdentity>();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (!mounted || isLoading || user || isLoggingOut()) return;
+    window.location.replace(buildLoginRedirect(cleanPath, window.location.search));
+  }, [mounted, isLoading, user, cleanPath]);
 
   if (isLoading || !mounted) {
     return (
@@ -30,8 +48,23 @@ export const AdminGuard: React.FC<{ children: React.ReactNode; allowAnnouncement
     );
   }
 
-  const canAccess = user?.role === "admin" ||
-    (allowAnnouncementStaff && pathname === announcementsPath && canComposeAnnouncements(user?.role));
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
+        <div className="text-xs font-semibold text-slate-500 tracking-wider uppercase animate-pulse">
+          Đang chuyển hướng tới trang đăng nhập...
+        </div>
+      </div>
+    );
+  }
+
+  const role = normalizeRole(user?.role);
+  const canAccess =
+    Boolean(user) &&
+    canAccessAdminRoute(role, cleanPath) &&
+    (role === "admin" ||
+      (allowAnnouncementStaff && cleanPath === announcementsPath) ||
+      (allowEventOrganizer && cleanPath === "/admin/events"));
   if (!canAccess) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
@@ -40,10 +73,11 @@ export const AdminGuard: React.FC<{ children: React.ReactNode; allowAnnouncement
             <ShieldAlert className="w-6 h-6 stroke-[1.5]" />
           </div>
           <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-            Khu Vực Quản Trị Tối Mật
+            Khu Vực Không Thuộc Quyền Hạn
           </h2>
           <p className="mt-2 text-xs text-slate-500 leading-relaxed">
-            Tài khoản <span className="font-semibold text-slate-800">{user?.email || "của bạn"}</span> ({user?.role || "sinh viên"}) không có quyền truy cập vào Admin Console.
+            Tài khoản <span className="font-semibold text-slate-800">{user?.email || "của bạn"}</span> đang ở vai trò{" "}
+            <span className="font-semibold text-slate-800">{ROLE_META[role].shortLabel}</span> nên không được phép mở trang quản trị này.
           </p>
           <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-center gap-3">
             <Link
