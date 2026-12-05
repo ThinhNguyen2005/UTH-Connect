@@ -84,6 +84,8 @@ jobs:
 
       - name: Build release APK
         env:
+          ORG_GRADLE_PROJECT_appVersionCode: ${{ github.run_number }}
+          ORG_GRADLE_PROJECT_appVersionName: 1.0.${{ github.run_number }}
           ORG_GRADLE_PROJECT_useMockData: 'false'
           ORG_GRADLE_PROJECT_useSupabase: 'true'
           ORG_GRADLE_PROJECT_supabaseUrl: ${{ secrets.SUPABASE_URL }}
