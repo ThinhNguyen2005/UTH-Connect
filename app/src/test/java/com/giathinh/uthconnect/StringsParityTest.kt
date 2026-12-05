@@ -98,11 +98,32 @@ class StringsParityTest {
         assertTrue("Format specifier mismatches between values/ and values-en/: $mismatches", mismatches.isEmpty())
     }
 
+    @Test
+    fun dateTimeConversionPreservesSuffixCaseAndResolvesItemAliases() {
+        val minuteSpec = extractFormatSignature("%1\$tM").byIndex
+        val monthSpec = extractFormatSignature("%1\$tm").byIndex
+        val upperMinuteSpec = extractFormatSignature("%1\$TM").byIndex
+        val hourSpec = extractFormatSignature("%1\$tH").byIndex
+        val shortMonthSpec = extractFormatSignature("%1\$th").byIndex
+
+        assertTrue("Expected %tM and %tm to differ", minuteSpec != monthSpec)
+        assertTrue("Expected %TM and %tM to share normalized tM conversion", upperMinuteSpec == minuteSpec)
+        assertTrue("Expected %tH and %th to differ", hourSpec != shortMonthSpec)
+
+        val sampleKey = defaultLocale.strings.keys.first()
+        val resolvedFromAlias = resolveTextValue(englishLocale, "@string/$sampleKey", fallback = defaultLocale)
+        assertTrue("Expected @string/ alias to resolve to non-alias text", !resolvedFromAlias.startsWith("@string/"))
+    }
+
     private fun compareStringArray(key: String): String? {
         val viItems = defaultLocale.stringArrays.getValue(key).items
         val enItems = englishLocale.stringArrays.getValue(key).items
         val blankDiffs = if (viItems.size == enItems.size) {
-            viItems.indices.filter { index -> viItems[index].isBlank() != enItems[index].isBlank() }
+            viItems.indices.filter { index ->
+                val viBlank = resolveTextValue(defaultLocale, viItems[index]).isBlank()
+                val enBlank = resolveTextValue(englishLocale, enItems[index], fallback = defaultLocale).isBlank()
+                viBlank != enBlank
+            }
         } else {
             emptyList()
         }
@@ -148,27 +169,32 @@ class StringsParityTest {
             if ("other" !in viPlural.items) add("$key missing quantity=\"other\" in values/")
             if ("other" !in enPlural.items) add("$key missing quantity=\"other\" in values-en/")
             if ("one" !in enPlural.items) add("$key missing quantity=\"one\" in values-en/")
-            addAll(checkBlankPluralItems(key, "values/", viPlural.items))
-            addAll(checkBlankPluralItems(key, "values-en/", enPlural.items))
+            addAll(checkBlankPluralItems(key, "values/", viPlural.items, defaultLocale))
+            addAll(checkBlankPluralItems(key, "values-en/", enPlural.items, englishLocale, fallback = defaultLocale))
             addAll(checkPluralSpecifiers(key, viPlural.items, enPlural.items))
         }
     }
 
     private fun checkBlankPluralItems(
         key: String,
-        locale: String,
+        localeLabel: String,
         items: Map<String, String>,
-    ): List<String> = items.filterValues { it.isBlank() }.keys.map { qty -> "$key[$qty] is blank in $locale" }
+        locale: LocaleResources,
+        fallback: LocaleResources? = null,
+    ): List<String> = items
+        .filterValues { value -> resolveTextValue(locale, value, fallback).isBlank() }
+        .keys
+        .map { qty -> "$key[$qty] is blank in $localeLabel" }
 
     private fun checkPluralSpecifiers(
         key: String,
         viItems: Map<String, String>,
         enItems: Map<String, String>,
     ): List<String> {
-        val referenceText = viItems["other"] ?: return emptyList()
-        val expected = extractFormatSignature(referenceText)
-        val allToCheck = viItems.map { ("values/" to it.key) to it.value } +
-            enItems.map { ("values-en/" to it.key) to it.value }
+        val rawReference = viItems["other"] ?: return emptyList()
+        val expected = extractFormatSignature(resolveTextValue(defaultLocale, rawReference))
+        val allToCheck = viItems.map { ("values/" to it.key) to resolveTextValue(defaultLocale, it.value) } +
+            enItems.map { ("values-en/" to it.key) to resolveTextValue(englishLocale, it.value, defaultLocale) }
         return allToCheck.mapNotNull { (locQty, text) ->
             validatePluralItemSpecifier(key, locQty.first, locQty.second, text, expected)
         }
@@ -198,14 +224,22 @@ class StringsParityTest {
         locale: LocaleResources,
         key: String,
         fallback: LocaleResources? = null,
-        depth: Int = 0,
     ): String {
         val raw = locale.strings[key]?.value ?: fallback?.strings?.get(key)?.value.orEmpty()
+        return resolveTextValue(locale, raw, fallback)
+    }
+
+    private fun resolveTextValue(
+        locale: LocaleResources,
+        raw: String,
+        fallback: LocaleResources? = null,
+        depth: Int = 0,
+    ): String {
         val trimmed = raw.trim()
         if (depth >= MAX_ALIAS_DEPTH || !trimmed.startsWith(STRING_ALIAS_PREFIX)) return raw
         val targetKey = trimmed.removePrefix(STRING_ALIAS_PREFIX).trim()
-        val hasTarget = targetKey in locale.strings || (fallback != null && targetKey in fallback.strings)
-        return if (hasTarget) resolveStringValue(locale, targetKey, fallback, depth + 1) else raw
+        val targetRaw = locale.strings[targetKey]?.value ?: fallback?.strings?.get(targetKey)?.value
+        return if (targetRaw != null) resolveTextValue(locale, targetRaw, fallback, depth + 1) else raw
     }
 
     private fun extractFormatSignature(raw: String): FormatSignature {
@@ -217,7 +251,12 @@ class StringsParityTest {
         FORMAT_SPECIFIER_REGEX.findAll(stripped).forEach { match ->
             val explicitIdx = match.groupValues[1].toIntOrNull()
             val argIndex = explicitIdx ?: implicitIndex++
-            val conversion = match.groupValues[2].lowercase()
+            val rawConversion = match.groupValues[2]
+            val conversion = if (rawConversion.startsWith("t", ignoreCase = true) && rawConversion.length > 1) {
+                "t${rawConversion[1]}"
+            } else {
+                rawConversion.lowercase()
+            }
             val existing = byIndex[argIndex]
             if (existing != null && existing != conversion) {
                 conflicts.add("arg#$argIndex:$existing!=$conversion")
