@@ -2,6 +2,9 @@ package com.giathinh.uthconnect.presentation.auth
 
 import com.giathinh.uthconnect.data.repository.SupabaseHttpException
 import com.giathinh.uthconnect.data.repository.SupabaseRestClient
+import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
+import com.giathinh.uthconnect.domain.analytics.NoopAnalyticsTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -76,7 +79,10 @@ object AuthDeepLinkParser {
 }
 
 /** Owns pending verification in one ViewModel; the parser holds no session state. */
-internal class AuthDeepLinkHandler(private val client: SupabaseRestClient) {
+internal class AuthDeepLinkHandler(
+    private val client: SupabaseRestClient,
+    private val analytics: AnalyticsTracker = NoopAnalyticsTracker,
+) {
     private val requestId = AtomicLong()
     private var job: Job? = null
 
@@ -108,6 +114,7 @@ internal class AuthDeepLinkHandler(private val client: SupabaseRestClient) {
         job = scope.launch {
             val result = resolve(target)
             if (generation != requestId.get()) return@launch
+            if (result.message == AuthMessage.EmailVerified) analytics.track(AnalyticsEvent.AUTH_EMAIL_VERIFIED)
             uiState.update {
                 val step = if (result.message == AuthMessage.EmailVerified) AuthScreenStep.Password else it.screenStep
                 it.copy(

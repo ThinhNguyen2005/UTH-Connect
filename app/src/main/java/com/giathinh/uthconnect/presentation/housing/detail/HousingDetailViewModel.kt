@@ -3,6 +3,9 @@ package com.giathinh.uthconnect.presentation.housing.detail
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
+import com.giathinh.uthconnect.domain.analytics.NoopAnalyticsTracker
 import com.giathinh.uthconnect.domain.model.ServerErrorCode
 import com.giathinh.uthconnect.domain.model.ZaloLink
 import com.giathinh.uthconnect.domain.usecase.AccessStudentSessionUseCase
@@ -43,6 +46,7 @@ class HousingDetailViewModel @Inject constructor(
     private val deleteListing: DeleteHousingListingUseCase,
     private val reportListing: ReportHousingListingUseCase,
     private val sessions: AccessStudentSessionUseCase,
+    private val analytics: AnalyticsTracker = NoopAnalyticsTracker,
 ) : ViewModel() {
 
     private val listingId: String = checkNotNull(savedStateHandle["listingId"])
@@ -54,6 +58,7 @@ class HousingDetailViewModel @Inject constructor(
     val events = _events.receiveAsFlow()
 
     private var reportJob: Job? = null
+    private var trackedView = false
 
     init {
         loadDetail()
@@ -209,6 +214,10 @@ class HousingDetailViewModel @Inject constructor(
             }
             val result = getListingDetail(listingId)
             result.onSuccess { listing ->
+                if (!trackedView) {
+                    analytics.track(AnalyticsEvent.HOUSING_LISTING_VIEWED)
+                    trackedView = true
+                }
                 val profile = sessions.observe().value.profile
                 val isOwner = profile != null && listing.hostStudentId.isNotBlank() &&
                     listing.hostStudentId == profile.studentId
