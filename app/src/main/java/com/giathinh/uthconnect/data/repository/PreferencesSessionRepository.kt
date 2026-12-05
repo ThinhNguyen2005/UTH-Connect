@@ -122,6 +122,7 @@ class PreferencesSessionRepository @Inject constructor(
         mutex.withLock {
             check(_session.value.profile?.studentId == profile.studentId) { "No active session" }
             _session.value = _session.value.copy(profile = profile)
+            analytics.setRole(profile.role)
         }
     }
 

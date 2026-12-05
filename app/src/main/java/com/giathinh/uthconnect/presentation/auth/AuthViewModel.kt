@@ -738,6 +738,9 @@ class AuthViewModel @Inject constructor(
             if (outcome is VerifyEmailOtpOutcome.Authenticated || outcome is VerifyEmailOtpOutcome.NeedsStudentId) {
                 analytics.track(AnalyticsEvent.AUTH_EMAIL_VERIFIED)
             }
+            if (outcome is VerifyEmailOtpOutcome.Authenticated) {
+                analytics.track(AnalyticsEvent.AUTH_LOGIN_SUCCESS)
+            }
             when (outcome) {
                 is VerifyEmailOtpOutcome.Authenticated -> _uiState.update {
                     it.copy(
