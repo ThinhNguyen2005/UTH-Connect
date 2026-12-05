@@ -86,7 +86,7 @@ fun EventsScreen(
     LaunchedEffect(state.message) {
         if (state.message == "Đã lưu sự kiện") editor = null
     }
-    val isOrganizer = state.role == UserRole.ADMIN || state.role.hasOrganizerCapabilities
+    val isOrganizer = state.role.canManageEvents
     val visibleEvents = visibleEventsFor(
         events = state.events,
         role = state.role,

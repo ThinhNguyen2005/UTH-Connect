@@ -1,16 +1,21 @@
 import { AuthProvider } from "@refinedev/core";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import {
+  extractRequestedDestination,
   hasVerifiedStudentId,
   invalidIdentifierMessage,
   isUniversityEmail,
   normalizeAndValidateUthIdentifier,
   profileUnavailableMessage,
+  resolveAuthorizedDestination,
   verificationPath,
   verificationRetryPath,
 } from "@/utils/uth-auth";
 
-export type AppUserRole = "admin" | "lecturer" | "organizer" | "student";
+import type { AppUserRole } from "@/utils/roles";
+import { getPostLoginRedirect, normalizeRole } from "@/utils/roles";
+
+export type { AppUserRole };
 
 export interface AppUserIdentity {
   id: string;
@@ -34,7 +39,7 @@ async function getUniversitySession() {
   const { data: { user }, error } = await supabaseBrowserClient.auth.getUser();
   if (error || !user) return null;
   const profile = await loadLiveProfile(user.id).catch(() => null);
-  if (!isUniversityEmail(user.email) && profile?.role !== "admin") return null;
+  if (!isUniversityEmail(user.email) && liveRole(profile?.role) !== "admin") return null;
   return { user, profile };
 }
 
@@ -48,17 +53,33 @@ function normalizeLoginIdentifier(value: string): string | null {
 }
 
 function liveRole(role: string | undefined): AppUserRole {
-  return role === "admin" || role === "organizer" || role === "lecturer" ? role : "student";
+  return normalizeRole(role);
+}
+
+let loggingOut = false;
+let pendingLogout: Promise<{ success: boolean; redirectTo: string }> | null = null;
+
+export function isLoggingOut(): boolean {
+  return loggingOut;
 }
 
 export const authProvider: AuthProvider = {
-  login: async ({ email, password, providerName }) => {
+  login: async ({ email, password, providerName, redirectTo }) => {
+    loggingOut = false;
+    pendingLogout = null;
     try {
       if (providerName === "google") {
+        const callbackUrl = new URL(`${window.location.origin}/auth/callback`);
+        const safeRedirect = extractRequestedDestination(
+          typeof redirectTo === "string" ? redirectTo : null,
+        );
+        if (safeRedirect && safeRedirect !== "/") {
+          callbackUrl.searchParams.set("next", safeRedirect);
+        }
         const { data, error } = await supabaseBrowserClient.auth.signInWithOAuth({
           provider: "google",
           options: {
-            redirectTo: `${window.location.origin}/auth/callback`,
+            redirectTo: callbackUrl.toString(),
           },
         });
         if (error) {
@@ -132,9 +153,16 @@ export const authProvider: AuthProvider = {
             },
           };
         }
+        const isVerified = hasVerifiedStudentId(profile);
+        const defaultRedirect = getPostLoginRedirect(role, isVerified, verificationPath);
         return {
           success: true,
-          redirectTo: role === "admin" ? "/admin" : (hasVerifiedStudentId(profile) ? "/" : verificationPath),
+          redirectTo: resolveAuthorizedDestination(
+            role,
+            isVerified,
+            typeof redirectTo === "string" ? redirectTo : null,
+            defaultRedirect,
+          ),
         };
       }
     } catch (error: any) {
@@ -255,7 +283,11 @@ export const authProvider: AuthProvider = {
         let redirectTo = verificationPath;
         try {
           const profile = await loadLiveProfile(data.session.user.id);
-          if (hasVerifiedStudentId(profile)) redirectTo = "/";
+          redirectTo = getPostLoginRedirect(
+            profile?.role,
+            hasVerifiedStudentId(profile),
+            verificationPath
+          );
         } catch {
           redirectTo = verificationRetryPath;
         }
@@ -278,12 +310,26 @@ export const authProvider: AuthProvider = {
   },
 
   logout: async () => {
-    const { error } = await supabaseBrowserClient.auth.signOut();
-    if (error) return { success: false, error };
-    return {
-      success: true,
-      redirectTo: "/login",
-    };
+    loggingOut = true;
+    if (!pendingLogout) {
+      pendingLogout = (async () => {
+        try {
+          const { error } = await supabaseBrowserClient.auth.signOut();
+          if (error) {
+            await supabaseBrowserClient.auth.signOut({ scope: "local" }).catch(() => undefined);
+          }
+        } catch {
+          await supabaseBrowserClient.auth.signOut({ scope: "local" }).catch(() => undefined);
+        } finally {
+          pendingLogout = null;
+        }
+        return {
+          success: true,
+          redirectTo: "/login",
+        };
+      })();
+    }
+    return pendingLogout;
   },
 
   check: async () => {
@@ -296,7 +342,7 @@ export const authProvider: AuthProvider = {
           redirectTo: "/login",
         };
       }
-      if (session.profile?.role !== "admin" && !hasVerifiedStudentId(session.profile)) {
+      if (liveRole(session.profile?.role) !== "admin" && !hasVerifiedStudentId(session.profile)) {
         return { authenticated: false, redirectTo: verificationPath };
       }
       return { authenticated: true };
@@ -323,15 +369,17 @@ export const authProvider: AuthProvider = {
   getPermissions: async (): Promise<AppUserRole | null> => {
     const session = await getUniversitySession();
     if (!session) return null;
-    if (session.profile?.role !== "admin" && !hasVerifiedStudentId(session.profile)) return null;
-    return liveRole(session.profile?.role);
+    const role = liveRole(session.profile?.role);
+    if (role !== "admin" && !hasVerifiedStudentId(session.profile)) return null;
+    return role;
   },
 
   getIdentity: async (): Promise<AppUserIdentity | null> => {
     const session = await getUniversitySession();
     if (!session) return null;
     const { user, profile } = session;
-    if (profile?.role !== "admin" && !hasVerifiedStudentId(profile)) return null;
+    const role = liveRole(profile?.role);
+    if (role !== "admin" && !hasVerifiedStudentId(profile)) return null;
     return {
       id: user.id,
       email: user.email || "",

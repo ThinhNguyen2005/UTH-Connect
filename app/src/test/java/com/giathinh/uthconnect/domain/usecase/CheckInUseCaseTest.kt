@@ -51,6 +51,11 @@ class CheckInUseCaseTest {
         assertEquals(CheckInResult.FORBIDDEN, checkIn(TicketQrPayload.create("ticket-sports", 1L)))
     }
 
+    @Test fun `giảng viên không có quyền check-in vé sự kiện`() = runBlocking {
+        session.session.value = StudentSession(isRestoring = false, profile = profile.copy(role = UserRole.LECTURER))
+        assertEquals(CheckInResult.FORBIDDEN, checkIn(TicketQrPayload.create("ticket-sports", 1L)))
+    }
+
     @Test fun `quản trị viên có quyền check-in`() = runBlocking {
         session.session.value = StudentSession(isRestoring = false, profile = profile.copy(role = UserRole.ADMIN))
         assertEquals(CheckInResult.SUCCESS, checkIn(TicketQrPayload.create("ticket-sports", 1L)))

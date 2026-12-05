@@ -1,7 +1,6 @@
 package com.giathinh.uthconnect.domain.usecase
 
 import com.giathinh.uthconnect.domain.model.TicketQrPayload
-import com.giathinh.uthconnect.domain.model.UserRole
 import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.TicketCheckInOutcome
 import com.giathinh.uthconnect.domain.repository.TicketRepository
@@ -15,7 +14,7 @@ class CheckInUseCase @Inject constructor(
 ) {
     suspend operator fun invoke(rawCode: String): CheckInResult {
         val profile = session.session.value.profile
-        val canCheckIn = profile?.role == UserRole.ADMIN || profile?.role?.hasOrganizerCapabilities == true
+        val canCheckIn = profile?.role?.canCheckInTickets == true
         if (!canCheckIn) return CheckInResult.FORBIDDEN
         val code = rawCode.trim()
         if (code.isEmpty() || code.length > MAX_CODE_LENGTH) return CheckInResult.INVALID_CODE

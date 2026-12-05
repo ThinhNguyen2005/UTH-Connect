@@ -96,11 +96,15 @@ class TicketsViewModelTest {
     }
 
     @Test
-    fun `vai trò admin và ban tổ chức đều mở được soát vé`() {
+    fun `vai trò admin và ban tổ chức mở được soát vé còn giảng viên và sinh viên thì không`() {
         val adminViewModel = viewModel(FakeTicketRepository(Result.success(tickets)), UserRole.ADMIN)
         val organizerViewModel = viewModel(FakeTicketRepository(Result.success(tickets)), UserRole.ORGANIZER)
+        val lecturerViewModel = viewModel(FakeTicketRepository(Result.success(tickets)), UserRole.LECTURER)
+        val studentViewModel = viewModel(FakeTicketRepository(Result.success(tickets)), UserRole.STUDENT)
         assertTrue(adminViewModel.uiState.value.isOrganizer)
         assertTrue(organizerViewModel.uiState.value.isOrganizer)
+        assertFalse(lecturerViewModel.uiState.value.isOrganizer)
+        assertFalse(studentViewModel.uiState.value.isOrganizer)
     }
 
     private fun viewModel(repository: FakeTicketRepository, role: UserRole = UserRole.STUDENT) = TicketsViewModel(

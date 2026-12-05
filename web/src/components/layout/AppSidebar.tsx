@@ -18,8 +18,10 @@ import {
   LogOut,
   GraduationCap,
   ExternalLink,
+  Bell,
 } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
+import { normalizeRole, ROLE_META } from "@/utils/roles";
 
 interface NavItem {
   id: string;
@@ -133,8 +135,30 @@ export const AppSidebar: React.FC = () => {
                 href: "/admin",
                 icon: ShieldAlert,
                 count: "Admin",
-                badgeColor: "bg-red-100 text-red-700 font-semibold",
+                badgeColor: "bg-red-50 text-red-700 font-semibold",
                 adminOnly: true,
+              },
+            ]
+          : user?.role === "organizer"
+          ? [
+              {
+                id: "organizer-events",
+                name: "Quản lý Sự kiện BTC",
+                href: "/admin/events",
+                icon: Calendar,
+                count: "BTC",
+                badgeColor: "bg-amber-50 text-amber-800 font-semibold",
+              },
+            ]
+          : user?.role === "lecturer"
+          ? [
+              {
+                id: "lecturer-announcements",
+                name: "Phát hành Thông báo",
+                href: "/admin/announcements",
+                icon: Bell,
+                count: "GV",
+                badgeColor: "bg-sky-50 text-sky-800 font-semibold",
               },
             ]
           : []),
@@ -305,18 +329,15 @@ export const AppSidebar: React.FC = () => {
               <p className="truncate text-xs font-bold text-slate-900 leading-tight">
                 {user?.name || "Sinh viên UTH"}
               </p>
-              <p className="truncate text-[11px] text-slate-400 capitalize leading-tight">
-                {user?.role === "admin"
-                  ? "👑 Quản trị viên"
-                  : user?.role === "lecturer"
-                  ? "👨‍🏫 Giảng viên"
-                  : "🎓 Sinh viên"}
+              <p className="truncate text-[11px] text-slate-400 leading-tight">
+                {ROLE_META[normalizeRole(user?.role)].shortLabel}
               </p>
             </div>
           )}
 
           {mounted && user && !isCollapsed && (
             <button
+              type="button"
               onClick={() => logout()}
               title="Đăng xuất"
               className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-red-600 transition"

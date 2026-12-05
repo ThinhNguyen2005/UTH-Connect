@@ -69,6 +69,126 @@ export function hasVerifiedStudentId(profile: {
   return profile?.student_id_verified === true && Boolean(profile.student_id?.trim());
 }
 
+// Keep in sync with normalizeRole / canManageEvents / canPublishAnnouncements in roles.ts
+// (uth-auth.ts stays dependency-free so Node ESM tests can import it directly).
+function normalizeAuthRole(role: string | null | undefined): string {
+  const normalized = (role ?? "").trim().toLowerCase();
+  if (
+    normalized === "admin" ||
+    normalized === "lecturer" ||
+    normalized === "organizer" ||
+    normalized === "student"
+  ) {
+    return normalized;
+  }
+  return "student";
+}
+
+const authLoopPaths = new Set([
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-otp",
+  "/verify-email",
+  verificationPath,
+  "/auth/callback",
+]);
+
+function cleanPathname(destination: string): string {
+  return destination.split("#")[0].split("?")[0].replace(/\/+$/, "") || "/";
+}
+
+export function extractRequestedDestination(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed.startsWith("/")) return null;
+  const safe = safeAuthDestination(trimmed);
+  if (safe === "/" && trimmed !== "/") return null;
+  if (authLoopPaths.has(cleanPathname(safe))) return null;
+  return safe;
+}
+
+export function buildLoginRedirect(pathname: string, search = ""): string {
+  const raw = search
+    ? `${pathname}${search.startsWith("?") ? search : `?${search}`}`
+    : pathname;
+  const candidate = extractRequestedDestination(raw);
+  if (!candidate || candidate === "/") return "/login";
+  return `/login?redirect=${encodeURIComponent(candidate)}`;
+}
+
+export function canAccessDestinationForRole(
+  role: string | null | undefined,
+  destination: string,
+): boolean {
+  const safe = extractRequestedDestination(destination);
+  if (!safe) return false;
+  const normalizedRole = normalizeAuthRole(role);
+  if (normalizedRole === "admin") return true;
+  const path = cleanPathname(safe);
+  if (inSection(path, "/admin")) {
+    return (
+      (normalizedRole === "lecturer" && path === "/admin/announcements") ||
+      (normalizedRole === "organizer" && path === "/admin/events")
+    );
+  }
+  if (inSection(path, "/events/create")) {
+    return normalizedRole === "organizer";
+  }
+  if (inSection(path, "/notifications/create")) {
+    return normalizedRole === "lecturer";
+  }
+  return true;
+}
+
+export function resolveAuthorizedDestination(
+  role: string | null | undefined,
+  verifiedStudentId: boolean,
+  requestedDestination: string | null | undefined,
+  fallbackDestination: string,
+): string {
+  const normalizedRole = normalizeAuthRole(role);
+  const safeRequested = extractRequestedDestination(requestedDestination);
+  if (normalizedRole === "admin") {
+    return safeRequested ?? fallbackDestination;
+  }
+  if (!verifiedStudentId) {
+    return fallbackDestination;
+  }
+  if (safeRequested && canAccessDestinationForRole(normalizedRole, safeRequested)) {
+    return safeRequested;
+  }
+  return fallbackDestination;
+}
+
+export function resolvePostAuthDestination(
+  role: string | null | undefined,
+  verifiedStudentId: boolean,
+  requestedDestination: string | null | undefined,
+  fallbackVerificationPath = verificationPath,
+): string {
+  const normalizedRole = normalizeAuthRole(role);
+  const defaultWorkspace =
+    normalizedRole === "admin"
+      ? "/admin"
+      : normalizedRole === "organizer"
+        ? "/admin/events"
+        : normalizedRole === "lecturer"
+          ? "/admin/announcements"
+          : "/";
+  const fallback =
+    normalizedRole === "admin" || verifiedStudentId
+      ? defaultWorkspace
+      : fallbackVerificationPath;
+  return resolveAuthorizedDestination(
+    normalizedRole,
+    verifiedStudentId,
+    requestedDestination,
+    fallback,
+  );
+}
+
 export function protectedAuthRedirect(
   path: string,
   user: { email?: string } | null,
@@ -77,11 +197,23 @@ export function protectedAuthRedirect(
 ): string | null {
   if (!isProtectedAuthPath(path)) return null;
   if (!user) return "/login";
-  if (profile?.role === "admin") return path === verificationPath ? "/admin" : null;
+  const role = normalizeAuthRole(profile?.role);
+  if (role === "admin") return path === verificationPath ? "/admin" : null;
   if (!isUniversityEmail(user.email)) return "/login?error=domain_restriction";
   if (needsProfileRetry) return verificationRetryPath;
   if (path === verificationPath) return hasVerifiedStudentId(profile) ? "/" : null;
   if (!hasVerifiedStudentId(profile)) return verificationPath;
-  if (inSection(path, "/admin") && profile?.role !== "admin") return "/";
+  const cleanPath = path.replace(/\/+$/, "") || "/";
+  if (inSection(cleanPath, "/admin")) {
+    if (role === "lecturer" && cleanPath === "/admin/announcements") return null;
+    if (role === "organizer" && cleanPath === "/admin/events") return null;
+    return "/";
+  }
+  if (inSection(cleanPath, "/events/create")) {
+    return role === "organizer" ? null : "/";
+  }
+  if (inSection(cleanPath, "/notifications/create")) {
+    return role === "lecturer" ? null : "/";
+  }
   return null;
 }

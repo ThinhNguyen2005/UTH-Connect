@@ -5,6 +5,7 @@ import { AdminLayout } from "@/components/layout/AdminLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { Users, CheckCircle, RefreshCw, Shield, GraduationCap, School } from "lucide-react";
 import type { AppUserRole } from "@/providers/auth-provider";
+import { normalizeRole, ROLE_META } from "@/utils/roles";
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<any[]>([]);
@@ -95,7 +96,7 @@ export default function AdminUsersPage() {
             Quản Lý Thành Viên & Phân Quyền (RBAC)
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Cấp quyền Giảng viên, Sinh viên, Quản trị viên và xác minh MSSV chính thức
+            Cấp quyền Sinh viên, Ban tổ chức, Giảng viên, Quản trị viên và xác minh MSSV chính thức
           </p>
         </div>
 
@@ -113,6 +114,20 @@ export default function AdminUsersPage() {
           {toast}
         </div>
       )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
+        {(["student", "organizer", "lecturer", "admin"] as AppUserRole[]).map((roleKey) => {
+          const meta = ROLE_META[roleKey];
+          return (
+            <div key={roleKey} className="bg-white rounded-xl p-4 shadow-subtle">
+              <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold ${meta.badgeClass}`}>
+                {meta.shortLabel}
+              </span>
+              <p className="mt-2 text-[11px] text-slate-600 leading-relaxed">{meta.summary}</p>
+            </div>
+          );
+        })}
+      </div>
 
       {/* Clean Tonal Table (No outer borders, subtle shadow, 12px rounded) */}
       <div className="bg-white rounded-xl shadow-subtle overflow-hidden">
@@ -175,19 +190,16 @@ export default function AdminUsersPage() {
                     </td>
 
                     <td className="py-3.5 px-5">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold ${
-                          u.role === "admin"
-                            ? "bg-red-50 text-red-700"
-                            : u.role === "lecturer" || u.role === "organizer"
-                            ? "bg-blue-50 text-blue-700"
-                            : "bg-emerald-50 text-emerald-700"
-                        }`}
-                      >
-                        {u.role === "admin" && "Admin"}
-                        {(u.role === "lecturer" || u.role === "organizer") && "Giảng viên / BTC"}
-                        {u.role === "student" && "Sinh viên"}
-                      </span>
+                      {(() => {
+                        const meta = ROLE_META[normalizeRole(u.role)];
+                        return (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold ${meta.badgeClass}`}
+                          >
+                            {meta.shortLabel}
+                          </span>
+                        );
+                      })()}
                     </td>
 
                     <td className="py-3.5 px-5 text-right">

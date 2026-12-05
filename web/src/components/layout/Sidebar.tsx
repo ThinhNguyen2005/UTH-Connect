@@ -13,13 +13,15 @@ import {
   Building2,
 } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
+import { canManageEvents, canPublishAnnouncements, normalizeRole } from "@/utils/roles";
 
 export const Sidebar: React.FC = () => {
   const pathname = usePathname();
   const { data: user } = useGetIdentity<AppUserIdentity>();
-  const role = user?.role || "student";
+  const role = normalizeRole(user?.role);
   const isAdmin = role === "admin";
-  const isLecturerOrAdmin = role === "admin" || role === "lecturer" || role === "organizer";
+  const canPublish = canPublishAnnouncements(role);
+  const canManage = canManageEvents(role);
 
   const navigation = [
     {
@@ -33,14 +35,14 @@ export const Sidebar: React.FC = () => {
       href: "/notifications",
       icon: Bell,
       show: true,
-      badge: isLecturerOrAdmin ? "Được đăng" : undefined,
+      badge: canPublish ? "Được đăng" : undefined,
     },
     {
       name: "Sự kiện & Hoạt động",
       href: "/events",
       icon: CalendarDays,
       show: true,
-      badge: isLecturerOrAdmin ? "Quản lý" : undefined,
+      badge: canManage ? "Quản lý" : undefined,
     },
     {
       name: "Ghép trọ & KTX",
@@ -56,7 +58,7 @@ export const Sidebar: React.FC = () => {
     },
     {
       name: "Quản trị Người dùng & RBAC",
-      href: "/users",
+      href: "/admin/users",
       icon: Users,
       show: isAdmin,
       adminOnly: true,
