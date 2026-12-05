@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,10 +26,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val USER_NOTIFICATION_PAGE_SIZE = 500
+private const val BADGE_REFRESH_RETRY_DELAY_MS = 1_000L
 
 @Singleton
 class SupabasePersonalNotificationRepository @Inject constructor(
     private val client: SupabaseRestClient,
+    private val badgeChanges: SupabaseNotificationBadgeChanges,
 ) : UserNotificationRepository {
     private val mutableUnreadCount = MutableStateFlow(0)
     private val countMutex = Mutex()
@@ -71,12 +74,24 @@ class SupabasePersonalNotificationRepository @Inject constructor(
         emit(rows.map { it.toNotificationItem() })
     }
 
-    override suspend fun refreshUnreadCount(): Result<Int> = countMutex.withLock {
+    override suspend fun refreshUnreadCount(): Result<Int> = refreshUnreadCount(client.userIdOrNull)
+
+    override suspend fun observeUnreadCount(userId: String) {
+        badgeChanges.observe(userId).collect {
+            if (refreshUnreadCount(userId).isFailure && currentUserId == userId) {
+                delay(BADGE_REFRESH_RETRY_DELAY_MS)
+                refreshUnreadCount(userId)
+            }
+        }
+    }
+
+    private suspend fun refreshUnreadCount(expectedUserId: String?): Result<Int> = countMutex.withLock {
         suspendResult {
-            val rawUserId = uuid(client.userId)
-            val userId = urlEncode(rawUserId)
+            val rawUserId = requireNotNull(expectedUserId)
+            check(client.userIdOrNull == rawUserId) { "Supabase session changed" }
+            val userId = urlEncode(uuid(rawUserId))
             resetCountForUser(userId)
-            val count = client.rpc("count_unread_user_notifications", buildJsonObject {})
+            val count = client.rpc("count_unread_user_notifications", buildJsonObject {}, expectedUserId = rawUserId)
                 .jsonPrimitive.content.toInt()
             if (countOwnerId == userId && runCatching { uuid(client.userId) == rawUserId }.getOrDefault(false)) {
                 mutableUnreadCount.value = count
@@ -90,7 +105,7 @@ class SupabasePersonalNotificationRepository @Inject constructor(
         synchronized(badgeRefreshLock) {
             badgeRefreshJob?.cancel()
             badgeRefreshJob = badgeRefreshScope.launch {
-                if (currentUserId == expectedUserId) refreshUnreadCount()
+                refreshUnreadCount(expectedUserId)
             }
         }
     }

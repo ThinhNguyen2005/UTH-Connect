@@ -541,6 +541,8 @@ class SupabaseRestClient @Inject constructor() {
     }
 
     /** Returns the current access token, refreshing it when it is close to expiration. */
+    internal suspend fun realtimeAccessToken(userId: String): String = freshToken(expectedUserId = userId)
+
     private suspend fun freshToken(deadlineNanos: Long? = null, expectedUserId: String? = null): String {
         val session = credentials ?: error("Supabase sign-in required")
         expectedUserId?.let { check(session.userId == it) { "Supabase session changed" } }
