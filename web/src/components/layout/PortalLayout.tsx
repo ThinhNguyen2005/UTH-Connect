@@ -3,20 +3,20 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useGetIdentity, useLogout } from "@refinedev/core";
+import { useGetIdentity } from "@refinedev/core";
+import { useQuery } from "@tanstack/react-query";
 import {
   Bell,
-  LogOut,
   Shield,
   Menu,
   X,
   GraduationCap,
   ChevronRight,
-  ExternalLink,
 } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { normalizeRole, ROLE_META } from "@/utils/roles";
+import { supabaseBrowserClient } from "@/utils/supabase-client";
 
 export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -24,8 +24,32 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
   const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sessionUserId, setSessionUserId] = useState<string | null>(null);
   const { data: user } = useGetIdentity<AppUserIdentity>();
-  const { mutate: logout } = useLogout();
+
+  useEffect(() => {
+    const { data } = supabaseBrowserClient.auth.onAuthStateChange((_, session) => {
+      setSessionUserId(session?.user.id ?? null);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const unreadCount = useQuery({
+    queryKey: ["portal-unread-notifications", sessionUserId],
+    enabled: sessionUserId !== null,
+    cacheTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    refetchInterval: 30_000,
+    queryFn: async ({ signal }) => {
+      const request = supabaseBrowserClient.rpc("count_unread_user_notifications");
+      if (signal) request.abortSignal(signal);
+      const { data, error } = await request;
+      if (error) throw error;
+      return Number(data);
+    },
+  });
+  const hasUnread = sessionUserId !== null && unreadCount.isSuccess && unreadCount.data > 0;
 
   useEffect(() => {
     setMounted(true);
@@ -126,10 +150,13 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
             <Link
               href="/notifications"
               className="relative flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition"
+              aria-label={hasUnread ? "Thông báo, có thông báo chưa đọc" : "Thông báo"}
               title="Thông báo"
             >
               <Bell className="h-4 w-4 stroke-[1.75]" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-600 ring-2 ring-white" />
+              {hasUnread && (
+                <span aria-hidden="true" className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-600 ring-2 ring-white" />
+              )}
             </Link>
 
             <div className="h-4 w-px bg-slate-200" />
