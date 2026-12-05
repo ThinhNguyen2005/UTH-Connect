@@ -225,19 +225,6 @@ class LocalNotificationCache @Inject constructor(
         }
     }
 
-    fun markAllRead(userId: String) {
-        synchronized(lock) {
-            val now = System.currentTimeMillis()
-            val state = stateFor(userId)
-            val version = (readVersions[userId] ?: 0L) + 1L
-            readVersions[userId] = version
-            val ids = state.value.mapTo(mutableSetOf()) { it.id }
-            readVersionById.getOrPut(userId) { mutableMapOf() }.putAll(ids.associateWith { version })
-            pendingReadIds.getOrPut(userId) { mutableSetOf() }.addAll(ids)
-            publish(userId, state, state.value.map { it.copy(readAt = it.readAt ?: now) })
-        }
-    }
-
     fun restoreReadState(userId: String, notificationId: String, readAt: Long?) {
         restoreReadStates(userId, mapOf(notificationId to readAt))
     }

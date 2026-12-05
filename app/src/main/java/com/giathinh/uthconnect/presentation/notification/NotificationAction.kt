@@ -9,9 +9,6 @@ sealed interface NotificationAction {
     /** Quay lại màn hình trước. */
     data object Back : NotificationAction
 
-    /** Đánh dấu tất cả thông báo là đã đọc. */
-    data object MarkAllAsRead : NotificationAction
-
     data class SelectTab(val tab: NotificationTab) : NotificationAction
 
     /** Chọn một tab danh mục bộ lọc. Null = Tất cả. */
