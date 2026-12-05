@@ -1,5 +1,7 @@
 package com.giathinh.uthconnect.data.repository
 
+import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.model.Event
 import com.giathinh.uthconnect.domain.model.EventDraft
 import com.giathinh.uthconnect.domain.model.EventStatus
@@ -23,6 +25,7 @@ private const val MEDIA_UPLOADS_BUCKET = "media_uploads"
 @Singleton
 class SupabaseEventRepository @Inject constructor(
     private val client: SupabaseRestClient,
+    private val analytics: AnalyticsTracker,
 ) : EventRepository {
     private val revision = MutableStateFlow(0L)
 
@@ -45,6 +48,7 @@ class SupabaseEventRepository @Inject constructor(
     ): Result<Unit> = suspendResult {
         check(uid == client.userId) { "Cannot register for another user" }
         client.rpc("register_for_event", buildJsonObject { put("p_event_id", uuid(eventId)) })
+        analytics.track(AnalyticsEvent.EVENT_REGISTERED)
         refresh()
     }
 

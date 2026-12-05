@@ -1,5 +1,7 @@
 package com.giathinh.uthconnect.data.repository
 
+import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.model.Ticket
 import com.giathinh.uthconnect.domain.repository.EventCheckInQr
 import com.giathinh.uthconnect.domain.repository.TicketQrCheckIn
@@ -17,6 +19,7 @@ import javax.inject.Singleton
 @Singleton
 class SupabaseTicketRepository @Inject constructor(
     private val client: SupabaseRestClient,
+    private val analytics: AnalyticsTracker,
 ) : TicketRepository {
     override suspend fun getTickets(studentId: String): Result<List<Ticket>> = suspendResult {
         val uid = uuid(client.userId)
@@ -83,6 +86,12 @@ class SupabaseTicketRepository @Inject constructor(
             "ALREADY_CHECKED_IN" -> TicketQrCheckInStatus.ALREADY_CHECKED_IN
             else -> error("Unexpected check-in response")
         }
+        analytics.track(
+            when (status) {
+                TicketQrCheckInStatus.CHECKED_IN -> AnalyticsEvent.EVENT_CHECKIN_SUCCESS
+                TicketQrCheckInStatus.ALREADY_CHECKED_IN -> AnalyticsEvent.EVENT_CHECKIN_DUPLICATE
+            },
+        )
         return TicketQrCheckIn(
             status = status,
             checkedInAt = requireNotNull(response.string("checked_in_at")),

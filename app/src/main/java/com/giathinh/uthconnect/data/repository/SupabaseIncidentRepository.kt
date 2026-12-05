@@ -1,6 +1,8 @@
 package com.giathinh.uthconnect.data.repository
 
 import com.giathinh.uthconnect.core.util.ImageCompressor
+import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.model.IncidentCategory
 import com.giathinh.uthconnect.domain.model.IncidentDraft
 import com.giathinh.uthconnect.domain.model.IncidentReport
@@ -34,6 +36,7 @@ private val WEBP_BYTES = "WEBP".encodeToByteArray()
 @Singleton
 class SupabaseIncidentRepository @Inject constructor(
     private val client: SupabaseRestClient,
+    private val analytics: AnalyticsTracker,
 ) : IncidentRepository {
     override suspend fun uploadIncidentImage(bytes: ByteArray): Result<String> = suspendResult {
         require(isValidWebpImage(bytes)) { "INCIDENT_INVALID_IMAGE" }
@@ -69,7 +72,7 @@ class SupabaseIncidentRepository @Inject constructor(
             },
             expectedUserId = ownerId,
         ).jsonPrimitive.content
-        loadReport(id, ownerId)
+        loadReport(id, ownerId).also { analytics.track(AnalyticsEvent.INCIDENT_SUBMITTED) }
     }
 
     override suspend fun getMyReports(): Result<List<IncidentReport>> = suspendResult {

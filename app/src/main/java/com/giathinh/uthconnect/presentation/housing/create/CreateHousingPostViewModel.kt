@@ -3,6 +3,9 @@ package com.giathinh.uthconnect.presentation.housing.create
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
+import com.giathinh.uthconnect.domain.analytics.NoopAnalyticsTracker
 import com.giathinh.uthconnect.domain.model.HostVerificationMethod
 import com.giathinh.uthconnect.domain.model.HousingListing
 import com.giathinh.uthconnect.domain.model.HousingListingStatus
@@ -59,6 +62,7 @@ class CreateHousingPostViewModel @Inject constructor(
     private val getListingDetail: GetHousingListingDetailUseCase,
     private val sessions: AccessStudentSessionUseCase,
     private val draftStore: HousingDraftStore,
+    private val analytics: AnalyticsTracker = NoopAnalyticsTracker,
 ) : ViewModel() {
 
     private val initialEditingId: String? = savedStateHandle.get<String>("listingId")?.takeIf { it.isNotBlank() }
@@ -356,6 +360,7 @@ class CreateHousingPostViewModel @Inject constructor(
                     if (editingId != null) {
                         _events.send(CreateHousingPostEvent.PostUpdated)
                     } else {
+                        analytics.track(AnalyticsEvent.HOUSING_LISTING_CREATED)
                         clearDraftQuietly(host.studentId)
                         // Giữ khóa submit tới khi Route điều hướng rời màn — nhả khóa ở đây
                         // sẽ mở cửa đăng tin thứ hai trong lúc snackbar thành công còn hiện.
