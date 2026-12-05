@@ -2,9 +2,6 @@ package com.giathinh.uthconnect.presentation.notificationshub
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
-import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
-import com.giathinh.uthconnect.domain.analytics.NoopAnalyticsTracker
 import com.giathinh.uthconnect.domain.model.NotificationItem
 import com.giathinh.uthconnect.domain.model.UserNotificationType
 import com.giathinh.uthconnect.domain.repository.UserNotificationRepository
@@ -24,7 +21,6 @@ import javax.inject.Inject
 @HiltViewModel
 class UserNotificationsViewModel @Inject constructor(
     private val repository: UserNotificationRepository,
-    private val analytics: AnalyticsTracker = NoopAnalyticsTracker,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(UserNotificationsUiState())
     val uiState = mutableState.asStateFlow()
@@ -108,7 +104,6 @@ class UserNotificationsViewModel @Inject constructor(
     }
 
     private fun openNotification(notification: NotificationItem) {
-        analytics.track(AnalyticsEvent.NOTIFICATION_OPENED)
         val latest = mutableState.value.notifications.firstOrNull { it.id == notification.id } ?: notification
         if (!latest.isRead && latest.recipientId != null) markNotificationRead(latest)
         navigateFromNotification(latest.type)

@@ -1,6 +1,6 @@
 package com.giathinh.uthconnect.data.analytics
 
-import androidx.test.core.app.ApplicationProvider
+import android.app.Application
 import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
 import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.model.UserRole
@@ -10,14 +10,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE)
+@Config(sdk = [31], manifest = Config.NONE, application = Application::class)
 class FirebaseAnalyticsTrackerTest {
     @Test
     fun `missing Firebase app is safe for every event and role`() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val context = RuntimeEnvironment.getApplication()
         assertTrue(FirebaseApp.getApps(context).isEmpty())
         val tracker = FirebaseAnalyticsTracker(context)
         AnalyticsEvent.entries.forEach(tracker::track)

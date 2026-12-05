@@ -593,6 +593,7 @@ class AuthViewModel @Inject constructor(
     private suspend fun activatePendingStudentSession(rememberMe: Boolean, fallbackNotice: AuthMessage) {
         sessions.completePendingSession(rememberMe).fold(
             onSuccess = {
+                analytics.track(AnalyticsEvent.AUTH_LOGIN_SUCCESS)
                 _uiState.update {
                     it.copy(
                         isSubmittingVerification = false,

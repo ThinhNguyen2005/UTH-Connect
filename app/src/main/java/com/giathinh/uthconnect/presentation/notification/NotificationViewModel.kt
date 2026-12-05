@@ -2,6 +2,9 @@ package com.giathinh.uthconnect.presentation.notification
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
+import com.giathinh.uthconnect.domain.analytics.NoopAnalyticsTracker
 import com.giathinh.uthconnect.domain.model.PostNotification
 import com.giathinh.uthconnect.domain.repository.NotificationRepository
 import com.giathinh.uthconnect.domain.repository.UserNotificationRepository
@@ -31,6 +34,7 @@ sealed interface NotificationNavigationEvent {
 class NotificationViewModel @Inject constructor(
     private val notificationRepository: NotificationRepository,
     private val userNotificationRepository: UserNotificationRepository,
+    private val analytics: AnalyticsTracker = NoopAnalyticsTracker,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NotificationUiState(isLoading = true))
@@ -152,6 +156,9 @@ class NotificationViewModel @Inject constructor(
     }
 
     private fun clickNotification(notificationId: String) {
+        if (notificationId != _uiState.value.detailId) {
+            analytics.track(AnalyticsEvent.NOTIFICATION_OPENED)
+        }
         if (notificationId !in pendingReadIds && notificationId != _uiState.value.detailId) {
             startReadMutation(listOf(notificationId), markAll = false)
         }
