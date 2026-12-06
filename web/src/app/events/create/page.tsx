@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
@@ -211,7 +212,7 @@ export default function CreateEventPage() {
         </Link>
 
         <div className="bg-white rounded-xl p-6 shadow-subtle">
-          <div className="mb-5 pb-4 border-b border-slate-100">
+          <div className="mb-5">
             <h1 className="text-base font-bold text-slate-900 tracking-tight">
               Tổ Chức Sự Kiện Mới
             </h1>
@@ -246,11 +247,16 @@ export default function CreateEventPage() {
                 Ảnh được nén WebP, tối đa 150KB. Bắt buộc trước khi xuất bản.
               </p>
               {bannerPreview && (
-                <img
-                  src={bannerPreview}
-                  alt="Ảnh bìa sự kiện"
-                  className="mt-2 h-32 w-full rounded-lg object-cover"
-                />
+                <div className="relative mt-2 h-32 w-full rounded-lg overflow-hidden">
+                  <Image
+                    src={bannerPreview}
+                    alt="Ảnh bìa sự kiện"
+                    fill
+                    sizes="(max-width: 672px) 100vw, 672px"
+                    unoptimized
+                    className="object-cover"
+                  />
+                </div>
               )}
             </div>
 

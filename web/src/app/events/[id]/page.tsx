@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
@@ -200,13 +201,18 @@ export default function EventDetailPage() {
           <span>Quay lại sự kiện</span>
         </Link>
 
-        <article className="bg-white rounded-2xl shadow-subtle overflow-hidden">
+        <article className="bg-white rounded-xl shadow-subtle overflow-hidden">
           {event.banner_url ? (
-            <img
-              src={event.banner_url}
-              alt={event.title}
-              className="w-full aspect-[16/7] object-cover"
-            />
+            <div className="relative w-full aspect-[16/7]">
+              <Image
+                src={event.banner_url}
+                alt={event.title}
+                fill
+                sizes="(max-width: 768px) 100vw, 768px"
+                unoptimized
+                className="object-cover"
+              />
+            </div>
           ) : (
             <div className="w-full aspect-[16/7] bg-gradient-to-br from-slate-900 via-slate-800 to-uth-navy flex items-center justify-center">
               <Calendar className="w-12 h-12 text-white/40 stroke-[1.25]" />
@@ -310,8 +316,8 @@ export default function EventDetailPage() {
             </div>
 
             {event.description && (
-              <div className="mt-6 pt-5 border-t border-slate-100">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
+              <div className="mt-6 rounded-xl bg-[#F8FAFC] p-5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
                   Thông tin chi tiết
                 </div>
                 <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
@@ -343,7 +349,7 @@ export default function EventDetailPage() {
               type="button"
               onClick={join}
               disabled={busy || (Boolean(user) && !canJoin)}
-              className={`mt-6 inline-flex w-full items-center justify-center gap-1.5 px-4 py-3 rounded-xl text-sm font-semibold transition active:scale-[0.99] disabled:opacity-60 disabled:pointer-events-none ${
+              className={`mt-6 inline-flex w-full items-center justify-center gap-1.5 px-4 py-3 rounded-lg text-sm font-semibold transition active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none ${
                 canJoin || !user
                   ? "bg-slate-900 text-white hover:bg-slate-800"
                   : "bg-[#F1F5F9] text-slate-600"

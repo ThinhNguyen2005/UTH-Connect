@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { TwoWayQrScannerModal } from "@/components/events/TwoWayQrScannerModal";
@@ -155,14 +156,19 @@ export default function EventsListPage() {
             <Link
               key={evt.id}
               href={`/events/${evt.id}`}
-              className="bg-white rounded-xl shadow-subtle overflow-hidden flex flex-col transition hover:shadow-md"
+              className="bg-white rounded-xl shadow-subtle overflow-hidden flex flex-col transition hover:shadow-ambient"
             >
               {evt.banner_url ? (
-                <img
-                  src={evt.banner_url}
-                  alt={evt.title}
-                  className="h-40 w-full object-cover"
-                />
+                <div className="relative h-40 w-full">
+                  <Image
+                    src={evt.banner_url}
+                    alt={evt.title}
+                    fill
+                    sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                    unoptimized
+                    className="object-cover"
+                  />
+                </div>
               ) : (
                 <div className="h-40 w-full bg-gradient-to-br from-slate-900 via-slate-800 to-uth-navy flex items-center justify-center">
                   <Calendar className="w-10 h-10 text-white/40 stroke-[1.25]" />

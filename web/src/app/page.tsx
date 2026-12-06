@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
@@ -30,6 +31,7 @@ export default function PortalHomePage() {
   const [notifications, setNotifications] = useState<any[]>([]);
   const [events, setEvents] = useState<any[]>([]);
   const [housing, setHousing] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     setMounted(true);
@@ -64,57 +66,67 @@ export default function PortalHomePage() {
     let isMounted = true;
 
     async function loadData() {
-      const [{ count: evtCount }, { count: notifCount }, { count: hCount }] =
-        await Promise.all([
-          supabaseBrowserClient.from("events").select("*", { count: "exact", head: true }),
+      setLoading(true);
+      const nowIso = new Date().toISOString();
+
+      try {
+        const [
+          { count: evtCount },
+          { count: notifCount },
+          { count: hCount },
+          { data: notifData },
+          { data: evtData },
+          { data: houseData },
+        ] = await Promise.all([
+          supabaseBrowserClient
+            .from("events")
+            .select("*", { count: "exact", head: true })
+            .eq("status", "PUBLISHED"),
           supabaseBrowserClient
             .from("notifications")
             .select("*", { count: "exact", head: true })
             .is("user_id", null)
             .is("recipient_id", null),
-          supabaseBrowserClient.from("housing_posts").select("*", { count: "exact", head: true }),
+          supabaseBrowserClient
+            .from("housing_posts")
+            .select("*", { count: "exact", head: true })
+            .eq("status", "OPEN"),
+          supabaseBrowserClient
+            .from("notifications")
+            .select("id, title, category, published_at, is_pinned")
+            .is("user_id", null)
+            .is("recipient_id", null)
+            .order("is_pinned", { ascending: false })
+            .order("published_at", { ascending: false })
+            .limit(4),
+          supabaseBrowserClient
+            .from("events")
+            .select("id, title, campus, location, start_at, points, banner_url")
+            .eq("status", "PUBLISHED")
+            .gt("start_at", nowIso)
+            .order("start_at", { ascending: true })
+            .limit(3),
+          supabaseBrowserClient
+            .from("housing_posts")
+            .select("id, title, monthly_rent_vnd, campus, type")
+            .eq("status", "OPEN")
+            .order("created_at", { ascending: false })
+            .limit(3),
         ]);
 
-      if (!isMounted) return;
+        if (!isMounted) return;
 
-      setStats({
-        eventsCount: evtCount || 0,
-        notificationsCount: notifCount || 0,
-        housingCount: hCount || 0,
-      });
-
-      const { data: notifData } = await supabaseBrowserClient
-        .from("notifications")
-        .select("id, title, category, published_at, is_pinned")
-        .is("user_id", null)
-        .is("recipient_id", null)
-        .order("is_pinned", { ascending: false })
-        .order("published_at", { ascending: false })
-        .limit(4);
-
-      if (!isMounted) return;
-      if (notifData) setNotifications(notifData);
-
-      const { data: evtData } = await supabaseBrowserClient
-        .from("events")
-        .select("id, title, campus, location, start_at, points, banner_url")
-        .eq("status", "PUBLISHED")
-        .gt("start_at", new Date().toISOString())
-        .order("start_at", { ascending: true })
-        .limit(3);
-
-      if (!isMounted) return;
-      if (evtData) setEvents(evtData);
-
-      const { data: houseData } = await supabaseBrowserClient
-        .from("housing_posts")
-        .select("id, title, monthly_rent_vnd, campus, type")
-        .eq("status", "OPEN")
-        .order("created_at", { ascending: false })
-        .limit(3);
-
-      if (!isMounted) return;
-      if (houseData) setHousing(houseData);
+        setStats({
+          eventsCount: evtCount || 0,
+          notificationsCount: notifCount || 0,
+          housingCount: hCount || 0,
+        });
+        setNotifications(notifData || []);
+        setEvents(evtData || []);
+        setHousing(houseData || []);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
     }
 
     loadData();
@@ -137,7 +149,7 @@ export default function PortalHomePage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {mounted && canPublish && (
             <Link
               href={announcementsPath}
@@ -169,7 +181,7 @@ export default function PortalHomePage() {
       {mounted && user && (
         <div className="bg-white rounded-xl p-4 shadow-subtle mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${roleMeta.badgeClass}`}>
                 {roleMeta.label}
               </span>
@@ -197,7 +209,11 @@ export default function PortalHomePage() {
               Thông báo trường
             </div>
             <div className="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums">
-              {stats.notificationsCount}
+              {loading ? (
+                <span className="inline-block h-7 w-10 rounded-md bg-[#F1F5F9] animate-pulse align-middle" />
+              ) : (
+                stats.notificationsCount
+              )}
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5">Mới cập nhật trong kỳ</div>
           </div>
@@ -210,7 +226,11 @@ export default function PortalHomePage() {
               Sự kiện & Hoạt động
             </div>
             <div className="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums">
-              {stats.eventsCount}
+              {loading ? (
+                <span className="inline-block h-7 w-10 rounded-md bg-[#F1F5F9] animate-pulse align-middle" />
+              ) : (
+                stats.eventsCount
+              )}
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5">Tích lũy Điểm rèn luyện</div>
           </div>
@@ -223,7 +243,11 @@ export default function PortalHomePage() {
               Phòng trọ & Ở ghép
             </div>
             <div className="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums">
-              {stats.housingCount}
+              {loading ? (
+                <span className="inline-block h-7 w-10 rounded-md bg-[#F1F5F9] animate-pulse align-middle" />
+              ) : (
+                stats.housingCount
+              )}
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5">Sinh viên đang tìm bạn</div>
           </div>
@@ -234,7 +258,7 @@ export default function PortalHomePage() {
       {/* Asymmetric Bento Layout: 2/3 Content Feed, 1/3 Quick Hub */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column (2/3): Latest Announcements & Upcoming Events */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="lg:col-span-2 min-w-0 space-y-6">
           {/* Notifications Card */}
           <div className="bg-white rounded-xl p-6 shadow-subtle">
             <div className="flex items-center justify-between mb-4">
@@ -251,7 +275,17 @@ export default function PortalHomePage() {
             </div>
 
             <div className="space-y-3">
-              {notifications.length === 0 ? (
+              {loading ? (
+                [1, 2, 3].map((k) => (
+                  <div
+                    key={k}
+                    className="p-3 rounded-lg bg-[#F8FAFC] space-y-2 animate-pulse"
+                  >
+                    <div className="h-3 w-28 rounded bg-slate-200/70" />
+                    <div className="h-3.5 w-3/4 rounded bg-slate-200/70" />
+                  </div>
+                ))
+              ) : notifications.length === 0 ? (
                 <div className="py-6 text-center text-xs text-slate-400">
                   Chưa có thông báo nào.
                 </div>
@@ -301,7 +335,20 @@ export default function PortalHomePage() {
             </div>
 
             <div className="space-y-3">
-              {events.length === 0 ? (
+              {loading ? (
+                [1, 2].map((k) => (
+                  <div
+                    key={k}
+                    className="flex items-center gap-3 p-3 rounded-lg bg-[#F8FAFC] animate-pulse"
+                  >
+                    <div className="h-10 w-10 rounded-lg bg-slate-200/70 shrink-0" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-3.5 w-2/3 rounded bg-slate-200/70" />
+                      <div className="h-3 w-1/2 rounded bg-slate-200/70" />
+                    </div>
+                  </div>
+                ))
+              ) : events.length === 0 ? (
                 <div className="py-6 text-center text-xs text-slate-400">
                   Chưa có sự kiện nào.
                 </div>
@@ -313,13 +360,18 @@ export default function PortalHomePage() {
                     className="flex items-center gap-3 p-3 rounded-lg hover:bg-[#F8FAFC] transition group"
                   >
                     {e.banner_url ? (
-                      <img
+                      <Image
                         src={e.banner_url}
                         alt={e.title}
+                        width={40}
+                        height={40}
+                        unoptimized
                         className="h-10 w-10 rounded-lg object-cover shrink-0"
                       />
                     ) : (
-                      <div className="h-10 w-10 rounded-lg bg-gradient-to-br from-slate-900 to-uth-navy shrink-0" />
+                      <div className="h-10 w-10 rounded-lg bg-slate-900 flex items-center justify-center shrink-0">
+                        <Calendar className="w-4 h-4 text-white/70 stroke-[1.5]" />
+                      </div>
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2 mb-1">
@@ -330,12 +382,16 @@ export default function PortalHomePage() {
                           +{e.points || 0} ĐRL
                         </span>
                       </div>
-                      <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                        <span suppressHydrationWarning>{new Date(e.start_at).toLocaleDateString("vi-VN")}</span>
-                        <span>·</span>
-                        <span className="flex items-center gap-1 truncate">
+                      <div className="flex items-center gap-2 text-[11px] text-slate-400 min-w-0">
+                        <span suppressHydrationWarning className="shrink-0 tabular-nums">
+                          {new Date(e.start_at).toLocaleDateString("vi-VN")}
+                        </span>
+                        <span className="shrink-0">·</span>
+                        <span className="flex items-center gap-1 truncate min-w-0">
                           <MapPin className="w-3 h-3 shrink-0" />
-                          {e.campus} - {e.location}
+                          <span className="truncate">
+                            {e.campus} - {e.location}
+                          </span>
                         </span>
                       </div>
                     </div>
@@ -347,7 +403,7 @@ export default function PortalHomePage() {
         </div>
 
         {/* Right Column (1/3): Housing Feed & Campus Shortcuts */}
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           {/* Housing Posts Widget */}
           <div className="bg-white rounded-xl p-6 shadow-subtle">
             <div className="flex items-center justify-between mb-4">
@@ -364,7 +420,20 @@ export default function PortalHomePage() {
             </div>
 
             <div className="space-y-3">
-              {housing.length === 0 ? (
+              {loading ? (
+                [1, 2, 3].map((k) => (
+                  <div
+                    key={k}
+                    className="p-3 rounded-lg bg-[#F8FAFC] space-y-2 animate-pulse"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="h-3 w-16 rounded bg-slate-200/70" />
+                      <div className="h-3 w-20 rounded bg-slate-200/70" />
+                    </div>
+                    <div className="h-3.5 w-4/5 rounded bg-slate-200/70" />
+                  </div>
+                ))
+              ) : housing.length === 0 ? (
                 <div className="py-6 text-center text-xs text-slate-400">
                   Chưa có tin trọ nào.
                 </div>
