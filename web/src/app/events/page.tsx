@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useGetIdentity } from "@refinedev/core";
 import { useQuery } from "@tanstack/react-query";
 import { PortalLayout } from "@/components/layout/PortalLayout";
@@ -33,6 +34,7 @@ const EVENT_STATUS_LABELS = {
   COMPLETED: "Đã kết thúc",
 };
 const PUBLIC_EVENT_STATUSES = Object.keys(EVENT_STATUS_LABELS);
+const EVENT_STATUS_ORDER = { HAPPENING: 0, PUBLISHED: 1, COMPLETED: 2 };
 const EVENT_STATUS_FILTERS = [
   { value: "ALL", label: "Tất cả trạng thái" },
   ...Object.entries(EVENT_STATUS_LABELS).map(([value, label]) => ({ value, label })),
@@ -93,6 +95,8 @@ export default function EventsListPage() {
     },
   });
   const registeredEventIds = new Set(registrations.data);
+  const showGuestLogin = !user && selectedStatus === "ALL" &&
+    selectedCampus === "ALL" && (eventList.data?.length ?? 0) === 0;
   const now = Date.now();
   const events = (eventList.data ?? []).flatMap((event) => {
     const start = Date.parse(event.start_at);
@@ -103,7 +107,11 @@ export default function EventsListPage() {
     const deadline = getRegistrationEndsAt(Date.parse(event.registration_deadline ?? ""), start);
     const hasSpace = event.max_participants <= 0 || event.current_registered < event.max_participants;
     const registrationOpen = status === "PUBLISHED" && deadline > now && hasSpace;
-    return [{ ...event, statusLabel: registrationOpen ? "Đang mở đăng ký" : EVENT_STATUS_LABELS[status] }];
+    return [{ ...event, status, start, end, statusLabel: registrationOpen ? "Đang mở đăng ký" : EVENT_STATUS_LABELS[status] }];
+  }).sort((first, second) => {
+    const byStatus = EVENT_STATUS_ORDER[first.status] - EVENT_STATUS_ORDER[second.status];
+    if (byStatus !== 0) return byStatus;
+    return first.status === "COMPLETED" ? second.end - first.end : first.start - second.start;
   });
 
   return (
@@ -199,14 +207,14 @@ export default function EventsListPage() {
         <div className="py-12 bg-white rounded-xl shadow-subtle text-center">
           <Calendar className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
           <div className="text-sm font-semibold text-slate-800">
-            {user ? "Không có sự kiện phù hợp với bộ lọc" : "Đăng nhập để xem các sự kiện UTH"}
+            {showGuestLogin ? "Đăng nhập để xem các sự kiện UTH" : "Không có sự kiện phù hợp với bộ lọc"}
           </div>
-          {user ? (
-            <p className="text-xs text-slate-500 mt-1">Hãy thử chọn trạng thái hoặc cơ sở khác.</p>
-          ) : (
+          {showGuestLogin ? (
             <Link href="/login?next=%2Fevents" className="mt-2 inline-block text-xs font-semibold text-slate-800 underline">
               Đăng nhập
             </Link>
+          ) : (
+            <p className="text-xs text-slate-500 mt-1">Hãy thử chọn trạng thái hoặc cơ sở khác.</p>
           )}
         </div>
       ) : (
@@ -215,14 +223,19 @@ export default function EventsListPage() {
             <Link
               key={evt.id}
               href={`/events/${evt.id}`}
-              className="bg-white rounded-xl overflow-hidden flex flex-col transition hover:shadow-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="bg-white rounded-xl shadow-subtle overflow-hidden flex flex-col transition hover:shadow-ambient focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             >
               {evt.banner_url ? (
-                <img
-                  src={evt.banner_url}
-                  alt={evt.title}
-                  className="h-40 w-full object-cover"
-                />
+                <div className="relative h-40 w-full">
+                  <Image
+                    src={evt.banner_url}
+                    alt={evt.title}
+                    fill
+                    sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                    unoptimized
+                    className="object-cover"
+                  />
+                </div>
               ) : (
                 <div className="h-40 w-full bg-gradient-to-br from-slate-900 via-slate-800 to-uth-navy flex items-center justify-center">
                   <Calendar className="w-10 h-10 text-white/40 stroke-[1.25]" />

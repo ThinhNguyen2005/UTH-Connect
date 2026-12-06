@@ -13,6 +13,9 @@ interface UserNotificationRepository {
 
     suspend fun refreshUnreadCount(): Result<Int>
 
+    /** Keeps the unread badge in sync for the active foreground account. */
+    suspend fun observeUnreadCount(userId: String) = Unit
+
     /** Schedules a badge refresh in the signed-in session scope after a read mutation. */
     fun scheduleUnreadCountRefresh() = Unit
 

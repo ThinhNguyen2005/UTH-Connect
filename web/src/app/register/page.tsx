@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authProvider } from "@/providers/auth-provider";
-import { ShieldAlert, Loader2, CheckCircle2, GraduationCap } from "lucide-react";
+import { ShieldAlert, Loader2, GraduationCap } from "lucide-react";
 
 const UTH_FACULTIES = [
   "Viện Công nghệ Thông tin",

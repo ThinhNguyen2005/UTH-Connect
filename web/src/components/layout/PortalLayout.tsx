@@ -34,10 +34,10 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
     return () => data.subscription.unsubscribe();
   }, []);
 
+  const canReadUnreadCount = Boolean(user?.id && sessionUserId === user.id);
   const unreadCount = useQuery({
     queryKey: ["portal-unread-notifications", sessionUserId],
-    enabled: sessionUserId !== null,
-    cacheTime: 0,
+    enabled: canReadUnreadCount,
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
     refetchInterval: 30_000,
@@ -49,7 +49,7 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
       return Number(data);
     },
   });
-  const hasUnread = sessionUserId !== null && unreadCount.isSuccess && unreadCount.data > 0;
+  const hasUnread = canReadUnreadCount && unreadCount.isSuccess && unreadCount.data > 0;
 
   useEffect(() => {
     setMounted(true);
@@ -75,7 +75,7 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex font-sans text-slate-900">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#F8FAFC] flex font-sans text-slate-900">
       {/* Desktop Sidebar Rail */}
       <div className="hidden lg:block shrink-0">
         <AppSidebar />
@@ -88,19 +88,23 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
             className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative z-50 flex flex-col w-[280px] max-w-full bg-white shadow-2xl">
-            <div className="flex items-center justify-between p-4 border-b border-slate-100">
+          <div className="relative z-50 flex flex-col w-[280px] max-w-full bg-white shadow-ambient">
+            <div className="flex items-center justify-between px-4 py-3.5 bg-[#F8FAFC]">
               <div className="flex items-center gap-2">
                 <div className="h-8 w-8 rounded-lg bg-slate-900 flex items-center justify-center text-white">
-                  <GraduationCap className="h-4 w-4" />
+                  <GraduationCap className="h-4 w-4 stroke-[1.75]" />
                 </div>
-                <span className="text-sm font-bold text-slate-900">UTH Connect</span>
+                <span className="text-sm font-bold text-slate-900 tracking-tight">
+                  UTH Connect
+                </span>
               </div>
               <button
+                type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100"
+                aria-label="Đóng menu điều hướng"
+                className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-200/70 transition"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4 stroke-[1.75]" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto">
@@ -111,76 +115,76 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-screen">
-        {/* Top Header Bar */}
-        <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur px-4 sm:px-6 lg:px-8 flex items-center justify-between border-b border-slate-200/70">
-          <div className="flex items-center gap-3">
+      <div className="flex-1 flex flex-col min-w-0 max-w-full min-h-screen">
+        {/* Top Header Bar (Tonal Layering + Ambient Shadow, zero border/overflow) */}
+        <header className="sticky top-0 z-30 h-14 w-full bg-white/95 backdrop-blur px-4 sm:px-6 lg:px-6 xl:px-8 flex items-center justify-between gap-3 shadow-ambient">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             {/* Mobile Hamburger Button */}
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
-              aria-label="Open navigation menu"
+              className="lg:hidden flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 transition"
+              aria-label="Mở menu điều hướng"
             >
-              <Menu className="h-5 w-5 stroke-[1.8]" />
+              <Menu className="h-5 w-5 stroke-[1.75]" />
             </button>
 
             {/* Breadcrumb / Title */}
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-slate-400 hidden sm:inline">UTH Connect</span>
-              <ChevronRight className="h-3 w-3 text-slate-300 hidden sm:inline" />
-              <h1 className="font-semibold text-slate-800 text-xs sm:text-sm tracking-tight truncate max-w-[220px] sm:max-w-none">
+            <div className="flex items-center gap-2 text-xs min-w-0">
+              <span className="text-slate-400 hidden md:inline shrink-0">
+                UTH Connect
+              </span>
+              <ChevronRight className="h-3 w-3 text-slate-300 hidden md:inline shrink-0" />
+              <h1 className="font-semibold text-slate-900 text-xs sm:text-sm tracking-tight truncate min-w-0">
                 {getPageTitle()}
               </h1>
             </div>
           </div>
 
           {/* Right Action Icons & User Badge */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {mounted && user && roleMeta.workspaceHref && roleMeta.workspaceLabel && (
               <Link
                 href={roleMeta.workspaceHref}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition active:scale-[0.98] ${roleMeta.badgeClass}`}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition active:scale-[0.98] ${roleMeta.badgeClass}`}
               >
-                <Shield className="w-3.5 h-3.5 stroke-[1.75]" />
-                <span className="hidden sm:inline">{roleMeta.workspaceLabel}</span>
+                <Shield className="w-3.5 h-3.5 stroke-[1.75] shrink-0" />
+                <span className="hidden xl:inline">{roleMeta.workspaceLabel}</span>
               </Link>
             )}
 
             <Link
               href="/notifications"
-              className="relative flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition"
+              className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-[#F1F5F9] hover:text-slate-900 transition"
               aria-label={hasUnread ? "Thông báo, có thông báo chưa đọc" : "Thông báo"}
               title="Thông báo"
             >
               <Bell className="h-4 w-4 stroke-[1.75]" />
               {hasUnread && (
-                <span aria-hidden="true" className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-600 ring-2 ring-white" />
+                <span aria-hidden="true" className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-sm bg-[#0F5FC2]" />
               )}
             </Link>
 
-            <div className="h-4 w-px bg-slate-200" />
-
             {!mounted ? (
-              <div className="w-16 h-7 rounded-lg bg-slate-100 animate-pulse" />
+              <div className="w-16 h-7 rounded-lg bg-slate-100 animate-pulse shrink-0" />
             ) : user ? (
-              <div className="flex items-center gap-2.5">
-                <div className="text-right hidden sm:block">
-                  <div className="text-xs font-semibold text-slate-900 leading-tight">
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="text-right hidden sm:block max-w-[140px]">
+                  <div className="text-xs font-semibold text-slate-900 leading-tight truncate">
                     {user.name}
                   </div>
-                  <div className="text-[10px] text-slate-500 leading-tight">
+                  <div className="text-[10px] text-slate-500 leading-tight truncate">
                     {roleMeta.shortLabel}
                   </div>
                 </div>
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white shadow-sm">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white">
                   {user.name ? user.name.charAt(0).toUpperCase() : "U"}
                 </div>
               </div>
             ) : (
               <Link
                 href="/login"
-                className="inline-flex items-center px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition active:scale-[0.98]"
+                className="inline-flex items-center px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 hover:bg-slate-800 transition active:scale-[0.98]"
               >
                 Đăng nhập
               </Link>
@@ -189,7 +193,7 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
         </header>
 
         {/* Dynamic Page Children Content */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+        <main className="flex-1 min-w-0 w-full p-4 sm:p-6 lg:p-6 xl:p-8">
           {children}
         </main>
       </div>
