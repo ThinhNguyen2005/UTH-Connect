@@ -71,17 +71,18 @@ export default function PortalHomePage() {
 
       try {
         const [
-          { count: evtCount },
-          { count: notifCount },
-          { count: hCount },
-          { data: notifData },
-          { data: evtData },
-          { data: houseData },
+          evtCountRes,
+          notifCountRes,
+          houseCountRes,
+          notifListRes,
+          evtListRes,
+          houseListRes,
         ] = await Promise.all([
           supabaseBrowserClient
             .from("events")
             .select("*", { count: "exact", head: true })
-            .eq("status", "PUBLISHED"),
+            .eq("status", "PUBLISHED")
+            .gt("start_at", nowIso),
           supabaseBrowserClient
             .from("notifications")
             .select("*", { count: "exact", head: true })
@@ -117,13 +118,19 @@ export default function PortalHomePage() {
         if (!isMounted) return;
 
         setStats({
-          eventsCount: evtCount || 0,
-          notificationsCount: notifCount || 0,
-          housingCount: hCount || 0,
+          eventsCount: evtCountRes.error ? 0 : evtCountRes.count || 0,
+          notificationsCount: notifCountRes.error ? 0 : notifCountRes.count || 0,
+          housingCount: houseCountRes.error ? 0 : houseCountRes.count || 0,
         });
-        setNotifications(notifData || []);
-        setEvents(evtData || []);
-        setHousing(houseData || []);
+        setNotifications(notifListRes.error ? [] : notifListRes.data || []);
+        setEvents(evtListRes.error ? [] : evtListRes.data || []);
+        setHousing(houseListRes.error ? [] : houseListRes.data || []);
+      } catch {
+        if (!isMounted) return;
+        setStats({ eventsCount: 0, notificationsCount: 0, housingCount: 0 });
+        setNotifications([]);
+        setEvents([]);
+        setHousing([]);
       } finally {
         if (isMounted) setLoading(false);
       }

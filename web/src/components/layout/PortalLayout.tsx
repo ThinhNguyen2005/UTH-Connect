@@ -97,7 +97,7 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               className="lg:hidden flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 transition"
-              aria-label="Open navigation menu"
+              aria-label="Mở menu điều hướng"
             >
               <Menu className="h-5 w-5 stroke-[1.75]" />
             </button>

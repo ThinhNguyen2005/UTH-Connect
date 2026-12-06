@@ -202,18 +202,18 @@ export default function VerifyEmailPage() {
         {/* Sent Counter Note */}
         {sends > 0 && (
           <p id="resendNote" className="mt-2.5 text-xs text-slate-400 tabular-nums">
-            Sent {sends === 1 ? "once" : `${sends} times`} to this address.
+            Đã gửi {sends === 1 ? "1 lần" : `${sends} lần`} tới địa chỉ này.
           </p>
         )}
 
         {/* Contact Support Footer (Whitespace separation, no border) */}
         <p className="mt-5 text-xs text-slate-400">
-          Nothing arrived?{" "}
+          Chưa nhận được email?{" "}
           <a
             href="mailto:support@ut.edu.vn"
             className="font-medium text-slate-600 underline underline-offset-4 hover:text-slate-900"
           >
-            Contact support
+            Liên hệ hỗ trợ
           </a>
         </p>
       </div>
