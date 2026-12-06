@@ -68,6 +68,7 @@ export default function EventsListPage() {
   const eventList = useQuery({
     queryKey: ["portal-events", user?.id, selectedCampus],
     enabled: !identityLoading,
+    refetchOnMount: "always",
     queryFn: async () => {
       let query = supabaseBrowserClient
         .from("events")
@@ -83,6 +84,7 @@ export default function EventsListPage() {
   const registrations = useQuery({
     queryKey: ["portal-event-registrations", user?.id],
     enabled: Boolean(user?.id),
+    refetchOnMount: "always",
     queryFn: async () => {
       if (!user?.id) return [];
       const { data, error } = await supabaseBrowserClient
@@ -95,8 +97,7 @@ export default function EventsListPage() {
     },
   });
   const registeredEventIds = new Set(registrations.data);
-  const showGuestLogin = !user && selectedStatus === "ALL" &&
-    selectedCampus === "ALL" && (eventList.data?.length ?? 0) === 0;
+  const showGuestLogin = !user && (eventList.data?.length ?? 0) === 0;
   const now = Date.now();
   const events = (eventList.data ?? []).flatMap((event) => {
     const start = Date.parse(event.start_at);
