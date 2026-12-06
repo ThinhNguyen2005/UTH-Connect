@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import com.giathinh.uthconnect.BuildConfig
+import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.model.BookCondition
 import com.giathinh.uthconnect.domain.model.BookDealType
 import com.giathinh.uthconnect.domain.model.BookListing
@@ -34,6 +36,7 @@ import javax.inject.Singleton
 class SupabaseBookListingRepository @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val client: SupabaseRestClient,
+    private val analytics: AnalyticsTracker,
 ) : BookListingRepository {
 
     private val revision = MutableStateFlow(0L)
@@ -108,6 +111,7 @@ class SupabaseBookListingRepository @Inject constructor(
                     client.patchTable("book_listings?id=eq.${urlEncode(listingId)}", payload)
                 } else {
                     client.insertTable("book_listings", payload)
+                    analytics.track(AnalyticsEvent.BOOK_LISTING_CREATED)
                 }
 
                 // Cleanup old image if replaced
