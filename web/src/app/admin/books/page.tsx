@@ -9,18 +9,12 @@ import type { BookListingItem } from "@/app/books/page";
 import {
   BookOpen,
   Search,
-  Filter,
   Trash2,
   ExternalLink,
   CheckCircle2,
   XCircle,
-  AlertCircle,
   Loader2,
   RefreshCw,
-  User,
-  Phone,
-  Tag,
-  ArrowUpDown,
 } from "lucide-react";
 
 const CONDITION_LABEL: Record<string, string> = {
@@ -152,12 +146,9 @@ export default function AdminBookManagementPage() {
         {/* Top Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-blue-600" />
-              <h1 className="text-xl font-bold tracking-tight text-slate-900">
-                Quản Trị Chợ Sách Giáo Trình & Tài Liệu
-              </h1>
-            </div>
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">
+              Quản Trị Chợ Sách Giáo Trình & Tài Liệu
+            </h1>
             <p className="text-xs text-slate-500 mt-1">
               Giám sát các tin mua bán, trao đổi giáo trình; xử lý bài đăng vi phạm hoặc không hợp lệ.
             </p>
@@ -167,19 +158,21 @@ export default function AdminBookManagementPage() {
             <Link
               href="/books"
               target="_blank"
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-white text-slate-700 hover:bg-slate-100 rounded-lg text-xs font-semibold shadow-subtle transition"
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-white text-slate-700 hover:bg-[#F1F5F9] rounded-lg text-xs font-semibold transition active:scale-[0.98]"
             >
               <span>Xem trang Sinh viên</span>
-              <ExternalLink className="w-3.5 h-3.5" />
+              <ExternalLink className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
             </Link>
 
             <button
+              type="button"
               onClick={loadData}
               disabled={loading}
-              className="p-2 bg-white text-slate-600 hover:text-slate-900 rounded-lg shadow-subtle transition"
+              aria-label="Làm mới dữ liệu"
+              className="p-2 bg-white text-slate-600 hover:text-slate-900 hover:bg-[#F1F5F9] rounded-lg transition active:scale-[0.98]"
               title="Làm mới dữ liệu"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+              <RefreshCw className={`w-4 h-4 stroke-[1.5] ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -242,9 +235,10 @@ export default function AdminBookManagementPage() {
 
           <div className="flex items-center gap-2 w-full md:w-auto">
             <select
+              aria-label="Lọc theo trạng thái bài đăng"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 font-medium focus:outline-none"
+              className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-slate-900"
             >
               <option value="ALL">Mọi trạng thái</option>
               <option value="AVAILABLE">Còn sách (AVAILABLE)</option>
@@ -252,9 +246,10 @@ export default function AdminBookManagementPage() {
             </select>
 
             <select
+              aria-label="Lọc theo hình thức giao dịch"
               value={dealFilter}
               onChange={(e) => setDealFilter(e.target.value as any)}
-              className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 font-medium focus:outline-none"
+              className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-slate-900"
             >
               <option value="ALL">Mọi hình thức</option>
               <option value="SALE">Bán lại (SALE)</option>
@@ -265,7 +260,7 @@ export default function AdminBookManagementPage() {
 
         {/* Error message */}
         {error && (
-          <div className="bg-red-50 text-red-800 rounded-xl p-4 text-xs font-medium">
+          <div role="alert" className="bg-red-50 text-red-800 rounded-xl p-4 text-xs font-medium">
             {error}
           </div>
         )}
@@ -273,13 +268,13 @@ export default function AdminBookManagementPage() {
         {/* Data-Dense Table (Pure White Card, No heavy borders, Subtle Rows) */}
         <div className="bg-white rounded-xl shadow-subtle overflow-hidden">
           {loading ? (
-            <div className="p-12 text-center text-slate-400 space-y-2">
-              <Loader2 className="w-6 h-6 animate-spin mx-auto text-slate-400" />
+            <div role="status" className="p-12 text-center text-slate-400 space-y-2">
+              <Loader2 className="w-6 h-6 animate-spin mx-auto text-slate-400 stroke-[1.5]" aria-hidden="true" />
               <p className="text-xs">Đang tải dữ liệu chợ sách...</p>
             </div>
           ) : filteredListings.length === 0 ? (
             <div className="p-12 text-center text-slate-400 space-y-1">
-              <BookOpen className="w-8 h-8 stroke-[1.2] mx-auto text-slate-300" />
+              <BookOpen className="w-8 h-8 stroke-[1.5] mx-auto text-slate-300" aria-hidden="true" />
               <p className="text-xs font-semibold text-slate-700">Không có bài đăng nào</p>
               <p className="text-[11px]">Thử điều chỉnh bộ lọc hoặc từ khóa tìm kiếm.</p>
             </div>
@@ -298,7 +293,7 @@ export default function AdminBookManagementPage() {
                     <th className="py-3 px-4 text-right">Thao tác</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody>
                   {filteredListings.map((item) => {
                     const imageUrl = getBookImageUrl(item.image_path);
                     const isSold = item.status === "SOLD";
@@ -306,8 +301,10 @@ export default function AdminBookManagementPage() {
                     return (
                       <tr
                         key={item.id}
-                        className={`hover:bg-[#F8FAFC] transition-colors ${
-                          isSold ? "bg-slate-50/50" : ""
+                        className={`transition-colors ${
+                          isSold
+                            ? "bg-[#F8FAFC]/80 hover:bg-[#F1F5F9]/70"
+                            : "even:bg-[#F8FAFC]/60 hover:bg-[#F1F5F9]/70"
                         }`}
                       >
                         {/* Ảnh thu nhỏ */}
@@ -321,7 +318,7 @@ export default function AdminBookManagementPage() {
                                 className="w-full h-full object-cover"
                               />
                             ) : (
-                              <BookOpen className="w-4 h-4 text-slate-400" />
+                              <BookOpen className="w-4 h-4 text-slate-400 stroke-[1.5]" aria-hidden="true" />
                             )}
                           </div>
                         </td>
@@ -345,11 +342,11 @@ export default function AdminBookManagementPage() {
                           <div className="font-semibold text-slate-900">
                             {item.seller_name}
                           </div>
-                          <div className="text-[11px] text-slate-500 font-mono">
+                          <div className="text-[11px] text-slate-500 font-mono tabular-nums">
                             {item.contact}
                           </div>
                           {item.profiles?.student_id && (
-                            <div className="text-[10px] text-blue-700 font-medium">
+                            <div className="text-[10px] text-blue-700 font-medium tabular-nums">
                               MSSV: {item.profiles.student_id}
                             </div>
                           )}
@@ -410,36 +407,41 @@ export default function AdminBookManagementPage() {
                             <Link
                               href={`/books/${item.id}`}
                               target="_blank"
+                              aria-label={`Xem chi tiết ${item.title}`}
                               title="Xem chi tiết trên Web"
-                              className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"
+                              className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-[#F1F5F9] rounded-lg transition active:scale-[0.98]"
                             >
-                              <ExternalLink className="w-3.5 h-3.5" />
+                              <ExternalLink className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
                             </Link>
 
                             <button
+                              type="button"
                               onClick={() => handleToggleStatus(item)}
                               disabled={busyId === item.id}
+                              aria-label={isSold ? `Đổi ${item.title} sang Còn sách` : `Đổi ${item.title} sang Đã bán`}
                               title={isSold ? "Đổi sang Còn sách" : "Đổi sang Đã bán"}
-                              className={`p-1.5 rounded-lg transition ${
+                              className={`p-1.5 rounded-lg transition active:scale-[0.98] ${
                                 isSold
                                   ? "text-emerald-700 hover:bg-emerald-50"
-                                  : "text-slate-500 hover:bg-slate-100"
+                                  : "text-slate-500 hover:bg-[#F1F5F9]"
                               }`}
                             >
                               {isSold ? (
-                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <CheckCircle2 className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
                               ) : (
-                                <XCircle className="w-3.5 h-3.5" />
+                                <XCircle className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
                               )}
                             </button>
 
                             <button
+                              type="button"
                               onClick={() => handleDeleteListing(item)}
                               disabled={busyId === item.id}
+                              aria-label={`Xóa bài đăng ${item.title}`}
                               title="Xóa bài đăng vi phạm"
-                              className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
+                              className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition active:scale-[0.98]"
                             >
-                              <Trash2 className="w-3.5 h-3.5 stroke-[1.5]" />
+                              <Trash2 className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
                             </button>
                           </div>
                         </td>
