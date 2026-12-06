@@ -369,6 +369,39 @@ class SupabaseMappersTest {
         }
     }
 
+    @Test fun mergedPersonalNotificationsPreserveLinkedHousingAndEventIds() {
+        val sourceId = "44444444-4444-4444-8444-444444444444"
+        val targetId = "66666666-6666-4666-8666-666666666666"
+        val inbox = objectFromJson(
+            """
+            {
+              "id":"55555555-5555-4555-8555-555555555555",
+              "target_type":"SYSTEM",
+              "target_id":"$sourceId",
+              "published_at":"2026-12-03T04:00:01Z"
+            }
+        """,
+        ).toInboxNotification()
+
+        val types = mapOf("HOUSING_APPROVED" to "HOUSING", "HOUSING_REJECTED" to "HOUSING", "EVENT_REMINDER" to "EVENT")
+        for ((type, expectedTarget) in types) {
+            val source = objectFromJson(
+                """
+                {
+                  "id":"$sourceId",
+                  "type":"$type",
+                  "target_id":"$targetId",
+                  "published_at":"2026-12-03T04:00:00Z"
+                }
+            """,
+            ).toUniversityNotification()
+
+            assertEquals(expectedTarget, source.targetType)
+            assertEquals(targetId, source.mergeWithInbox(inbox).targetId)
+            assertEquals(expectedTarget, source.mergeWithInbox(inbox).targetType)
+        }
+    }
+
     /**
      * Parses a JSON string literal into a [JsonObject] instance.
      */

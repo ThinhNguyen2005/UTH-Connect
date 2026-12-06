@@ -344,7 +344,11 @@ class SupabaseRestClient @Inject constructor() {
     ): JsonElement = authorized("/rest/v1/$path", "GET", allowAnonymous = allowAnonymous)
 
     /** Updates matching rows through PostgREST. */
-    suspend fun patchTable(path: String, body: JsonObject): JsonElement = authorized("/rest/v1/$path", "PATCH", body)
+    suspend fun patchTable(
+        path: String,
+        body: JsonObject,
+        expectedUserId: String? = null,
+    ): JsonElement = authorized("/rest/v1/$path", "PATCH", body, expectedUserId = expectedUserId)
 
     /** Inserts a row through PostgREST and returns the server response. */
     suspend fun insertTable(path: String, body: JsonObject): JsonElement = authorized("/rest/v1/$path", "POST", body)

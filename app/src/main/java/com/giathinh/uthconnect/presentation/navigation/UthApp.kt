@@ -66,10 +66,9 @@ import com.giathinh.uthconnect.presentation.incidents.IncidentsDestination
 import com.giathinh.uthconnect.presentation.incidents.incidentsGraph
 import com.giathinh.uthconnect.presentation.lostfound.LostFoundDestination
 import com.giathinh.uthconnect.presentation.lostfound.lostFoundGraph
+import com.giathinh.uthconnect.presentation.notification.NotificationBadgeViewModel
 import com.giathinh.uthconnect.presentation.notification.NotificationDestination
 import com.giathinh.uthconnect.presentation.notification.notificationGraph
-import com.giathinh.uthconnect.presentation.notificationshub.NotificationBadgeViewModel
-import com.giathinh.uthconnect.presentation.notificationshub.UserNotificationsRoute
 import com.giathinh.uthconnect.presentation.profile.ProfileRoute
 import com.giathinh.uthconnect.presentation.publishannouncement.PublishAnnouncementRoute
 import com.giathinh.uthconnect.presentation.scanner.ScannerDestination
@@ -280,7 +279,7 @@ private fun UthNavHost(
                     navController.navigate(AnnouncementDetailDestination(announcementId))
                 },
                 onOpenNotifications = {
-                    navController.navigate(NotificationDestination(markAllOnOpen = true)) { launchSingleTop = true }
+                    navController.navigate(NotificationDestination()) { launchSingleTop = true }
                 },
                 onOpenEvent = { eventId ->
                     navController.navigate(EventDetailDestination(eventId))
@@ -312,7 +311,7 @@ private fun UthNavHost(
             ScheduleRoute(
                 unreadNotificationCount = unreadNotificationCount,
                 onOpenNotifications = {
-                    navController.navigate(NotificationDestination(markAllOnOpen = true)) { launchSingleTop = true }
+                    navController.navigate(NotificationDestination()) { launchSingleTop = true }
                 },
             )
         }
@@ -348,18 +347,6 @@ private fun UthNavHost(
         composable<ProfileDestination> {
             // Vé chuyển từ tab đáy vào tab Cá nhân (docs/Design.md mục 8.2).
             ProfileRoute(onOpenTickets = { navController.navigate(TicketsDestination) })
-        }
-        composable<UserNotificationsDestination> {
-            UserNotificationsRoute(
-                onBack = { navController.popBackStack() },
-                onOpenSource = { type, id ->
-                    when (type) {
-                        "EVENT" -> navController.navigate(EventDetailDestination(id))
-                        "HOUSING" -> navController.navigate(HousingDetailDestination(listingId = id))
-                        "INCIDENT" -> navController.navigate(IncidentsDestination)
-                    }
-                },
-            )
         }
         attendanceGraph(navController)
         ticketsGraph(navController)

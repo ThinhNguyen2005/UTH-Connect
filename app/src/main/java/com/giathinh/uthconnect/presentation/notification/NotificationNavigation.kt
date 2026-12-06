@@ -16,7 +16,6 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 data class NotificationDestination(
-    val markAllOnOpen: Boolean = false,
     val notificationId: String? = null,
 )
 
@@ -31,7 +30,6 @@ fun NavGraphBuilder.notificationGraph(
         NotificationRoute(
             onBack = { navController.popBackStack() },
             onOpenSource = { type, id -> navController.openNotificationSource(type, id) },
-            markAllOnOpen = args.markAllOnOpen,
             notificationId = args.notificationId,
         )
     }
