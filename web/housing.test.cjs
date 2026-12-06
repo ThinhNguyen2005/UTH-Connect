@@ -47,6 +47,7 @@ async function renderPage(file, rows = [post], states = {}) {
     if (name === '@/utils/supabase-client') return { supabaseBrowserClient: { from: () => query, rpc: () => Promise.resolve({ data: [], error: null }) } };
     if (name === '@/utils/housingImages') return loadHelper();
     if (name === '@/utils/campusReference') return loadHelper('campusReference.ts');
+    if (name === '@/utils/zaloUrl') return loadHelper('zaloUrl.ts');
     if (name.includes('/layout/')) return new Proxy({}, { get: () => ({ children }) => children });
     if (name === 'next/link') return ({ children, ...props }) => React.createElement('a', props, children);
     return require(name);
@@ -286,4 +287,128 @@ test('Web housing create gửi trạng thái PENDING và kiểm tra studentIdVer
   assert.ok(createSrc.includes('status: "PENDING"'));
   assert.ok(!createSrc.includes('status: "pending"'));
   assert.ok(createSrc.includes('studentIdVerified'));
+});
+
+test('normalizeZaloUrl và buildZaloUrlFromInput chuẩn hóa SĐT và chặn URL độc hại / traversal', () => {
+  const {
+    normalizeZaloUrl,
+    buildZaloUrlFromInput,
+    resolveHousingZaloUrl,
+    extractPhoneForTel,
+    resolveBookZaloUrl,
+    getSafeHttpsImages,
+  } = loadHelper('zaloUrl.ts');
+
+  // normalizeZaloUrl: chuẩn hóa dấu +, khoảng trắng, số 0 thừa sau 84
+  assert.equal(normalizeZaloUrl('https://zalo.me/+84346211213'), 'https://zalo.me/84346211213');
+  assert.equal(normalizeZaloUrl('https://zalo.me/+84 346-211-213'), 'https://zalo.me/84346211213');
+  assert.equal(normalizeZaloUrl('https://zalo.me/+840346211213'), 'https://zalo.me/84346211213');
+  assert.equal(normalizeZaloUrl('https://zalo.me/0912345678'), 'https://zalo.me/0912345678');
+  assert.equal(normalizeZaloUrl('https://zalo.me/g/abc123'), 'https://zalo.me/g/abc123');
+
+  // normalizeZaloUrl: chặn scheme/host/traversal/query/hash/credentials/port/dấu + sai vị trí
+  assert.equal(normalizeZaloUrl('http://zalo.me/0912345678'), null);
+  assert.equal(normalizeZaloUrl('https://evil.com/0912345678'), null);
+  assert.equal(normalizeZaloUrl('https://zalo.me/../secret'), null);
+  assert.equal(normalizeZaloUrl('https://zalo.me/a/../b'), null);
+  assert.equal(normalizeZaloUrl('https://zalo.me/a/b/..?'), null);
+  assert.equal(normalizeZaloUrl('https://zalo.me/a/b/..#'), null);
+  assert.equal(normalizeZaloUrl('https://zalo.me/.'), null);
+  assert.equal(normalizeZaloUrl('https://zalo.me/%2e%2e/secret'), null);
+  assert.equal(normalizeZaloUrl('https://zalo.me/a%2fb'), null);
+  assert.equal(normalizeZaloUrl('https://zalo.me/a\\b'), null);
+  assert.equal(normalizeZaloUrl('https://zalo.me/0912345678?'), null);
+  assert.equal(normalizeZaloUrl('https://zalo.me/0912345678#'), null);
+  assert.equal(normalizeZaloUrl('https://zalo.me/0912345678?foo=1'), null);
+  assert.equal(normalizeZaloUrl('https://zalo.me/0912345678#hash'), null);
+  assert.equal(normalizeZaloUrl('https://user@zalo.me/0912345678'), null);
+  assert.equal(normalizeZaloUrl('https://zalo.me:8443/0912345678'), null);
+  assert.equal(normalizeZaloUrl('https://zalo.me/0912+345+678'), null);
+  assert.equal(normalizeZaloUrl('https://zalo.me/+0912345678'), null);
+  assert.equal(normalizeZaloUrl('javascript:alert(1)'), null);
+
+  // buildZaloUrlFromInput: hỗ trợ SĐT, zalo.me/..., https://zalo.me/... và từ chối http:// hoặc chuỗi lỗi
+  assert.equal(buildZaloUrlFromInput('+84 346 211 213'), 'https://zalo.me/84346211213');
+  assert.equal(buildZaloUrlFromInput('+84 0346 211 213'), 'https://zalo.me/84346211213');
+  assert.equal(buildZaloUrlFromInput('zalo.me/0912345678'), 'https://zalo.me/0912345678');
+  assert.equal(buildZaloUrlFromInput('https://zalo.me/+84346211213'), 'https://zalo.me/84346211213');
+  assert.equal(buildZaloUrlFromInput('http://zalo.me/0912345678'), null);
+  assert.equal(buildZaloUrlFromInput('++0912345678'), null);
+  assert.equal(buildZaloUrlFromInput('+0912345678'), null);
+  assert.equal(buildZaloUrlFromInput('0912+345+678'), null);
+  assert.equal(buildZaloUrlFromInput('not-a-valid-contact'), null);
+  assert.equal(buildZaloUrlFromInput('   '), '');
+
+  // resolveHousingZaloUrl: tôn trọng contact_zalo_enabled, fallback SĐT khi url trống, không fallback khi url độc hại
+  assert.equal(resolveHousingZaloUrl(false, 'https://zalo.me/0912345678', '0912345678'), null);
+  assert.equal(resolveHousingZaloUrl(true, 'javascript:alert(1)', '0912345678'), null);
+  assert.equal(resolveHousingZaloUrl(true, '', '+84 346 211 213'), 'https://zalo.me/84346211213');
+  assert.equal(resolveHousingZaloUrl(true, 'https://zalo.me/+84346211213', '0912345678'), 'https://zalo.me/84346211213');
+
+  // extractPhoneForTel & resolveBookZaloUrl
+  assert.equal(extractPhoneForTel('+84 346 211 213'), '+84346211213');
+  assert.equal(extractPhoneForTel('0912 345 678'), '0912345678');
+  assert.equal(extractPhoneForTel('++0912345678'), null);
+  assert.equal(extractPhoneForTel('+0912345678'), null);
+  assert.equal(extractPhoneForTel('0912+345+678'), null);
+  assert.equal(extractPhoneForTel('Zalo: 0912345678'), null);
+  assert.equal(extractPhoneForTel('https://zalo.me/0912345678'), null);
+  assert.equal(resolveBookZaloUrl('+84 346 211 213'), 'https://zalo.me/84346211213');
+  assert.equal(resolveBookZaloUrl('https://zalo.me/+84346211213'), 'https://zalo.me/84346211213');
+  assert.equal(resolveBookZaloUrl('fb.com/sinhvien'), null);
+
+  // getSafeHttpsImages: lọc bỏ http/javascript/whitespace
+  assert.deepEqual(
+    getSafeHttpsImages([
+      `${IMG}/uid-a/cover.jpg`,
+      'http://insecure.example/a.jpg',
+      'javascript:alert(1)',
+      'https://example.com/has space.jpg',
+      'https://user:pass@example.com/a.jpg',
+    ]),
+    [`${IMG}/uid-a/cover.jpg`]
+  );
+});
+
+for (const file of ['src/app/housing/[id]/page.tsx', 'src/app/admin/moderation/page.tsx']) {
+  test(`${file}: chuẩn hóa link Zalo có dấu + và fallback SĐT khi contact_zalo_url trống`, async () => {
+    const slot = file.includes('[id]') ? 0 : 3;
+    const res = await renderPage(file, [post], {
+      [slot]: { ...post, contact_zalo_enabled: true, contact_zalo_url: 'https://zalo.me/+84346211213' },
+    });
+    assert.ok(res.html.includes('href="https://zalo.me/84346211213"'));
+    assert.ok(!res.html.includes('zalo.me/+84'));
+
+    const fallback = await renderPage(file, [post], {
+      [slot]: { ...post, contact_zalo_enabled: true, contact_zalo_url: '', contact_phone: '+84 346 211 213' },
+    });
+    assert.ok(fallback.html.includes('href="https://zalo.me/84346211213"'));
+  });
+}
+
+test('Danh sách /housing hiển thị ảnh bìa an toàn, không đếm URL độc hại và fallback sạch khi chưa có ảnh', async () => {
+  const withoutImg = await renderPage('src/app/housing/page.tsx', [post]);
+  assert.ok(withoutImg.html.includes('Chưa có ảnh phòng'));
+  assert.ok(withoutImg.html.includes('25 m²'));
+
+  const withImg = await renderPage('src/app/housing/page.tsx', [
+    { ...post, images: [`${IMG}/uid-a/cover.jpg`, `${IMG}/uid-a/room2.jpg`, 'javascript:alert(1)'] },
+  ]);
+  assert.ok(withImg.html.includes(`src="${IMG}/uid-a/cover.jpg"`));
+  assert.ok(withImg.html.includes('2 ảnh'));
+  assert.ok(!withImg.html.includes('3 ảnh'));
+  assert.ok(!withImg.html.includes('javascript:'));
+});
+
+test('Admin moderation bảng danh sách hiển thị mã cơ sở rút gọn và số lượng báo cáo dạng bảng', async () => {
+  const { html } = await renderPage('src/app/admin/moderation/page.tsx', [post], {
+    1: false,
+    11: [{ ...post, campus: 'CS1', report_count: 3 }],
+    12: 1,
+  });
+  assert.ok(html.includes('Phòng kiểm thử'));
+  assert.ok(html.includes('CS1 Võ Oanh'));
+  assert.ok(html.includes('Chờ duyệt (1)'));
+  assert.ok(html.includes('>3</button>'));
+  assert.ok(html.includes('tabular-nums'));
 });
