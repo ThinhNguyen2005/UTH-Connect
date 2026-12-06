@@ -299,3 +299,24 @@ test("RPC tạo/sửa gửi hạn đăng ký null hoặc ISO", () => {
     new Date("2026-12-03T08:30").toISOString()
   );
 });
+
+test("normalizeEventCampus chuẩn hóa các biến thể cơ sở UTH", () => {
+  const { normalizeEventCampus } = loadEventAdmin();
+  assert.equal(normalizeEventCampus("CS1"), "CS1");
+  assert.equal(normalizeEventCampus("ca 1"), "CS1");
+  assert.equal(normalizeEventCampus("Cơ sở 1"), "CS1");
+  assert.equal(normalizeEventCampus("Cơ sở 1 (Bình Thạnh)"), "CS1");
+  assert.equal(normalizeEventCampus("CS1_QUANG_TRUNG"), "CS1");
+  assert.equal(normalizeEventCampus("cs2"), "CS2");
+  assert.equal(normalizeEventCampus("2"), "CS2");
+  assert.equal(normalizeEventCampus("cơ sở 3"), "CS3");
+  assert.equal(normalizeEventCampus("3"), "CS3");
+  assert.equal(normalizeEventCampus("CS 3"), "CS3");
+
+  assert.equal(normalizeEventCampus(null), null);
+  assert.equal(normalizeEventCampus(undefined), null);
+  assert.equal(normalizeEventCampus(""), null);
+  assert.equal(normalizeEventCampus("Online"), null);
+  assert.equal(normalizeEventCampus("CS4"), null);
+  assert.equal(normalizeEventCampus("12"), null);
+});

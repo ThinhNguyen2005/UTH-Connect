@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useGetIdentity } from "@refinedev/core";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import type { AppUserIdentity } from "@/providers/auth-provider";
@@ -20,6 +21,7 @@ import {
   describeEventAdminError,
   getEventStatusActions,
   isEventEditable,
+  normalizeEventCampus,
 } from "@/utils/eventAdmin";
 import { fetchAllRows } from "@/utils/supabasePaged";
 import {
@@ -27,6 +29,7 @@ import {
   Calendar,
   CheckCircle2,
   Download,
+  ExternalLink,
   Pencil,
   Plus,
   QrCode,
@@ -142,7 +145,12 @@ export default function AdminEventsPage() {
     const term = search.trim().toLowerCase();
     return events.filter((event) => {
       if (statusFilter !== "ALL" && event.status !== statusFilter) return false;
-      if (campusFilter !== "ALL" && event.campus !== campusFilter) return false;
+      if (
+        campusFilter !== "ALL" &&
+        normalizeEventCampus(event.campus) !== campusFilter
+      ) {
+        return false;
+      }
       if (term && !event.title.toLowerCase().includes(term)) return false;
       return true;
     });
@@ -312,7 +320,7 @@ export default function AdminEventsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Tìm theo tên sự kiện..."
-              className="w-full rounded-lg border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-xs outline-none transition focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+              className="w-full rounded-lg bg-white shadow-subtle pl-8 pr-3 py-1.5 text-xs outline-none transition focus:ring-1 focus:ring-slate-900"
             />
           </div>
         </div>
@@ -336,7 +344,7 @@ export default function AdminEventsPage() {
         <div className="bg-white rounded-xl shadow-subtle overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
-              <thead className="text-left text-[10px] uppercase tracking-wider text-slate-400 border-b border-slate-100">
+              <thead className="bg-[#F8FAFC] text-left text-[10px] uppercase tracking-wider text-slate-400">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Sự kiện</th>
                   <th className="px-4 py-3 font-semibold">Cơ sở</th>
@@ -346,7 +354,7 @@ export default function AdminEventsPage() {
                   <th className="px-4 py-3 font-semibold text-right">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {filteredEvents.map((event) => {
                   const badge = STATUS_BADGE[event.status] || {
                     label: event.status,
@@ -362,17 +370,32 @@ export default function AdminEventsPage() {
                   const busy = processingId === event.id;
 
                   return (
-                    <tr key={event.id} className="hover:bg-[#F8FAFC]/60">
+                    <tr
+                      key={event.id}
+                      className="odd:bg-white even:bg-[#F8FAFC]/60 hover:bg-[#F1F5F9]/70 transition"
+                    >
                       <td className="px-4 py-3 align-top">
-                        <div className="font-semibold text-slate-900 line-clamp-2">
+                        <Link
+                          href={`/events/${event.id}`}
+                          className="font-semibold text-slate-900 hover:text-uth-navy transition line-clamp-2"
+                        >
                           {event.title}
-                        </div>
+                        </Link>
                         <div className="text-[10px] text-slate-400 mt-0.5">
                           {event.organizer_name || "Ban tổ chức"}
                         </div>
+                        <Link
+                          href={`/events/${event.id}`}
+                          className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-uth-navy hover:underline"
+                        >
+                          <span>Xem chi tiết</span>
+                          <ExternalLink className="w-3 h-3 stroke-[1.75]" />
+                        </Link>
                       </td>
-                      <td className="px-4 py-3 align-top text-slate-600">
-                        {event.campus || "CS1"}
+                      <td className="px-4 py-3 align-top text-slate-600 whitespace-nowrap">
+                        {normalizeEventCampus(event.campus) ??
+                          event.campus ??
+                          "CS1"}
                       </td>
                       <td className="px-4 py-3 align-top">
                         <div className="text-slate-700 tabular-nums">
