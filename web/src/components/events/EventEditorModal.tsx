@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Image from "next/image";
 import { useGetIdentity } from "@refinedev/core";
 import { AlertCircle, Save, Send, X } from "lucide-react";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
@@ -232,11 +233,16 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
               Bắt buộc khi xuất bản. Ảnh được nén WebP, tối đa 150KB.
             </p>
             {bannerPreview && (
-              <img
-                src={bannerPreview}
-                alt="Ảnh bìa sự kiện"
-                className="mt-2 h-32 w-full rounded-lg object-cover"
-              />
+              <div className="relative mt-2 h-32 w-full rounded-lg overflow-hidden">
+                <Image
+                  src={bannerPreview}
+                  alt="Ảnh bìa sự kiện"
+                  fill
+                  sizes="(max-width: 576px) 100vw, 576px"
+                  unoptimized
+                  className="object-cover"
+                />
+              </div>
             )}
           </div>
 
@@ -383,7 +389,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
           </div>
         </fieldset>
 
-        <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2.5">
+        <div className="mt-5 pt-2 flex flex-wrap items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onClose}
