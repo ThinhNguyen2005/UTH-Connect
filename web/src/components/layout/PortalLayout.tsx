@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { AppSidebar } from "@/components/layout/AppSidebar";
+import { normalizeRole, ROLE_META } from "@/utils/roles";
 
 export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -35,7 +36,8 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
     setMobileMenuOpen(false);
   }, [pathname]);
 
-  const isAdmin = user?.role === "admin";
+  const role = normalizeRole(user?.role);
+  const roleMeta = ROLE_META[role];
 
   const getPageTitle = () => {
     if (pathname === "/") return "Tổng quan học tập & đời sống";
@@ -111,13 +113,13 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
 
           {/* Right Action Icons & User Badge */}
           <div className="flex items-center gap-3">
-            {mounted && isAdmin && (
+            {mounted && user && roleMeta.workspaceHref && roleMeta.workspaceLabel && (
               <Link
-                href="/admin"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-red-50 text-red-700 hover:bg-red-100 rounded-lg text-xs font-semibold transition active:scale-[0.98]"
+                href={roleMeta.workspaceHref}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition active:scale-[0.98] ${roleMeta.badgeClass}`}
               >
                 <Shield className="w-3.5 h-3.5 stroke-[1.75]" />
-                <span className="hidden sm:inline">Admin Console</span>
+                <span className="hidden sm:inline">{roleMeta.workspaceLabel}</span>
               </Link>
             )}
 
@@ -140,12 +142,8 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
                   <div className="text-xs font-semibold text-slate-900 leading-tight">
                     {user.name}
                   </div>
-                  <div className="text-[10px] text-slate-400 leading-tight">
-                    {user.role === "admin"
-                      ? "Quản trị viên"
-                      : user.role === "lecturer"
-                      ? "Giảng viên"
-                      : "Sinh viên"}
+                  <div className="text-[10px] text-slate-500 leading-tight">
+                    {roleMeta.shortLabel}
                   </div>
                 </div>
                 <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white shadow-sm">

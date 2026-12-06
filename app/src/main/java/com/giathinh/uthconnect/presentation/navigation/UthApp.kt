@@ -36,7 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -119,7 +121,16 @@ private fun SignedInUthApp(
 ) {
     val badgeViewModel: NotificationBadgeViewModel = hiltViewModel()
     val unreadNotificationCount by badgeViewModel.unreadCount.collectAsStateWithLifecycle()
-    LaunchedEffect(badgeViewModel.currentUserId) { badgeViewModel.onSignedInUserChanged() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val badgeUserId = badgeViewModel.currentUserId
+    LaunchedEffect(badgeViewModel, badgeUserId, lifecycle) {
+        badgeViewModel.onSignedInUserChanged()
+        if (badgeUserId != null) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                badgeViewModel.observeUnreadCount(badgeUserId)
+            }
+        }
+    }
     DisposableEffect(badgeViewModel) {
         onDispose { badgeViewModel.onSignedInSessionEnded() }
     }

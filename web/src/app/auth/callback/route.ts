@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase-server";
+import { getRoleWorkspaceHref, normalizeRole } from "@/utils/roles";
 import {
   hasVerifiedStudentId,
   isUniversityEmail,
+  resolveAuthorizedDestination,
   safeAuthDestination,
   trustedSiteOrigin,
   verificationPath,
@@ -15,7 +17,7 @@ export async function GET(request: Request) {
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type");
-  const requestedNext = searchParams.get("next");
+  const requestedNext = searchParams.get("next") ?? searchParams.get("redirect");
   const next = safeAuthDestination(requestedNext);
   const recovery = type === "recovery" || next === "/reset-password";
   const supabase = createClient();
@@ -39,15 +41,16 @@ export async function GET(request: Request) {
     .select("student_id, student_id_verified, role").eq("id", user.id).maybeSingle();
   if (error) return redirect("/login?error=auth_callback_failed");
 
-  if (!isUniversityEmail(user.email) && profile?.role !== "admin") {
+  const role = normalizeRole(profile?.role);
+  if (!isUniversityEmail(user.email) && role !== "admin") {
     await supabase.auth.signOut({ scope: "local" });
     return redirect("/login?error=domain_restriction");
   }
   if (recovery) return redirect("/reset-password");
-  if (profile?.role === "admin") {
-    return redirect(requestedNext === null ? "/admin" : next);
-  }
-  if (!hasVerifiedStudentId(profile)) return redirect(verificationPath);
-  if (type === "signup" || type === "email") return redirect(next === "/" ? "/" : next);
-  return redirect(next);
+  const isVerified = hasVerifiedStudentId(profile);
+  const defaultDestination =
+    role === "admin" || isVerified ? getRoleWorkspaceHref(role) : verificationPath;
+  return redirect(
+    resolveAuthorizedDestination(role, isVerified, requestedNext, defaultDestination),
+  );
 }

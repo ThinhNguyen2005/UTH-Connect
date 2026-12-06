@@ -1,7 +1,7 @@
-import type { AppUserRole } from "@/providers/auth-provider";
+import { canPublishAnnouncements, type AppUserRole } from "@/utils/roles";
 
 export const announcementsPath = "/admin/announcements";
 
 export function canComposeAnnouncements(role: AppUserRole | undefined): boolean {
-  return role === "admin" || role === "organizer" || role === "lecturer";
+  return canPublishAnnouncements(role);
 }

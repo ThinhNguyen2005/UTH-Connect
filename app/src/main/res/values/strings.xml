@@ -234,7 +234,7 @@
     <string name="module_publish_announcement_title">Đăng thông báo</string>
     <string name="module_publish_announcement_desc">Gửi thông báo toàn trường hoặc cho một cá nhân</string>
     <string name="publish_announcement_access_denied">Bạn chưa có quyền đăng thông báo</string>
-    <string name="publish_announcement_access_roles">Tiện ích này dành cho Ban tổ chức, Giảng viên và Quản trị viên.</string>
+    <string name="publish_announcement_access_roles">Tiện ích này chỉ dành cho Giảng viên và Quản trị viên.</string>
     <string name="publish_announcement_title">Tiêu đề</string>
     <string name="publish_announcement_content">Nội dung</string>
     <string name="publish_announcement_submit">Đăng thông báo</string>
@@ -508,7 +508,18 @@
     <string name="auth_verified_demo_badge">Sinh viên UTH đã xác thực</string>
     <string name="auth_unverified_badge">Chưa xác minh UTH</string>
     <string name="auth_organizer_demo_badge">Ban tổ chức sự kiện</string>
+    <string name="auth_lecturer_badge">Giảng viên</string>
+    <string name="auth_student_badge">Sinh viên</string>
     <string name="auth_admin_badge">Quản trị viên</string>
+    <string name="profile_section_role_scope">Vai trò &amp; phạm vi quyền hạn</string>
+    <string name="profile_role_title_student">Sinh viên UTH</string>
+    <string name="profile_role_scope_student">Đăng ký sự kiện, mở vé QR &amp; tự điểm danh sự kiện; xem thời khóa biểu, deadline và đăng tin cộng đồng cá nhân.</string>
+    <string name="profile_role_title_organizer">Ban tổ chức sự kiện (CLB / Đoàn - Hội)</string>
+    <string name="profile_role_scope_organizer">Tạo, chỉnh sửa, xuất bản sự kiện của mình; phát QR sự kiện, quét vé QR sinh viên &amp; xuất CSV điểm danh. Không đăng thông báo toàn trường.</string>
+    <string name="profile_role_title_lecturer">Giảng viên</string>
+    <string name="profile_role_scope_lecturer">Phát hành thông báo học vụ / thi cử toàn trường và gửi thông báo cá nhân tới sinh viên. Không tạo sự kiện CLB hay soát vé QR.</string>
+    <string name="profile_role_title_admin">Quản trị viên hệ thống</string>
+    <string name="profile_role_scope_admin">Toàn quyền quản trị RBAC, duyệt MSSV, kiểm duyệt nội dung, xử lý sự cố và giám sát sự kiện / thông báo toàn trường.</string>
     <string name="auth_logout_retry">Thử lại</string>
     <string name="auth_recovery_email_verified_title">✓ Đã xác thực thành công liên kết email</string>
     <string name="auth_recovery_email_verified_desc">Phiên khôi phục hợp lệ. Vui lòng tạo mật khẩu mới cho tài khoản của bạn.</string>

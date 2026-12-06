@@ -1,17 +1,19 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
-import { ArrowLeft, Send, AlertCircle } from "lucide-react";
+import { ArrowLeft, Send, AlertCircle, ShieldAlert } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import Link from "next/link";
+import { canPublishAnnouncements, normalizeRole, ROLE_META } from "@/utils/roles";
 
 export default function CreateNotificationPage() {
   const router = useRouter();
-  const { data: user } = useGetIdentity<AppUserIdentity>();
+  const { data: user, isLoading: identityLoading } =
+    useGetIdentity<AppUserIdentity>();
 
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
@@ -22,8 +24,14 @@ export default function CreateNotificationPage() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const role = user?.role || "student";
-  const canPublish = role === "admin" || role === "lecturer" || role === "organizer";
+  const role = normalizeRole(user?.role);
+  const canPublish = Boolean(user) && canPublishAnnouncements(role);
+
+  useEffect(() => {
+    if (!identityLoading && user && !canPublish) {
+      router.replace("/");
+    }
+  }, [identityLoading, user, canPublish, router]);
 
   const categories = [
     { label: "Thông báo chung (GENERAL)", value: "GENERAL" },
@@ -68,6 +76,76 @@ export default function CreateNotificationPage() {
     }
   };
 
+  if (identityLoading) {
+    return (
+      <PortalLayout>
+        <div className="max-w-2xl mx-auto">
+          <div className="bg-white rounded-xl p-6 shadow-subtle">
+            <p className="text-xs font-semibold text-slate-500 tracking-wider uppercase animate-pulse">
+              Đang kiểm tra quyền truy cập...
+            </p>
+          </div>
+        </div>
+      </PortalLayout>
+    );
+  }
+
+  if (!canPublish) {
+    return (
+      <PortalLayout>
+        <div className="max-w-2xl mx-auto">
+          <Link
+            href="/notifications"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 mb-4 transition"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 stroke-[1.75]" />
+            <span>Quay lại thông báo</span>
+          </Link>
+
+          <div className="bg-white rounded-xl p-6 shadow-subtle space-y-4">
+            <div className="flex items-start gap-3">
+              <ShieldAlert className="w-5 h-5 text-slate-600 stroke-[1.5] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <h1 className="text-base font-bold text-slate-900 tracking-tight">
+                  Không có quyền phát hành thông báo
+                </h1>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {user ? (
+                    <>
+                      Tài khoản hiện tại đang ở vai trò{" "}
+                      <span className="font-semibold text-slate-900">
+                        {ROLE_META[role].shortLabel}
+                      </span>
+                      , nên không được phép đăng thông báo toàn trường. Chức năng này chỉ dành cho Giảng viên và Quản trị viên.
+                    </>
+                  ) : (
+                    "Bạn cần đăng nhập bằng tài khoản Giảng viên hoặc Quản trị viên để truy cập trang này."
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <Link
+                href="/notifications"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition active:scale-[0.98]"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 stroke-[1.75]" />
+                <span>Danh sách thông báo</span>
+              </Link>
+              <Link
+                href="/"
+                className="px-3.5 py-2 rounded-lg bg-[#F1F5F9] text-xs font-semibold text-slate-700 hover:bg-[#E2E8F0] transition active:scale-[0.98]"
+              >
+                Về trang chủ
+              </Link>
+            </div>
+          </div>
+        </div>
+      </PortalLayout>
+    );
+  }
+
   return (
     <PortalLayout>
       <div className="max-w-2xl mx-auto">
@@ -85,7 +163,7 @@ export default function CreateNotificationPage() {
               Đăng Thông Báo Mới
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Dành riêng cho Giảng viên và Ban tổ chức phát hành tới sinh viên
+              Dành riêng cho Giảng viên và Quản trị viên phát hành tới sinh viên
             </p>
           </div>
 

@@ -76,8 +76,9 @@ class UtilitiesViewModelTest {
         for (role in listOf(UserRole.ORGANIZER, UserRole.STUDENT, UserRole.LECTURER, UserRole.ADMIN)) {
             sessions.start(profile.copy(role = role), remember = false)
             advanceUntilIdle()
-            val expected = if (role == UserRole.STUDENT) modules else modules + publishing
-            assertEquals(expected, viewModel.uiState.value.modules)
+            val canPublish = role == UserRole.LECTURER || role == UserRole.ADMIN
+            val expected = if (canPublish) modules + publishing else modules
+            assertEquals("role=$role", expected, viewModel.uiState.value.modules)
         }
         sessions.signOut()
         advanceUntilIdle()

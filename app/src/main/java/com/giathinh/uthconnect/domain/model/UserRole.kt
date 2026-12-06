@@ -8,8 +8,12 @@ enum class UserRole {
     ADMIN,
     ;
 
-    /** Preserve the existing organizer UI for lecturers; the server enforces access. */
-    val hasOrganizerCapabilities: Boolean get() = this == ORGANIZER || this == LECTURER
+    /** Event lifecycle management (create/edit/status/roster) belongs to Organizers and Admin oversight. */
+    val canManageEvents: Boolean get() = this == ORGANIZER || this == ADMIN
 
-    val canPublishAnnouncements: Boolean get() = this == ADMIN || hasOrganizerCapabilities
+    /** Ticket QR scanning for attendance belongs strictly to Organizers and Admin oversight. */
+    val canCheckInTickets: Boolean get() = canManageEvents
+
+    /** Campus-wide and targeted announcements belong to Lecturers and Administrators. */
+    val canPublishAnnouncements: Boolean get() = this == LECTURER || this == ADMIN
 }

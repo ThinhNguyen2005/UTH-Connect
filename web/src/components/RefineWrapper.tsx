@@ -1,11 +1,79 @@
 "use client";
 
-import React, { useState } from "react";
-import { Refine } from "@refinedev/core";
+import React, { useCallback, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { Refine, type GoConfig, type RouterProvider } from "@refinedev/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { dataProvider } from "@/providers/data-provider";
 import { authProvider } from "@/providers/auth-provider";
 import { accessControlProvider } from "@/providers/access-control-provider";
+
+function buildGoUrl(config: GoConfig): string {
+  const base = config.to ?? "";
+  if (!base) return "";
+  const params = new URLSearchParams();
+  if (config.query) {
+    for (const [key, value] of Object.entries(config.query)) {
+      if (value === null || value === undefined) continue;
+      params.set(key, String(value));
+    }
+  }
+  const queryString = params.toString();
+  const hash = config.hash ? (config.hash.startsWith("#") ? config.hash : `#${config.hash}`) : "";
+  if (!queryString) return `${base}${hash}`;
+  return `${base}${base.includes("?") ? "&" : "?"}${queryString}${hash}`;
+}
+
+function useRefineGo() {
+  const router = useRouter();
+  return useCallback(
+    (config: GoConfig) => {
+      const url = buildGoUrl(config);
+      if (config.type === "path") return url;
+      if (!url) return;
+      if (
+        url === "/login" ||
+        url.startsWith("/login?") ||
+        url.startsWith("/login#")
+      ) {
+        // Full replace clears client query state, syncs middleware cookies, and avoids AdminGuard flash.
+        if (typeof window !== "undefined") {
+          window.location.replace(url);
+        }
+        return;
+      }
+      if (config.type === "replace") {
+        router.replace(url);
+      } else {
+        router.push(url);
+      }
+    },
+    [router]
+  );
+}
+
+function useRefineBack() {
+  const router = useRouter();
+  return useCallback(() => {
+    router.back();
+  }, [router]);
+}
+
+function useRefineParse() {
+  const pathname = usePathname();
+  return useCallback(
+    () => ({
+      pathname: pathname ?? "/",
+    }),
+    [pathname]
+  );
+}
+
+const routerProvider: RouterProvider = {
+  go: useRefineGo,
+  back: useRefineBack,
+  parse: useRefineParse,
+};
 
 export const RefineWrapper: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -26,6 +94,7 @@ export const RefineWrapper: React.FC<{ children: React.ReactNode }> = ({
   return (
     <QueryClientProvider client={queryClient}>
       <Refine
+        routerProvider={routerProvider}
         dataProvider={dataProvider}
         authProvider={authProvider}
         accessControlProvider={accessControlProvider}

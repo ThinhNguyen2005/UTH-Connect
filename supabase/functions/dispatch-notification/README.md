@@ -26,6 +26,10 @@ Android FCM tokens now and stores a `WEB` platform value for later web clients.
    - `supabase/migrations/20261126000000_user_notifications_hub_rls.sql`
    - `supabase/migrations/20261128000000_personal_notification_hub_count_and_read_sync.sql`
    - `supabase/migrations/20261128140913_user_notification_dismissals.sql`
+   - `supabase/migrations/20261129190049_personal_notification_hub_contract.sql`
+   - `supabase/migrations/20261201084354_notification_hub_unread_badge_alignment.sql`
+   - `supabase/migrations/20261201084355_notification_hub_campus_read_state.sql`
+   - `supabase/migrations/20261205084755_notification_badge_realtime_and_webhook.sql`
 2. Deploy the function with `supabase functions deploy dispatch-notification`.
 3. Store these values in Supabase Vault before the first scheduler run. While either value is missing, the scheduler logs a warning and skips the run:
    - `SUPABASE_FUNCTIONS_URL`: `https://<project-ref>.supabase.co/functions/v1`
@@ -38,7 +42,8 @@ Android FCM tokens now and stores a `WEB` platform value for later web clients.
    - `FCM_SERVICE_ACCOUNT_JSON` (the Firebase service-account JSON; never commit it)
 5. In Supabase Database Webhooks, create HTTP `POST` webhooks to
    `https://<project-ref>.supabase.co/functions/v1/dispatch-notification` with the
-   header `x-webhook-secret: <same WEBHOOK_SHARED_SECRET>`:
+   header `x-webhook-secret: <same WEBHOOK_SHARED_SECRET>` and a 25-second timeout.
+   Reuse existing dispatch webhooks if present.
    - `public.events`: `INSERT` and `UPDATE` (sends only when an event first becomes `PUBLISHED`)
    - `public.notifications`: `INSERT` and `UPDATE` (sends published academic/system notices; an update only notifies when it publishes a previously scheduled row)
    - `public.housing_posts`: `INSERT` and `UPDATE` (sends new listings when they become `OPEN`)
