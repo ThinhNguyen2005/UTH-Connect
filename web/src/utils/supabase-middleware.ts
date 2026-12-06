@@ -1,7 +1,9 @@
 import { createServerClient, type SetAllCookies } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { normalizeRole } from "./roles";
 import {
   acceptsLegacyAuthCallback,
+  buildLoginRedirect,
   isProtectedAuthPath,
   isUniversityEmail,
   protectedAuthRedirect,
@@ -51,10 +53,15 @@ export async function updateSession(request: NextRequest) {
   const target = protectedAuthRedirect(pathname, user, profile?.data ?? null, needsProfileRetry);
   if (!target) return response;
 
-  if (user && !isUniversityEmail(user.email) && profile?.data?.role !== "admin") {
+  const redirectTarget =
+    !user && target === "/login"
+      ? buildLoginRedirect(pathname, request.nextUrl.search)
+      : target;
+
+  if (user && !isUniversityEmail(user.email) && normalizeRole(profile?.data?.role) !== "admin") {
     await supabase.auth.signOut({ scope: "local" });
   }
-  const redirect = NextResponse.redirect(new URL(target, siteOrigin));
+  const redirect = NextResponse.redirect(new URL(redirectTarget, siteOrigin));
   pendingCookies.forEach(({ name, value, options }) => redirect.cookies.set(name, value, options));
   return redirect;
 }

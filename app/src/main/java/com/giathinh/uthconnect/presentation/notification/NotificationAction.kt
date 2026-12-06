@@ -17,6 +17,8 @@ sealed interface NotificationAction {
     /** Bấm vào một thông báo để đọc chi tiết và đánh dấu đã đọc. */
     data class ClickNotification(val notificationId: String) : NotificationAction
 
+    data object MarkAllAsRead : NotificationAction
+
     /** Làm mới danh sách thông báo. */
     data object Refresh : NotificationAction
 

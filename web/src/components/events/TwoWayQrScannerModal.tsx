@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { canScanStudentTickets } from "@/utils/roles";
 import {
   executeTwoWayQrScan,
   formatCheckInTimeVN,
@@ -31,7 +32,7 @@ export const TwoWayQrScannerModal: React.FC<TwoWayQrScannerModalProps> = ({
   onClose,
   onCheckInSuccess,
 }) => {
-  const isStudent = (userRole || "student").toLowerCase() === "student";
+  const isStudent = !canScanStudentTickets(userRole);
 
   const [cameraState, setCameraState] = useState<
     "starting" | "ready" | "unavailable"

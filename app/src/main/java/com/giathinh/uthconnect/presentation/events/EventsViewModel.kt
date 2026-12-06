@@ -186,10 +186,14 @@ class EventsViewModel @Inject constructor(
 
     fun checkIn(token: String) {
         if (_state.value.checkingIn) return
-        val rejectedCode = when (QrTokenClassifier.classify(token)) {
-            is ScannedQrKind.EventCheckInQr -> ServerErrorCode.WrongQrTypeForOrganizer
-            ScannedQrKind.Unrecognized -> ServerErrorCode.InvalidQr
-            is ScannedQrKind.StudentTicketQr -> null
+        val rejectedCode = if (!_state.value.role.canCheckInTickets) {
+            ServerErrorCode.Forbidden
+        } else {
+            when (QrTokenClassifier.classify(token)) {
+                is ScannedQrKind.EventCheckInQr -> ServerErrorCode.WrongQrTypeForOrganizer
+                ScannedQrKind.Unrecognized -> ServerErrorCode.InvalidQr
+                is ScannedQrKind.StudentTicketQr -> null
+            }
         }
         _state.update {
             it.copy(
@@ -314,7 +318,7 @@ internal fun visibleEventsFor(
     } else {
         events.filter { it.campus == campus }
     }
-    if (role == UserRole.ADMIN || role.hasOrganizerCapabilities) return byCampus
+    if (role.canManageEvents) return byCampus
     return byCampus.filter { event ->
         event.status == EventStatus.PUBLISHED &&
             event.registrationEndsAt() > nowMillis &&

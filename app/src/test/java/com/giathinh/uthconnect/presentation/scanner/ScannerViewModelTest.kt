@@ -100,6 +100,19 @@ class ScannerViewModelTest {
     }
 
     @Test
+    fun `giảng viên quét nhầm mã vé sinh viên - bị chặn như người tham dự và không gọi RPC`() {
+        val session = FakeSession(lecturerProfile)
+        val tickets = FakeTicketRepository()
+        val viewModel = ScannerViewModel(tickets, GetProfileUseCase(session))
+
+        viewModel.onToken(VALID_STUDENT_TICKET_QR)
+
+        assertEquals(ServerErrorCode.WrongQrTypeForStudent, viewModel.uiState.value.errorCode)
+        assertEquals(0, tickets.ticketCheckInCalls)
+        assertEquals(0, tickets.selfCheckInCalls)
+    }
+
+    @Test
     fun `quét mã rác không thuộc hệ thống - báo INVALID_QR`() {
         val session = FakeSession(studentProfile)
         val tickets = FakeTicketRepository()
@@ -203,5 +216,6 @@ class ScannerViewModelTest {
             role = UserRole.STUDENT,
         )
         val organizerProfile = studentProfile.copy(studentId = "organizer-1", role = UserRole.ORGANIZER)
+        val lecturerProfile = studentProfile.copy(studentId = "lecturer-1", role = UserRole.LECTURER)
     }
 }

@@ -28,6 +28,50 @@ class NotificationViewModelTest {
     val mainDispatcherRule = MainDispatcherRule(StandardTestDispatcher())
 
     @Test
+    fun `mark all runs only on explicit action and refreshes the badge`() = runTest {
+        val first = notification("campus")
+        val second = notification("personal")
+        val repository = FakeNotificationRepository()
+        val badge = FakeUserNotificationRepository(initialUnreadCount = 2)
+        val viewModel = createViewModel(repository, badge)
+        advanceUntilIdle()
+        repository.emit(listOf(first, second))
+        viewModel.onInboxResumed()
+        advanceUntilIdle()
+        assertTrue(repository.markAllUserIds.isEmpty())
+
+        viewModel.onAction(NotificationAction.MarkAllAsRead)
+        advanceUntilIdle()
+        repository.emitConfirmedReads(setOf(first.id, second.id))
+        advanceUntilIdle()
+
+        assertEquals(listOf("user-1"), repository.markAllUserIds)
+        assertEquals(setOf(first.id, second.id), viewModel.uiState.value.readNotificationIds)
+        assertEquals(0, repository.markCallCount)
+        assertEquals(1, badge.scheduledRefreshCalls)
+    }
+
+    @Test
+    fun `failed mark all stays retryable with an empty cache`() = runTest {
+        val repository = FakeNotificationRepository(
+            markAllResults = ArrayDeque(listOf(Result.failure(IllegalStateException("offline")), Result.success(Unit))),
+        )
+        val badge = FakeUserNotificationRepository()
+        val viewModel = createViewModel(repository, badge)
+        advanceUntilIdle()
+
+        viewModel.onAction(NotificationAction.MarkAllAsRead)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.readMutationFailed)
+
+        viewModel.onAction(NotificationAction.RetryReadMutations)
+        advanceUntilIdle()
+        assertEquals(listOf("user-1", "user-1"), repository.markAllUserIds)
+        assertEquals(false, viewModel.uiState.value.readMutationFailed)
+        assertEquals(2, badge.scheduledRefreshCalls)
+    }
+
+    @Test
     fun `only a tap marks the selected notice and decreases the badge immediately`() = runTest {
         val event = notification("event-reminder").copy(targetType = "EVENT", targetId = "event-1")
         val other = notification("unopened")
@@ -580,6 +624,7 @@ class NotificationViewModelTest {
         private val detailResults: ArrayDeque<CompletableDeferred<Result<PostNotification?>>> = ArrayDeque(),
         private val refreshDetailResults: ArrayDeque<Result<PostNotification?>> = ArrayDeque(),
         private val refreshDetailGate: CompletableDeferred<Result<PostNotification?>>? = null,
+        private val markAllResults: ArrayDeque<Result<Unit>> = ArrayDeque(),
     ) : NotificationRepository {
         private val inbox = MutableSharedFlow<List<PostNotification>>(extraBufferCapacity = 8)
         private val readSnapshots = MutableSharedFlow<InboxReadSnapshot>(extraBufferCapacity = 8)
@@ -660,6 +705,12 @@ class NotificationViewModelTest {
 
         val checkedUserIds = mutableListOf<String>()
         val markedIds = mutableListOf<String>()
+        val markAllUserIds = mutableListOf<String>()
+
+        override suspend fun markAllInboxNotificationsRead(expectedUserId: String): Result<Unit> {
+            markAllUserIds += expectedUserId
+            return markAllResults.removeFirstOrNull() ?: Result.success(Unit)
+        }
     }
 
     private class FakeUserNotificationRepository(initialUnreadCount: Int = 0) : UserNotificationRepository {

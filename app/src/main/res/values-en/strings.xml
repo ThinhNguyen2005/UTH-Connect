@@ -229,7 +229,7 @@
     <string name="module_publish_announcement_title">Publish announcement</string>
     <string name="module_publish_announcement_desc">Send a campus-wide or personal announcement</string>
     <string name="publish_announcement_access_denied">You cannot publish announcements</string>
-    <string name="publish_announcement_access_roles">This tool is available to organizers, lecturers, and administrators.</string>
+    <string name="publish_announcement_access_roles">This tool is available to lecturers and administrators.</string>
     <string name="publish_announcement_title">Title</string>
     <string name="publish_announcement_content">Message</string>
     <string name="publish_announcement_submit">Publish announcement</string>
@@ -503,7 +503,18 @@
     <string name="auth_verified_demo_badge">Verified UTH Student</string>
     <string name="auth_unverified_badge">Not UTH verified</string>
     <string name="auth_organizer_demo_badge">Event Organizer</string>
+    <string name="auth_lecturer_badge">Lecturer</string>
+    <string name="auth_student_badge">Student</string>
     <string name="auth_admin_badge">Administrator</string>
+    <string name="profile_section_role_scope">Role &amp; permissions</string>
+    <string name="profile_role_title_student">UTH Student</string>
+    <string name="profile_role_scope_student">Register for events, use personal QR tickets &amp; self check-in; manage timetable, deadlines, and personal community posts.</string>
+    <string name="profile_role_title_organizer">Event Organizer (Club / Union)</string>
+    <string name="profile_role_scope_organizer">Create, edit, publish own events; issue event check-in QR, scan student ticket QRs &amp; export attendance CSV. Cannot publish campus announcements.</string>
+    <string name="profile_role_title_lecturer">Lecturer</string>
+    <string name="profile_role_scope_lecturer">Publish campus-wide academic / exam announcements and send targeted notices to students. Cannot create club events or scan tickets.</string>
+    <string name="profile_role_title_admin">System Administrator</string>
+    <string name="profile_role_scope_admin">Full system governance: RBAC role assignment, student ID verification, content moderation, incident handling, and campus-wide oversight.</string>
     <string name="auth_logout_retry">Retry</string>
     <string name="auth_recovery_email_verified_title">✓ Email link verified successfully</string>
     <string name="auth_recovery_email_verified_desc">Valid recovery session. Please create a new password for your account.</string>
@@ -1252,4 +1263,8 @@
     <string name="auth_verify_otp_submit">Verify OTP</string>
     <string name="auth_signup_password_short">The password must have at least 6 characters.</string>
     <string name="auth_link_checking">Verifying the link…</string>
+    <string name="auth_profile_retry">Reload profile</string>
+    <string name="timetable_title_required">Please enter a title.</string>
+    <string name="timetable_date_invalid">Invalid date. Please select a valid date.</string>
+    <string name="timetable_time_invalid">Invalid time. Please select a valid time.</string>
 </resources>

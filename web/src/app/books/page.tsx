@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
@@ -269,7 +270,7 @@ export default function BookMarketPage() {
                     : "bg-white text-slate-700 shadow-subtle hover:bg-slate-100"
                 }`}
               >
-                Sách của tôi ({myBookCount})
+                Sách của tôi (<span className="tabular-nums">{myBookCount}</span>)
               </button>
             )}
 
@@ -335,16 +336,17 @@ export default function BookMarketPage() {
           </div>
 
           {/* Bottom Row: Subject Filter Pills + Status Filter */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            {/* Subject horizontal scrolling pills */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            {/* Subject filter tags (wrapped cleanly, no raw scrollbar or clipped text) */}
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
               {POPULAR_SUBJECTS.map((subj) => {
                 const isSelected = selectedSubject === subj;
                 return (
                   <button
                     key={subj}
+                    type="button"
                     onClick={() => setSelectedSubject(subj)}
-                    className={`shrink-0 px-3 py-1.5 rounded-lg transition active:scale-[0.98] ${
+                    className={`px-2.5 py-1.5 rounded-md transition active:scale-[0.98] ${
                       isSelected
                         ? "bg-slate-900 text-white font-medium"
                         : "bg-[#F1F5F9] text-slate-600 hover:bg-slate-200"
@@ -385,7 +387,7 @@ export default function BookMarketPage() {
         {/* Tab Indicator if filtering "mine" */}
         {activeTab === "mine" && (
           <div className="flex items-center justify-between bg-blue-50/70 rounded-xl px-4 py-2.5 text-xs text-blue-900">
-            <span className="font-medium">
+            <span className="font-medium tabular-nums">
               Đang lọc các tin sách do bạn đăng ({filteredListings.length} tin)
             </span>
             <button
@@ -472,12 +474,13 @@ export default function BookMarketPage() {
                       className="block relative w-full aspect-[16/10] bg-[#F1F5F9] rounded-lg overflow-hidden group"
                     >
                       {imageUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
+                        <Image
                           src={imageUrl}
                           alt={item.title}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                          loading="lazy"
+                          fill
+                          sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
+                          unoptimized
+                          className="object-cover group-hover:scale-105 transition-transform duration-300"
                         />
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-1.5">
@@ -508,7 +511,7 @@ export default function BookMarketPage() {
                       {/* Sold Stamp */}
                       {isSold && (
                         <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center">
-                          <span className="px-3 py-1 bg-red-600 text-white rounded text-xs font-bold uppercase tracking-wider shadow-sm">
+                          <span className="px-3 py-1 bg-red-600 text-white rounded-md text-xs font-bold uppercase tracking-wider">
                             Đã giao dịch xong
                           </span>
                         </div>
@@ -523,7 +526,7 @@ export default function BookMarketPage() {
                           {item.subject}
                         </span>
                         {isOwner && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-[#0F5FC2]">
+                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-blue-100 text-[#0F5FC2]">
                             Tin của bạn
                           </span>
                         )}
@@ -561,24 +564,24 @@ export default function BookMarketPage() {
                     </div>
                   </div>
 
-                  {/* Card Footer: Seller info + Action Buttons */}
-                  <div className="pt-3 mt-3 border-t border-slate-100 space-y-2">
+                  {/* Card Footer: Tonal Seller Row + Action Buttons (No divider border) */}
+                  <div className="mt-4 space-y-2.5">
                     {/* Seller name & contact preview */}
-                    <div className="flex items-center justify-between text-[11px] text-slate-500">
-                      <div className="flex items-center gap-1.5 truncate">
+                    <div className="flex items-center justify-between gap-2 rounded-lg bg-[#F8FAFC] px-2.5 py-2 text-[11px] text-slate-500">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <User className="w-3.5 h-3.5 stroke-[1.5] text-slate-400 shrink-0" />
                         <span className="truncate font-medium text-slate-700">
                           {item.seller_name}
                         </span>
                       </div>
-                      <span className="shrink-0 text-slate-400">
+                      <span className="shrink-0 text-slate-400 tabular-nums">
                         {new Date(item.created_at).toLocaleDateString("vi-VN")}
                       </span>
                     </div>
 
                     {/* Role-based Bottom Actions */}
                     {isOwner ? (
-                      <div className="flex items-center gap-2 pt-1">
+                      <div className="flex items-center gap-2">
                         <button
                           onClick={() => handleToggleStatus(item)}
                           disabled={togglingId === item.id}
@@ -605,7 +608,7 @@ export default function BookMarketPage() {
                         </button>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-2 pt-1">
+                      <div className="flex items-center gap-2">
                         <Link
                           href={`/books/${item.id}`}
                           className="flex-1 text-center py-1.5 px-3 bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-800 rounded-lg text-xs font-semibold transition active:scale-[0.98]"

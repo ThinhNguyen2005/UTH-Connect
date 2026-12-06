@@ -1,7 +1,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useGetIdentity } from "@refinedev/core";
 import { AdminLayout } from "@/components/layout/AdminLayout";
+import type { AppUserIdentity } from "@/providers/auth-provider";
+import { normalizeRole } from "@/utils/roles";
 import { EventCheckInQrModal } from "@/components/events/EventCheckInQrModal";
 import {
   EventEditorModal,
@@ -75,6 +78,9 @@ function formatDateTime(value: string): string {
 }
 
 export default function AdminEventsPage() {
+  const { data: user, isLoading: identityLoading } = useGetIdentity<AppUserIdentity>();
+  const role = normalizeRole(user?.role);
+  const isOrganizerOnly = role === "organizer";
   const [events, setEvents] = useState<AdminEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{
@@ -94,12 +100,22 @@ export default function AdminEventsPage() {
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
 
   const loadEvents = useCallback(async () => {
+    if (identityLoading) return;
+    if ((role !== "admin" && role !== "organizer") || (isOrganizerOnly && !user?.id)) {
+      setEvents([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const { data, error } = await fetchAllRows<AdminEvent>(
       async (from, to) => {
-        const { data, error } = await supabaseBrowserClient
+        let query = supabaseBrowserClient
           .from("events")
-          .select("*")
+          .select("*");
+        if (isOrganizerOnly && user?.id) {
+          query = query.eq("organizer_id", user.id);
+        }
+        const { data, error } = await query
           .order("start_at", { ascending: false })
           .order("id", { ascending: true })
           .range(from, to);
@@ -116,7 +132,7 @@ export default function AdminEventsPage() {
       return;
     }
     setEvents(data);
-  }, []);
+  }, [identityLoading, isOrganizerOnly, role, user?.id]);
 
   useEffect(() => {
     loadEvents();
@@ -206,14 +222,16 @@ export default function AdminEventsPage() {
   };
 
   return (
-    <AdminLayout>
+    <AdminLayout allowEventOrganizer>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            Quản lý Sự kiện
+            {isOrganizerOnly ? "Sự kiện của Ban tổ chức" : "Quản lý Sự kiện"}
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Tạo, sửa, xuất bản sự kiện và quản lý điểm danh QR toàn trường
+            {isOrganizerOnly
+              ? "Tạo, sửa, xuất bản, mở QR và xuất CSV điểm danh cho các sự kiện bạn phụ trách"
+              : "Tạo, sửa, xuất bản sự kiện và quản lý điểm danh QR toàn trường"}
           </p>
         </div>
 

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { getPostLoginRedirect } from "@/utils/roles";
 import { hasVerifiedStudentId, normalizeAndValidateUthIdentifier, verificationPath } from "@/utils/uth-auth";
 import { ArrowLeft, ShieldAlert, CheckCircle2 } from "lucide-react";
 
@@ -94,11 +95,13 @@ export default function VerifyOtpPage() {
           .select("student_id, student_id_verified, role")
           .eq("id", data.session.user.id)
           .maybeSingle();
-        if (profile?.role === "admin") {
-          router.replace("/admin");
-          return;
-        }
-        router.replace(hasVerifiedStudentId(profile) ? "/" : verificationPath);
+        router.replace(
+          getPostLoginRedirect(
+            profile?.role,
+            hasVerifiedStudentId(profile),
+            verificationPath
+          )
+        );
         return;
       }
       router.replace("/login?verified=true");

@@ -256,7 +256,8 @@ export async function executeTwoWayQrScan(
   }
 
   const normalizedRole = (userRole || "student").toLowerCase();
-  if (classified.kind === "student_ticket" && normalizedRole === "student") {
+  const isEventStaff = normalizedRole === "organizer" || normalizedRole === "admin";
+  if (classified.kind === "student_ticket" && !isEventStaff) {
     return {
       outcome: "error",
       code: "WRONG_QR_TYPE_FOR_STUDENT",

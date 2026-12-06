@@ -148,7 +148,7 @@ test("executeTwoWayQrScan cho phép sinh viên tự quét EVQR và báo lỗi ch
   }
 });
 
-test("executeTwoWayQrScan chặn sinh viên quét nhầm vé sinh viên và không gọi RPC", async () => {
+test("executeTwoWayQrScan chặn sinh viên và giảng viên quét vé sinh viên, không gọi RPC", async () => {
   const { executeTwoWayQrScan } = loadEventQr();
   let rpcCount = 0;
   const client = {
@@ -158,14 +158,16 @@ test("executeTwoWayQrScan chặn sinh viên quét nhầm vé sinh viên và khô
     },
   };
 
-  const wrongType = await executeTwoWayQrScan(
-    client,
-    VALID_TICKET_QR,
-    "student"
-  );
-  assert.equal(wrongType.outcome, "error");
-  assert.equal(wrongType.code, "WRONG_QR_TYPE_FOR_STUDENT");
-  assert.equal(rpcCount, 0);
+  for (const role of ["student", "lecturer"]) {
+    const wrongType = await executeTwoWayQrScan(
+      client,
+      VALID_TICKET_QR,
+      role
+    );
+    assert.equal(wrongType.outcome, "error");
+    assert.equal(wrongType.code, "WRONG_QR_TYPE_FOR_STUDENT");
+    assert.equal(rpcCount, 0);
+  }
 
   const invalid = await executeTwoWayQrScan(client, "random-text", "organizer");
   assert.equal(invalid.outcome, "error");

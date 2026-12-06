@@ -11,7 +11,6 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import com.giathinh.uthconnect.R
-import com.giathinh.uthconnect.domain.model.UserRole
 import com.giathinh.uthconnect.presentation.common.messageText
 import kotlinx.serialization.Serializable
 
@@ -53,7 +52,7 @@ fun ScannerRoute(
     }
 
     val errorMessage = state.errorCode?.messageText(state.errorDetail) ?: state.errorDetail
-    val isStudent = state.role == UserRole.STUDENT
+    val isParticipantOnly = !state.role.canCheckInTickets
 
     QrScannerContent(
         busy = state.checkingIn,
@@ -69,9 +68,9 @@ fun ScannerRoute(
         onToken = viewModel::onToken,
         modifier = Modifier.fillMaxSize(),
         hintOverride = stringResource(
-            if (isStudent) R.string.scanner_hint_student else R.string.scanner_hint_two_way,
+            if (isParticipantOnly) R.string.scanner_hint_student else R.string.scanner_hint_two_way,
         ),
-        countTextOverride = if (isStudent) {
+        countTextOverride = if (isParticipantOnly) {
             stringResource(R.string.scanner_count_student, state.checkedInCount)
         } else {
             null

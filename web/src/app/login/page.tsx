@@ -145,10 +145,13 @@ export default function LoginPage() {
 
     // Login mode
     try {
+      const params = new URLSearchParams(window.location.search);
+      const requestedRedirect = params.get("redirect") || params.get("next");
       const res = await authProvider.login({
         email: cleanEmail,
         password,
         remember: rememberMe,
+        redirectTo: requestedRedirect,
       });
 
       if (res?.success) {
@@ -174,7 +177,12 @@ export default function LoginPage() {
     setIsLoading(true);
 
     try {
-      const res = await authProvider.login({ providerName: "google" });
+      const params = new URLSearchParams(window.location.search);
+      const requestedRedirect = params.get("redirect") || params.get("next");
+      const res = await authProvider.login({
+        providerName: "google",
+        redirectTo: requestedRedirect,
+      });
       if (!res?.success) {
         setErrorMessage(res?.error?.message || "Đăng nhập Google thất bại.");
         setIsLoading(false);
