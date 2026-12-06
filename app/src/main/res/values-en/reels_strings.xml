@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reels_segment_news">News</string>
+    <string name="reels_segment_community">Community</string>
+    <string name="reels_segment_reels">Reels</string>
+    <string name="reels_login_required">Please sign in again to like videos.</string>
+    <string name="reels_like_failed">Could not update like. Reload before trying again.</string>
+    <string name="reels_error">Could not load Reels</string>
+    <string name="reels_error_body">Check your connection and sign-in session, then retry.</string>
+    <string name="reels_retry">Retry</string>
+    <string name="reels_empty">No videos yet</string>
+    <string name="reels_empty_body">Published videos will appear here.</string>
+    <string name="reels_like">Like · %1$d</string>
+    <string name="reels_liked">Liked · %1$d</string>
+    <string name="reels_mute">Mute</string>
+    <string name="reels_unmute">Unmute</string>
+    <string name="reels_copy">Copy link</string>
+    <string name="reels_share">Share</string>
+    <string name="reels_open">Open YouTube</string>
+    <string name="reels_player_error">Video unavailable</string>
+    <string name="reels_player_error_body">Embedding may be restricted. Open YouTube or swipe to another video.</string>
+    <string name="reels_copied">Link copied</string>
+    <string name="reels_no_handler">No application can open this link.</string>
+    <string name="reels_sign_in">Sign in</string>
+    <string name="reels_more">Show more</string>
+    <string name="reels_less">Show less</string>
+</resources>
