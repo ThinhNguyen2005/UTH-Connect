@@ -11,13 +11,9 @@ import type { AppUserIdentity } from "@/providers/auth-provider";
 import {
   ArrowLeft,
   Upload,
-  Image as ImageIcon,
   X,
-  BookOpen,
-  DollarSign,
   AlertCircle,
   Loader2,
-  CheckCircle2,
 } from "lucide-react";
 
 export default function CreateBookListingPage() {
@@ -162,7 +158,7 @@ export default function CreateBookListingPage() {
           href="/books"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 transition"
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
+          <ArrowLeft className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
           <span>Quay lại Chợ sách giáo trình</span>
         </Link>
 
@@ -179,8 +175,8 @@ export default function CreateBookListingPage() {
         {/* Form Container: Tonal Layering, No Borders, Concentric 12px -> 8px */}
         <form onSubmit={handleSubmit} className="bg-white rounded-xl p-6 shadow-subtle space-y-5">
           {errorMsg && (
-            <div className="bg-red-50 text-red-800 rounded-lg p-3 text-xs flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div role="alert" className="bg-red-50 text-red-800 rounded-lg p-3 text-xs flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 stroke-[1.5]" aria-hidden="true" />
               <span>{errorMsg}</span>
             </div>
           )}
@@ -202,13 +198,14 @@ export default function CreateBookListingPage() {
                 <button
                   type="button"
                   onClick={removeSelectedFile}
-                  className="absolute top-2 right-2 p-1.5 bg-slate-900/70 hover:bg-slate-900 text-white rounded-lg transition"
+                  aria-label="Xóa ảnh đã chọn"
+                  className="absolute top-2 right-2 p-1.5 bg-slate-900/70 hover:bg-slate-900 text-white rounded-lg transition active:scale-[0.98]"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-4 h-4 stroke-[1.5]" aria-hidden="true" />
                 </button>
               </div>
             ) : (
-              <label className="flex flex-col items-center justify-center w-full aspect-[16/9] max-h-48 bg-[#F1F5F9] hover:bg-slate-200/60 rounded-lg cursor-pointer transition border border-dashed border-slate-300">
+              <label className="flex flex-col items-center justify-center w-full aspect-[16/9] max-h-48 bg-[#F1F5F9] hover:bg-slate-200/70 rounded-lg cursor-pointer transition">
                 <div className="flex flex-col items-center justify-center p-4 text-center">
                   <Upload className="w-6 h-6 stroke-[1.5] text-slate-400 mb-2" />
                   <p className="text-xs font-semibold text-slate-700">
@@ -361,17 +358,17 @@ export default function CreateBookListingPage() {
                 maxLength={254}
                 value={contact}
                 onChange={(e) => setContact(e.target.value)}
-                placeholder="VD: 0987654321 (Zalo)"
-                className="w-full px-3 py-2.5 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F5FC2]"
+                placeholder="VD: 0987654321 hoặc https://zalo.me/..."
+                className="w-full px-3 py-2.5 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0F5FC2]"
               />
             </div>
           </div>
 
           {/* Actions */}
-          <div className="pt-4 flex items-center justify-end gap-3 border-t border-slate-100">
+          <div className="pt-4 flex items-center justify-end gap-3">
             <Link
               href="/books"
-              className="px-4 py-2 bg-[#F1F5F9] hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition"
+              className="px-4 py-2 bg-[#F1F5F9] hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition active:scale-[0.98]"
             >
               Hủy bỏ
             </Link>
@@ -379,11 +376,11 @@ export default function CreateBookListingPage() {
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#0F5FC2] hover:bg-[#0c4ea3] disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition shadow-subtle active:scale-[0.98]"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#0F5FC2] hover:bg-[#0c4ea3] disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition active:scale-[0.98]"
             >
               {loading ? (
                 <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin stroke-[1.5]" aria-hidden="true" />
                   <span>Đang đăng tin...</span>
                 </>
               ) : (
