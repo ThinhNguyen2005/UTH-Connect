@@ -17,3 +17,10 @@ export interface EventListData {
   events: EventListItem[];
   registeredEventIds: string[];
 }
+
+export interface EventDetail extends EventListItem {
+  end_at: string;
+  status: string;
+  registration_deadline: string | null;
+  organizer_name: string | null;
+}

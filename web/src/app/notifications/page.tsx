@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import type { NotificationListItem } from "@/types/notifications";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
@@ -11,7 +12,7 @@ import { announcementsPath, canComposeAnnouncements } from "@/utils/announcement
 
 export default function NotificationsListPage() {
   const { data: user } = useGetIdentity<AppUserIdentity>();
-  const [notifications, setNotifications] = useState<any[]>([]);
+  const [notifications, setNotifications] = useState<NotificationListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
   const [searchTerm, setSearchTerm] = useState("");
@@ -44,7 +45,7 @@ export default function NotificationsListPage() {
         query = query.eq("category", selectedCategory);
       }
 
-      const { data, error } = await query;
+      const { data, error } = await query.returns<NotificationListItem[]>();
       if (!isMounted) return;
 
       if (!error && data) {

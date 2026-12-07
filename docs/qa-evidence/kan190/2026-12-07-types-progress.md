@@ -1,6 +1,6 @@
 # KAN-190: TypeScript progress, 2026-12-07
 
-Latest checkpoint: explicit any count is now **18**. See [home SSR checkpoint](2026-12-07-home-ssr.md). Earlier counts below are historical checkpoints.
+Latest checkpoint: explicit any count is now **10**. See [data contracts checkpoint](2026-12-07-data-contracts.md). Earlier counts below are historical checkpoints.
 
 Status: PARTIAL. This checkpoint does not establish completion of KAN-190.
 

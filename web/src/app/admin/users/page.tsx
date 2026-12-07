@@ -7,8 +7,18 @@ import { Users, CheckCircle, RefreshCw, Shield, GraduationCap, School } from "lu
 import type { AppUserRole } from "@/providers/auth-provider";
 import { normalizeRole, ROLE_META } from "@/utils/roles";
 
+interface UserRow {
+  id: string;
+  email: string;
+  display_name: string;
+  student_id: string | null;
+  student_id_verified: boolean;
+  role: string;
+  created_at: string;
+}
+
 export default function AdminUsersPage() {
-  const [users, setUsers] = useState<any[]>([]);
+  const [users, setUsers] = useState<UserRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -18,7 +28,7 @@ export default function AdminUsersPage() {
     const { data, error } = await supabaseBrowserClient
       .from("profiles")
       .select("id, email, display_name, student_id, student_id_verified, role, created_at")
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false }).returns<UserRow[]>();
 
     if (!error && data) {
       setUsers(data);
@@ -33,7 +43,7 @@ export default function AdminUsersPage() {
       const { data, error } = await supabaseBrowserClient
         .from("profiles")
         .select("id, email, display_name, student_id, student_id_verified, role, created_at")
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false }).returns<UserRow[]>();
 
       if (isMounted) {
         if (!error && data) {
@@ -176,7 +186,7 @@ export default function AdminUsersPage() {
                             </span>
                           ) : (
                             <button
-                              onClick={() => handleVerifyStudentId(u.id, u.student_id)}
+                              onClick={() => handleVerifyStudentId(u.id, u.student_id ?? "")}
                               disabled={actionLoading === u.id}
                               className="text-[10px] font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 px-2 py-0.5 rounded transition"
                             >

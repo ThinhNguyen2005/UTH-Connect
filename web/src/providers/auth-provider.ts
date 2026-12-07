@@ -1,4 +1,5 @@
 import { getErrorMessage } from "@/utils/errorMessage";
+import { isRegistrationInput } from "@/utils/registrationInput";
 import { AuthProvider } from "@refinedev/core";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import {
@@ -182,8 +183,14 @@ export const authProvider: AuthProvider = {
     };
   },
 
-  register: async (params: any) => {
+  register: async (params: unknown) => {
     try {
+      if (!isRegistrationInput(params)) {
+        return {
+          success: false,
+          error: { name: "ValidationError", message: "Thông tin đăng ký không hợp lệ. Vui lòng kiểm tra lại." },
+        };
+      }
       const {
         email,
         password,

@@ -14,3 +14,26 @@ export interface HousingPostListItem {
 }
 
 export type HousingCampus = "ALL" | "CS1_QUANG_TRUNG" | "CS2_THU_DUC" | "CS3_TO_KY";
+
+export interface HousingDetail extends HousingPostListItem {
+  author_id: string;
+  campus: string;
+  description: string;
+  host_name: string;
+  host_student_id: string;
+  contact_phone: string;
+  contact_zalo_url: string;
+  contact_zalo_enabled?: boolean | null;
+  images: string[];
+  monthly_rent_vnd: number;
+  deposit_vnd: number;
+  utilities_included: boolean;
+  available_slots: number;
+  gender_preference: string;
+  schedule_note: string;
+  amenities: string[];
+  address_label: string;
+  latitude: number;
+  longitude: number;
+  verified: boolean;
+}
