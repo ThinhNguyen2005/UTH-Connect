@@ -123,7 +123,7 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
               roleMeta.workspaceLabel && (
                 <Link
                   href={roleMeta.workspaceHref}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition active:scale-[0.98] ${roleMeta.badgeClass}`}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition active:scale-[0.98] ${roleMeta?.badgeClass ?? ""}`}
                 >
                   <Shield className="w-3.5 h-3.5 stroke-[1.75] shrink-0" />
                   <span className="hidden xl:inline">
@@ -150,7 +150,7 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
                     {user.name}
                   </div>
                   <div className="text-[10px] text-slate-500 leading-tight truncate">
-                    {roleMeta.shortLabel}
+                    {roleMeta?.shortLabel ?? "Tài khoản"}
                   </div>
                 </div>
                 <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white">
