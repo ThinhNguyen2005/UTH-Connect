@@ -4,7 +4,6 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useGetIdentity } from "@refinedev/core";
-import { useQuery } from "@tanstack/react-query";
 import {
   Bell,
   Shield,
@@ -16,7 +15,6 @@ import {
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { normalizeRole, ROLE_META } from "@/utils/roles";
-import { supabaseBrowserClient } from "@/utils/supabase-client";
 
 export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -24,32 +22,7 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
   const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [sessionUserId, setSessionUserId] = useState<string | null>(null);
   const { data: user } = useGetIdentity<AppUserIdentity>();
-
-  useEffect(() => {
-    const { data } = supabaseBrowserClient.auth.onAuthStateChange((_, session) => {
-      setSessionUserId(session?.user.id ?? null);
-    });
-    return () => data.subscription.unsubscribe();
-  }, []);
-
-  const canReadUnreadCount = Boolean(user?.id && sessionUserId === user.id);
-  const unreadCount = useQuery({
-    queryKey: ["portal-unread-notifications", sessionUserId],
-    enabled: canReadUnreadCount,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: "always",
-    refetchInterval: 30_000,
-    queryFn: async ({ signal }) => {
-      const request = supabaseBrowserClient.rpc("count_unread_user_notifications");
-      if (signal) request.abortSignal(signal);
-      const { data, error } = await request;
-      if (error) throw error;
-      return Number(data);
-    },
-  });
-  const hasUnread = canReadUnreadCount && unreadCount.isSuccess && unreadCount.data > 0;
 
   useEffect(() => {
     setMounted(true);
@@ -156,13 +129,10 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
             <Link
               href="/notifications"
               className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-[#F1F5F9] hover:text-slate-900 transition"
-              aria-label={hasUnread ? "Thông báo, có thông báo chưa đọc" : "Thông báo"}
               title="Thông báo"
             >
               <Bell className="h-4 w-4 stroke-[1.75]" />
-              {hasUnread && (
-                <span aria-hidden="true" className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-sm bg-[#0F5FC2]" />
-              )}
+              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-sm bg-[#0F5FC2]" />
             </Link>
 
             {!mounted ? (
