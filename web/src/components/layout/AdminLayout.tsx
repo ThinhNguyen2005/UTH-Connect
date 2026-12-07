@@ -237,7 +237,12 @@ export const AdminLayout: React.FC<{
               className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm"
               onClick={() => setMobileMenuOpen(false)}
             />
-            <div className="relative z-50 flex flex-col w-[272px] max-w-[85vw] bg-white shadow-ambient">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Menu quản trị"
+              className="relative z-50 flex flex-col w-[272px] max-w-[85vw] bg-white shadow-ambient"
+            >
               <div className="flex items-center justify-between gap-2 px-4 py-3.5 bg-[#F8FAFC]">
                 <div className="min-w-0">
                   <div className="text-xs font-bold tracking-wider uppercase text-slate-900 truncate">

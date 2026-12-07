@@ -312,14 +312,14 @@ export default function AdminReportsPage() {
       )}
 
       {/* Tabs */}
-      <div className="flex gap-2 overflow-x-auto pb-1 mb-6">
+      <div className="flex flex-wrap gap-2 mb-6">
         <button
           type="button"
           onClick={() => setActiveTab("attendance")}
           className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "attendance"
               ? "bg-slate-900 text-white"
-              : "bg-white text-slate-600 hover:bg-slate-100 shadow-subtle"
+              : "bg-white text-slate-600 hover:bg-slate-100"
           }`}
         >
           <Clock className="w-4 h-4 stroke-[1.5]" />
@@ -332,7 +332,7 @@ export default function AdminReportsPage() {
           className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "events"
               ? "bg-slate-900 text-white"
-              : "bg-white text-slate-600 hover:bg-slate-100 shadow-subtle"
+              : "bg-white text-slate-600 hover:bg-slate-100"
           }`}
         >
           <Calendar className="w-4 h-4 stroke-[1.5]" />
@@ -345,7 +345,7 @@ export default function AdminReportsPage() {
           className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "users"
               ? "bg-slate-900 text-white"
-              : "bg-white text-slate-600 hover:bg-slate-100 shadow-subtle"
+              : "bg-white text-slate-600 hover:bg-slate-100"
           }`}
         >
           <Users className="w-4 h-4 stroke-[1.5]" />
@@ -358,7 +358,7 @@ export default function AdminReportsPage() {
           className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "community"
               ? "bg-slate-900 text-white"
-              : "bg-white text-slate-600 hover:bg-slate-100 shadow-subtle"
+              : "bg-white text-slate-600 hover:bg-slate-100"
           }`}
         >
           <Home className="w-4 h-4 stroke-[1.5]" />

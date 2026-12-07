@@ -356,7 +356,7 @@ export default function AdminEventsPage() {
               const canExport = canOpenQr || event.status === "COMPLETED";
               const busy = processingId === event.id;
               const campusLabel =
-                normalizeEventCampus(event.campus) ?? event.campus ?? "CS1";
+                normalizeEventCampus(event.campus) || event.campus?.trim() || "CS1";
 
               return (
                 <div
@@ -533,8 +533,8 @@ export default function AdminEventsPage() {
                         </Link>
                       </td>
                       <td className="px-4 py-3 align-top text-slate-600 whitespace-nowrap">
-                        {normalizeEventCampus(event.campus) ??
-                          event.campus ??
+                        {normalizeEventCampus(event.campus) ||
+                          event.campus?.trim() ||
                           "CS1"}
                       </td>
                       <td className="px-4 py-3 align-top">

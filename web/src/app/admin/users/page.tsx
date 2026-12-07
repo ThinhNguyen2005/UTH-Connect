@@ -163,6 +163,7 @@ export default function AdminUsersPage() {
               <button
                 key={filter.value}
                 type="button"
+                aria-pressed={roleFilter === filter.value}
                 onClick={() => setRoleFilter(filter.value)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition active:scale-[0.98] ${
                   roleFilter === filter.value

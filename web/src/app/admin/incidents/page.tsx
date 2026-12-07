@@ -67,16 +67,17 @@ function IncidentsContent() {
   const extraCampuses = Array.from(
     new Set(
       items
-        .map((i) => i.campus.trim())
+        .map((i) => (i.campus ?? "").trim())
         .filter((value) => value.length > 0 && !normalizeEventCampus(value))
     )
   ).sort();
   const filtered = items.filter(item => {
     const query = search.trim().toLocaleLowerCase("vi");
+    const trimmedCampus = (item.campus ?? "").trim();
     const matchesCampus =
       !campus ||
-      item.campus === campus ||
-      normalizeEventCampus(item.campus) === campus;
+      trimmedCampus === campus ||
+      normalizeEventCampus(trimmedCampus) === campus;
     return (!status || item.status === status) && matchesCampus &&
       (!severity || item.severity === severity) &&
       (!query || `${item.code} ${item.room_code} ${item.title}`.toLocaleLowerCase("vi").includes(query));
