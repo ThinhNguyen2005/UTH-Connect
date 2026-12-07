@@ -93,7 +93,7 @@ export default function SecuritySettingsPage() {
                   <p className="text-sm font-medium text-neutral-900">
                     Phiên hiện tại trên trình duyệt này
                   </p>
-                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                  <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
                     Đang hoạt động
                   </span>
                 </div>

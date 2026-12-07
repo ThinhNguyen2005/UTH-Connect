@@ -22,7 +22,7 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
   const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { data: user } = useGetIdentity<AppUserIdentity>();
+  const { data: user, isLoading } = useGetIdentity<AppUserIdentity>();
 
   useEffect(() => {
     setMounted(true);
@@ -33,8 +33,8 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
     setMobileMenuOpen(false);
   }, [pathname]);
 
-  const role = normalizeRole(user?.role);
-  const roleMeta = ROLE_META[role];
+  const role = user ? normalizeRole(user.role) : null;
+  const roleMeta = role ? ROLE_META[role] : null;
 
   const getPageTitle = () => {
     if (pathname === "/") return "Tổng quan học tập & đời sống";
@@ -116,15 +116,21 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
 
           {/* Right Action Icons & User Badge */}
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-            {mounted && user && roleMeta.workspaceHref && roleMeta.workspaceLabel && (
-              <Link
-                href={roleMeta.workspaceHref}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition active:scale-[0.98] ${roleMeta.badgeClass}`}
-              >
-                <Shield className="w-3.5 h-3.5 stroke-[1.75] shrink-0" />
-                <span className="hidden xl:inline">{roleMeta.workspaceLabel}</span>
-              </Link>
-            )}
+            {mounted &&
+              !isLoading &&
+              user &&
+              roleMeta?.workspaceHref &&
+              roleMeta.workspaceLabel && (
+                <Link
+                  href={roleMeta.workspaceHref}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition active:scale-[0.98] ${roleMeta.badgeClass}`}
+                >
+                  <Shield className="w-3.5 h-3.5 stroke-[1.75] shrink-0" />
+                  <span className="hidden xl:inline">
+                    {roleMeta.workspaceLabel}
+                  </span>
+                </Link>
+              )}
 
             <Link
               href="/notifications"
@@ -135,7 +141,7 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
               <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-sm bg-[#0F5FC2]" />
             </Link>
 
-            {!mounted ? (
+            {!mounted || isLoading ? (
               <div className="w-16 h-7 rounded-lg bg-slate-100 animate-pulse shrink-0" />
             ) : user ? (
               <div className="flex items-center gap-2 shrink-0">

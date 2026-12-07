@@ -42,7 +42,7 @@ const STORAGE_KEY = "uth-sidebar-collapsed";
 
 export const AppSidebar: React.FC = () => {
   const pathname = usePathname();
-  const { data: user } = useGetIdentity<AppUserIdentity>();
+  const { data: user, isLoading } = useGetIdentity<AppUserIdentity>();
   const { mutate: logout } = useLogout();
 
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -120,12 +120,16 @@ export const AppSidebar: React.FC = () => {
           href: "/campuses",
           icon: Building2,
         },
-        {
-          id: "security",
-          name: "Bảo mật & Phiên",
-          href: "/settings/security",
-          icon: ShieldCheck,
-        },
+        ...(user
+          ? [
+              {
+                id: "security",
+                name: "Bảo mật & Phiên",
+                href: "/settings/security",
+                icon: ShieldCheck,
+              },
+            ]
+          : []),
         ...(user?.role === "admin"
           ? [
               {
@@ -330,17 +334,38 @@ export const AppSidebar: React.FC = () => {
         >
           {/* Avatar */}
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white">
-            {user?.name ? user.name.charAt(0).toUpperCase() : "U"}
+            {isLoading ? (
+              <span className="h-3 w-3 animate-pulse rounded bg-slate-500" />
+            ) : user?.name ? (
+              user.name.charAt(0).toUpperCase()
+            ) : (
+              "K"
+            )}
           </div>
 
           {!isCollapsed && (
             <div data-label className="min-w-0 flex-1">
-              <p className="truncate text-xs font-bold text-slate-900 leading-tight">
-                {user?.name || "Sinh viên UTH"}
-              </p>
-              <p className="truncate text-[11px] text-slate-400 leading-tight">
-                {ROLE_META[normalizeRole(user?.role)].shortLabel}
-              </p>
+              {isLoading ? (
+                <span className="block h-3 w-20 animate-pulse rounded bg-slate-200" />
+              ) : user ? (
+                <>
+                  <p className="truncate text-xs font-bold text-slate-900 leading-tight">
+                    {user.name}
+                  </p>
+                  <p className="truncate text-[11px] text-slate-400 leading-tight">
+                    {ROLE_META[normalizeRole(user.role)].shortLabel}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="truncate text-xs font-bold text-slate-900 leading-tight">
+                    Khách
+                  </p>
+                  <p className="truncate text-[11px] text-slate-400 leading-tight">
+                    Chưa đăng nhập
+                  </p>
+                </>
+              )}
             </div>
           )}
 

@@ -3,7 +3,10 @@ import "./globals.css";
 import { RefineWrapper } from "@/components/RefineWrapper";
 
 export const metadata: Metadata = {
-  title: "UTH Connect — Cổng thông tin & Dashboard Quản trị UTH",
+  title: {
+    default: "UTH Connect | Cổng thông tin",
+    template: "%s | UTH Connect",
+  },
   description:
     "Hệ thống đa phân quyền dành cho Sinh viên, Giảng viên và Quản trị viên Trường Đại học Giao thông vận tải TP.HCM.",
   icons: {
