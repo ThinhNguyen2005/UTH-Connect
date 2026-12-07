@@ -68,7 +68,7 @@ export default function BookMarket({ initialListings, initialError, initialUserI
       if (currentRequest === requestId.current) setListings(data);
     } catch (err: unknown) {
       if (currentRequest === requestId.current) {
-        setError(getErrorMessage(err, "Kh?ng th? t?i danh s?ch s?ch gi?o tr?nh. Vui l?ng th? l?i."));
+        setError(getErrorMessage(err, "Không thể tải danh sách sách giáo trình. Vui lòng thử lại."));
       }
     } finally {
       if (currentRequest === requestId.current) setLoading(false);
