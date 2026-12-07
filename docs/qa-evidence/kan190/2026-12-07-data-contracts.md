@@ -35,4 +35,6 @@ Explicit any remains only in admin/books (5) and admin/moderation (5), both over
 
 New code-review finding to fix next: events/[id]/page.tsx load() sets registered only inside if(user?.id), with no logout reset or response-generation check. An old user's registration response can update state after a session/event switch. The join response similarly needs scoping to the active event/session. This behavior was found in existing code while applying types; it is NOT fixed by this checkpoint and needs a regression test and implementation change.
 
+Follow-up: the finding above was reproduced and fixed locally in [event detail session regression](2026-12-07-event-detail-session.md), with seven regression cases and 100 passing web tests. Live browser/account acceptance remains NOT RUN.
+
 Other outstanding KAN-190 requirements remain: admin reports extraction, live SSR/browser/session validation, SQL migration/history checks, cross-task integration, documentation and external evidence. No push, production mutation or Jira transition was performed.

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
@@ -8,6 +8,7 @@ import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { formatQrErrorMessage, parseQrErrorCode } from "@/utils/eventQr";
+import { getErrorMessage } from "@/utils/errorMessage";
 import {
   getEffectiveEventStatus,
   getCheckInWindow,
@@ -68,66 +69,103 @@ export default function EventDetailPage() {
     kind: "success" | "error";
     text: string;
   } | null>(null);
+  const scope = `${eventId ?? ""}:${user?.id ?? ""}`;
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const requestGeneration = useRef(0);
+  const joiningGeneration = useRef<number | null>(null);
 
   const load = useCallback(async () => {
-    if (!eventId) return;
+    const generation = ++requestGeneration.current;
+    joiningGeneration.current = null;
     setLoading(true);
-    const { data } = await supabaseBrowserClient
-      .from("events")
-      .select("*")
-      .eq("id", eventId)
-      .maybeSingle<EventDetail>();
-    setEvent(data ?? null);
-
-    if (user?.id) {
-      const { data: reg } = await supabaseBrowserClient
-        .from("registrations")
-        .select("event_id, status")
-        .eq("event_id", eventId)
-        .eq("user_id", user.id)
-        .eq("status", "REGISTERED")
-        .maybeSingle();
-      setRegistered(Boolean(reg));
+    setEvent(null);
+    setRegistered(false);
+    setBusy(false);
+    setNotice(null);
+    setLoadedFor(null);
+    try {
+      if (!eventId) return;
+      const { data, error } = await supabaseBrowserClient
+        .from("events")
+        .select("*")
+        .eq("id", eventId)
+        .maybeSingle<EventDetail>();
+      if (generation !== requestGeneration.current) return;
+      if (error) throw error;
+      let hasRegistration = false;
+      if (data && user?.id) {
+        const { data: reg, error: registrationError } = await supabaseBrowserClient
+          .from("registrations")
+          .select("event_id, status")
+          .eq("event_id", eventId)
+          .eq("user_id", user.id)
+          .eq("status", "REGISTERED")
+          .maybeSingle();
+        if (generation !== requestGeneration.current) return;
+        if (registrationError) throw registrationError;
+        hasRegistration = Boolean(reg);
+      }
+      setEvent(data ?? null);
+      setRegistered(hasRegistration);
+    } catch {
+      if (generation === requestGeneration.current) {
+        setNotice({ kind: "error", text: "Không tải được thông tin sự kiện. Vui lòng thử lại." });
+      }
+    } finally {
+      if (generation === requestGeneration.current) {
+        setLoadedFor(scope);
+        setLoading(false);
+      }
     }
-    setLoading(false);
-  }, [eventId, user?.id]);
+  }, [eventId, user?.id, scope]);
 
   useEffect(() => {
-    load();
+    const pendingRequest = requestGeneration;
+    void load();
+    return () => { ++pendingRequest.current; };
   }, [load]);
 
   const join = async () => {
-    if (!event) return;
+    if (!event || loadedFor !== scope || event.id !== eventId) return;
     if (!user) {
       router.push("/login");
       return;
     }
+    const generation = requestGeneration.current;
+    if (joiningGeneration.current === generation || registered) return;
+    joiningGeneration.current = generation;
     setBusy(true);
     setNotice(null);
-    const { error } = await supabaseBrowserClient.rpc("register_for_event", {
-      p_event_id: event.id,
-    });
-    setBusy(false);
-    if (error) {
-      setNotice({
-        kind: "error",
-        text: formatQrErrorMessage(parseQrErrorCode(error), error.message),
+    try {
+      const { error } = await supabaseBrowserClient.rpc("register_for_event", {
+        p_event_id: event.id,
       });
-      return;
+      if (generation !== requestGeneration.current) return;
+      if (error) throw error;
+      setRegistered(true);
+      setEvent((prev) =>
+        prev?.id === event.id
+          ? { ...prev, current_registered: prev.current_registered + 1 }
+          : prev
+      );
+      setNotice({
+        kind: "success",
+        text: "Đăng ký tham gia thành công! Bạn có thể xem vé trên App hoặc quét QR điểm danh.",
+      });
+    } catch (error: unknown) {
+      if (generation === requestGeneration.current) {
+        setNotice({
+          kind: "error",
+          text: formatQrErrorMessage(parseQrErrorCode(error), getErrorMessage(error, "Không đăng ký được sự kiện. Vui lòng thử lại.")),
+        });
+      }
+    } finally {
+      if (joiningGeneration.current === generation) joiningGeneration.current = null;
+      if (generation === requestGeneration.current) setBusy(false);
     }
-    setRegistered(true);
-    setEvent((prev) =>
-      prev
-        ? { ...prev, current_registered: (prev.current_registered || 0) + 1 }
-        : prev
-    );
-    setNotice({
-      kind: "success",
-      text: "Đăng ký tham gia thành công! Bạn có thể xem vé trên App hoặc quét QR điểm danh.",
-    });
   };
 
-  if (loading) {
+  if (loading || loadedFor !== scope) {
     return (
       <PortalLayout>
         <div className="py-16 text-center text-xs text-slate-400">
@@ -143,8 +181,11 @@ export default function EventDetailPage() {
         <div className="max-w-3xl mx-auto bg-white rounded-xl p-10 shadow-subtle text-center">
           <Calendar className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
           <div className="text-sm font-semibold text-slate-800">
-            Không tìm thấy sự kiện
+            {notice?.kind === "error" ? notice.text : "Không tìm thấy sự kiện"}
           </div>
+          {notice?.kind === "error" && (
+            <button type="button" onClick={load} className="mt-4 mr-4 text-xs font-semibold underline">Thử lại</button>
+          )}
           <Link
             href="/events"
             className="inline-flex items-center gap-1.5 mt-4 text-xs font-semibold text-slate-600 hover:text-slate-900"
