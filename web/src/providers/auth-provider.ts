@@ -87,7 +87,7 @@ export const authProvider: AuthProvider = {
             success: false,
             error: {
               name: "GoogleAuthError",
-              message: "Đăng nhập bằng Google không thành công. Vui lòng thử lại.",
+              message: error.message || "Đăng nhập Google không thành công.",
             },
           };
         }
@@ -118,7 +118,7 @@ export const authProvider: AuthProvider = {
       });
 
       if (error) {
-        let msg = "Đăng nhập không thành công. Vui lòng thử lại.";
+        let msg = error.message;
         let errorName = "AuthError";
         if (error.message.includes("Invalid login credentials")) {
           msg = "Tài khoản hoặc mật khẩu không chính xác.";
@@ -165,12 +165,12 @@ export const authProvider: AuthProvider = {
           ),
         };
       }
-    } catch {
+    } catch (error: any) {
       return {
         success: false,
         error: {
           name: "AuthError",
-          message: "Đăng nhập thất bại. Vui lòng thử lại.",
+          message: error?.message || "Đăng nhập thất bại.",
         },
       };
     }
@@ -250,7 +250,7 @@ export const authProvider: AuthProvider = {
       });
 
       if (error) {
-        let msg = "Đăng ký không thành công. Vui lòng thử lại.";
+        let msg = error.message;
         if (error.message.includes("User already registered")) {
           msg = "Email này đã được đăng ký tài khoản.";
         } else if (error.message.includes("Password should be at least")) {
@@ -298,12 +298,12 @@ export const authProvider: AuthProvider = {
         success: true,
         redirectTo: `/verify-otp?email=${encodeURIComponent(normalizedEmail)}&sent=1`,
       };
-    } catch {
+    } catch (err: any) {
       return {
         success: false,
         error: {
           name: "RegisterError",
-          message: "Đăng ký không thành công. Vui lòng thử lại.",
+          message: err?.message || "Đăng ký không thành công.",
         },
       };
     }
