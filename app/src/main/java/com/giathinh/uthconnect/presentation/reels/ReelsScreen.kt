@@ -41,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -49,6 +48,8 @@ import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
 import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
+import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
+import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.ReelVideo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -85,8 +86,12 @@ fun ReelsScreen(state: ReelsUiState, onAction: (ReelsAction) -> Unit, modifier: 
             if (result == SnackbarResult.ActionPerformed) onAction(ReelsAction.Retry)
         }
     }
-    Scaffold(modifier = modifier, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+    val bottomBarPadding = LocalUthBottomBarPadding.current
+    Scaffold(
+        modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = bottomBarPadding)) },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding).padding(bottom = bottomBarPadding)) {
             when {
                 state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     UthSkeletonBlock(rememberUthSkeletonProgress(), Modifier.fillMaxSize())
@@ -145,7 +150,7 @@ private fun ReelsPager(
         modifier = Modifier.fillMaxSize(),
     ) { page ->
         val reel = state.videos[page]
-        Column(Modifier.fillMaxSize().padding(8.dp)) {
+        Column(Modifier.fillMaxSize().padding(UthDimens.Spacing.Sm)) {
             ReelPlayer(
                 reel = reel,
                 active = activePage == page && !pager.isScrollInProgress && lifecycle == Lifecycle.State.RESUMED,
@@ -164,7 +169,8 @@ private fun ReelsPager(
                 var expanded by rememberSaveable(reel.id) { mutableStateOf(false) }
                 Text(
                     reel.description,
-                    modifier = Modifier.heightIn(max = 150.dp).verticalScroll(rememberScrollState()),
+                    modifier = Modifier.heightIn(max = UthDimens.Size.ReelDescriptionMaxHeight)
+                        .verticalScroll(rememberScrollState()),
                     maxLines = if (expanded) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
                 )

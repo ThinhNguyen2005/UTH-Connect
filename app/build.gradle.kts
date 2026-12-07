@@ -115,6 +115,7 @@ dependencies {
     implementation(libs.mlkit.barcode.scanning)
     implementation(libs.zxing.core)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.collections.immutable)
 
     // Supabase Auth SDK + Google Credential Manager.
     implementation(platform(libs.supabase.bom))

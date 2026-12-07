@@ -1,7 +1,9 @@
 package com.giathinh.uthconnect.domain.model
 
+import androidx.compose.runtime.Immutable
 import java.time.Instant
 
+@Immutable
 data class ReelVideo(
     val id: String,
     val youtubeVideoId: String,

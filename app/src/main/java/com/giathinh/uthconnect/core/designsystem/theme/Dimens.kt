@@ -113,6 +113,10 @@ object UthDimens {
         val ProgressInline: Dp = 20.dp
         val ProgressInlineStroke: Dp = 2.dp
 
+        /** Reels player sizing and caption scroll bounds. */
+        val ReelPlayerMinimum: Dp = 200.dp
+        val ReelDescriptionMaxHeight: Dp = 150.dp
+
         /** Icon inline: 18.dp trong nút, 14.dp trong badge. */
         val IconInline: Dp = 18.dp
         val IconBadge: Dp = 14.dp

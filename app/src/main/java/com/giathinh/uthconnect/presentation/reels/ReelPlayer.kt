@@ -16,14 +16,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
+import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.ReelVideo
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
@@ -44,7 +45,7 @@ internal fun ReelPlayer(
 ) {
     var failed by remember(reel.id) { mutableStateOf(false) }
     BoxWithConstraints(modifier) {
-        val playerFits = maxWidth >= 200.dp && maxHeight >= 200.dp
+        val playerFits = maxWidth >= UthDimens.Size.ReelPlayerMinimum && maxHeight >= UthDimens.Size.ReelPlayerMinimum
         when {
             failed || !reel.hasValidVideoId || !playerFits -> Column {
                 UthEmptyState(
@@ -75,6 +76,7 @@ internal fun ReelPlayer(
 private fun ActiveReelPlayer(videoId: String, muted: Boolean, onError: () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateAsState()
     val latestMuted by rememberUpdatedState(muted)
     val latestError by rememberUpdatedState(onError)
     val holder = remember(videoId, context) {
@@ -88,11 +90,11 @@ private fun ActiveReelPlayer(videoId: String, muted: Boolean, onError: () -> Uni
     DisposableEffect(holder, lifecycle) {
         val listener = object : AbstractYouTubePlayerListener() {
             override fun onReady(youTubePlayer: YouTubePlayer) {
-                if (holder.disposed || lifecycle.currentState != Lifecycle.State.RESUMED) return
+                if (holder.disposed) return
                 holder.player = youTubePlayer
+                holder.ready = true
                 ready = true
-                if (latestMuted) youTubePlayer.mute() else youTubePlayer.unMute()
-                youTubePlayer.loadVideo(videoId, 0f)
+                holder.loadWhenResumed(lifecycle.currentState, videoId, latestMuted)
             }
             override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
                 if (holder.disposed || lifecycle.currentState != Lifecycle.State.RESUMED) {
@@ -123,13 +125,16 @@ private fun ActiveReelPlayer(videoId: String, muted: Boolean, onError: () -> Uni
             } else if (!holder.disposed) {
                 holder.view.onStateChanged(owner, event)
                 if (event == Lifecycle.Event.ON_PAUSE) holder.player?.pause()
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    holder.loadWhenResumed(owner.lifecycle.currentState, videoId, latestMuted)
+                }
             }
         }
         lifecycle.addObserver(observer)
         holder.view.initialize(
             listener,
             false,
-            IFramePlayerOptions.Builder(context).controls(1).fullscreen(0).rel(0).mute(if (muted) 1 else 0).build(),
+            IFramePlayerOptions.Builder(context).controls(0).fullscreen(0).rel(0).mute(if (muted) 1 else 0).build(),
         )
         onDispose {
             lifecycle.removeObserver(observer)
@@ -140,10 +145,10 @@ private fun ActiveReelPlayer(videoId: String, muted: Boolean, onError: () -> Uni
     LaunchedEffect(holder, muted, ready) {
         if (muted) holder.player?.mute() else holder.player?.unMute()
     }
-    LaunchedEffect(holder, ready, waitingForPlayback) {
-        if (!ready || waitingForPlayback) {
+    LaunchedEffect(holder, ready, waitingForPlayback, lifecycleState) {
+        if (lifecycleState == Lifecycle.State.RESUMED && (!ready || waitingForPlayback)) {
             delay(PLAYER_TIMEOUT_MS)
-            if (!holder.disposed) latestError()
+            if (!holder.disposed && lifecycle.currentState == Lifecycle.State.RESUMED) latestError()
         }
     }
     AndroidView(factory = { holder.view }, modifier = Modifier.fillMaxSize())
@@ -151,6 +156,8 @@ private fun ActiveReelPlayer(videoId: String, muted: Boolean, onError: () -> Uni
 
 private class ReelPlayerHolder(val view: YouTubePlayerView) {
     var player: YouTubePlayer? = null
+    var ready: Boolean = false
+    private var loadedVideoId: String? = null
     var disposed: Boolean = false
         private set
 
@@ -161,4 +168,19 @@ private class ReelPlayerHolder(val view: YouTubePlayerView) {
         player = null
         view.release()
     }
+
+    fun loadWhenResumed(state: Lifecycle.State, videoId: String, muted: Boolean) {
+        if (!canLoadReelVideo(ready, state == Lifecycle.State.RESUMED, disposed, loadedVideoId == videoId)) return
+        val currentPlayer = player ?: return
+        loadedVideoId = videoId
+        if (muted) currentPlayer.mute() else currentPlayer.unMute()
+        currentPlayer.loadVideo(videoId, 0f)
+    }
 }
+
+internal fun canLoadReelVideo(
+    ready: Boolean,
+    resumed: Boolean,
+    disposed: Boolean,
+    alreadyLoaded: Boolean,
+): Boolean = ready && resumed && !disposed && !alreadyLoaded

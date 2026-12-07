@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.domain.repository.ReelsRepository
 import com.giathinh.uthconnect.domain.repository.SessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,7 +58,7 @@ class ReelsViewModel internal constructor(
             repository.loadPublished().fold(
                 onSuccess = { videos ->
                     needsReconcile = false
-                    mutableState.update { it.copy(isLoading = false, videos = videos) }
+                    mutableState.update { it.copy(isLoading = false, videos = videos.toPersistentList()) }
                 },
                 onFailure = { mutableState.update { it.copy(isLoading = false, failed = true) } },
             )
@@ -73,7 +75,7 @@ class ReelsViewModel internal constructor(
         if (feedUnavailable || id in state.pendingLikes || state.videos.none { it.id == id }) {
             return
         }
-        mutableState.update { it.copy(pendingLikes = it.pendingLikes + id) }
+        mutableState.update { it.copy(pendingLikes = it.pendingLikes.toPersistentSet().adding(id)) }
         viewModelScope.launch {
             try {
                 repository.toggleLike(id).fold(
@@ -86,7 +88,7 @@ class ReelsViewModel internal constructor(
                                     } else {
                                         video
                                     }
-                                },
+                                }.toPersistentList(),
                             )
                         }
                     },
@@ -97,7 +99,7 @@ class ReelsViewModel internal constructor(
                     },
                 )
             } finally {
-                mutableState.update { it.copy(pendingLikes = it.pendingLikes - id) }
+                mutableState.update { it.copy(pendingLikes = it.pendingLikes.toPersistentSet().removing(id)) }
                 if (needsReconcile && uiState.value.pendingLikes.isEmpty()) load()
             }
         }

@@ -120,16 +120,6 @@ internal fun LazyListScope.homeFeed(
         }
     }
 
-    if (state.selectedCategory == null) {
-        item(key = HomeKey.Community) {
-            HomeCommunitySections(
-                uiState = state,
-                onAction = onAction,
-                modifier = Modifier.padding(top = UthDimens.Spacing.Xl),
-            )
-        }
-    }
-
     homeAnnouncements(state = state, onAction = onAction)
 }
 
@@ -361,7 +351,6 @@ internal object HomeKey {
     const val Header = "home_header"
     const val Highlights = "home_highlights"
     const val Events = "home_events"
-    const val Community = "home_community"
     const val FeedHeader = "home_feed_header"
     const val Categories = "home_categories"
     const val FeedList = "home_feed_list"

@@ -8,8 +8,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -24,6 +26,7 @@ import com.giathinh.uthconnect.presentation.home.HomeAction
 import com.giathinh.uthconnect.presentation.home.HomeSegments
 import com.giathinh.uthconnect.presentation.home.HomeUiState
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -58,7 +61,7 @@ class ReelsRuntimeTest {
     @Test fun invalidVideoFallbackDoesNotCreatePlayer() {
         compose.setContent {
             UTHConnectTheme {
-                ReelsScreen(ReelsUiState(isLoading = false, videos = listOf(reel.copy(youtubeVideoId = "invalid"))), {})
+                ReelsScreen(ReelsUiState(isLoading = false, videos = listOf(reel.copy(youtubeVideoId = "invalid")).toPersistentList()), {})
             }
         }
         compose.onNodeWithText(text(R.string.reels_player_error)).assertIsDisplayed()
@@ -67,13 +70,13 @@ class ReelsRuntimeTest {
     }
 
     @Test fun copyMuteAndServerDrivenLike() {
-        var state by mutableStateOf(ReelsUiState(isLoading = false, videos = listOf(reel)))
+        var state by mutableStateOf(ReelsUiState(isLoading = false, videos = listOf(reel).toPersistentList()))
         compose.setContent {
             UTHConnectTheme {
                 ReelsScreen(state, { action ->
                     state = when (action) {
                         ReelsAction.ToggleMute -> state.copy(muted = !state.muted)
-                        is ReelsAction.ToggleLike -> state.copy(videos = listOf(reel.copy(isLiked = true, likeCount = 1)))
+                        is ReelsAction.ToggleLike -> state.copy(videos = listOf(reel.copy(isLiked = true, likeCount = 1)).toPersistentList())
                         else -> state
                     }
                 })
@@ -89,7 +92,7 @@ class ReelsRuntimeTest {
     }
 
     @Test fun activePlayerIsReleasedWhenBackgroundedAndRemoved() {
-        var state by mutableStateOf(ReelsUiState(isLoading = false, videos = listOf(reel)))
+        var state by mutableStateOf(ReelsUiState(isLoading = false, videos = listOf(reel).toPersistentList()))
         compose.setContent { UTHConnectTheme { ReelsScreen(state, {}) } }
         compose.waitUntil(10_000) { players() == 1 }
         // Record actual embed outcome; a network fallback is not a playback PASS.
@@ -107,7 +110,7 @@ class ReelsRuntimeTest {
     @Test fun rapidSwipeKeepsAtMostOnePlayer() {
         val videos = (0 until 10).map { reel.copy(id = "fixture-$it", title = "Test video $it") }
         compose.setContent {
-            UTHConnectTheme { ReelsScreen(ReelsUiState(isLoading = false, videos = videos), {}) }
+            UTHConnectTheme { ReelsScreen(ReelsUiState(isLoading = false, videos = videos.toPersistentList()), {}) }
         }
         repeat(8) { index ->
             // Begin on the caption, outside YouTube controls and the system gesture area.
@@ -124,8 +127,10 @@ class ReelsRuntimeTest {
         compose.setContent { UTHConnectTheme { HomeSegments(HomeUiState(isLoading = false), {}) } }
         compose.onNodeWithText(text(R.string.reels_segment_news)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.reels_segment_reels)).assertIsDisplayed()
+        compose.onAllNodesWithText(text(R.string.home_community_housing_title)).assertCountEquals(0)
         capture("08-home-segments")
         compose.onNodeWithText(text(R.string.reels_segment_community)).performClick()
+        compose.onAllNodesWithText(text(R.string.home_community_housing_title)).assertCountEquals(1)
         capture("09-community")
         compose.onNodeWithText(text(R.string.reels_segment_news)).performClick()
         compose.onNodeWithText(text(R.string.reels_segment_news)).assertIsDisplayed()

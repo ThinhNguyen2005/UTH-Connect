@@ -12,7 +12,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PSQL = Path(os.environ.get("REELS_TEST_PSQL") or shutil.which("psql") or "D:/SQL CON VOI/bin/psql.exe")
+PSQL = os.environ.get("REELS_TEST_PSQL") or shutil.which("psql")
+if not PSQL:
+    raise SystemExit("PostgreSQL client 'psql' was not found; install it or set REELS_TEST_PSQL.")
 DATABASE = "uth_reels_audit_" + str(int(time.time()))
 RESULTS = []
 
@@ -67,7 +69,7 @@ grant execute on function public.is_admin() to authenticated;
 """)
 for role, uid in USERS.items():
     sql(f"insert into public.profiles values ('{uid}', '{'student' if role == 'other' else role}');")
-migration = (ROOT / "supabase/migrations/20261130000000_reels_demo.sql").read_text(encoding="utf-8")
+migration = (ROOT / "supabase/migrations/20261206000000_reels_demo.sql").read_text(encoding="utf-8")
 seed = (ROOT / "supabase/seeds/reels_demo.sql").read_text(encoding="utf-8")
 check("01 fresh migration", lambda: sql(migration))
 check("02 migration replay", lambda: sql(migration))
