@@ -7,9 +7,9 @@
 `Android · Kotlin · Jetpack Compose · Material 3`
 
 [![Platform](https://img.shields.io/badge/platform-Android-green?style=flat-square)](https://developer.android.com)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-blue?style=flat-square&logo=kotlin)](https://kotlinlang.org)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-blue?style=flat-square&logo=kotlin)](https://kotlinlang.org)
 [![Android CI](https://github.com/ThinhNguyen2005/UTH-Connect/actions/workflows/android-ci.yml/badge.svg)](https://github.com/ThinhNguyen2005/UTH-Connect/actions/workflows/android-ci.yml)
-[![Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202026.02.01-6da8f2?style=flat-square)](https://developer.android.com/jetpack/compose)
+[![Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202026.09.00-6da8f2?style=flat-square)](https://developer.android.com/jetpack/compose)
 [![Min SDK](https://img.shields.io/badge/minSdk-31-informational?style=flat-square)](https://developer.android.com/about/versions/12)
 [![Version](https://img.shields.io/badge/status-Pre--MVP-yellow?style=flat-square)](#11-lộ-trình-roadmap)
 [![License](https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square)](#14-giấy-phép)
@@ -413,7 +413,7 @@ flowchart LR
 ### Quyết định kiến trúc đã chốt
 
 - **Dữ liệu và xác thực:** Supabase PostgreSQL, RLS, Auth, Storage; Android truy cập REST bằng `supabase-kt`/`SupabaseRestClient.kt`.
-- **Vận hành di động (định hướng, chưa xác nhận triển khai):** Firebase Crashlytics gắn Supabase UID, Remote Config, Performance Monitoring và FCM Topics `all_students`, `faculty_{faculty_code}`, `class_{class_code}`, `event_{event_id}`.
+- **Vận hành di động:** Crashlytics UID/role, Remote Config và Firebase Analytics có mã nguồn trong repo; Firebase Console/runtime chưa xác minh. Performance Monitoring và đăng ký FCM Topics vẫn là kế hoạch.
 - **Thông báo:** không tích hợp Deep Link FCM Type-Safe Navigation; dùng notification/data payload đơn giản.
 - **Điểm danh và vé:** Smart Polling/Pull-to-refresh; chưa bật Supabase Realtime WebSocket toàn ứng dụng.
 - **Media (định hướng):** Supabase Storage, nén WebP client-side tối đa 1280px/chất lượng 80%, hiển thị bằng Coil 3 `coil-compose`.
@@ -438,26 +438,26 @@ flowchart LR
 | Hạng mục | Phiên bản / lựa chọn | Nguồn |
 |---|---|---|
 | Android Gradle Plugin | `9.3.3` | `gradle/libs.versions.toml` |
-| Kotlin | `2.2.10` (+ `org.jetbrains.kotlin.plugin.compose`) | `gradle/libs.versions.toml` |
-| Compose BOM | `2026.02.01`, Material 3 | `app/build.gradle.kts` |
-| `compileSdk` | `37.1` (minor API level 1) — cần vì core-ktx 1.19.1/lifecycle 2.11.0/navigation 2.10.2 đòi API 37 | `app/build.gradle.kts` |
+| Kotlin | `2.4.21` (+ `org.jetbrains.kotlin.plugin.compose`) | `gradle/libs.versions.toml` |
+| Compose BOM | `2026.09.00`, Material 3 | `gradle/libs.versions.toml` |
+| `compileSdk` | `37` | `app/build.gradle.kts` |
 | `targetSdk` | `36` | `app/build.gradle.kts` |
 | `minSdk` | `31` (Android 12) | `app/build.gradle.kts` |
 | Namespace / applicationId | `com.giathinh.uthconnect` | `app/build.gradle.kts` |
 | UI | Jetpack Compose + Material 3, single activity, edge-to-edge | `MainActivity.kt` |
 | Lifecycle | `runtime-ktx` + `viewmodel-compose` + `runtime-compose` `2.11.0` (`collectAsStateWithLifecycle()`; `viewModel()` không còn dùng vì Route đã chuyển sang `hiltViewModel()`), `activity-compose 1.13.0` | catalog — hai artifact compose khai tường minh để ghim bản, không để BOM/Navigate kéo xuống bản cũ |
-| **DI** | **Hilt `2.60.1`** chạy trên **KSP `2.3.12`**, plugin `com.google.dagger.hilt.android`; `androidx.hilt:hilt-lifecycle-viewmodel-compose 1.4.0` cho `hiltViewModel()` | catalog · `app/build.gradle.kts` · `UTHConnectApplication.kt` |
-| **Serialization** | plugin `org.jetbrains.kotlin.plugin.serialization` (`2.2.10`, khớp Kotlin) + `kotlinx-serialization-json 1.9.0` — bật cho route `@Serializable` type-safe | catalog · `app/build.gradle.kts` |
+| **DI** | **Hilt `2.60.1`** chạy trên **KSP `2.3.14`**, plugin `com.google.dagger.hilt.android`; `androidx.hilt:hilt-lifecycle-viewmodel-compose 1.4.0` cho `hiltViewModel()` | catalog · `app/build.gradle.kts` · `UTHConnectApplication.kt` |
+| **Serialization** | plugin `org.jetbrains.kotlin.plugin.serialization` (`2.4.21`, khớp Kotlin) + `kotlinx-serialization-json 1.13.0` — bật cho route `@Serializable` type-safe | catalog · `app/build.gradle.kts` |
 | Java compatibility | đang `VERSION_11` và build xanh; tài liệu Hilt khuyến nghị 17 — chỉ đổi khi gặp lỗi thật từ code Hilt sinh ra | `app/build.gradle.kts` |
-| Async | Kotlin Coroutines `1.9.0` (resolve qua BOM, chưa khai báo tường minh trong catalog) | `gradlew :app:dependencies` |
-| Test | JUnit 4.13.2, `kotlinx-coroutines-test 1.9.0` (`MainDispatcherRule` cho ViewModel), Compose UI Test, Espresso 3.7.0 | catalog; 4 test ViewModel đang chạy xanh |
+| Async | Kotlin Coroutines Play Services `1.11.0` | catalog · `app/build.gradle.kts` |
+| Test | JUnit 4.13.2, `kotlinx-coroutines-test 1.11.0` (`MainDispatcherRule` cho ViewModel), Compose UI Test, Espresso 3.7.0 | catalog |
 | Test *(bổ sung dự kiến)* | MockK, Turbine, Supabase local/staging checks | `docs/Design.md` mục 5.2 |
 | Backend | Supabase PostgreSQL, RLS, Auth, Storage và REST qua `supabase-kt` | `.agents/memory/architecture_decisions.md` |
 | QR *(dự kiến)* | CameraX + ML Kit Barcode; tạo mã bằng ZXing | chưa thêm vào build |
 | Room / DataStore *(dự kiến)* | Room, DataStore | chưa thêm vào build (DI **đã** thêm — xem dòng DI ở trên) |
 | Navigation | **Navigation Compose `2.10.2`** — đã thêm, đang chạy 4 tab **type-safe** (`@Serializable object` · `composable<T>` · `hasRoute`) | `presentation/navigation/UthApp.kt` · `UthDestination.kt` |
 | Icon | `material-icons-core 1.7.8` (đã đóng băng, chỉ dùng cho khung nav/badge) | icon thiết kế riêng sẽ là vector drawable |
-| Mobile operations *(định hướng)* | Firebase Crashlytics (Supabase UID), Performance, Remote Config, FCM Topics | `.agents/memory/architecture_decisions.md` |
+| Mobile operations | Crashlytics UID/role, Remote Config, Analytics và Messaging có trong build; Console/runtime chưa xác minh. Performance và FCM topic subscriptions còn là kế hoạch. | `app/src/main` · `app/build.gradle.kts` |
 | CI *(dự kiến)* | GitHub Actions (build, lint, unit test) | `docs/Design.md` mục 5.2 |
 | Design tokens | Material 3 `ColorScheme` + `Typography` + `Shapes`, token theo `docs/Design-system.md` | `core/designsystem/theme/Color.kt` · `Type.kt` · `Dimens.kt` · `Theme.kt` |
 
@@ -572,7 +572,7 @@ docs/                   # ADR, thiết kế UI, test plan
 
 ### 8.1. Yêu cầu
 
-- Android Studio (Narwhal trở lên) với **SDK platform Android 37.1** (`compileSdk = 37.1`)
+- Android Studio với **SDK platform Android 37** (`compileSdk = 37`)
 - JDK 17+
 - Thiết bị/emulator **Android 12 (API 31)** trở lên
 - Supabase project cho môi trường staging/production hoặc mode demo — xem mục 9
