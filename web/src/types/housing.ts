@@ -37,3 +37,12 @@ export interface HousingDetail extends HousingPostListItem {
   longitude: number;
   verified: boolean;
 }
+
+export interface HousingModerationItem extends HousingDetail {
+  status: string;
+  report_count: number;
+  rejection_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  profiles: { display_name: string | null; email: string | null } | null;
+}

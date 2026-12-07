@@ -5,7 +5,8 @@ import Link from "next/link";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { getBookImageUrl, deleteBookImage } from "@/utils/bookImages";
-import type { BookListingItem } from "@/app/books/page";
+import type { BookListingItem } from "@/types/books";
+import { getErrorMessage } from "@/utils/errorMessage";
 import {
   BookOpen,
   Search,
@@ -40,12 +41,12 @@ export default function AdminBookManagementPage() {
       const { data, error: err } = await supabaseBrowserClient
         .from("book_listings")
         .select("*, profiles:owner_user_id(display_name, email, student_id)")
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false }).returns<BookListingItem[]>();
 
       if (err) throw err;
-      setListings((data as BookListingItem[]) || []);
-    } catch (err: any) {
-      setError(err.message || "Không thể tải danh sách sách giáo trình.");
+      setListings(data || []);
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Không thể tải danh sách sách giáo trình."));
     } finally {
       setLoading(false);
     }
@@ -104,8 +105,8 @@ export default function AdminBookManagementPage() {
       setListings((prev) =>
         prev.map((l) => (l.id === item.id ? { ...l, status: nextStatus } : l))
       );
-    } catch (err: any) {
-      alert("Lỗi khi cập nhật trạng thái: " + (err.message || "Thao tác thất bại"));
+    } catch (err: unknown) {
+      alert("Lỗi khi cập nhật trạng thái: " + getErrorMessage(err, "Thao tác thất bại"));
     } finally {
       setBusyId(null);
     }
@@ -133,8 +134,8 @@ export default function AdminBookManagementPage() {
       if (delErr) throw delErr;
 
       setListings((prev) => prev.filter((l) => l.id !== item.id));
-    } catch (err: any) {
-      alert("Không thể xóa bài đăng: " + (err.message || "Đã xảy ra lỗi"));
+    } catch (err: unknown) {
+      alert("Không thể xóa bài đăng: " + getErrorMessage(err, "Đã xảy ra lỗi"));
     } finally {
       setBusyId(null);
     }
@@ -237,7 +238,10 @@ export default function AdminBookManagementPage() {
             <select
               aria-label="Lọc theo trạng thái bài đăng"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as any)}
+              onChange={(e) => {
+                const value = e.target.value;
+                if (value === "ALL" || value === "AVAILABLE" || value === "SOLD") setStatusFilter(value);
+              }}
               className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-slate-900"
             >
               <option value="ALL">Mọi trạng thái</option>
@@ -248,7 +252,10 @@ export default function AdminBookManagementPage() {
             <select
               aria-label="Lọc theo hình thức giao dịch"
               value={dealFilter}
-              onChange={(e) => setDealFilter(e.target.value as any)}
+              onChange={(e) => {
+                const value = e.target.value;
+                if (value === "ALL" || value === "SALE" || value === "EXCHANGE") setDealFilter(value);
+              }}
               className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-slate-900"
             >
               <option value="ALL">Mọi hình thức</option>
