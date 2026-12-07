@@ -39,12 +39,18 @@ class UtilitiesSubScreensTest {
     fun `CampusesUiState co du 3 co so va danh ba phong ban`() {
         val state = CampusesUiState()
         assertEquals("Phải có đủ 3 cơ sở đào tạo", 3, state.campuses.size)
-        val campus1 = state.campuses.first { it.name.contains("Cơ sở 1") }
-        assertEquals("Số 2 đường Võ Oanh, Phường Thạnh Mỹ Tây, TP. Hồ Chí Minh", campus1.address)
-        assertTrue("Địa chỉ Cơ sở 1 chứa Võ Oanh", campus1.address.contains("Võ Oanh"))
-        assertFalse("Không chứa cụm Nguyễn Văn Thương cũ", campus1.address.contains("Nguyễn Văn Thương"))
-        assertTrue(state.campuses.any { it.name.contains("Cơ sở 2") })
-        assertTrue(state.campuses.any { it.name.contains("Cơ sở 3") })
+        assertEquals(
+            "Số 2, Võ Oanh (Nguyễn Văn Thương cũ), P.25, Q. Bình Thạnh, TP.HCM.",
+            state.campuses.first { it.name.contains("Cơ sở 1") }.address,
+        )
+        assertEquals(
+            "Số 10, Đường 12, P. An Khánh, TP. Thủ Đức, TP.HCM.",
+            state.campuses.first { it.name.contains("Cơ sở 2") }.address,
+        )
+        assertEquals(
+            "Số 70, Tô Ký, P. Tân Chánh Hiệp, Q.12, TP.HCM.",
+            state.campuses.first { it.name.contains("Cơ sở 3") }.address,
+        )
         assertFalse("Danh bạ phòng ban không được rỗng", state.departments.isEmpty())
     }
 
