@@ -19,6 +19,7 @@ const post = {
 };
 
 async function renderPage(file, rows = [post], states = {}) {
+  const isHousingList = file === 'src/app/housing/page.tsx';
   const effects = [];
   const filters = [];
   let stateIndex = 0;
@@ -28,23 +29,26 @@ async function renderPage(file, rows = [post], states = {}) {
     eq(...args) { filters.push(args); return this; },
     gt(...args) { filters.push(args); return this; },
     range() { return this; },
-    then(resolve) { return Promise.resolve({ data: [post], error: null }).then(resolve); },
+    returns() { return this; },
+    then(resolve) { return Promise.resolve({ data: rows, error: null }).then(resolve); },
   };
   const mockReact = { ...React,
     useState(initial) {
       const index = stateIndex++;
-      return [Object.hasOwn(states, index) ? states[index] : index === 0 ? rows : index === 1 ? false : initial, () => {}];
+      return [Object.hasOwn(states, index) ? states[index] : isHousingList ? initial : index === 0 ? rows : index === 1 ? false : initial, () => {}];
     },
     useEffect(fn) { effects.push(fn); },
   };
-  const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, file), 'utf8'), {
+  const componentFile = isHousingList ? 'src/components/housing/HousingListings.tsx' : file;
+  const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, componentFile), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true },
   }).outputText;
   const module = { exports: {} };
   function load(name) {
     if (name === 'react') return mockReact;
     if (name === 'lucide-react') return new Proxy({}, { get: () => () => null });
-    if (name === '@/utils/supabase-client') return { supabaseBrowserClient: { from: () => query, rpc: () => Promise.resolve({ data: [], error: null }) } };
+    if (name === '@/utils/supabase-client') return { supabaseBrowserClient: { from: () => query, rpc: () => Promise.resolve({ data: [], error: null }), auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) } } };
+    if (name === 'next/navigation') return { useRouter: () => ({ refresh() {} }) };
     if (name === '@/utils/housingImages') return loadHelper();
     if (name === '@/utils/campusReference') return loadHelper('campusReference.ts');
     if (name === '@/utils/zaloUrl') return loadHelper('zaloUrl.ts');
@@ -53,7 +57,10 @@ async function renderPage(file, rows = [post], states = {}) {
     return require(name);
   }
   new Function('require', 'module', 'exports', code)(load, module, module.exports);
-  const html = renderToStaticMarkup(React.createElement(module.exports.default, { params: { id: post.id } }));
+  const initialPosts = isHousingList ? await loadHelper('housingListings.ts').fetchHousingListings({ from: () => query }) : [];
+  const html = renderToStaticMarkup(React.createElement(module.exports.default, {
+    params: { id: post.id }, initialPosts, initialError: null, initialUserId: null, selectedCampus: 'ALL',
+  }));
   effects.forEach(fn => fn());
   await new Promise(resolve => setImmediate(resolve));
   return { html, filters };
