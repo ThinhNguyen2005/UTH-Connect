@@ -44,9 +44,20 @@ if (useSupabase) {
         "Supply -PsupabaseUrl=https://... -PsupabasePublishableKey=sb_publishable_..."
     }
 }
-if (file("google-services.json").exists()) {
+val googleServicesConfig = file("google-services.json")
+if (googleServicesConfig.isFile) {
     pluginManager.apply(libs.plugins.google.services.get().pluginId)
     pluginManager.apply(libs.plugins.firebase.crashlytics.get().pluginId)
+} else {
+    logger.warn("Firebase config is missing; debug builds will run without Google Services and Crashlytics.")
+}
+
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst {
+        check(googleServicesConfig.isFile) {
+            "Release builds require app/google-services.json. Inject it from the GOOGLE_SERVICES_JSON secret before running Gradle."
+        }
+    }
 }
 
 android {
