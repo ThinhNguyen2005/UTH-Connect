@@ -242,4 +242,3 @@ export async function buildBooksReport(client: ReportClient): Promise<ReportDown
   const dateStr = new Date().toISOString().slice(0, 10);
   return { filename: `books-report-${dateStr}.csv`, csv: serializeCsv(rows), message: `Đã xuất báo cáo ${books?.length || 0} bài đăng sách.` };
 }
-

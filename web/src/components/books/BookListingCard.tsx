@@ -30,7 +30,8 @@ export function BookListingCard({ item, isOwner, togglingId, deletingId, handleT
   const imageUrl = getBookImageUrl(item.image_path);
   const isSold = item.status === "SOLD";
   return (
-    <article
+    <article
+
       className={`bg-white rounded-xl p-4 shadow-subtle flex flex-col justify-between transition hover:shadow-subtle-hover ${
         isSold ? "opacity-75" : ""
       }`}
