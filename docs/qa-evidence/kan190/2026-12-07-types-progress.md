@@ -1,6 +1,6 @@
 # KAN-190: TypeScript progress, 2026-12-07
 
-Latest checkpoint: explicit any count is now **30**, after the error-handling changes described at the end of this report. Earlier counts below are historical checkpoints.
+Latest checkpoint: explicit any count is now **22**. See [books SSR checkpoint](2026-12-07-books-ssr.md). Earlier counts below are historical checkpoints.
 
 Status: PARTIAL. This checkpoint does not establish completion of KAN-190.
 

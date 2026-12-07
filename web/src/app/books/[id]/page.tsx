@@ -611,7 +611,10 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
                     </label>
                     <select
                       value={editDealType}
-                      onChange={(e) => setEditDealType(e.target.value as any)}
+                      onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === "SALE" || value === "EXCHANGE") setEditDealType(value);
+                  }}
                       className="w-full px-3 py-2 bg-[#F1F5F9] rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F5FC2]"
                     >
                       <option value="SALE">Bán lại</option>
@@ -625,7 +628,10 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
                     </label>
                     <select
                       value={editCondition}
-                      onChange={(e) => setEditCondition(e.target.value as any)}
+                      onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === "NEW" || value === "GOOD" || value === "USED") setEditCondition(value);
+                  }}
                       className="w-full px-3 py-2 bg-[#F1F5F9] rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F5FC2]"
                     >
                       <option value="GOOD">Còn tốt</option>

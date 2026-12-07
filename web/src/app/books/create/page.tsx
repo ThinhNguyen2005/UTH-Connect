@@ -266,7 +266,10 @@ export default function CreateBookListingPage() {
               </label>
               <select
                 value={dealType}
-                onChange={(e) => setDealType(e.target.value as any)}
+                onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === "SALE" || value === "EXCHANGE") setDealType(value);
+                  }}
                 className="w-full px-3 py-2.5 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-[#0F5FC2]"
               >
                 <option value="SALE">Bán lại (Có giá tiền)</option>
@@ -280,7 +283,10 @@ export default function CreateBookListingPage() {
               </label>
               <select
                 value={condition}
-                onChange={(e) => setCondition(e.target.value as any)}
+                onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === "NEW" || value === "GOOD" || value === "USED") setCondition(value);
+                  }}
                 className="w-full px-3 py-2.5 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-[#0F5FC2]"
               >
                 <option value="GOOD">Còn tốt (Gáy sách đẹp, ít nếp gấp)</option>
