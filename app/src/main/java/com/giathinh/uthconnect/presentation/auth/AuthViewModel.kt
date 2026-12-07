@@ -6,6 +6,9 @@ import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.core.util.launchReporting
 import com.giathinh.uthconnect.data.repository.SupabaseRestClient
+import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
+import com.giathinh.uthconnect.domain.analytics.NoopAnalyticsTracker
 import com.giathinh.uthconnect.domain.model.AppSettings
 import com.giathinh.uthconnect.domain.model.LANGUAGE_TAG_ENGLISH
 import com.giathinh.uthconnect.domain.model.LANGUAGE_TAG_VIETNAMESE
@@ -53,6 +56,7 @@ import java.io.IOException
 import javax.inject.Inject
 
 @HiltViewModel
+@Suppress("LongParameterList")
 class AuthViewModel @Inject constructor(
     private val signIn: SignInUseCase,
     private val sessions: AccessStudentSessionUseCase,
@@ -64,6 +68,7 @@ class AuthViewModel @Inject constructor(
     private val supabaseRestClient: SupabaseRestClient,
     private val getSettings: GetSettingsUseCase,
     private val updateSettings: UpdateSettingsUseCase,
+    private val analytics: AnalyticsTracker = NoopAnalyticsTracker,
 ) : ViewModel() {
 
     constructor(
@@ -108,7 +113,7 @@ class AuthViewModel @Inject constructor(
     private var resendJob: Job? = null
     private var recoveryCooldownJob: Job? = null
     private var verificationJob: Job? = null
-    private val deepLinks = AuthDeepLinkHandler(supabaseRestClient)
+    private val deepLinks = AuthDeepLinkHandler(supabaseRestClient, analytics)
     private var pendingAuthLink: AuthDeepLinkTarget? = null
     private var verifyEmailGeneration: Long = 0L
 
@@ -427,6 +432,7 @@ class AuthViewModel @Inject constructor(
     }
 
     private fun submitFirstTimeSetup() {
+        analytics.track(AnalyticsEvent.AUTH_SIGNUP_SUBMIT)
         val snapshot = _uiState.value
         _uiState.update { it.copy(isSigningIn = true, failure = null, setupError = null) }
         viewModelScope.launchReporting(LOG_TAG, "submitFirstTimeSetup", {
@@ -480,6 +486,7 @@ class AuthViewModel @Inject constructor(
             _uiState.update { it.copy(forgotError = AuthMessage.WaitToResend) }
             return
         }
+        analytics.track(AnalyticsEvent.AUTH_PASSWORD_RESET_REQUEST)
         val email = snapshot.forgotEmail.trim().ifEmpty { snapshot.identifier.trim() }
         _uiState.update { it.copy(isSendingForgot = true, forgotError = null, forgotSuccessNotice = false) }
         viewModelScope.launchReporting(LOG_TAG, "forgotPassword", {
@@ -586,6 +593,7 @@ class AuthViewModel @Inject constructor(
     private suspend fun activatePendingStudentSession(rememberMe: Boolean, fallbackNotice: AuthMessage) {
         sessions.completePendingSession(rememberMe).fold(
             onSuccess = {
+                analytics.track(AnalyticsEvent.AUTH_LOGIN_SUCCESS)
                 _uiState.update {
                     it.copy(
                         isSubmittingVerification = false,
@@ -727,7 +735,14 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launchReporting(LOG_TAG, "submitVerifyEmailOtp", {
             _uiState.update { it.copy(isVerifyingOtp = false, verifyOtpError = AuthMessage.Unexpected) }
         }) {
-            when (val outcome = signIn.verifyEmailOtp(email, snapshot.verifyOtp, snapshot.rememberMe)) {
+            val outcome = signIn.verifyEmailOtp(email, snapshot.verifyOtp, snapshot.rememberMe)
+            if (outcome is VerifyEmailOtpOutcome.Authenticated || outcome is VerifyEmailOtpOutcome.NeedsStudentId) {
+                analytics.track(AnalyticsEvent.AUTH_EMAIL_VERIFIED)
+            }
+            if (outcome is VerifyEmailOtpOutcome.Authenticated) {
+                analytics.track(AnalyticsEvent.AUTH_LOGIN_SUCCESS)
+            }
+            when (outcome) {
                 is VerifyEmailOtpOutcome.Authenticated -> _uiState.update {
                     it.copy(
                         isVerifyingOtp = false,
@@ -801,8 +816,9 @@ class AuthViewModel @Inject constructor(
             _uiState.update { it.copy(isSigningInWithGoogle = false, failure = AuthFailure.GoogleRejected) }
         }) {
             when (val outcome = signInWithGoogle(idToken, rawNonce)) {
-                is SignInWithGoogleResult.Success -> _uiState.update {
-                    it.copy(isSigningInWithGoogle = false, identifier = "", password = "")
+                is SignInWithGoogleResult.Success -> {
+                    analytics.track(AnalyticsEvent.AUTH_LOGIN_SUCCESS)
+                    _uiState.update { it.copy(isSigningInWithGoogle = false, identifier = "", password = "") }
                 }
 
                 is SignInWithGoogleResult.VerificationPending -> _uiState.update {
@@ -830,7 +846,10 @@ class AuthViewModel @Inject constructor(
             _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.Unexpected) }
         }) {
             when (val outcome = signIn(snapshot.identifier, snapshot.password, snapshot.rememberMe)) {
-                is SignInResult.Success -> _uiState.update { it.withSignInSuccess() }
+                is SignInResult.Success -> {
+                    analytics.track(AnalyticsEvent.AUTH_LOGIN_SUCCESS)
+                    _uiState.update { it.withSignInSuccess() }
+                }
 
                 is SignInResult.InvalidForm -> _uiState.update {
                     it.copy(isSigningIn = false, identifierError = outcome.identifier, passwordError = outcome.password)

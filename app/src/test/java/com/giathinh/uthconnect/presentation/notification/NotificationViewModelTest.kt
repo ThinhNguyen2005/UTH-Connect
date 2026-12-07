@@ -1,7 +1,10 @@
 package com.giathinh.uthconnect.presentation.notification
 
+import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.model.NotificationCategory
 import com.giathinh.uthconnect.domain.model.PostNotification
+import com.giathinh.uthconnect.domain.model.UserRole
 import com.giathinh.uthconnect.domain.repository.InboxReadSnapshot
 import com.giathinh.uthconnect.domain.repository.InboxSyncStatus
 import com.giathinh.uthconnect.domain.repository.NotificationRepository
@@ -129,6 +132,26 @@ class NotificationViewModelTest {
         assertEquals(1, badgeRepository.unreadCount.value)
         assertTrue(viewModel.uiState.value.readMutationFailed)
         assertTrue(item.id !in viewModel.uiState.value.readNotificationIds)
+    }
+
+    @Test
+    fun `opening notification tracks only a fixed event and collapsing does not`() = runTest {
+        val events = mutableListOf<AnalyticsEvent>()
+        val analytics = object : AnalyticsTracker {
+            override fun track(event: AnalyticsEvent) {
+                events += event
+            }
+            override fun setRole(role: UserRole?) = Unit
+        }
+        val viewModel = NotificationViewModel(FakeNotificationRepository(), FakeUserNotificationRepository(), analytics)
+        advanceUntilIdle()
+
+        viewModel.onAction(NotificationAction.ClickNotification("notification-1"))
+        viewModel.onAction(NotificationAction.LoadDetail("notification-1", markRead = false))
+        advanceUntilIdle()
+        viewModel.onAction(NotificationAction.ClickNotification("notification-1"))
+
+        assertEquals(listOf(AnalyticsEvent.NOTIFICATION_OPENED), events)
     }
 
     @Test

@@ -5,6 +5,7 @@ import android.util.Log
 import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.data.push.FcmTokenRegistrar
 import com.giathinh.uthconnect.data.push.PushNotificationCoordinator
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.repository.AuthRepository
 import com.giathinh.uthconnect.domain.repository.EmailOtpVerificationResult
@@ -34,6 +35,7 @@ class PreferencesSessionRepository @Inject constructor(
     private val secureStore: SecureSessionStore,
     private val fcmTokenRegistrar: FcmTokenRegistrar,
     private val pushNotificationCoordinator: PushNotificationCoordinator,
+    private val analytics: AnalyticsTracker,
 ) : SessionRepository {
     private val prefs = context.getSharedPreferences("uth_auth_demo", Context.MODE_PRIVATE)
     private val mutex = Mutex()
@@ -49,6 +51,7 @@ class PreferencesSessionRepository @Inject constructor(
         mutex.withLock {
             if (restored) return
             restored = true
+            analytics.setRole(null)
             try {
                 AppErrorReporter.runReporting(
                     tag = TAG,
@@ -65,6 +68,7 @@ class PreferencesSessionRepository @Inject constructor(
                         profile = candidateProfile,
                         remembered = hasSession,
                     )
+                    analytics.setRole(candidateProfile?.role)
                     if (candidateProfile != null) {
                         pushNotificationCoordinator.sessionStarted(client.userIdOrNull)
                         fcmTokenRegistrar.registerForSignedInUser()
@@ -86,6 +90,7 @@ class PreferencesSessionRepository @Inject constructor(
                 profile = profile,
                 remembered = remember,
             )
+            analytics.setRole(profile.role)
             pushNotificationCoordinator.sessionStarted(client.userIdOrNull)
             fcmTokenRegistrar.registerForSignedInUser()
         }
@@ -101,6 +106,7 @@ class PreferencesSessionRepository @Inject constructor(
                 profile = profile,
                 remembered = remember,
             )
+            analytics.setRole(profile.role)
             pushNotificationCoordinator.sessionStarted(client.userIdOrNull)
             fcmTokenRegistrar.registerForSignedInUser()
             profile
@@ -116,6 +122,7 @@ class PreferencesSessionRepository @Inject constructor(
         mutex.withLock {
             check(_session.value.profile?.studentId == profile.studentId) { "No active session" }
             _session.value = _session.value.copy(profile = profile)
+            analytics.setRole(profile.role)
         }
     }
 
@@ -141,6 +148,7 @@ class PreferencesSessionRepository @Inject constructor(
     @Suppress("TooGenericExceptionCaught")
     override suspend fun signOut() {
         mutex.withLock {
+            analytics.setRole(null)
             pushNotificationCoordinator.signOutStarted()
             // Device cleanup is best effort. Local credentials must still be revoked when
             // the network is unavailable; a later login reclaims the installation row.
