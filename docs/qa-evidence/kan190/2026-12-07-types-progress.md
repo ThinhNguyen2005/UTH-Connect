@@ -1,5 +1,7 @@
 # KAN-190: TypeScript progress, 2026-12-07
 
+Latest checkpoint: explicit any count is now **30**, after the error-handling changes described at the end of this report. Earlier counts below are historical checkpoints.
+
 Status: PARTIAL. This checkpoint does not establish completion of KAN-190.
 
 Repository: ThinhNguyen2005/UTH-Connect. Branch: feature/kan190-web-ssr-type-audit.
@@ -59,3 +61,26 @@ Parent: 53. Current changes: 47. Six keywords removed across three files.
 ## Outstanding scope
 
 Remove remaining explicit any with actual data contracts; coordinate files overlapping other contributors' open work. Split books/admin reports components as required. Implement initial server data loading for /, /events, /housing, /books and verify auth cookies, hydration and cache isolation. Audit and validate migrations against an isolated database, reconcile duplicate versions only after shared history is known. Complete browser and cross-task regression and current Jira/GitHub review checks. The green build and unit tests above do not satisfy these outstanding requirements.
+
+## Follow-up: error handling (parent e881594f)
+
+Tested changes are included with this report on the same branch. Seventeen catch clauses now use unknown in auth-provider, login, register, forgot-password, reset-password and the three public books pages. The shared getErrorMessage helper preserves nonempty string messages from Error/Supabase objects and returns the existing caller-specific fallback for null, undefined and malformed message fields. Previously direct err.message access could itself throw for null/undefined, and object messages could reach React rendering.
+
+Two new tests exercise Error/object messages and malformed thrown values. These are runtime tests of the helper, not browser or live-auth acceptance tests. Auth permissions, redirects, CRUD calls and loading cleanup were not changed by this patch.
+
+Validation after all affected pages were changed:
+
+| Command (web directory) | Result | Exit |
+|---|---|---|
+| npx tsc --noEmit | PASS | 0 |
+| npm run lint | No ESLint warnings or errors | 0 |
+| node --test (all *.test.cjs and *.test.mjs files) | 77 passed, 0 failed/skipped/cancelled | 0 |
+| npm run build | PASS; 32/32 static pages generated | 0 |
+| git diff --check | PASS | 0 |
+
+Same temporary Node/npm and public build-placeholder environment as the initial checkpoint; no live authentication or database calls were used for acceptance. Node emitted the existing MODULE_TYPELESS_PACKAGE_JSON warning for direct TypeScript imports. An initial replacement script stopped on a count mismatch before writing the login page; the narrower replacement was then applied to all seven pages, and all validation above was rerun on the final changes.
+
+AST recount: **47 -> 30** explicit any keywords. Remaining counts:
+admin/books 5; admin/moderation 5; admin/users 1; books detail 2; books create 2; books list 4; events detail 2; events list 1; housing detail 1; notifications 1; home 3; auth-provider registration input 1; housingImages 2.
+
+All outstanding SSR, component extraction, SQL, browser, integration and external review requirements above remain open. This checkpoint is not final acceptance.

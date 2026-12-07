@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/utils/errorMessage";
 import { AuthProvider } from "@refinedev/core";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import {
@@ -165,12 +166,12 @@ export const authProvider: AuthProvider = {
           ),
         };
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       return {
         success: false,
         error: {
           name: "AuthError",
-          message: error?.message || "Đăng nhập thất bại.",
+          message: getErrorMessage(error, "Đăng nhập thất bại."),
         },
       };
     }
@@ -298,12 +299,12 @@ export const authProvider: AuthProvider = {
         success: true,
         redirectTo: `/verify-otp?email=${encodeURIComponent(normalizedEmail)}&sent=1`,
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
       return {
         success: false,
         error: {
           name: "RegisterError",
-          message: err?.message || "Đăng ký không thành công.",
+          message: getErrorMessage(err, "Đăng ký không thành công."),
         },
       };
     }

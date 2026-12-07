@@ -1,5 +1,6 @@
 "use client";
 
+import { getErrorMessage } from "@/utils/errorMessage";
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -144,8 +145,8 @@ export default function CreateBookListingPage() {
 
       // Thành công: chuyển hướng về danh sách sách
       router.push("/books");
-    } catch (err: any) {
-      setErrorMsg(err.message || "Không thể đăng bài. Vui lòng kiểm tra lại thông tin.");
+    } catch (err: unknown) {
+      setErrorMsg(getErrorMessage(err, "Không thể đăng bài. Vui lòng kiểm tra lại thông tin."));
       setLoading(false);
     }
   };

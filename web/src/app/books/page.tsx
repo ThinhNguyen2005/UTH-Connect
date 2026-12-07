@@ -1,5 +1,6 @@
 "use client";
 
+import { getErrorMessage } from "@/utils/errorMessage";
 import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -100,8 +101,8 @@ export default function BookMarketPage() {
 
       if (fetchErr) throw fetchErr;
       setListings((data as BookListingItem[]) || []);
-    } catch (err: any) {
-      setError(err.message || "Không thể tải danh sách sách giáo trình. Vui lòng thử lại.");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Không thể tải danh sách sách giáo trình. Vui lòng thử lại."));
     } finally {
       setLoading(false);
     }
@@ -131,8 +132,8 @@ export default function BookMarketPage() {
       setListings((prev) =>
         prev.map((l) => (l.id === item.id ? { ...l, status: nextStatus } : l))
       );
-    } catch (err: any) {
-      alert("Không thể cập nhật trạng thái: " + (err.message || "Đã xảy ra lỗi"));
+    } catch (err: unknown) {
+      alert("Không thể cập nhật trạng thái: " + (getErrorMessage(err, "Đã xảy ra lỗi")));
     } finally {
       setTogglingId(null);
     }
@@ -162,8 +163,8 @@ export default function BookMarketPage() {
       if (delErr) throw delErr;
 
       setListings((prev) => prev.filter((l) => l.id !== item.id));
-    } catch (err: any) {
-      alert("Không thể xóa tin sách: " + (err.message || "Đã xảy ra lỗi"));
+    } catch (err: unknown) {
+      alert("Không thể xóa tin sách: " + (getErrorMessage(err, "Đã xảy ra lỗi")));
     } finally {
       setDeletingId(null);
     }
