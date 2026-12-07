@@ -1,0 +1,430 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { HomeData } from "@/types/home";
+import { emptyHomeData } from "@/utils/homeData";
+import Image from "next/image";
+import { useGetIdentity } from "@refinedev/core";
+import { PortalLayout } from "@/components/layout/PortalLayout";
+import { supabaseBrowserClient } from "@/utils/supabase-client";
+import {
+  Bell,
+  Calendar,
+  Home,
+  Plus,
+  ArrowRight,
+  Pin,
+  MapPin,
+  Building2,
+} from "lucide-react";
+import type { AppUserIdentity } from "@/providers/auth-provider";
+import { announcementsPath, canComposeAnnouncements } from "@/utils/announcement-access";
+import { canManageEvents, normalizeRole, ROLE_META } from "@/utils/roles";
+
+interface Props {
+  initialData: HomeData;
+  initialUserId: string | null;
+}
+
+export default function PortalHome({ initialData, initialUserId }: Props) {
+  const router = useRouter();
+  const [mounted, setMounted] = useState(false);
+  const { data: identity } = useGetIdentity<AppUserIdentity>();
+  const [sessionUserId, setSessionUserId] = useState(initialUserId);
+  const loading = sessionUserId !== initialUserId;
+  const user = !loading && identity?.id === sessionUserId ? identity : null;
+  const { stats, notifications, events, housing } = loading ? emptyHomeData() : initialData;
+
+  useEffect(() => {
+    setMounted(true);
+    if (typeof window !== "undefined") {
+      const searchParams = new URLSearchParams(window.location.search);
+      const code = searchParams.get("code");
+      if (code) {
+        window.location.href = `/auth/callback${window.location.search}`;
+        return;
+      }
+
+      if (window.location.hash) {
+        const hash = window.location.hash.substring(1);
+        const params = new URLSearchParams(hash);
+        const type = params.get("type");
+        const error = params.get("error");
+        const errorCode = params.get("error_code");
+
+        if (type === "recovery" || errorCode || error) {
+          window.location.href = `/reset-password${window.location.hash}`;
+        }
+      }
+    }
+  }, []);
+
+  const role = normalizeRole(user?.role);
+  const roleMeta = ROLE_META[role];
+  const canPublish = canComposeAnnouncements(user?.role);
+  const canCreateEvent = canManageEvents(role);
+
+  useEffect(() => {
+    const { data: { subscription } } = supabaseBrowserClient.auth.onAuthStateChange((_event, session) => {
+      const nextUserId = session?.user.id ?? null;
+      setSessionUserId(nextUserId);
+      if (nextUserId !== initialUserId) router.refresh();
+    });
+    return () => subscription.unsubscribe();
+  }, [initialUserId, router]);
+
+  return (
+    <PortalLayout>
+      {initialData.hasError && (
+        <div role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+          <p>Một phần dữ liệu chưa tải được. Vui lòng thử lại.</p>
+          <button type="button" onClick={() => router.refresh()} className="mt-2 underline">Thử lại</button>
+        </div>
+      )}
+      {/* Welcome & Quick Action Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+            Xin chào, {mounted && user?.name ? user.name : "UTH Connect"}
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Cổng thông tin và tiện ích sinh viên Trường ĐH Giao thông vận tải TP.HCM
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {mounted && canPublish && (
+            <Link
+              href={announcementsPath}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-900 text-white rounded-lg text-xs font-medium hover:bg-slate-800 transition active:scale-[0.98]"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Đăng thông báo</span>
+            </Link>
+          )}
+          {mounted && canCreateEvent && (
+            <Link
+              href="/admin/events"
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-900 text-white rounded-lg text-xs font-medium hover:bg-slate-800 transition active:scale-[0.98]"
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Quản lý Sự kiện BTC</span>
+            </Link>
+          )}
+          <Link
+            href="/housing/create"
+            className="inline-flex items-center gap-1.5 px-3 py-2 bg-white text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-medium shadow-subtle transition active:scale-[0.98]"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Đăng tin tìm trọ</span>
+          </Link>
+        </div>
+      </div>
+
+      {mounted && user && (
+        <div className="bg-white rounded-xl p-4 shadow-subtle mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${roleMeta.badgeClass}`}>
+                {roleMeta.label}
+              </span>
+              <span className="text-[11px] text-slate-400">Phạm vi quyền hạn hiện tại</span>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">{roleMeta.summary}</p>
+          </div>
+          {roleMeta.workspaceHref && roleMeta.workspaceLabel && (
+            <Link
+              href={roleMeta.workspaceHref}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-semibold shrink-0 transition active:scale-[0.98]"
+            >
+              <span>{roleMeta.workspaceLabel}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          )}
+        </div>
+      )}
+
+      {/* KPI Tonal Row (No borders, pure white cards on slate 50) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <div className="bg-white rounded-xl p-5 shadow-subtle flex items-center justify-between">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Thông báo trường
+            </div>
+            <div className="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums">
+              {loading ? (
+                <span className="inline-block h-7 w-10 rounded-md bg-[#F1F5F9] animate-pulse align-middle" />
+              ) : (
+                stats.notificationsCount
+              )}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">Mới cập nhật trong kỳ</div>
+          </div>
+          <Bell className="w-5 h-5 stroke-[1.5] text-slate-400" />
+        </div>
+
+        <div className="bg-white rounded-xl p-5 shadow-subtle flex items-center justify-between">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Sự kiện & Hoạt động
+            </div>
+            <div className="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums">
+              {loading ? (
+                <span className="inline-block h-7 w-10 rounded-md bg-[#F1F5F9] animate-pulse align-middle" />
+              ) : (
+                stats.eventsCount
+              )}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">Tích lũy Điểm rèn luyện</div>
+          </div>
+          <Calendar className="w-5 h-5 stroke-[1.5] text-slate-400" />
+        </div>
+
+        <div className="bg-white rounded-xl p-5 shadow-subtle flex items-center justify-between">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Phòng trọ & Ở ghép
+            </div>
+            <div className="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums">
+              {loading ? (
+                <span className="inline-block h-7 w-10 rounded-md bg-[#F1F5F9] animate-pulse align-middle" />
+              ) : (
+                stats.housingCount
+              )}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">Sinh viên đang tìm bạn</div>
+          </div>
+          <Home className="w-5 h-5 stroke-[1.5] text-slate-400" />
+        </div>
+      </div>
+
+      {/* Asymmetric Bento Layout: 2/3 Content Feed, 1/3 Quick Hub */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Left Column (2/3): Latest Announcements & Upcoming Events */}
+        <div className="lg:col-span-2 min-w-0 space-y-6">
+          {/* Notifications Card */}
+          <div className="bg-white rounded-xl p-6 shadow-subtle">
+            <div className="flex items-center justify-between mb-4">
+              <div className="text-sm font-bold text-slate-900 tracking-tight">
+                Thông báo mới nhất
+              </div>
+              <Link
+                href="/notifications"
+                className="text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1 transition"
+              >
+                <span>Xem tất cả</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="space-y-3">
+              {loading ? (
+                [1, 2, 3].map((k) => (
+                  <div
+                    key={k}
+                    className="p-3 rounded-lg bg-[#F8FAFC] space-y-2 animate-pulse"
+                  >
+                    <div className="h-3 w-28 rounded bg-slate-200/70" />
+                    <div className="h-3.5 w-3/4 rounded bg-slate-200/70" />
+                  </div>
+                ))
+              ) : notifications.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400">
+                  Chưa có thông báo nào.
+                </div>
+              ) : (
+                notifications.map((n) => (
+                  <Link
+                    key={n.id}
+                    href="/notifications"
+                    className="block p-3 rounded-lg hover:bg-[#F8FAFC] transition group"
+                  >
+                    <div className="flex items-center gap-2 mb-1">
+                      {n.is_pinned && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
+                          <Pin className="w-3 h-3 text-amber-600" />
+                          Ghim
+                        </span>
+                      )}
+                      <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
+                        {n.category || "GENERAL"}
+                      </span>
+                      <span className="text-[11px] text-slate-400 tabular-nums">
+                        {new Date(n.published_at).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
+                      </span>
+                    </div>
+                    <div className="text-xs font-semibold text-slate-800 group-hover:text-slate-900 line-clamp-1">
+                      {n.title}
+                    </div>
+                  </Link>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Upcoming Events Card */}
+          <div className="bg-white rounded-xl p-6 shadow-subtle">
+            <div className="flex items-center justify-between mb-4">
+              <div className="text-sm font-bold text-slate-900 tracking-tight">
+                Sự kiện sắp diễn ra
+              </div>
+              <Link
+                href="/events"
+                className="text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1 transition"
+              >
+                <span>Xem lịch</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="space-y-3">
+              {loading ? (
+                [1, 2].map((k) => (
+                  <div
+                    key={k}
+                    className="flex items-center gap-3 p-3 rounded-lg bg-[#F8FAFC] animate-pulse"
+                  >
+                    <div className="h-10 w-10 rounded-lg bg-slate-200/70 shrink-0" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-3.5 w-2/3 rounded bg-slate-200/70" />
+                      <div className="h-3 w-1/2 rounded bg-slate-200/70" />
+                    </div>
+                  </div>
+                ))
+              ) : events.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400">
+                  Chưa có sự kiện nào.
+                </div>
+              ) : (
+                events.map((e) => (
+                  <Link
+                    key={e.id}
+                    href={`/events/${e.id}`}
+                    className="flex items-center gap-3 p-3 rounded-lg hover:bg-[#F8FAFC] transition group"
+                  >
+                    {e.banner_url ? (
+                      <Image
+                        src={e.banner_url}
+                        alt={e.title}
+                        width={40}
+                        height={40}
+                        unoptimized
+                        className="h-10 w-10 rounded-lg object-cover shrink-0"
+                      />
+                    ) : (
+                      <div className="h-10 w-10 rounded-lg bg-slate-900 flex items-center justify-center shrink-0">
+                        <Calendar className="w-4 h-4 text-white/70 stroke-[1.5]" />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <div className="text-xs font-semibold text-slate-800 group-hover:text-slate-900 line-clamp-1">
+                          {e.title}
+                        </div>
+                        <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded shrink-0 tabular-nums">
+                          +{e.points || 0} ĐRL
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px] text-slate-400 min-w-0">
+                        <span className="shrink-0 tabular-nums">
+                          {new Date(e.start_at).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
+                        </span>
+                        <span className="shrink-0">·</span>
+                        <span className="flex items-center gap-1 truncate min-w-0">
+                          <MapPin className="w-3 h-3 shrink-0" />
+                          <span className="truncate">
+                            {e.campus} - {e.location}
+                          </span>
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column (1/3): Housing Feed & Campus Shortcuts */}
+        <div className="min-w-0 space-y-6">
+          {/* Housing Posts Widget */}
+          <div className="bg-white rounded-xl p-6 shadow-subtle">
+            <div className="flex items-center justify-between mb-4">
+              <div className="text-sm font-bold text-slate-900 tracking-tight">
+                Tìm trọ & Ở ghép
+              </div>
+              <Link
+                href="/housing"
+                className="text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1 transition"
+              >
+                <span>Tất cả</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="space-y-3">
+              {loading ? (
+                [1, 2, 3].map((k) => (
+                  <div
+                    key={k}
+                    className="p-3 rounded-lg bg-[#F8FAFC] space-y-2 animate-pulse"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="h-3 w-16 rounded bg-slate-200/70" />
+                      <div className="h-3 w-20 rounded bg-slate-200/70" />
+                    </div>
+                    <div className="h-3.5 w-4/5 rounded bg-slate-200/70" />
+                  </div>
+                ))
+              ) : housing.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400">
+                  Chưa có tin trọ nào.
+                </div>
+              ) : (
+                housing.map((h) => (
+                  <Link href={`/housing/${h.id}`} key={h.id} className="block p-3 rounded-lg bg-[#F8FAFC] hover:bg-slate-100">
+                    <div className="flex items-center justify-between text-[10px] text-slate-500 mb-1">
+                      <span className="font-semibold text-slate-700 uppercase">
+                        {h.campus ? h.campus.replace(/_/g, " ") : "UTH"}
+                      </span>
+                      <span className="font-bold text-emerald-700 tabular-nums">
+                        {new Intl.NumberFormat("vi-VN").format(h.monthly_rent_vnd || 0)} đ
+                      </span>
+                    </div>
+                    <div className="text-xs font-medium text-slate-800 line-clamp-1">
+                      {h.title}
+                    </div>
+                  </Link>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Campus Directory Card */}
+          <div className="bg-white rounded-xl p-6 shadow-subtle">
+            <div className="flex items-center gap-2 text-sm font-bold text-slate-900 mb-3">
+              <Building2 className="w-4 h-4 stroke-[1.5] text-slate-500" />
+              <span>Cơ sở Đào tạo UTH</span>
+            </div>
+            <div className="space-y-2 text-xs text-slate-600">
+              <div className="p-2.5 rounded-lg bg-[#F8FAFC]">
+                <div className="font-semibold text-slate-800">Cơ sở 1 (Trụ sở chính)</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Số 2 Võ Oanh, P. Thạnh Mỹ Tây</div>
+              </div>
+              <div className="p-2.5 rounded-lg bg-[#F8FAFC]">
+                <div className="font-semibold text-slate-800">Cơ sở 2 (Thực hành & KTX)</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Số 10 đường số 12, P. An Khánh</div>
+              </div>
+              <div className="p-2.5 rounded-lg bg-[#F8FAFC]">
+                <div className="font-semibold text-slate-800">Cơ sở 3 (Khuôn viên mới)</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Số 70 Tô Ký, P. Trung Mỹ Tây (Q.12 cũ)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </PortalLayout>
+  );
+}
