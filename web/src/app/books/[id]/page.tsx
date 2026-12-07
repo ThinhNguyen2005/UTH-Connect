@@ -7,12 +7,12 @@ import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { getBookImageUrl, deleteBookImage } from "@/utils/bookImages";
+import { extractPhoneForTel, resolveBookZaloUrl } from "@/utils/zaloUrl";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import type { BookListingItem } from "../page";
 import {
   ArrowLeft,
   BookOpen,
-  User,
   Phone,
   MessageCircle,
   Copy,
@@ -21,10 +21,8 @@ import {
   Trash2,
   Edit3,
   Calendar,
-  AlertTriangle,
   Loader2,
   X,
-  ExternalLink,
 } from "lucide-react";
 
 const CONDITION_MAP: Record<string, { label: string; badgeClass: string; desc: string }> = {
@@ -109,6 +107,17 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
   useEffect(() => {
     loadBook();
   }, [loadBook]);
+
+  useEffect(() => {
+    if (!isEditOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsEditOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isEditOpen]);
 
   const isOwner = user?.id && book?.owner_user_id === user.id;
   const imageUrl = getBookImageUrl(book?.image_path);
@@ -251,9 +260,9 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
     }
   };
 
-  // Trích xuất số điện thoại sạch để gọi hoặc nhắn Zalo
-  const cleanPhone = book?.contact?.replace(/[^0-9]/g, "") || "";
-  const isPhoneValid = cleanPhone.length >= 10 && cleanPhone.length <= 11;
+  // Trích xuất SĐT an toàn cho tel: và URL chuẩn hóa cho Zalo
+  const telPhone = extractPhoneForTel(book?.contact);
+  const zaloUrl = resolveBookZaloUrl(book?.contact);
 
   return (
     <PortalLayout>
@@ -263,25 +272,25 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
           href="/books"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 transition"
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
+          <ArrowLeft className="w-3.5 h-3.5 stroke-[1.5]" />
           <span>Quay lại Chợ sách giáo trình</span>
         </Link>
 
         {/* Loading State */}
         {loading && (
-          <div className="bg-white rounded-xl p-12 text-center shadow-subtle space-y-3">
-            <Loader2 className="w-6 h-6 animate-spin mx-auto text-slate-400" />
+          <div role="status" className="bg-white rounded-xl p-12 text-center shadow-subtle space-y-3">
+            <Loader2 className="w-6 h-6 animate-spin mx-auto text-slate-400 stroke-[1.5]" aria-hidden="true" />
             <p className="text-xs text-slate-500 font-medium">Đang tải thông tin sách...</p>
           </div>
         )}
 
         {/* Error State */}
         {!loading && error && (
-          <div className="bg-white rounded-xl p-10 text-center shadow-subtle space-y-3">
+          <div role="alert" className="bg-white rounded-xl p-10 text-center shadow-subtle space-y-3">
             <h2 className="text-base font-bold text-slate-900">{error}</h2>
             <Link
               href="/books"
-              className="inline-block px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold"
+              className="inline-block px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold transition active:scale-[0.98]"
             >
               Về trang Chợ sách
             </Link>
@@ -295,7 +304,6 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
             {isOwner && (
               <div className="bg-blue-50/70 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
                 <div className="flex items-center gap-2 text-blue-900 font-semibold">
-                  <span className="w-2 h-2 rounded-full bg-[#0F5FC2]" />
                   <span>Bạn là người đăng bài viết này.</span>
                   {book.status === "SOLD" ? (
                     <span className="px-2 py-0.5 rounded bg-red-100 text-red-700 font-bold uppercase text-[10px]">
@@ -310,26 +318,30 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
 
                 <div className="flex items-center gap-2">
                   <button
+                    type="button"
                     onClick={handleToggleStatus}
                     disabled={actionBusy}
-                    className="px-3 py-1.5 bg-white shadow-subtle hover:bg-slate-100 text-slate-800 rounded-lg font-semibold transition active:scale-[0.98]"
+                    className="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-800 rounded-lg font-semibold transition active:scale-[0.98]"
                   >
                     {book.status === "SOLD" ? "Mở lại (Còn sách)" : "Đánh dấu Đã bán"}
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => setIsEditOpen(true)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 bg-white shadow-subtle hover:bg-slate-100 text-slate-800 rounded-lg font-semibold transition"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-800 rounded-lg font-semibold transition active:scale-[0.98]"
                   >
-                    <Edit3 className="w-3.5 h-3.5" />
+                    <Edit3 className="w-3.5 h-3.5 stroke-[1.5]" />
                     <span>Sửa tin</span>
                   </button>
 
                   <button
+                    type="button"
                     onClick={handleDelete}
                     disabled={actionBusy}
                     title="Xóa bài đăng"
-                    className="p-1.5 bg-white shadow-subtle hover:bg-red-50 text-slate-500 hover:text-red-600 rounded-lg transition"
+                    aria-label="Xóa bài đăng"
+                    className="p-1.5 bg-white hover:bg-red-50 text-slate-500 hover:text-red-600 rounded-lg transition active:scale-[0.98]"
                   >
                     <Trash2 className="w-4 h-4 stroke-[1.5]" />
                   </button>
@@ -351,14 +363,14 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
                     />
                   ) : (
                     <div className="flex flex-col items-center justify-center text-slate-400 gap-2">
-                      <BookOpen className="w-12 h-12 stroke-[1.2]" />
+                      <BookOpen className="w-12 h-12 stroke-[1.5]" />
                       <span className="text-xs font-medium">Người bán chưa đính kèm ảnh</span>
                     </div>
                   )}
 
                   {book.status === "SOLD" && (
                     <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center">
-                      <span className="px-4 py-1.5 bg-red-600 text-white rounded text-sm font-bold uppercase tracking-wider shadow">
+                      <span className="px-4 py-1.5 bg-red-600 text-white rounded text-sm font-bold uppercase tracking-wider">
                         Đã giao dịch xong
                       </span>
                     </div>
@@ -423,7 +435,7 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
 
                   {/* Description */}
                   {book.description && (
-                    <div className="pt-3 border-t border-slate-100">
+                    <div className="bg-[#F8FAFC] rounded-lg p-3.5">
                       <h3 className="text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
                         Mô tả chi tiết từ người bán
                       </h3>
@@ -433,8 +445,8 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
                     </div>
                   )}
 
-                  <div className="pt-2 text-[11px] text-slate-400 flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5" />
+                  <div className="pt-2 text-[11px] text-slate-400 flex items-center gap-1.5 tabular-nums">
+                    <Calendar className="w-3.5 h-3.5 stroke-[1.5]" />
                     <span>
                       Đăng ngày {new Date(book.created_at).toLocaleDateString("vi-VN")}
                     </span>
@@ -452,13 +464,13 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
                         {book.seller_name}
                       </div>
                       {book.profiles?.student_id && (
-                        <div className="text-xs text-slate-500">
+                        <div className="text-xs text-slate-500 tabular-nums">
                           MSSV: {book.profiles.student_id}
                         </div>
                       )}
                     </div>
 
-                    <div className="w-10 h-10 rounded-full bg-[#F1F5F9] text-slate-700 flex items-center justify-center font-bold text-sm">
+                    <div className="w-10 h-10 rounded-lg bg-[#F1F5F9] text-slate-700 flex items-center justify-center font-bold text-sm">
                       {book.seller_name.charAt(0).toUpperCase()}
                     </div>
                   </div>
@@ -468,7 +480,7 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
                     <div className="text-xs font-medium text-slate-500">
                       Số điện thoại / Zalo:
                     </div>
-                    <div className="text-sm font-bold text-slate-900 tracking-wide font-mono">
+                    <div className="text-sm font-bold text-slate-900 tracking-wide font-mono tabular-nums break-all">
                       {book.contact}
                     </div>
                   </div>
@@ -476,25 +488,25 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
                   {/* Quick Action Buttons for Buyer */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     {/* Call Button */}
-                    {isPhoneValid && (
+                    {telPhone && (
                       <a
-                        href={`tel:${cleanPhone}`}
+                        href={`tel:${telPhone}`}
                         className="inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold transition active:scale-[0.98]"
                       >
-                        <Phone className="w-3.5 h-3.5" />
+                        <Phone className="w-3.5 h-3.5 stroke-[1.5]" />
                         <span>Gọi điện</span>
                       </a>
                     )}
 
                     {/* Zalo Button */}
-                    {isPhoneValid && (
+                    {zaloUrl && (
                       <a
-                        href={`https://zalo.me/${cleanPhone}`}
+                        href={zaloUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-[#0F5FC2] hover:bg-[#0c4ea3] text-white rounded-lg text-xs font-semibold transition active:scale-[0.98]"
                       >
-                        <MessageCircle className="w-3.5 h-3.5" />
+                        <MessageCircle className="w-3.5 h-3.5 stroke-[1.5]" />
                         <span>Mở Zalo</span>
                       </a>
                     )}
@@ -507,21 +519,21 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
                     >
                       {copied ? (
                         <>
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          <Check className="w-3.5 h-3.5 text-emerald-600 stroke-[1.5]" />
                           <span className="text-emerald-700">Đã sao chép</span>
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>Sao chép SĐT</span>
+                          <Copy className="w-3.5 h-3.5 stroke-[1.5]" />
+                          <span>Sao chép liên hệ</span>
                         </>
                       )}
                     </button>
                   </div>
 
                   {/* Safe Trading Notice for UTH Students */}
-                  <div className="pt-2 border-t border-slate-100 flex items-start gap-2 text-[11px] text-slate-500 leading-relaxed">
-                    <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <div className="bg-[#F8FAFC] rounded-lg p-3 flex items-start gap-2 text-[11px] text-slate-500 leading-relaxed">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5 stroke-[1.5]" />
                     <span>
                       <strong>Mẹo an toàn:</strong> Nên hẹn gặp nhận sách trực tiếp tại sảnh các cơ sở
                       UTH (CS1 Võ Oanh, CS2 Thủ Đức, CS3 Tô Ký) và kiểm tra kỹ sách trước khi thanh toán.
@@ -535,17 +547,24 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
 
         {/* Modal Chỉnh Sửa Dành Cho Người Đăng (Owner Edit Modal) */}
         {isEditOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-            <div className="bg-white rounded-2xl p-6 shadow-2xl max-w-lg w-full space-y-4 max-h-[90vh] overflow-y-auto">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <h3 className="text-sm font-bold text-slate-900">
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-book-modal-title"
+          >
+            <div className="bg-white rounded-xl p-6 shadow-ambient max-w-lg w-full space-y-4 max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between pb-2">
+                <h3 id="edit-book-modal-title" className="text-sm font-bold text-slate-900">
                   Chỉnh sửa thông tin sách
                 </h3>
                 <button
+                  type="button"
                   onClick={() => setIsEditOpen(false)}
-                  className="text-slate-400 hover:text-slate-600 p-1"
+                  aria-label="Đóng hộp thoại"
+                  className="text-slate-400 hover:text-slate-600 p-1 rounded-lg transition active:scale-[0.98]"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-4 h-4 stroke-[1.5]" />
                 </button>
               </div>
 
@@ -592,7 +611,7 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
                     <select
                       value={editDealType}
                       onChange={(e) => setEditDealType(e.target.value as any)}
-                      className="w-full px-3 py-2 bg-[#F1F5F9] rounded-lg text-slate-900 focus:outline-none"
+                      className="w-full px-3 py-2 bg-[#F1F5F9] rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F5FC2]"
                     >
                       <option value="SALE">Bán lại</option>
                       <option value="EXCHANGE">Trao đổi sách</option>
@@ -606,7 +625,7 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
                     <select
                       value={editCondition}
                       onChange={(e) => setEditCondition(e.target.value as any)}
-                      className="w-full px-3 py-2 bg-[#F1F5F9] rounded-lg text-slate-900 focus:outline-none"
+                      className="w-full px-3 py-2 bg-[#F1F5F9] rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F5FC2]"
                     >
                       <option value="GOOD">Còn tốt</option>
                       <option value="NEW">Mới 100%</option>
@@ -641,7 +660,7 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
                     required
                     value={editContact}
                     onChange={(e) => setEditContact(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#F1F5F9] rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F5FC2]"
+                    className="w-full px-3 py-2 bg-[#F1F5F9] rounded-lg text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0F5FC2]"
                   />
                 </div>
 
@@ -658,18 +677,18 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
                   />
                 </div>
 
-                <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+                <div className="pt-3 flex items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setIsEditOpen(false)}
-                    className="px-3 py-1.5 bg-[#F1F5F9] hover:bg-slate-200 text-slate-700 rounded-lg font-semibold transition"
+                    className="px-3 py-1.5 bg-[#F1F5F9] hover:bg-slate-200 text-slate-700 rounded-lg font-semibold transition active:scale-[0.98]"
                   >
                     Hủy
                   </button>
                   <button
                     type="submit"
                     disabled={editSaving}
-                    className="px-4 py-1.5 bg-[#0F5FC2] hover:bg-[#0c4ea3] text-white rounded-lg font-semibold transition shadow-subtle active:scale-[0.98]"
+                    className="px-4 py-1.5 bg-[#0F5FC2] hover:bg-[#0c4ea3] text-white rounded-lg font-semibold transition active:scale-[0.98]"
                   >
                     {editSaving ? "Đang lưu..." : "Lưu thay đổi"}
                   </button>
