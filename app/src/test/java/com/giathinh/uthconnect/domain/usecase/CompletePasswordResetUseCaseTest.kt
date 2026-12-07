@@ -51,7 +51,7 @@ class CompletePasswordResetUseCaseTest {
         val result = useCase("student@ut.edu.vn", "123456", "StrongPassword123!", "DifferentPassword123!")
         assertTrue(result is CompletePasswordResetOutcome.InvalidForm)
         val form = result as CompletePasswordResetOutcome.InvalidForm
-        assertEquals("Mật khẩu xác nhận không khớp", form.confirmError)
+        assertEquals(PasswordResetFormError.Mismatch, form.error)
     }
 
     @Test
@@ -75,7 +75,7 @@ class CompletePasswordResetUseCaseTest {
             "StrongPassword123!",
             "StrongPassword123!",
         )
-        assertTrue(result is CompletePasswordResetOutcome.Failure)
+        assertEquals(CompletePasswordResetOutcome.InvalidOtp, result)
         assertTrue(!called)
     }
 
@@ -100,5 +100,52 @@ class CompletePasswordResetUseCaseTest {
         val result = useCase("student@ut.edu.vn", "", "StrongPassword123!", "StrongPassword123!", "valid-token")
         assertEquals(CompletePasswordResetOutcome.Success, result)
         assertEquals("valid-token", recordedToken)
+    }
+
+    @Test
+    fun `map GoTrue v2 403 otp_expired thanh TokenExpired`() = runBlocking {
+        val repo = createAuthRepo { _, _, _ ->
+            Result.failure(
+                com.giathinh.uthconnect.data.repository.SupabaseHttpException(
+                    status = 403,
+                    message = "Forbidden",
+                    errorCode = "otp_expired",
+                ),
+            )
+        }
+        val useCase = CompletePasswordResetUseCase(repo)
+        val result = useCase("student@ut.edu.vn", "123456", "StrongPassword123!", "StrongPassword123!")
+        assertEquals(CompletePasswordResetOutcome.TokenExpired, result)
+    }
+
+    @Test
+    fun `map HTTP 403 khong co error_code thanh TokenExpired`() = runBlocking {
+        val repo = createAuthRepo { _, _, _ ->
+            Result.failure(
+                com.giathinh.uthconnect.data.repository.SupabaseHttpException(
+                    status = 403,
+                    message = "Supabase HTTP 403",
+                ),
+            )
+        }
+        val useCase = CompletePasswordResetUseCase(repo)
+        val result = useCase("student@ut.edu.vn", "123456", "StrongPassword123!", "StrongPassword123!")
+        assertEquals(CompletePasswordResetOutcome.TokenExpired, result)
+    }
+
+    @Test
+    fun `chap nhan OTP khoi phuc 8 chu so va tu choi OTP hon 8 chu so`() = runBlocking {
+        var recordedOtp = ""
+        val repo = createAuthRepo { _, otp, _ ->
+            recordedOtp = otp
+            Result.success(Unit)
+        }
+        val useCase = CompletePasswordResetUseCase(repo)
+        val ok = useCase("student@ut.edu.vn", "22077280", "StrongPassword123!", "StrongPassword123!")
+        assertEquals(CompletePasswordResetOutcome.Success, ok)
+        assertEquals("22077280", recordedOtp)
+
+        val tooLong = useCase("student@ut.edu.vn", "123456789", "StrongPassword123!", "StrongPassword123!")
+        assertEquals(CompletePasswordResetOutcome.InvalidOtp, tooLong)
     }
 }

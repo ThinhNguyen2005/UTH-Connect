@@ -29,6 +29,7 @@ sealed interface AuthAction {
     /** Next-step flow actions for cognitive load reduction & first-time setup */
     data object ContinueIdentifier : AuthAction
     data class SelectStep(val step: AuthScreenStep) : AuthAction
+    data class NewStudentIdChanged(val value: String) : AuthAction
     data class NewStudentNameChanged(val value: String) : AuthAction
     data class NewStudentFacultyChanged(val value: String) : AuthAction
     data class ConfirmPasswordChanged(val value: String) : AuthAction
@@ -48,6 +49,8 @@ sealed interface AuthAction {
     data object SubmitResetPassword : AuthAction
 
     /** Email confirmation actions */
+    data class VerifyOtpChanged(val value: String) : AuthAction
+    data object SubmitVerifyEmailOtp : AuthAction
     data object ResendVerificationEmail : AuthAction
 
     /** Handles deep link intent uri from verification or password reset email */

@@ -65,4 +65,111 @@ class SignInUseCaseTest {
         val result = SignInUseCase(auth, session)("gmail.com", "", false)
         assertEquals(SignInResult.InvalidForm(LoginFieldError.InvalidIdentifier, LoginFieldError.Required), result)
     }
+
+    @Test fun `verifyEmailOtp bat buoc 6 chu so va tao session khi du MSSV`() = runBlocking {
+        val otpSession = object : SessionRepository {
+            private val current = MutableStateFlow(StudentSession(isRestoring = false))
+            override val session: StateFlow<StudentSession> = current
+            override suspend fun restore() = Unit
+            override suspend fun start(profile: StudentProfile, remember: Boolean) {
+                current.value = StudentSession(isRestoring = false, profile = profile, remembered = remember)
+            }
+            override suspend fun verifyEmailOtp(email: String, otp: String) = Result.success(
+                com.giathinh.uthconnect.domain.repository.EmailOtpVerificationResult.Authenticated(student),
+            )
+            override suspend fun updateProfile(profile: StudentProfile) = Unit
+            override suspend fun enableBiometric(studentId: String) = Unit
+            override suspend fun disableBiometric() = Unit
+            override suspend fun signOut() = Unit
+        }
+        val useCase = SignInUseCase(auth, otpSession)
+        assertEquals(VerifyEmailOtpOutcome.InvalidOtp, useCase.verifyEmailOtp("demo@ut.edu.vn", "123", true))
+        val ok = useCase.verifyEmailOtp("demo@ut.edu.vn", "123456", true)
+        assertTrue(ok is VerifyEmailOtpOutcome.Authenticated)
+        assertEquals("2023040123", otpSession.session.value.profile?.studentId)
+    }
+
+    @Test fun `verifyEmailOtp chap nhan OTP 8 chu so va tu choi ngoai khoang 6-8 chu so`() = runBlocking {
+        var capturedOtp = ""
+        val otpSession = object : SessionRepository {
+            private val current = MutableStateFlow(StudentSession(isRestoring = false))
+            override val session: StateFlow<StudentSession> = current
+            override suspend fun restore() = Unit
+            override suspend fun start(profile: StudentProfile, remember: Boolean) {
+                current.value = StudentSession(isRestoring = false, profile = profile, remembered = remember)
+            }
+            override suspend fun verifyEmailOtp(
+                email: String,
+                otp: String,
+            ): Result<
+                com.giathinh.uthconnect.domain.repository.EmailOtpVerificationResult,
+                > {
+                capturedOtp = otp
+                return Result.success(
+                    com.giathinh.uthconnect.domain.repository.EmailOtpVerificationResult.Authenticated(student),
+                )
+            }
+            override suspend fun updateProfile(profile: StudentProfile) = Unit
+            override suspend fun enableBiometric(studentId: String) = Unit
+            override suspend fun disableBiometric() = Unit
+            override suspend fun signOut() = Unit
+        }
+        val useCase = SignInUseCase(auth, otpSession)
+        assertEquals(VerifyEmailOtpOutcome.InvalidOtp, useCase.verifyEmailOtp("demo@ut.edu.vn", "12345", true))
+        assertEquals(VerifyEmailOtpOutcome.InvalidOtp, useCase.verifyEmailOtp("demo@ut.edu.vn", "123456789", true))
+        val ok = useCase.verifyEmailOtp("demo@ut.edu.vn", "22077280", true)
+        assertTrue(ok is VerifyEmailOtpOutcome.Authenticated)
+        assertEquals("22077280", capturedOtp)
+    }
+
+    @Test fun `verifyEmailOtp map 403 otp_expired thanh InvalidOtp va 429 thanh RateLimited`() = runBlocking {
+        fun sessionFailingWith(error: Throwable) = object : SessionRepository {
+            private val current = MutableStateFlow(StudentSession(isRestoring = false))
+            override val session: StateFlow<StudentSession> = current
+            override suspend fun restore() = Unit
+            override suspend fun start(profile: StudentProfile, remember: Boolean) = Unit
+            override suspend fun verifyEmailOtp(email: String, otp: String) = Result.failure<
+                com.giathinh.uthconnect.domain.repository.EmailOtpVerificationResult,
+                >(error)
+            override suspend fun updateProfile(profile: StudentProfile) = Unit
+            override suspend fun enableBiometric(studentId: String) = Unit
+            override suspend fun disableBiometric() = Unit
+            override suspend fun signOut() = Unit
+        }
+
+        val otpExpired = SignInUseCase(
+            auth,
+            sessionFailingWith(
+                com.giathinh.uthconnect.data.repository.SupabaseHttpException(
+                    status = 403,
+                    message = "Forbidden",
+                    errorCode = "otp_expired",
+                ),
+            ),
+        ).verifyEmailOtp("demo@ut.edu.vn", "123456", true)
+        assertEquals(VerifyEmailOtpOutcome.InvalidOtp, otpExpired)
+
+        val forbiddenOnly = SignInUseCase(
+            auth,
+            sessionFailingWith(
+                com.giathinh.uthconnect.data.repository.SupabaseHttpException(
+                    status = 403,
+                    message = "Supabase HTTP 403",
+                ),
+            ),
+        ).verifyEmailOtp("demo@ut.edu.vn", "123456", true)
+        assertEquals(VerifyEmailOtpOutcome.InvalidOtp, forbiddenOnly)
+
+        val rateLimited = SignInUseCase(
+            auth,
+            sessionFailingWith(
+                com.giathinh.uthconnect.data.repository.SupabaseHttpException(
+                    status = 429,
+                    message = "For security purposes, you can only request this after 45 seconds.",
+                    errorCode = "over_email_send_rate_limit",
+                ),
+            ),
+        ).verifyEmailOtp("demo@ut.edu.vn", "123456", true)
+        assertEquals(VerifyEmailOtpOutcome.RateLimited, rateLimited)
+    }
 }

@@ -2,10 +2,13 @@ package com.giathinh.uthconnect.data.repository
 
 import android.content.Context
 import android.util.Log
+import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.data.push.FcmTokenRegistrar
 import com.giathinh.uthconnect.data.push.PushNotificationCoordinator
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.repository.AuthRepository
+import com.giathinh.uthconnect.domain.repository.EmailOtpVerificationResult
 import com.giathinh.uthconnect.domain.repository.SessionFailure
 import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.StudentSession
@@ -32,6 +35,7 @@ class PreferencesSessionRepository @Inject constructor(
     private val secureStore: SecureSessionStore,
     private val fcmTokenRegistrar: FcmTokenRegistrar,
     private val pushNotificationCoordinator: PushNotificationCoordinator,
+    private val analytics: AnalyticsTracker,
 ) : SessionRepository {
     private val prefs = context.getSharedPreferences("uth_auth_demo", Context.MODE_PRIVATE)
     private val mutex = Mutex()
@@ -47,24 +51,32 @@ class PreferencesSessionRepository @Inject constructor(
         mutex.withLock {
             if (restored) return
             restored = true
+            analytics.setRole(null)
             try {
-                val hasSession = client.restoreSavedSession()
-                val candidateProfile = if (hasSession) supabaseAuth.currentVerifiedProfile() else null
-                _session.value = StudentSession(
-                    isRestoring = false,
-                    profile = candidateProfile,
-                    remembered = hasSession,
-                )
-                if (candidateProfile != null) {
-                    pushNotificationCoordinator.sessionStarted(client.userIdOrNull)
-                    fcmTokenRegistrar.registerForSignedInUser()
+                AppErrorReporter.runReporting(
+                    tag = TAG,
+                    operation = "restore",
+                    onFailure = {
+                        restored = false // Allow retry after connectivity/timeout failures.
+                        _session.value = StudentSession(isRestoring = false, failure = SessionFailure.RestoreFailed)
+                    },
+                ) {
+                    val hasSession = client.restoreSavedSession()
+                    val candidateProfile = if (hasSession) supabaseAuth.currentVerifiedProfile() else null
+                    _session.value = StudentSession(
+                        isRestoring = false,
+                        profile = candidateProfile,
+                        remembered = hasSession,
+                    )
+                    analytics.setRole(candidateProfile?.role)
+                    if (candidateProfile != null) {
+                        pushNotificationCoordinator.sessionStarted(client.userIdOrNull)
+                        fcmTokenRegistrar.registerForSignedInUser()
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 restored = false
                 throw cancelled
-            } catch (_: Exception) {
-                restored = false // Allow retry after connectivity/timeout failures.
-                _session.value = StudentSession(isRestoring = false, failure = SessionFailure.RestoreFailed)
             }
         }
     }
@@ -78,15 +90,39 @@ class PreferencesSessionRepository @Inject constructor(
                 profile = profile,
                 remembered = remember,
             )
+            analytics.setRole(profile.role)
             pushNotificationCoordinator.sessionStarted(client.userIdOrNull)
             fcmTokenRegistrar.registerForSignedInUser()
         }
     }
 
+    override suspend fun completePendingSession(remember: Boolean): Result<StudentProfile> = suspendResult {
+        mutex.withLock {
+            val profile = supabaseAuth.currentVerifiedProfile()
+            client.setRememberSession(remember)
+            check(prefs.edit().remove(KEY_ID).remove(KEY_BIO_ID).commit()) { "Cannot clear old preferences" }
+            _session.value = StudentSession(
+                isRestoring = false,
+                profile = profile,
+                remembered = remember,
+            )
+            analytics.setRole(profile.role)
+            pushNotificationCoordinator.sessionStarted(client.userIdOrNull)
+            fcmTokenRegistrar.registerForSignedInUser()
+            profile
+        }
+    }
+
+    override suspend fun verifyEmailOtp(
+        email: String,
+        otp: String,
+    ): Result<EmailOtpVerificationResult> = supabaseAuth.verifyEmailOtp(email, otp)
+
     override suspend fun updateProfile(profile: StudentProfile) {
         mutex.withLock {
             check(_session.value.profile?.studentId == profile.studentId) { "No active session" }
             _session.value = _session.value.copy(profile = profile)
+            analytics.setRole(profile.role)
         }
     }
 
@@ -112,6 +148,7 @@ class PreferencesSessionRepository @Inject constructor(
     @Suppress("TooGenericExceptionCaught")
     override suspend fun signOut() {
         mutex.withLock {
+            analytics.setRole(null)
             pushNotificationCoordinator.signOutStarted()
             // Device cleanup is best effort. Local credentials must still be revoked when
             // the network is unavailable; a later login reclaims the installation row.

@@ -39,6 +39,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthSectionHeader
+import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -224,12 +225,14 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
-                        text = uiState.developer,
+                        text = stringResource(R.string.settings_team_value),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
+
+            Spacer(Modifier.height(LocalUthBottomBarPadding.current))
         }
     }
 }

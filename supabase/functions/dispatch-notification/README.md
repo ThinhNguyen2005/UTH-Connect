@@ -6,7 +6,7 @@ Android FCM tokens now and stores a `WEB` platform value for later web clients.
 
 ## Deploy
 
-1. Apply all migrations, in order:
+1. Ensure these notification migrations are applied, in order:
    - `supabase/migrations/20261108000000_push_notification_inbox.sql`
    - `supabase/migrations/20261114000000_notification_push_cursor.sql`
    - `supabase/migrations/20261114010000_sync_housing_and_notifications_contract.sql`
@@ -23,6 +23,14 @@ Android FCM tokens now and stores a `WEB` platform value for later web clients.
    - `supabase/migrations/20261123000000_transactional_notification_dispatch_outbox.sql`
    - `supabase/migrations/20261124000000_notification_push_delivery_progress.sql`
    - `supabase/migrations/20261125000000_notification_push_retry_device.sql`
+   - `supabase/migrations/20261126000000_user_notifications_hub_rls.sql`
+   - `supabase/migrations/20261128000000_personal_notification_hub_count_and_read_sync.sql`
+   - `supabase/migrations/20261128140913_user_notification_dismissals.sql`
+   - `supabase/migrations/20261129190049_personal_notification_hub_contract.sql`
+   - `supabase/migrations/20261201084354_notification_hub_unread_badge_alignment.sql`
+   - `supabase/migrations/20261201084355_notification_hub_campus_read_state.sql`
+   - `supabase/migrations/20261205084755_notification_badge_realtime_and_webhook.sql`
+   - `supabase/migrations/20261205101505_notification_source_targets.sql`
 2. Deploy the function with `supabase functions deploy dispatch-notification`.
 3. Store these values in Supabase Vault before the first scheduler run. While either value is missing, the scheduler logs a warning and skips the run:
    - `SUPABASE_FUNCTIONS_URL`: `https://<project-ref>.supabase.co/functions/v1`
@@ -35,7 +43,8 @@ Android FCM tokens now and stores a `WEB` platform value for later web clients.
    - `FCM_SERVICE_ACCOUNT_JSON` (the Firebase service-account JSON; never commit it)
 5. In Supabase Database Webhooks, create HTTP `POST` webhooks to
    `https://<project-ref>.supabase.co/functions/v1/dispatch-notification` with the
-   header `x-webhook-secret: <same WEBHOOK_SHARED_SECRET>`:
+   header `x-webhook-secret: <same WEBHOOK_SHARED_SECRET>` and a 25-second timeout.
+   Reuse existing dispatch webhooks if present.
    - `public.events`: `INSERT` and `UPDATE` (sends only when an event first becomes `PUBLISHED`)
    - `public.notifications`: `INSERT` and `UPDATE` (sends published academic/system notices; an update only notifies when it publishes a previously scheduled row)
    - `public.housing_posts`: `INSERT` and `UPDATE` (sends new listings when they become `OPEN`)
@@ -75,6 +84,10 @@ events and non-open housing posts, writes an idempotent per-user inbox item, and
 pending rows before delivery so duplicate webhook invocations do not normally duplicate
 pushes. Users must have a verified profile to receive broadcast messages; a targeted
 school notification is sent only to its `recipient_id`.
+
+Housing moderation notices link to the author's post. An event reminder can link
+to its event by setting `notifications.type` to `EVENT_REMINDER` and setting
+`notifications.target_id` to the event ID.
 
 ## Android setup and verification
 

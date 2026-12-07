@@ -1,16 +1,24 @@
 package com.giathinh.uthconnect.data.repository
 
+import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.repository.AuthRepository
 import com.giathinh.uthconnect.domain.repository.DomainRestrictionException
+import com.giathinh.uthconnect.domain.repository.EmailAlreadyRegisteredException
+import com.giathinh.uthconnect.domain.repository.EmailNotConfirmedException
+import com.giathinh.uthconnect.domain.repository.EmailOtpVerificationResult
 import com.giathinh.uthconnect.domain.repository.SignUpResult
 import com.giathinh.uthconnect.domain.repository.StudentContactRepository
 import com.giathinh.uthconnect.domain.repository.StudentVerificationRequiredException
 import com.giathinh.uthconnect.domain.repository.VerificationRequestResult
 import com.giathinh.uthconnect.domain.repository.VerificationStatus
+import com.giathinh.uthconnect.domain.validation.LoginValidator
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -18,12 +26,49 @@ import kotlinx.serialization.json.put
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal fun passwordRecoveryRedirect(origin: String = BuildConfig.WEB_BASE_URL): String {
+    val baseUrl = origin.trimEnd('/')
+    return "$baseUrl/auth/callback?next=/reset-password"
+}
+
+internal fun emailVerificationRedirect(origin: String = BuildConfig.WEB_BASE_URL): String {
+    val baseUrl = origin.trimEnd('/')
+    return "$baseUrl/auth/callback"
+}
+
+internal data class ParsedSignUpResponse(
+    val hasSession: Boolean,
+    val needsEmailConfirmation: Boolean,
+)
+
+/**
+ * GoTrue `/auth/v1/signup` returns user fields either under `response["user"]` (when a session
+ * is issued) or directly at the JSON root (when email confirmation is required or GoTrue returns
+ * an obfuscated duplicate user with `identities: []`).
+ */
+internal fun parseSignUpResponse(response: JsonObject, email: String): ParsedSignUpResponse {
+    val hasSession = (response["access_token"] as? JsonPrimitive)?.contentOrNull?.isNotBlank() == true
+    val userObj = (response["user"] as? JsonObject)
+        ?: response.takeIf { it.containsKey("id") || it.containsKey("identities") }
+    val identities = userObj?.get("identities") as? JsonArray
+    if (identities != null && identities.isEmpty()) {
+        throw EmailAlreadyRegisteredException(email)
+    }
+    val confirmedAt = (userObj?.get("email_confirmed_at") as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+        ?: (userObj?.get("confirmed_at") as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+    return ParsedSignUpResponse(
+        hasSession = hasSession,
+        needsEmailConfirmation = !hasSession && confirmedAt.isNullOrBlank(),
+    )
+}
+
 @Singleton
 class SupabaseAuthRepository @Inject constructor(
     private val client: SupabaseRestClient,
     private val google: SupabaseGoogleExchange,
 ) : AuthRepository,
     StudentContactRepository {
+    private val validator = LoginValidator()
 
     override suspend fun authenticate(identifier: String, password: String): Result<StudentProfile?> = suspendResult {
         val trimmed = identifier.trim()
@@ -38,7 +83,8 @@ class SupabaseAuthRepository @Inject constructor(
         try {
             client.signIn(email, password)
         } catch (e: SupabaseHttpException) {
-            if (e.status == 400 || e.status == 401) return@suspendResult null
+            if (e.isEmailNotConfirmed()) throw EmailNotConfirmedException(email)
+            if (e.status == HTTP_BAD_REQUEST || e.status == HTTP_UNAUTHORIZED) return@suspendResult null
             throw e
         }
 
@@ -80,12 +126,11 @@ class SupabaseAuthRepository @Inject constructor(
         google.exchange(idToken, rawNonce)
         val row = ownProfileRow()
         val email = row?.string("email").orEmpty()
-        val isUtEmail = email.endsWith("@ut.edu.vn", ignoreCase = true) || email.endsWith("@uth.edu.vn", ignoreCase = true)
-        if (!isUtEmail) {
+        if (!validator.isUniversityEmail(email)) {
             client.signOut()
             throw DomainRestrictionException(email)
         }
-        // If not verified yet, preserve active session so student can submit student ID verification request
+        // If not verified yet, preserve active session so student can enter MSSV and activate immediately
         if (row == null || !row.bool("student_id_verified") || row.string("student_id").isNullOrBlank()) {
             val displayName = row?.string("display_name").orEmpty()
             throw StudentVerificationRequiredException(email = email, displayName = displayName)
@@ -103,13 +148,20 @@ class SupabaseAuthRepository @Inject constructor(
         password: String,
         displayName: String,
         faculty: String,
+        studentId: String?,
     ): Result<SignUpResult> = suspendResult {
         try {
-            val response = client.signUp(email, password, displayName, faculty)
-            val hasSession = response.containsKey("access_token")
-            val userObj = response["user"]?.jsonObject
-            val confirmedAt = userObj?.get("confirmed_at")?.jsonPrimitive?.content
-            val needsConfirmation = !hasSession && confirmedAt.isNullOrBlank()
+            val response = client.signUp(
+                email = email,
+                password = password,
+                displayName = displayName,
+                faculty = faculty,
+                redirectTo = emailVerificationRedirect(),
+                studentId = studentId,
+            )
+            val parsed = parseSignUpResponse(response, email)
+            val hasSession = parsed.hasSession
+            val needsConfirmation = parsed.needsEmailConfirmation
 
             if (hasSession) {
                 try {
@@ -137,10 +189,30 @@ class SupabaseAuthRepository @Inject constructor(
         }
     }
 
+    suspend fun verifyEmailOtp(
+        email: String,
+        otp: String,
+    ): Result<EmailOtpVerificationResult> = suspendResult {
+        client.verifySignupOtp(email, otp)
+        val row = ownProfileRow()
+        val isVerified = row != null &&
+            row.bool("student_id_verified") &&
+            !row.string("student_id").isNullOrBlank()
+        if (isVerified) {
+            val profile = row.toDomainProfile().also { CrashIdentity.set(client.userId, it.role.name) }
+            EmailOtpVerificationResult.Authenticated(profile)
+        } else {
+            EmailOtpVerificationResult.VerificationRequired(
+                email = row?.string("email").orEmpty().ifBlank { email },
+                displayName = row?.string("display_name").orEmpty(),
+            )
+        }
+    }
+
     override suspend fun sendPasswordReset(email: String): Result<Unit> = suspendResult {
         client.recoverPassword(
             email = email,
-            redirectTo = "https://uth-connect-web-git-main-nguyenthinhk52005-5982.vercel.app/reset-password",
+            redirectTo = passwordRecoveryRedirect(),
         )
     }
 
@@ -163,7 +235,12 @@ class SupabaseAuthRepository @Inject constructor(
             buildJsonObject { put("p_student_id", studentId) },
         ).jsonObject
         val reqId = response["request_id"]?.jsonPrimitive?.content.orEmpty()
-        VerificationRequestResult(requestId = reqId, status = VerificationStatus.PENDING)
+        val status = when (response["status"]?.jsonPrimitive?.content) {
+            "APPROVED" -> VerificationStatus.APPROVED
+            "REJECTED" -> VerificationStatus.REJECTED
+            else -> VerificationStatus.PENDING
+        }
+        VerificationRequestResult(requestId = reqId, status = status)
     }
 
     override suspend fun checkVerificationStatus(): Result<VerificationStatus?> = suspendResult {
@@ -212,4 +289,17 @@ class SupabaseAuthRepository @Inject constructor(
     }
 
     override suspend fun signOut() = client.signOut()
+
+    private fun SupabaseHttpException.isEmailNotConfirmed(): Boolean {
+        if (status != HTTP_BAD_REQUEST) return false
+        val msg = message.orEmpty()
+        return errorCode.equals("email_not_confirmed", ignoreCase = true) ||
+            msg.contains("email_not_confirmed", ignoreCase = true) ||
+            msg.contains("Email not confirmed", ignoreCase = true)
+    }
+
+    private companion object {
+        const val HTTP_BAD_REQUEST = 400
+        const val HTTP_UNAUTHORIZED = 401
+    }
 }

@@ -3,12 +3,17 @@ package com.giathinh.uthconnect.presentation.auth
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -16,6 +21,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.util.Consumer
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.giathinh.uthconnect.BuildConfig
@@ -39,12 +45,24 @@ fun AuthRoute(
     val snackbars = remember { SnackbarHostState() }
     val activity = findAuthActivity(context)
 
-    LaunchedEffect(activity?.intent) {
+    LaunchedEffect(activity, viewModel) {
         val uri = activity?.intent?.data
         if (uri != null) {
             viewModel.onAction(AuthAction.HandleDeepLink(uri.toString()))
             activity.intent?.data = null
         }
+    }
+
+    DisposableEffect(activity, viewModel) {
+        val component = activity as? ComponentActivity
+        val listener = Consumer<Intent> { intent ->
+            intent.data?.let { uri ->
+                viewModel.onAction(AuthAction.HandleDeepLink(uri.toString()))
+                intent.data = null
+            }
+        }
+        component?.addOnNewIntentListener(listener)
+        onDispose { component?.removeOnNewIntentListener(listener) }
     }
 
     LaunchedEffect(viewModel, context) {
@@ -53,7 +71,7 @@ fun AuthRoute(
                 AuthEvent.InvalidCredentials ->
                     snackbars.showSnackbar(context.getString(R.string.auth_invalid_credentials))
 
-                is AuthEvent.GeneralMessage -> snackbars.showSnackbar(event.message)
+                is AuthEvent.GeneralMessage -> snackbars.showSnackbar(context.getString(event.message.labelRes))
 
                 // Locale áp ở MainActivity.attachBaseContext → phải dựng lại activity,
                 // không có thông điệp snackbar cho event này.
@@ -84,7 +102,13 @@ fun AuthRoute(
                 },
                 modifier = Modifier.fillMaxSize(),
             )
-            SnackbarHost(hostState = snackbars, modifier = Modifier.align(Alignment.BottomCenter))
+            SnackbarHost(
+                hostState = snackbars,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .imePadding(),
+            )
         }
 
         else -> signedInContent()

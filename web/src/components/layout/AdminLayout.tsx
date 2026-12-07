@@ -11,20 +11,35 @@ import {
   Home,
   BookOpen,
   Bell,
+  Calendar,
   FileSpreadsheet,
+  Wrench,
   LogOut,
   ExternalLink,
   Lock,
 } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { AdminGuard } from "@/components/auth/AdminGuard";
+import { announcementsPath } from "@/utils/announcement-access";
+import { normalizeRole, ROLE_META } from "@/utils/roles";
 
-export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({
+export const AdminLayout: React.FC<{
+  children: React.ReactNode;
+  allowAnnouncementStaff?: boolean;
+  allowEventOrganizer?: boolean;
+}> = ({
   children,
+  allowAnnouncementStaff = false,
+  allowEventOrganizer = false,
 }) => {
   const pathname = usePathname();
+  const cleanPath = (pathname ?? "").replace(/\/+$/, "") || "/";
   const { data: user } = useGetIdentity<AppUserIdentity>();
   const { mutate: logout } = useLogout();
+  const role = normalizeRole(user?.role);
+  const isAdmin = role === "admin";
+  const isOrganizer = role === "organizer";
+  const roleMeta = ROLE_META[role];
 
   const navItems = [
     {
@@ -43,14 +58,24 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({
       icon: Home,
     },
     {
+      name: "Quản lý Sự kiện",
+      href: "/admin/events",
+      icon: Calendar,
+    },
+    {
       name: "Quản lý Chợ sách",
       href: "/admin/books",
       icon: BookOpen,
     },
     {
       name: "Soạn thảo Thông báo",
-      href: "/admin/announcements",
+      href: announcementsPath,
       icon: Bell,
+    },
+    {
+      name: "Báo cáo sự cố",
+      href: "/admin/incidents",
+      icon: Wrench,
     },
     {
       name: "Xuất Báo cáo & Thống kê",
@@ -60,7 +85,10 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({
   ];
 
   return (
-    <AdminGuard>
+    <AdminGuard
+      allowAnnouncementStaff={allowAnnouncementStaff}
+      allowEventOrganizer={allowEventOrganizer}
+    >
       <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans">
         {/* Top Header */}
         <header className="sticky top-0 z-30 h-14 bg-white px-6 flex items-center justify-between shadow-subtle">
@@ -68,12 +96,20 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
               <span className="text-xs font-bold tracking-wider uppercase text-slate-900">
-                UTH Admin Console
+                {isAdmin
+                  ? "UTH Admin Console"
+                  : isOrganizer
+                  ? "UTH Organizer Desk"
+                  : "UTH Lecturer Desk"}
               </span>
             </div>
             <span className="text-slate-300">/</span>
             <span className="text-xs text-slate-500 font-medium">
-              Quản trị Toàn quyền
+              {isAdmin
+                ? "Quản trị Toàn quyền"
+                : isOrganizer
+                ? "Sự kiện & Điểm danh QR"
+                : "Phát hành Thông báo"}
             </span>
           </div>
 
@@ -92,10 +128,11 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({
               <span className="text-xs font-semibold text-slate-800">
                 {user?.email}
               </span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-red-50 text-red-700">
-                Admin
+              <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${roleMeta.badgeClass}`}>
+                {roleMeta.shortLabel}
               </span>
               <button
+                type="button"
                 onClick={() => logout()}
                 title="Đăng xuất"
                 className="p-1.5 text-slate-400 hover:text-slate-700 rounded-md transition"
@@ -112,11 +149,22 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({
           <aside className="w-60 bg-white p-4 shrink-0 flex flex-col justify-between shadow-subtle">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-3 py-2 mb-1">
-                Quản Trị Hệ Thống
+                {isAdmin
+                  ? "Quản trị hệ thống"
+                  : isOrganizer
+                  ? "Ban tổ chức"
+                  : "Giảng viên"}
               </div>
               <nav className="space-y-1">
-                {navItems.map((item) => {
-                  const isActive = pathname === item.href;
+                {navItems
+                  .filter((item) => {
+                    if (isAdmin) return true;
+                    if (isOrganizer) return item.href === "/admin/events";
+                    if (role === "lecturer") return item.href === announcementsPath;
+                    return false;
+                  })
+                  .map((item) => {
+                  const isActive = cleanPath === item.href;
                   const Icon = item.icon;
                   return (
                     <Link

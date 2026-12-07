@@ -7,6 +7,7 @@ import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { Bell, Plus, Pin, Calendar, Search } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
+import { announcementsPath, canComposeAnnouncements } from "@/utils/announcement-access";
 
 export default function NotificationsListPage() {
   const { data: user } = useGetIdentity<AppUserIdentity>();
@@ -15,8 +16,7 @@ export default function NotificationsListPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
   const [searchTerm, setSearchTerm] = useState("");
 
-  const role = user?.role || "student";
-  const canPublish = role === "admin" || role === "lecturer" || role === "organizer";
+  const canPublish = canComposeAnnouncements(user?.role);
 
   const categories = [
     { label: "Tất cả", value: "ALL" },
@@ -35,6 +35,8 @@ export default function NotificationsListPage() {
       let query = supabaseBrowserClient
         .from("notifications")
         .select("*")
+        .is("user_id", null)
+        .is("recipient_id", null)
         .order("is_pinned", { ascending: false })
         .order("published_at", { ascending: false });
 
@@ -77,7 +79,7 @@ export default function NotificationsListPage() {
 
         {canPublish && (
           <Link
-            href="/notifications/create"
+            href={announcementsPath}
             className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition active:scale-[0.98]"
           >
             <Plus className="w-3.5 h-3.5" />

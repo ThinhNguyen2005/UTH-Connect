@@ -37,6 +37,7 @@ import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthSectionHeader
+import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -153,7 +154,7 @@ fun UtilitiesScreen(
 
         if (uiState.isLoading && uiState.modules.isEmpty()) UthContentSkeleton()
 
-        Spacer(Modifier.height(UthDimens.Spacing.Xl))
+        Spacer(Modifier.height(UthDimens.Spacing.Xl + LocalUthBottomBarPadding.current))
     }
 }
 
@@ -282,30 +283,36 @@ private sealed interface UtilityTileTarget {
 @DrawableRes
 private fun UtilityModuleId.iconRes(): Int = when (this) {
     UtilityModuleId.EVENTS -> R.drawable.ic_utilities_events
+    UtilityModuleId.PUBLISH_ANNOUNCEMENT -> R.drawable.ic_notification
     UtilityModuleId.TIMETABLE -> R.drawable.ic_utilities_timetable
     UtilityModuleId.LOST_FOUND -> R.drawable.ic_utilities_lost_found
     UtilityModuleId.BOOKS -> R.drawable.ic_utilities_books
     UtilityModuleId.HOUSING -> R.drawable.ic_utilities_housing
+    UtilityModuleId.INCIDENTS -> R.drawable.ic_utilities_incidents
     UtilityModuleId.RIDE_SHARE -> R.drawable.ic_utilities_rideshare
 }
 
 @StringRes
 private fun UtilityModuleId.titleRes(): Int = when (this) {
     UtilityModuleId.EVENTS -> R.string.module_events_title
+    UtilityModuleId.PUBLISH_ANNOUNCEMENT -> R.string.module_publish_announcement_title
     UtilityModuleId.TIMETABLE -> R.string.module_timetable_title
     UtilityModuleId.LOST_FOUND -> R.string.module_lost_found_title
     UtilityModuleId.BOOKS -> R.string.module_books_title
     UtilityModuleId.HOUSING -> R.string.module_housing_title
+    UtilityModuleId.INCIDENTS -> R.string.module_incidents_title
     UtilityModuleId.RIDE_SHARE -> R.string.module_rideshare_title
 }
 
 @StringRes
 private fun UtilityModuleId.descRes(): Int = when (this) {
     UtilityModuleId.EVENTS -> R.string.module_events_desc
+    UtilityModuleId.PUBLISH_ANNOUNCEMENT -> R.string.module_publish_announcement_desc
     UtilityModuleId.TIMETABLE -> R.string.module_timetable_desc
     UtilityModuleId.LOST_FOUND -> R.string.module_lost_found_desc
     UtilityModuleId.BOOKS -> R.string.module_books_desc
     UtilityModuleId.HOUSING -> R.string.module_housing_desc
+    UtilityModuleId.INCIDENTS -> R.string.module_incidents_desc
     UtilityModuleId.RIDE_SHARE -> R.string.module_rideshare_desc
 }
 

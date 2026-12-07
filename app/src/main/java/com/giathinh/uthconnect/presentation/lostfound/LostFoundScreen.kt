@@ -1,30 +1,39 @@
+@file:Suppress("TooManyFunctions") // Screen composables + 11 state/theme/fontScale @Preview functions
+
 package com.giathinh.uthconnect.presentation.lostfound
 
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
@@ -34,12 +43,18 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,40 +65,47 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
+import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
+import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.ItemCategory
 import com.giathinh.uthconnect.domain.model.ListingKind
 import com.giathinh.uthconnect.domain.model.LostFoundListing
-import kotlinx.coroutines.launch
+
+private const val RESOLVED_CONTENT_ALPHA = 0.6f
+private const val FILTER_KEY_ONLY_MINE = "toggle_only_mine"
+private const val FILTER_KEY_HIDE_RESOLVED = "toggle_hide_resolved"
+private const val FILTER_KEY_DIVIDER = "filter_group_divider"
 
 /**
  * Main screen for the Lost & Found feature following UTH Design System and accessibility standards.
@@ -97,7 +119,6 @@ fun LostFoundScreen(
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
-    val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     var detailListingId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -113,16 +134,19 @@ fun LostFoundScreen(
         }
     }
 
-    val phoneCopiedText = stringResource(R.string.lostfound_phone_copied)
     val copyPhone: (String) -> Unit = { phone ->
         copyPhoneToClipboard(context, phone)
-        coroutineScope.launch { snackbarHostState.showSnackbar(phoneCopiedText) }
     }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.navigationBarsPadding(),
+            )
+        },
         topBar = {
             UthBrandTopBar(
                 title = stringResource(R.string.lostfound_title),
@@ -132,6 +156,7 @@ fun LostFoundScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { onAction(LostFoundAction.OpenReportDialog) },
+                modifier = Modifier.navigationBarsPadding(),
                 icon = { Icon(imageVector = Icons.Filled.Add, contentDescription = null) },
                 text = {
                     Text(
@@ -211,8 +236,8 @@ private fun LostFoundTopControls(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = UthDimens.Spacing.Sm),
-        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+            .padding(top = UthDimens.Spacing.Xs),
+        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
     ) {
         LostFoundSearchBar(
             query = uiState.searchQuery,
@@ -233,57 +258,99 @@ private fun LostFoundTopControls(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = UthDimens.Spacing.Lg),
             horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             if (uiState.currentUserId != null) {
-                item {
-                    FilterChip(
+                item(key = FILTER_KEY_ONLY_MINE) {
+                    LostFoundFilterChip(
+                        label = stringResource(R.string.lostfound_filter_only_mine),
                         selected = uiState.onlyMine,
                         onClick = { onAction(LostFoundAction.SetOnlyMine(!uiState.onlyMine)) },
-                        leadingIcon = if (uiState.onlyMine) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(UthDimens.Size.IconCompact),
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        label = { Text(stringResource(R.string.lostfound_filter_only_mine)) },
                     )
                 }
             }
 
-            item {
-                FilterChip(
+            item(key = FILTER_KEY_HIDE_RESOLVED) {
+                LostFoundFilterChip(
+                    label = stringResource(R.string.lostfound_filter_hide_resolved),
                     selected = !uiState.showResolved,
                     onClick = { onAction(LostFoundAction.SetShowResolved(!uiState.showResolved)) },
-                    leadingIcon = if (!uiState.showResolved) {
-                        {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(UthDimens.Size.IconCompact),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    label = { Text(stringResource(R.string.lostfound_filter_hide_resolved)) },
                 )
             }
 
-            items(ItemCategory.entries) { category ->
-                val selected = uiState.selectedCategory == category
-                FilterChip(
-                    selected = selected,
+            item(key = FILTER_KEY_DIVIDER) {
+                VerticalDivider(
+                    modifier = Modifier.height(UthDimens.Size.Badge),
+                    thickness = UthDimens.Size.Stroke,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+            }
+
+            items(
+                items = ItemCategory.entries,
+                key = { it.name },
+            ) { category ->
+                LostFoundFilterChip(
+                    label = stringResource(category.labelRes()),
+                    selected = uiState.selectedCategory == category,
                     onClick = { onAction(LostFoundAction.SelectCategory(category)) },
-                    label = { Text(stringResource(category.labelRes())) },
                 )
             }
         }
     }
+}
+
+@Composable
+private fun LostFoundFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Giữ tương phản WCAG AA trên cả Light (5.46:1) và Dark (8.49:1 với onPrimaryContainer).
+    val selectedContentColor = if (UthTheme.extendedColors.isLight) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    }
+
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        shape = MaterialTheme.shapes.small,
+        leadingIcon = if (selected) {
+            {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(UthDimens.Size.IconCompact),
+                )
+            }
+        } else {
+            null
+        },
+        label = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = selectedContentColor,
+            selectedLeadingIconColor = selectedContentColor,
+            labelColor = UthTheme.extendedColors.textSecondary,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = MaterialTheme.colorScheme.outline,
+            borderWidth = UthDimens.Size.Stroke,
+        ),
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -297,10 +364,15 @@ private fun LostFoundBody(
 ) {
     if (uiState.isLoading && uiState.listings.isEmpty()) {
         UthContentSkeleton(
-            modifier = modifier.fillMaxSize(),
+            modifier = modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
         )
         return
     }
+
+    val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomClearance = UthDimens.Size.FabBottomClearance + navBarBottomPadding
 
     PullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
@@ -315,7 +387,10 @@ private fun LostFoundBody(
                     icon = Icons.Filled.Warning,
                     actionLabel = stringResource(R.string.common_retry),
                     onAction = { onAction(LostFoundAction.Retry) },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = bottomClearance),
                 )
             }
 
@@ -345,7 +420,10 @@ private fun LostFoundBody(
                     body = emptyBody,
                     actionLabel = emptyActionLabel,
                     onAction = emptyOnAction,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = bottomClearance),
                 )
             }
 
@@ -356,7 +434,7 @@ private fun LostFoundBody(
                         start = UthDimens.Spacing.Lg,
                         end = UthDimens.Spacing.Lg,
                         top = UthDimens.Spacing.Sm,
-                        bottom = UthDimens.Size.FabBottomClearance,
+                        bottom = bottomClearance,
                     ),
                     verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
                 ) {
@@ -420,7 +498,7 @@ private fun LostFoundSearchBar(
             null
         },
         singleLine = true,
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.small,
         modifier = modifier.fillMaxWidth(),
     )
 }
@@ -433,6 +511,11 @@ private fun KindSegmentedRow(
     onSelectKind: (ListingKind) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val unselectedTabContentColor = if (UthTheme.extendedColors.isLight) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
     val tabs = listOf(
         ListingKind.LOST to stringResource(R.string.lostfound_tab_lost, lostCount),
         ListingKind.FOUND to stringResource(R.string.lostfound_tab_found, foundCount),
@@ -441,29 +524,28 @@ private fun KindSegmentedRow(
         modifier = modifier
             .fillMaxWidth()
             .selectableGroup(),
-        shape = UthDimens.Radius.PillShape,
+        shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(UthDimens.Size.Stroke, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(IntrinsicSize.Min)
                 .padding(UthDimens.Spacing.Xs),
             horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
         ) {
             tabs.forEach { (kind, label) ->
                 val selected = selectedKind == kind
                 Surface(
+                    selected = selected,
+                    onClick = { onSelectKind(kind) },
                     modifier = Modifier
                         .weight(1f)
+                        .fillMaxHeight()
                         .heightIn(min = UthDimens.Size.SegmentedControlHeight)
-                        .clip(UthDimens.Radius.PillShape)
-                        .selectable(
-                            selected = selected,
-                            onClick = { onSelectKind(kind) },
-                            role = Role.Tab,
-                        ),
-                    shape = UthDimens.Radius.PillShape,
+                        .semantics { role = Role.Tab },
+                    shape = MaterialTheme.shapes.small,
                     color = if (selected) {
                         MaterialTheme.colorScheme.surface
                     } else {
@@ -475,7 +557,7 @@ private fun KindSegmentedRow(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.padding(
                             horizontal = UthDimens.Spacing.Sm,
-                            vertical = UthDimens.Spacing.Sm,
+                            vertical = UthDimens.Spacing.Xs,
                         ),
                     ) {
                         Text(
@@ -485,9 +567,10 @@ private fun KindSegmentedRow(
                             color = if (selected) {
                                 MaterialTheme.colorScheme.primary
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                                unselectedTabContentColor
                             },
-                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -508,132 +591,228 @@ private fun LostFoundItemCard(
     onDeleteClick: () -> Unit,
     onCallClick: () -> Unit,
 ) {
+    val showContact = shouldShowContactAction(isOwner, listing.isResolved, listing.contactPhone)
+    val hasActions = isOwner || showContact
+    val imageModifier = if (listing.isResolved) {
+        Modifier.alpha(RESOLVED_CONTENT_ALPHA)
+    } else {
+        Modifier
+    }
+
     UthCard(onClick = onOpenDetail) {
         Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
-            ItemCardHeader(listing = listing)
+            ItemCardHeader(
+                listing = listing,
+                isOwner = isOwner,
+                isDeleting = isDeleting,
+                onEditClick = onEditClick,
+                onDeleteClick = onDeleteClick,
+            )
 
-            if (listing.imageUrl.isTrustedLostFoundImageUrl()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(UthDimens.Layout.CoverAspectRatio)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                ) {
-                    AsyncImage(
-                        model = listing.imageUrl,
+            Column(
+                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+            ) {
+                if (listing.imageUrl.isTrustedLostFoundImageUrl()) {
+                    LostFoundListingImage(
+                        imageUrl = listing.imageUrl.orEmpty(),
                         contentDescription = listing.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = imageModifier,
+                    )
+                }
+
+                Text(
+                    text = listing.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                if (listing.description.isNotBlank()) {
+                    Text(
+                        text = listing.description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.semantics(mergeDescendants = true) {},
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.LocationOn,
+                        contentDescription = null,
+                        modifier = Modifier.size(UthDimens.Size.IconCompact),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(modifier = Modifier.width(UthDimens.Spacing.Xs))
+                    Text(
+                        text = listing.location,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                if (listing.contactName.isNotBlank()) {
+                    Text(
+                        text = stringResource(R.string.lostfound_poster_prefix, listing.contactName),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
 
-            Text(
-                text = listing.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (hasActions) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    thickness = UthDimens.Size.Stroke,
+                )
 
-            if (listing.description.isNotBlank()) {
-                Text(
-                    text = listing.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                ItemCardActions(
+                    listing = listing,
+                    isOwner = isOwner,
+                    isDeleting = isDeleting,
+                    showContact = showContact,
+                    onToggleResolve = onToggleResolve,
+                    onCallClick = onCallClick,
                 )
             }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.semantics(mergeDescendants = true) {},
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.LocationOn,
-                    contentDescription = null,
-                    modifier = Modifier.size(UthDimens.Size.IconCompact),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(modifier = Modifier.width(UthDimens.Spacing.Xs))
-                Text(
-                    text = listing.location,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            if (listing.contactName.isNotBlank()) {
-                Text(
-                    text = stringResource(R.string.lostfound_poster_prefix, listing.contactName),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            ItemCardActions(
-                listing = listing,
-                isOwner = isOwner,
-                isDeleting = isDeleting,
-                onToggleResolve = onToggleResolve,
-                onEditClick = onEditClick,
-                onDeleteClick = onDeleteClick,
-                onCallClick = onCallClick,
-            )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ItemCardHeader(listing: LostFoundListing) {
+private fun ItemCardHeader(
+    listing: LostFoundListing,
+    isOwner: Boolean,
+    isDeleting: Boolean,
+    onEditClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+) {
+    var menuExpanded by remember(listing.id) { mutableStateOf(false) }
+    val isLargeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        FlowRow(
             horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+            itemVerticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.weight(1f),
         ) {
+            val badgeSpec = listing.kind.statusBadgeSpec()
             UthStatusBadge(
-                text = stringResource(
-                    if (listing.kind == ListingKind.LOST) {
-                        R.string.lostfound_badge_lost
-                    } else {
-                        R.string.lostfound_badge_found
-                    },
-                ),
-                tone = if (listing.kind == ListingKind.LOST) BadgeTone.Danger else BadgeTone.Info,
-                icon = null,
+                text = stringResource(badgeSpec.labelRes),
+                tone = badgeSpec.tone,
+                icon = badgeSpec.icon,
             )
             if (listing.isResolved) {
                 UthStatusBadge(
-                    text = stringResource(
-                        if (listing.kind == ListingKind.LOST) {
-                            R.string.lostfound_status_resolved_lost
-                        } else {
-                            R.string.lostfound_status_resolved_found
-                        },
-                    ),
+                    text = stringResource(badgeSpec.resolvedLabelRes),
                     tone = BadgeTone.Success,
                     icon = Icons.Filled.CheckCircle,
                 )
             }
+            if (listing.category != ItemCategory.ALL) {
+                UthStatusBadge(
+                    text = stringResource(listing.category.labelRes()),
+                    tone = BadgeTone.Neutral,
+                    icon = null,
+                )
+            }
+            if (isLargeText) {
+                Text(
+                    text = listing.date,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
-        Spacer(modifier = Modifier.width(UthDimens.Spacing.Sm))
-        Text(
-            text = listing.date,
-            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+
+        if (!isLargeText || isOwner) {
+            Spacer(modifier = Modifier.width(UthDimens.Spacing.Sm))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!isLargeText) {
+                    Text(
+                        text = listing.date,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                if (isOwner) {
+                    Box {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            enabled = !isDeleting,
+                            modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = stringResource(R.string.lostfound_action_more_options),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.lostfound_action_edit)) },
+                                enabled = !isDeleting,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Edit,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onEditClick()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.lostfound_action_delete),
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                enabled = !isDeleting,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDeleteClick()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -642,23 +821,49 @@ private fun ItemCardActions(
     listing: LostFoundListing,
     isOwner: Boolean,
     isDeleting: Boolean,
+    showContact: Boolean,
     onToggleResolve: () -> Unit,
-    onEditClick: () -> Unit,
-    onDeleteClick: () -> Unit,
     onCallClick: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs)) {
-        if (isOwner) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+    val actionPadding = PaddingValues(
+        horizontal = UthDimens.Spacing.Md,
+        vertical = UthDimens.Spacing.Sm,
+    )
+
+    when {
+        isOwner -> {
+            val toggleLabel = stringResource(resolveToggleActionLabelRes(listing.kind, listing.isResolved))
+            if (listing.isResolved) {
+                FilledTonalButton(
+                    onClick = onToggleResolve,
+                    enabled = !isDeleting,
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = actionPadding,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = UthDimens.Size.ButtonHeight),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(UthDimens.Size.IconCompact),
+                    )
+                    Spacer(modifier = Modifier.width(UthDimens.Spacing.Xs))
+                    Text(
+                        text = toggleLabel,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
                 OutlinedButton(
                     onClick = onToggleResolve,
                     enabled = !isDeleting,
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = actionPadding,
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .heightIn(min = UthDimens.Size.ButtonHeight),
                 ) {
                     Icon(
@@ -668,57 +873,22 @@ private fun ItemCardActions(
                     )
                     Spacer(modifier = Modifier.width(UthDimens.Spacing.Xs))
                     Text(
-                        text = stringResource(
-                            if (listing.kind == ListingKind.LOST) {
-                                R.string.lostfound_action_mark_lost
-                            } else {
-                                R.string.lostfound_action_mark_found
-                            },
-                        ),
-                        maxLines = 1,
+                        text = toggleLabel,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                IconButton(
-                    onClick = onEditClick,
-                    enabled = !isDeleting,
-                    modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Edit,
-                        contentDescription = stringResource(R.string.lostfound_action_edit),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                IconButton(
-                    onClick = onDeleteClick,
-                    enabled = !isDeleting,
-                    modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Delete,
-                        contentDescription = stringResource(R.string.lostfound_action_delete),
-                        tint = MaterialTheme.colorScheme.error,
                     )
                 }
             }
         }
 
-        if (!listing.isResolved && listing.contactPhone.isNotBlank()) {
-            Button(
+        showContact -> {
+            UthPrimaryButton(
+                text = stringResource(R.string.lostfound_call_contact),
                 onClick = onCallClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = UthDimens.Size.ButtonHeight),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Call,
-                    contentDescription = null,
-                    modifier = Modifier.size(UthDimens.Size.IconInline),
-                )
-                Spacer(modifier = Modifier.width(UthDimens.Spacing.Sm))
-                Text(stringResource(R.string.lostfound_call_contact))
-            }
+                leadingIcon = Icons.Filled.Call,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -728,28 +898,228 @@ private fun copyPhoneToClipboard(context: Context, phone: String) {
     clipboard.setPrimaryClip(ClipData.newPlainText("phone", phone))
 }
 
+private val PreviewListings = listOf(
+    LostFoundListing(
+        id = "1",
+        title = "Thẻ sinh viên UTH",
+        description = "Rơi gần khu vực thư viện CS1 vào buổi sáng, có bọc nhựa trong suốt.",
+        kind = ListingKind.LOST,
+        category = ItemCategory.STUDENT_CARD,
+        location = "Thư viện CS1",
+        date = "26/11/2026",
+        contactName = "Nguyễn Văn A",
+        contactPhone = "0912345678",
+        userId = "owner-1",
+    ),
+    LostFoundListing(
+        id = "2",
+        title = "Ví da đen kèm thẻ gửi xe",
+        description = "Đã tìm lại được tại phòng công tác sinh viên cơ sở Bình Thạnh.",
+        kind = ListingKind.LOST,
+        category = ItemCategory.WALLET_PAPERS,
+        location = "Phòng CTSV CS1",
+        date = "25/11/2026",
+        contactName = "Nguyễn Văn A",
+        contactPhone = "0912345678",
+        isResolved = true,
+        userId = "owner-1",
+    ),
+    LostFoundListing(
+        id = "3",
+        title = "Tai nghe Bluetooth màu trắng",
+        description = "Nhặt được tại giảng đường B204 sau tiết 3.",
+        kind = ListingKind.FOUND,
+        category = ItemCategory.ELECTRONICS,
+        location = "Phòng B204 CS1",
+        date = "27/11/2026",
+        contactName = "Trần Thị B",
+        contactPhone = "0987654321",
+        userId = "other-user",
+    ),
+    LostFoundListing(
+        id = "4",
+        title = "Bình giữ nhiệt inox xanh đậm",
+        description = "Đã trao trả lại cho chủ nhân tại quầy bảo vệ cổng chính.",
+        kind = ListingKind.FOUND,
+        category = ItemCategory.PERSONAL_ITEMS,
+        location = "Cổng chính CS1",
+        date = "26/11/2026",
+        contactName = "Lê Văn C",
+        contactPhone = "0909111222",
+        isResolved = true,
+        userId = "other-user",
+    ),
+)
+
 @Suppress("UnusedPrivateMember")
-@Preview(showBackground = true)
+@Preview(name = "Owner - Light", showBackground = true)
 @Composable
-private fun LostFoundScreenPreview() {
-    UthPreview {
+private fun LostFoundScreenOwnerLightPreview() {
+    UthPreview(darkTheme = false) {
         LostFoundScreen(
             uiState = LostFoundUiState(
                 currentUserId = "owner-1",
-                listings = listOf(
-                    LostFoundListing(
-                        id = "1",
-                        title = "Thẻ sinh viên UTH",
-                        description = "Rơi gần khu vực thư viện CS1 vào buổi sáng",
-                        kind = ListingKind.LOST,
-                        category = ItemCategory.STUDENT_CARD,
-                        location = "Thư viện CS1",
-                        date = "26/11/2026",
-                        contactName = "Nguyễn Văn A",
-                        contactPhone = "0912345678",
-                        userId = "owner-1",
-                    ),
-                ),
+                listings = PreviewListings,
+            ),
+            onAction = {},
+            onNavigateBack = {},
+            onCallClick = {},
+        )
+    }
+}
+
+@Suppress("UnusedPrivateMember")
+@Preview(name = "Owner - Dark", showBackground = true)
+@Composable
+private fun LostFoundScreenOwnerDarkPreview() {
+    UthPreview(darkTheme = true) {
+        LostFoundScreen(
+            uiState = LostFoundUiState(
+                currentUserId = "owner-1",
+                listings = PreviewListings,
+            ),
+            onAction = {},
+            onNavigateBack = {},
+            onCallClick = {},
+        )
+    }
+}
+
+@Suppress("UnusedPrivateMember")
+@Preview(name = "Guest - Light", showBackground = true)
+@Composable
+private fun LostFoundScreenGuestLightPreview() {
+    UthPreview(darkTheme = false) {
+        LostFoundScreen(
+            uiState = LostFoundUiState(
+                currentUserId = "guest-user",
+                selectedKind = ListingKind.FOUND,
+                listings = PreviewListings,
+            ),
+            onAction = {},
+            onNavigateBack = {},
+            onCallClick = {},
+        )
+    }
+}
+
+@Suppress("UnusedPrivateMember")
+@Preview(name = "Guest - Dark", showBackground = true)
+@Composable
+private fun LostFoundScreenGuestDarkPreview() {
+    UthPreview(darkTheme = true) {
+        LostFoundScreen(
+            uiState = LostFoundUiState(
+                currentUserId = "guest-user",
+                selectedKind = ListingKind.FOUND,
+                listings = PreviewListings,
+            ),
+            onAction = {},
+            onNavigateBack = {},
+            onCallClick = {},
+        )
+    }
+}
+
+@Suppress("UnusedPrivateMember")
+@Preview(name = "Loading - Light", showBackground = true)
+@Composable
+private fun LostFoundScreenLoadingLightPreview() {
+    UthPreview(darkTheme = false) {
+        LostFoundScreen(
+            uiState = LostFoundUiState(isLoading = true),
+            onAction = {},
+            onNavigateBack = {},
+            onCallClick = {},
+        )
+    }
+}
+
+@Suppress("UnusedPrivateMember")
+@Preview(name = "Loading - Dark", showBackground = true)
+@Composable
+private fun LostFoundScreenLoadingDarkPreview() {
+    UthPreview(darkTheme = true) {
+        LostFoundScreen(
+            uiState = LostFoundUiState(isLoading = true),
+            onAction = {},
+            onNavigateBack = {},
+            onCallClick = {},
+        )
+    }
+}
+
+@Suppress("UnusedPrivateMember")
+@Preview(name = "Empty - Light", showBackground = true)
+@Composable
+private fun LostFoundScreenEmptyLightPreview() {
+    UthPreview(darkTheme = false) {
+        LostFoundScreen(
+            uiState = LostFoundUiState(
+                searchQuery = "MacBook",
+                listings = PreviewListings,
+            ),
+            onAction = {},
+            onNavigateBack = {},
+            onCallClick = {},
+        )
+    }
+}
+
+@Suppress("UnusedPrivateMember")
+@Preview(name = "Empty - Dark", showBackground = true)
+@Composable
+private fun LostFoundScreenEmptyDarkPreview() {
+    UthPreview(darkTheme = true) {
+        LostFoundScreen(
+            uiState = LostFoundUiState(
+                searchQuery = "MacBook",
+                listings = PreviewListings,
+            ),
+            onAction = {},
+            onNavigateBack = {},
+            onCallClick = {},
+        )
+    }
+}
+
+@Suppress("UnusedPrivateMember")
+@Preview(name = "Error - Light", showBackground = true)
+@Composable
+private fun LostFoundScreenErrorLightPreview() {
+    UthPreview(darkTheme = false) {
+        LostFoundScreen(
+            uiState = LostFoundUiState(isError = true),
+            onAction = {},
+            onNavigateBack = {},
+            onCallClick = {},
+        )
+    }
+}
+
+@Suppress("UnusedPrivateMember")
+@Preview(name = "Error - Dark", showBackground = true)
+@Composable
+private fun LostFoundScreenErrorDarkPreview() {
+    UthPreview(darkTheme = true) {
+        LostFoundScreen(
+            uiState = LostFoundUiState(isError = true),
+            onAction = {},
+            onNavigateBack = {},
+            onCallClick = {},
+        )
+    }
+}
+
+@Suppress("UnusedPrivateMember")
+@Preview(name = "FontScale 200%", showBackground = true, fontScale = 2.0f)
+@Composable
+private fun LostFoundScreenLargeFontPreview() {
+    UthPreview(darkTheme = false) {
+        LostFoundScreen(
+            uiState = LostFoundUiState(
+                currentUserId = "owner-1",
+                listings = PreviewListings,
             ),
             onAction = {},
             onNavigateBack = {},

@@ -21,7 +21,9 @@ export default function AdminDashboardPage() {
   const [stats, setStats] = useState({
     totalUsers: 0,
     students: 0,
+    organizers: 0,
     lecturers: 0,
+    admins: 0,
     verifiedStudents: 0,
     events: 0,
     housing: 0,
@@ -40,6 +42,10 @@ export default function AdminDashboardPage() {
         { count: notifCount },
         { count: houseCount },
         { count: bookCount },
+        { count: studentCount },
+        { count: organizerCount },
+        { count: lecCount },
+        { count: adminCount },
       ] = await Promise.all([
         supabaseBrowserClient.from("profiles").select("*", { count: "exact", head: true }),
         supabaseBrowserClient.from("profiles").select("*", { count: "exact", head: true }).eq("student_id_verified", true),
@@ -47,19 +53,20 @@ export default function AdminDashboardPage() {
         supabaseBrowserClient.from("notifications").select("*", { count: "exact", head: true }),
         supabaseBrowserClient.from("housing_posts").select("*", { count: "exact", head: true }),
         supabaseBrowserClient.from("book_listings").select("*", { count: "exact", head: true }),
+        supabaseBrowserClient.from("profiles").select("*", { count: "exact", head: true }).eq("role", "student"),
+        supabaseBrowserClient.from("profiles").select("*", { count: "exact", head: true }).eq("role", "organizer"),
+        supabaseBrowserClient.from("profiles").select("*", { count: "exact", head: true }).eq("role", "lecturer"),
+        supabaseBrowserClient.from("profiles").select("*", { count: "exact", head: true }).eq("role", "admin"),
       ]);
-
-      const { count: lecCount } = await supabaseBrowserClient
-        .from("profiles")
-        .select("*", { count: "exact", head: true })
-        .in("role", ["lecturer", "organizer"]);
 
       if (!isMounted) return;
 
       setStats({
         totalUsers: totalU || 0,
-        students: (totalU || 0) - (lecCount || 0) - 1, // minus admin & lecturers
+        students: studentCount || 0,
+        organizers: organizerCount || 0,
         lecturers: lecCount || 0,
+        admins: adminCount || 0,
         verifiedStudents: verifiedS || 0,
         events: evtCount || 0,
         housing: houseCount || 0,
@@ -129,19 +136,51 @@ export default function AdminDashboardPage() {
 
         <div className="bg-white rounded-xl p-5 shadow-subtle">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Giảng viên / BTC
+            Ban tổ chức (BTC)
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+          <div className="text-2xl font-bold text-amber-700 mt-1 tabular-nums">
+            {stats.organizers}
+          </div>
+          <div className="text-[11px] text-slate-500 mt-1">Tạo sự kiện &amp; quét QR</div>
+        </div>
+
+        <div className="bg-white rounded-xl p-5 shadow-subtle">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Giảng viên
+          </div>
+          <div className="text-2xl font-bold text-sky-700 mt-1 tabular-nums">
             {stats.lecturers}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">Có quyền tạo sự kiện</div>
+          <div className="text-[11px] text-slate-500 mt-1">Phát hành thông báo</div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <div className="bg-white rounded-xl p-5 shadow-subtle">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Sinh viên / Admin
+          </div>
+          <div className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
+            {stats.students} SV · {stats.admins} Admin
+          </div>
+          <div className="text-[11px] text-slate-500 mt-1">Phân tách 4 vai trò RBAC</div>
+        </div>
+
+        <div className="bg-white rounded-xl p-5 shadow-subtle">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Sự kiện / Thông báo
+          </div>
+          <div className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
+            {stats.events} SK · {stats.notifications} TB
+          </div>
+          <div className="text-[11px] text-slate-500 mt-1">Hoạt động toàn trường</div>
         </div>
 
         <div className="bg-white rounded-xl p-5 shadow-subtle">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             Tin trọ sinh viên
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+          <div className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
             {stats.housing}
           </div>
           <div className="text-[11px] text-slate-500 mt-1">Cần theo dõi & kiểm duyệt</div>
@@ -160,7 +199,7 @@ export default function AdminDashboardPage() {
               </h3>
             </div>
             <p className="text-xs text-slate-500 leading-relaxed mb-4">
-              Thay đổi vai trò người dùng giữa Sinh viên, Giảng viên và Admin. Phê duyệt mã số sinh viên cấp thẻ.
+              Thay đổi vai trò người dùng giữa Sinh viên, Ban tổ chức, Giảng viên và Admin. Phê duyệt mã số sinh viên cấp thẻ.
             </p>
           </div>
           <Link

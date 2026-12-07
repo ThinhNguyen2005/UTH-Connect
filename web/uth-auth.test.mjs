@@ -1,0 +1,173 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import {
+  acceptsLegacyAuthCallback,
+  buildLoginRedirect,
+  normalizeAndValidateUthIdentifier,
+  protectedAuthRedirect,
+  resolvePostAuthDestination,
+  safeAuthDestination,
+  trustedSiteOrigin,
+} from "./src/utils/uth-auth.ts";
+
+test("callback accepts only an internal redirect destination", () => {
+  assert.equal(safeAuthDestination("/settings/security?tab=password"), "/settings/security?tab=password");
+  for (const destination of ["https://example.invalid", "//example.invalid", "/\\example.invalid", "/.//example.invalid", "/%2foutside", "/%00", null]) {
+    assert.equal(safeAuthDestination(destination), "/");
+  }
+});
+
+test("normalizes .edu.vn domains and 8–12 digit student IDs", () => {
+  assert.equal(normalizeAndValidateUthIdentifier(" 12345678 "), "12345678@ut.edu.vn");
+  assert.equal(normalizeAndValidateUthIdentifier("Student@UTH.EDU.VN"), "student@uth.edu.vn");
+  assert.equal(normalizeAndValidateUthIdentifier("sv@sv.ut.edu.vn"), "sv@sv.ut.edu.vn");
+  assert.equal(normalizeAndValidateUthIdentifier("student@hcmut.edu.vn"), "student@hcmut.edu.vn");
+  assert.equal(normalizeAndValidateUthIdentifier("student@example.invalid"), null);
+  assert.equal(normalizeAndValidateUthIdentifier("1234567"), null);
+});
+
+test("trustedSiteOrigin preserves UTH Connect Vercel preview origins", () => {
+  assert.equal(
+    trustedSiteOrigin("https://uth-connect-web-git-main-nguyenthinhk52005-5982.vercel.app"),
+    "https://uth-connect-web-git-main-nguyenthinhk52005-5982.vercel.app",
+  );
+  assert.equal(
+    trustedSiteOrigin("https://evil.example"),
+    "https://uth-connect-web.vercel.app",
+  );
+});
+
+test("middleware uses live role and verification state for protected routes", () => {
+  const user = { email: "student@ut.edu.vn", app_metadata: { role: "admin" } };
+  const verified = { student_id: "12345678", student_id_verified: true };
+  assert.equal(protectedAuthRedirect("/admin/users", null, null), "/login");
+  assert.equal(protectedAuthRedirect("/events/create", user, null), "/student-verification");
+  assert.equal(protectedAuthRedirect("/student-verification", user, null), null);
+  assert.equal(protectedAuthRedirect("/settings/security", user, verified), null);
+  assert.equal(protectedAuthRedirect("/admin/users", user, { ...verified, role: "student" }), "/");
+  assert.equal(protectedAuthRedirect("/admin/events", user, { ...verified, role: "student" }), "/");
+  assert.equal(protectedAuthRedirect("/admin/announcements", user, { ...verified, role: "student" }), "/");
+  assert.equal(protectedAuthRedirect("/admin/events", user, { ...verified, role: "organizer" }), null);
+  assert.equal(protectedAuthRedirect("/admin/events/", user, { ...verified, role: "organizer" }), null);
+  assert.equal(protectedAuthRedirect("/admin/announcements", user, { ...verified, role: "organizer" }), "/");
+  assert.equal(protectedAuthRedirect("/admin/users", user, { ...verified, role: "organizer" }), "/");
+  assert.equal(protectedAuthRedirect("/admin/announcements", user, { ...verified, role: "lecturer" }), null);
+  assert.equal(protectedAuthRedirect("/admin/announcements/", user, { ...verified, role: "lecturer" }), null);
+  assert.equal(protectedAuthRedirect("/admin/events", user, { ...verified, role: "lecturer" }), "/");
+  assert.equal(protectedAuthRedirect("/admin", user, { ...verified, role: "lecturer" }), "/");
+  assert.equal(protectedAuthRedirect("/admin/users", user, { ...verified, role: "admin" }), null);
+
+  // /events/create strictly permits organizer and admin
+  assert.equal(protectedAuthRedirect("/events/create", null, null), "/login");
+  assert.equal(protectedAuthRedirect("/events/create/", null, null), "/login");
+  assert.equal(protectedAuthRedirect("/events/create", user, { student_id: "12345678", student_id_verified: false, role: "organizer" }), "/student-verification");
+  assert.equal(protectedAuthRedirect("/events/create", user, { ...verified, role: "student" }), "/");
+  assert.equal(protectedAuthRedirect("/events/create/", user, { ...verified, role: "student" }), "/");
+  assert.equal(protectedAuthRedirect("/events/create", user, { ...verified, role: "lecturer" }), "/");
+  assert.equal(protectedAuthRedirect("/events/create/", user, { ...verified, role: "lecturer" }), "/");
+  assert.equal(protectedAuthRedirect("/events/create", user, { ...verified, role: "organizer" }), null);
+  assert.equal(protectedAuthRedirect("/events/create/", user, { ...verified, role: "organizer" }), null);
+  assert.equal(protectedAuthRedirect("/events/create", user, { ...verified, role: "admin" }), null);
+  assert.equal(protectedAuthRedirect("/events/create/", user, { ...verified, role: "admin" }), null);
+
+  // /notifications/create strictly permits lecturer and admin
+  assert.equal(protectedAuthRedirect("/notifications/create", null, null), "/login");
+  assert.equal(protectedAuthRedirect("/notifications/create/", null, null), "/login");
+  assert.equal(protectedAuthRedirect("/notifications/create", user, { student_id: "12345678", student_id_verified: false, role: "lecturer" }), "/student-verification");
+  assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: "student" }), "/");
+  assert.equal(protectedAuthRedirect("/notifications/create/", user, { ...verified, role: "student" }), "/");
+  assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: "organizer" }), "/");
+  assert.equal(protectedAuthRedirect("/notifications/create/", user, { ...verified, role: "organizer" }), "/");
+  assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: "lecturer" }), null);
+  assert.equal(protectedAuthRedirect("/notifications/create/", user, { ...verified, role: "lecturer" }), null);
+  assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: "admin" }), null);
+  assert.equal(protectedAuthRedirect("/notifications/create/", user, { ...verified, role: "admin" }), null);
+
+  // Non-canonical casing / whitespace and unknown role fallbacks
+  assert.equal(protectedAuthRedirect("/events/create", user, { ...verified, role: " ORGANIZER " }), null);
+  assert.equal(protectedAuthRedirect("/events/create", user, { ...verified, role: " LECTURER " }), "/");
+  assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: " LECTURER " }), null);
+  assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: " ORGANIZER " }), "/");
+  assert.equal(protectedAuthRedirect("/events/create", { email: "admin@gmail.com" }, { role: " ADMIN " }), null);
+  assert.equal(protectedAuthRedirect("/events/create", user, { ...verified, role: "unknown" }), "/");
+  assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: "unknown" }), "/");
+
+  assert.equal(protectedAuthRedirect("/books/create", user, { ...verified, role: "student" }), null);
+  assert.equal(protectedAuthRedirect("/housing/create", user, { ...verified, role: "student" }), null);
+  assert.equal(protectedAuthRedirect("/books/create", { email: "legacy@example.invalid" }, verified), "/login?error=domain_restriction");
+  assert.equal(acceptsLegacyAuthCallback("/login"), true);
+  assert.equal(acceptsLegacyAuthCallback("/events"), false);
+});
+
+test("a failed profile lookup blocks protected pages and offers a retry", () => {
+  const user = { email: "student@ut.edu.vn" };
+  assert.equal(protectedAuthRedirect("/admin/users", user, null, true), "/student-verification?retry=profile");
+  assert.equal(protectedAuthRedirect("/admin/users", null, null, true), "/login");
+});
+
+test("buildLoginRedirect preserves safe protected path and query while skipping auth loops and external URLs", () => {
+  assert.equal(
+    buildLoginRedirect("/settings/security", "?tab=sessions"),
+    "/login?redirect=%2Fsettings%2Fsecurity%3Ftab%3Dsessions",
+  );
+  assert.equal(buildLoginRedirect("/admin/events"), "/login?redirect=%2Fadmin%2Fevents");
+  assert.equal(buildLoginRedirect("/events/create", "?draft=1"), "/login?redirect=%2Fevents%2Fcreate%3Fdraft%3D1");
+  assert.equal(buildLoginRedirect("/"), "/login");
+  assert.equal(buildLoginRedirect("/login", "?redirect=%2Fadmin"), "/login");
+  assert.equal(buildLoginRedirect("/student-verification"), "/login");
+  assert.equal(buildLoginRedirect("/auth/callback", "?code=123"), "/login");
+  assert.equal(buildLoginRedirect("//evil.example"), "/login");
+  assert.equal(buildLoginRedirect("https://evil.example/admin"), "/login");
+});
+
+test("resolvePostAuthDestination honors requested URL only when authorized for role", () => {
+  // Admin
+  assert.equal(resolvePostAuthDestination("admin", false, null), "/admin");
+  assert.equal(resolvePostAuthDestination("admin", false, "/admin/events"), "/admin/events");
+  assert.equal(resolvePostAuthDestination("admin", true, "/events/create"), "/events/create");
+  assert.equal(resolvePostAuthDestination("admin", true, "https://evil.example"), "/admin");
+  assert.equal(resolvePostAuthDestination("admin", true, "/login"), "/admin");
+
+  // Organizer
+  assert.equal(resolvePostAuthDestination("organizer", false, "/events/create"), "/student-verification");
+  assert.equal(resolvePostAuthDestination("organizer", true, "/events/create"), "/events/create");
+  assert.equal(resolvePostAuthDestination("organizer", true, "/admin/events"), "/admin/events");
+  assert.equal(resolvePostAuthDestination("organizer", true, "/admin/users"), "/admin/events");
+  assert.equal(resolvePostAuthDestination("organizer", true, "/notifications/create"), "/admin/events");
+  assert.equal(resolvePostAuthDestination("organizer", true, "/settings/security"), "/settings/security");
+
+  // Lecturer
+  assert.equal(resolvePostAuthDestination("lecturer", false, "/notifications/create"), "/student-verification");
+  assert.equal(resolvePostAuthDestination("lecturer", true, "/notifications/create"), "/notifications/create");
+  assert.equal(resolvePostAuthDestination("lecturer", true, "/admin/announcements"), "/admin/announcements");
+  assert.equal(resolvePostAuthDestination("lecturer", true, "/admin/events"), "/admin/announcements");
+  assert.equal(resolvePostAuthDestination("lecturer", true, "/events/create"), "/admin/announcements");
+  assert.equal(resolvePostAuthDestination("lecturer", true, "/settings/security"), "/settings/security");
+
+  // Student
+  assert.equal(resolvePostAuthDestination("student", false, "/settings/security"), "/student-verification");
+  assert.equal(
+    resolvePostAuthDestination("student", true, "/settings/security?tab=sessions"),
+    "/settings/security?tab=sessions",
+  );
+  assert.equal(resolvePostAuthDestination("student", true, "/housing/create"), "/housing/create");
+  assert.equal(resolvePostAuthDestination("student", true, "/admin/users"), "/");
+  assert.equal(resolvePostAuthDestination("student", true, "/events/create"), "/");
+  assert.equal(resolvePostAuthDestination("student", true, "/notifications/create"), "/");
+});
+
+test("logout and redirect wiring stays intact across RefineWrapper, middleware, login, and callback", () => {
+  const webRoot = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+  const refineWrapper = fs.readFileSync(path.join(webRoot, "src/components/RefineWrapper.tsx"), "utf8");
+  const middleware = fs.readFileSync(path.join(webRoot, "src/utils/supabase-middleware.ts"), "utf8");
+  const loginPage = fs.readFileSync(path.join(webRoot, "src/app/login/page.tsx"), "utf8");
+  const callbackRoute = fs.readFileSync(path.join(webRoot, "src/app/auth/callback/route.ts"), "utf8");
+
+  assert.match(refineWrapper, /routerProvider=\{routerProvider\}/);
+  assert.match(refineWrapper, /window\.location\.replace\(url\)/);
+  assert.match(middleware, /buildLoginRedirect\(pathname,\s*request\.nextUrl\.search\)/);
+  assert.match(loginPage, /params\.get\("redirect"\)/);
+  assert.match(callbackRoute, /resolveAuthorizedDestination\(/);
+});

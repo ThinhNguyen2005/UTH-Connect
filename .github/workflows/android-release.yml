@@ -84,11 +84,13 @@ jobs:
 
       - name: Build release APK
         env:
+          ORG_GRADLE_PROJECT_appVersionCode: ${{ github.run_number }}
+          ORG_GRADLE_PROJECT_appVersionName: 1.0.${{ github.run_number }}
           ORG_GRADLE_PROJECT_useMockData: 'false'
           ORG_GRADLE_PROJECT_useSupabase: 'true'
           ORG_GRADLE_PROJECT_supabaseUrl: ${{ secrets.SUPABASE_URL }}
           ORG_GRADLE_PROJECT_supabasePublishableKey: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
-          ORG_GRADLE_PROJECT_googleWebClientId: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          ORG_GRADLE_PROJECT_googleWebClientId: ${{ secrets.GOOGLE_WEB_CLIENT_ID || '324596143171-hletvs7gnj8rurb5juet4hhs3qmm1nuk.apps.googleusercontent.com' }}
         run: bash ./gradlew :app:assembleRelease
 
       - name: Sign and verify release APK

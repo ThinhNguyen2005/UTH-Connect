@@ -6,6 +6,7 @@ import android.net.Network
 import com.giathinh.uthconnect.data.repository.SecureSessionStore
 import com.giathinh.uthconnect.data.repository.SupabaseRestClient
 import com.giathinh.uthconnect.data.repository.urlEncode
+import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -26,11 +27,23 @@ import javax.inject.Singleton
 /** Registers the current Android installation's FCM token against its signed-in Supabase user. */
 @Singleton
 @Suppress("TooManyFunctions")
-class FcmTokenRegistrar @Inject constructor(
+class FcmTokenRegistrar internal constructor(
     @ApplicationContext private val context: Context,
     private val client: SupabaseRestClient,
     private val secureSessionStore: SecureSessionStore,
+    private val isFirebaseAvailable: () -> Boolean,
 ) {
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        client: SupabaseRestClient,
+        secureSessionStore: SecureSessionStore,
+    ) : this(
+        context = context,
+        client = client,
+        secureSessionStore = secureSessionStore,
+        isFirebaseAvailable = { runCatching { FirebaseApp.getApps(context).isNotEmpty() }.getOrDefault(false) },
+    )
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val registrationMutex = Mutex()
     private val registrationStateLock = Any()
@@ -87,6 +100,7 @@ class FcmTokenRegistrar @Inject constructor(
 
     private fun registerForSignedInUserLocked() {
         val userId = client.userIdOrNull ?: return
+        if (!isFirebaseAvailable()) return
         signOutInProgress = false
         registrationEnabled = true
         restorePending = false
@@ -205,7 +219,7 @@ class FcmTokenRegistrar @Inject constructor(
     @Suppress("TooGenericExceptionCaught", "ReturnCount", "ThrowsCount")
     private suspend fun registerToken(expectedUserId: String) {
         registrationMutex.withLock {
-            if (!registrationEnabled) return
+            if (!registrationEnabled || !isFirebaseAvailable()) return
             var tokenToRegister = FirebaseMessaging.getInstance().token.await()
             for (attempt in 0..OWNERSHIP_ROTATION_ATTEMPTS) {
                 if (client.userIdOrNull != expectedUserId) return
@@ -274,6 +288,7 @@ class FcmTokenRegistrar @Inject constructor(
 
     @Suppress("TooGenericExceptionCaught", "ReturnCount")
     internal suspend fun retryRegistrationFromWorker(expectedUserId: String): FcmRegistrationRetryResult {
+        if (!isFirebaseAvailable()) return FcmRegistrationRetryResult.COMPLETE
         if (client.userIdOrNull == null) {
             val restored = try {
                 client.restoreSavedSession()

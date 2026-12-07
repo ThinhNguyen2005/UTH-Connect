@@ -16,12 +16,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +47,7 @@ import com.giathinh.uthconnect.domain.model.HousingListing
 import com.giathinh.uthconnect.domain.model.HousingListingStatus
 import com.giathinh.uthconnect.domain.model.HousingListingType
 import com.giathinh.uthconnect.domain.model.UthCampus
+import com.giathinh.uthconnect.presentation.housing.formatHousingAddress
 import com.giathinh.uthconnect.presentation.housing.labelRes
 import java.text.NumberFormat
 import java.util.Locale
@@ -93,6 +96,7 @@ fun MyListingsScreen(
                         MyListingCard(
                             listing = listing,
                             onClick = { onAction(MyListingsAction.OpenListing(listing.id)) },
+                            onEdit = { onAction(MyListingsAction.EditListing(listing.id)) },
                         )
                     }
                 }
@@ -134,8 +138,11 @@ private fun MyListingsHeader(
 private fun MyListingCard(
     listing: HousingListing,
     onClick: () -> Unit,
+    onEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val canEdit = listing.status != HousingListingStatus.FULFILLED &&
+        listing.status != HousingListingStatus.HIDDEN_BY_REPORTS
     UthCard(onClick = onClick, modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -182,13 +189,50 @@ private fun MyListingCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        val cleanedAddress = formatHousingAddress(listing.addressLabel)
+        if (cleanedAddress.isNotBlank()) {
+            Spacer(modifier = Modifier.height(UthDimens.Spacing.Xxs))
+            Text(
+                text = cleanedAddress,
+                style = MaterialTheme.typography.bodySmall,
+                color = UthTheme.extendedColors.textSecondary,
+            )
+        }
         Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
-        Text(
-            text = stringResource(R.string.housing_price_per_month, formatVnd(listing.monthlyRentVnd)),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+        ) {
+            Text(
+                text = stringResource(R.string.housing_price_per_month, formatVnd(listing.monthlyRentVnd)),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+            if (canEdit) {
+                OutlinedButton(
+                    onClick = onEdit,
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(
+                        horizontal = UthDimens.Spacing.Md,
+                        vertical = UthDimens.Spacing.Xs,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(UthDimens.Size.IconBadge),
+                    )
+                    Spacer(modifier = Modifier.width(UthDimens.Spacing.Xs))
+                    Text(
+                        text = stringResource(R.string.housing_my_listings_edit),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
         if (listing.status == HousingListingStatus.REJECTED && !listing.rejectionReason.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
             Text(

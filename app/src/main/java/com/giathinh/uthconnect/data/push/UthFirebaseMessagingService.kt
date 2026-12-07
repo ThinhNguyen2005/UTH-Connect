@@ -11,8 +11,13 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.giathinh.uthconnect.MainActivity
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.util.AppErrorReporter
+import com.giathinh.uthconnect.data.repository.LocalNotificationCache
 import com.giathinh.uthconnect.data.repository.SecureSessionStore
 import com.giathinh.uthconnect.data.repository.SupabaseRestClient
+import com.giathinh.uthconnect.domain.model.NotificationCategory
+import com.giathinh.uthconnect.domain.model.PostNotification
+import com.giathinh.uthconnect.domain.repository.UserNotificationRepository
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
@@ -31,6 +36,10 @@ class UthFirebaseMessagingService : FirebaseMessagingService() {
     @Inject lateinit var secureSessionStore: SecureSessionStore
 
     @Inject lateinit var pushNotificationCoordinator: PushNotificationCoordinator
+
+    @Inject lateinit var localNotificationCache: LocalNotificationCache
+
+    @Inject lateinit var userNotificationRepository: UserNotificationRepository
 
     override fun onNewToken(token: String) {
         tokenRegistrar.onTokenRefreshed(token)
@@ -57,6 +66,7 @@ class UthFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     private fun displayMessage(payload: PushNotificationPayload) {
+        cachePayload(payload)
         createChannel()
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -96,6 +106,33 @@ class UthFirebaseMessagingService : FirebaseMessagingService() {
         }
     }
 
+    private fun cachePayload(payload: PushNotificationPayload) {
+        if (payload.notificationId.isBlank()) return
+        localNotificationCache.upsertFromPush(
+            payload.recipientId,
+            PostNotification(
+                id = payload.notificationId,
+                title = payload.title,
+                summary = payload.body,
+                content = payload.body,
+                category = when (payload.targetType) {
+                    "EVENT" -> NotificationCategory.ACTIVITIES
+                    "ACADEMIC" -> NotificationCategory.ACADEMIC
+                    else -> NotificationCategory.GENERAL
+                },
+                author = "UTH Connect",
+                publishedAt = System.currentTimeMillis(),
+                targetType = payload.targetType,
+                targetId = payload.targetId,
+                sourceTable = "notification_inbox",
+                recipientId = payload.recipientId,
+            ),
+        )
+        if (userNotificationRepository.currentUserId == payload.recipientId) {
+            userNotificationRepository.scheduleUnreadCountRefresh()
+        }
+    }
+
     @Suppress("TooGenericExceptionCaught")
     private fun enqueueRetryForRememberedRecipient(payload: PushNotificationPayload) {
         val rememberedUserId = try {
@@ -105,13 +142,17 @@ class UthFirebaseMessagingService : FirebaseMessagingService() {
             null
         }
         if (rememberedUserId != payload.recipientId) return
+        cachePayload(payload)
         PushNotificationDisplayRetryWorker.enqueue(this, payload)
     }
 
     /** Restores a remembered session so background FCM delivery can validate its recipient. */
-    @Suppress("TooGenericExceptionCaught")
     private fun currentRecipientId(): String? = runBlocking(Dispatchers.IO) {
-        try {
+        AppErrorReporter.runReporting(
+            tag = TAG,
+            operation = "currentRecipientId",
+            onFailure = { null },
+        ) {
             if (supabaseClient.userIdOrNull == null) {
                 supabaseClient.attachSecureStore(secureSessionStore)
                 withTimeoutOrNull(SESSION_RESTORE_TIMEOUT_MS) {
@@ -119,8 +160,6 @@ class UthFirebaseMessagingService : FirebaseMessagingService() {
                 }
             }
             supabaseClient.userIdOrNull
-        } catch (_: Exception) {
-            null
         }
     }
 

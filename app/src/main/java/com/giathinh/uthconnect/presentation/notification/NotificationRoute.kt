@@ -23,9 +23,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun NotificationRoute(
     onBack: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenProfile: () -> Unit,
-    onOpenDetail: (String) -> Unit,
     notificationId: String? = null,
     onOpenSource: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
@@ -34,6 +31,7 @@ fun NotificationRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onInboxResumed() }
 
     LaunchedEffect(Unit) {
         if (
@@ -48,20 +46,23 @@ fun NotificationRoute(
     }
 
     LaunchedEffect(notificationId) {
-        notificationId?.let { viewModel.onAction(NotificationAction.LoadDetail(it)) }
-    }
-
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (notificationId == null) viewModel.onAction(NotificationAction.Refresh)
+        notificationId?.let { viewModel.onAction(NotificationAction.LoadDetail(it, selectTab = true)) }
     }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
                 is NotificationNavigationEvent.Back -> onBack()
-                is NotificationNavigationEvent.OpenSettings -> onOpenSettings()
-                is NotificationNavigationEvent.OpenProfile -> onOpenProfile()
-                is NotificationNavigationEvent.OpenDetail -> onOpenDetail(event.notificationId)
+
+                is NotificationNavigationEvent.OpenSource -> onOpenSource(event.type, event.id)
+
+                is NotificationNavigationEvent.OpenDetail -> {
+                    if (viewModel.uiState.value.detailId == event.notificationId) {
+                        viewModel.onAction(NotificationAction.CollapseNotification)
+                    } else {
+                        viewModel.onAction(NotificationAction.LoadDetail(event.notificationId, markRead = false))
+                    }
+                }
             }
         }
     }
@@ -71,5 +72,6 @@ fun NotificationRoute(
         onAction = viewModel::onAction,
         modifier = modifier,
         onOpenSource = onOpenSource,
+        focusedNotificationId = notificationId,
     )
 }

@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.presentation.housing.create
 
+import androidx.lifecycle.SavedStateHandle
 import com.giathinh.uthconnect.domain.model.HousingListing
 import com.giathinh.uthconnect.domain.model.HousingListingStatus
 import com.giathinh.uthconnect.domain.model.HousingListingType
@@ -11,6 +12,8 @@ import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.StudentSession
 import com.giathinh.uthconnect.domain.usecase.AccessStudentSessionUseCase
 import com.giathinh.uthconnect.domain.usecase.CreateHousingListingUseCase
+import com.giathinh.uthconnect.domain.usecase.GetHousingListingDetailUseCase
+import com.giathinh.uthconnect.domain.usecase.UpdateHousingListingUseCase
 import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,7 +40,9 @@ class CreateHousingPostViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private class FakeCreateHousingRepository : HousingRepository {
+        var existingListing: HousingListing? = null
         var createdListing: HousingListing? = null
+        var updatedListing: HousingListing? = null
         var createCalls = 0
         var createGate: CompletableDeferred<Unit>? = null
         var createError: Exception? = null
@@ -48,7 +53,10 @@ class CreateHousingPostViewModelTest {
 
         override suspend fun getMyListings(): Result<List<HousingListing>> = Result.success(emptyList())
 
-        override suspend fun getListingById(id: String): Result<HousingListing> = notFound
+        override suspend fun getListingById(id: String): Result<HousingListing> {
+            val item = existingListing?.takeIf { it.id == id }
+            return if (item != null) Result.success(item) else notFound
+        }
 
         override suspend fun createListing(listing: HousingListing): Result<HousingListing> {
             createCalls++
@@ -59,7 +67,10 @@ class CreateHousingPostViewModelTest {
             return Result.success(listing)
         }
 
-        override suspend fun updateListing(listing: HousingListing): Result<HousingListing> = Result.success(listing)
+        override suspend fun updateListing(listing: HousingListing): Result<HousingListing> {
+            updatedListing = listing
+            return Result.success(listing)
+        }
 
         override suspend fun markListingFulfilled(id: String): Result<Unit> = Result.success(Unit)
 
@@ -96,8 +107,12 @@ class CreateHousingPostViewModelTest {
         repository: FakeCreateHousingRepository,
         draftStore: FakeHousingDraftStore = FakeHousingDraftStore(),
         studentId: String = "2251001234",
+        editingListingId: String? = null,
     ) = CreateHousingPostViewModel(
+        SavedStateHandle(editingListingId?.let { mapOf("listingId" to it) }.orEmpty()),
         CreateHousingListingUseCase(repository),
+        UpdateHousingListingUseCase(repository),
+        GetHousingListingDetailUseCase(repository),
         AccessStudentSessionUseCase(FakeSessionRepository(studentId)),
         draftStore,
     )
@@ -770,6 +785,117 @@ class CreateHousingPostViewModelTest {
         assertEquals(CreateHousingPostEvent.PostCreated, viewModel.events.first())
         assertEquals(2, repo.createdIds.size)
         assertNotEquals("sua form la danh tinh gui moi, khong dung lai ID cu", repo.createdIds[0], repo.createdIds[1])
+    }
+
+    @Test
+    fun `nhap tien dien nuoc dich vu - gui dung gia tri trong HousingListing`() = runTest {
+        val repo = FakeCreateHousingRepository()
+        val viewModel = viewModel(repo)
+        fillValidForm(viewModel)
+        viewModel.onAction(CreateHousingPostAction.ChangeElectricityPrice("3.500đ/kWh"))
+        viewModel.onAction(CreateHousingPostAction.ChangeWaterPrice("100.000đ/người"))
+        viewModel.onAction(CreateHousingPostAction.ChangeServiceFee("150.000đ/phòng"))
+
+        viewModel.onAction(CreateHousingPostAction.Submit)
+
+        assertEquals(CreateHousingPostEvent.PostCreated, viewModel.events.first())
+        assertEquals("3.500đ/kWh", repo.createdListing?.electricityPrice)
+        assertEquals("100.000đ/người", repo.createdListing?.waterPrice)
+        assertEquals("150.000đ/phòng", repo.createdListing?.serviceFee)
+    }
+
+    @Test
+    fun `che do sua tin - nap du lieu san va luu bang updateListing`() = runTest {
+        val existing = HousingListing(
+            id = "HS-EDIT",
+            type = HousingListingType.ROOM_FOR_RENT,
+            campus = UthCampus.CS1_QUANG_TRUNG,
+            title = "Phòng trọ Võ Oanh cũ",
+            description = "Mô tả cũ",
+            hostName = "Sinh viên kiểm thử",
+            hostStudentId = "2251001234",
+            contactPhone = "0901234567",
+            contactZaloUrl = "https://zalo.me/0901234567",
+            images = listOf("https://example.supabase.co/storage/v1/object/public/housing-images/a.jpg"),
+            monthlyRentVnd = 2_800_000,
+            depositVnd = 1_500_000,
+            utilitiesIncluded = false,
+            electricityPrice = "3.800đ/kWh",
+            waterPrice = "90.000đ/người",
+            serviceFee = "100.000đ/phòng",
+            availableSlots = 2,
+            genderPreference = com.giathinh.uthconnect.domain.model.GenderPreference.FEMALE,
+            scheduleNote = "Tự do",
+            addressLabel = "138 Võ Oanh, Bình Thạnh",
+            latitude = 10.8025,
+            longitude = 106.7150,
+            areaM2 = 24,
+        )
+        val repo = FakeCreateHousingRepository().apply { existingListing = existing }
+        val draftStore = FakeHousingDraftStore().apply {
+            payload = Json.encodeToString(
+                HousingDraftEnvelope(
+                    ownerStudentId = "2251001234",
+                    state = CreateHousingPostUiState(title = "Nháp không được đè lên tin đang sửa"),
+                ),
+            )
+        }
+        val viewModel = viewModel(repo, draftStore = draftStore, editingListingId = "HS-EDIT")
+
+        val loaded = viewModel.uiState.value
+        assertTrue(loaded.isEditing)
+        assertFalse(loaded.isLoadingInitial)
+        assertEquals("Phòng trọ Võ Oanh cũ", loaded.title)
+        assertEquals("3.800đ/kWh", loaded.electricityPrice)
+        assertEquals("90.000đ/người", loaded.waterPrice)
+        assertEquals("100.000đ/phòng", loaded.serviceFee)
+
+        viewModel.onAction(CreateHousingPostAction.ChangeTitle("Phòng trọ Võ Oanh mới sửa"))
+        viewModel.onAction(CreateHousingPostAction.Submit)
+
+        assertEquals(CreateHousingPostEvent.PostUpdated, viewModel.events.first())
+        assertNull(repo.createdListing)
+        assertEquals("HS-EDIT", repo.updatedListing?.id)
+        assertEquals("Phòng trọ Võ Oanh mới sửa", repo.updatedListing?.title)
+        assertNotNull(draftStore.payload)
+    }
+
+    @Test
+    fun `che do sua tin khi tai that bai - giu editLoadFailed chan submit va cho thu lai`() = runTest {
+        val repo = FakeCreateHousingRepository()
+        val viewModel = viewModel(repo, editingListingId = "HS-MISSING")
+
+        val failed = viewModel.uiState.value
+        assertFalse(failed.isLoadingInitial)
+        assertTrue(failed.editLoadFailed)
+        assertEquals(CreateHousingPostEvent.EditLoadFailed, viewModel.events.first())
+
+        fillValidForm(viewModel)
+        viewModel.onAction(CreateHousingPostAction.Submit)
+        assertNull(repo.updatedListing)
+        assertNull(repo.createdListing)
+
+        repo.existingListing = HousingListing(
+            id = "HS-MISSING",
+            type = HousingListingType.ROOM_FOR_RENT,
+            campus = UthCampus.CS1_QUANG_TRUNG,
+            title = "Phòng đã tải lại",
+            description = "",
+            hostName = "Sinh viên kiểm thử",
+            monthlyRentVnd = 2_000_000,
+            depositVnd = 0,
+            utilitiesIncluded = true,
+            availableSlots = 1,
+            genderPreference = com.giathinh.uthconnect.domain.model.GenderPreference.ANY,
+            scheduleNote = "",
+            addressLabel = "138 Võ Oanh",
+            latitude = 10.8,
+            longitude = 106.7,
+        )
+        viewModel.onAction(CreateHousingPostAction.RetryEditLoad)
+
+        assertFalse(viewModel.uiState.value.editLoadFailed)
+        assertEquals("Phòng đã tải lại", viewModel.uiState.value.title)
     }
 
     private fun fillValidForm(viewModel: CreateHousingPostViewModel) {

@@ -30,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -43,6 +44,7 @@ import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.component.UthSectionHeader
+import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.domain.model.StudentProfile
@@ -87,7 +89,7 @@ fun ProfileScreen(
                 }
             }
         }
-        Spacer(Modifier.height(UthDimens.Spacing.Xl))
+        Spacer(Modifier.height(UthDimens.Spacing.Xl + LocalUthBottomBarPadding.current))
     }
     if (uiState.confirmLogout) {
         AlertDialog(
@@ -153,6 +155,7 @@ private fun ProfileOverview(
         onClick = onOpenTickets,
         modifier = Modifier.testTag("profile_open_tickets"),
     )
+    RoleScopeSection(student.role)
     PersonalInfoSection(student)
     SchoolInfoSection(student)
     ContactInfoSection(student)
@@ -231,23 +234,84 @@ private fun ProfileBadges(student: StudentProfile) {
                 modifier = Modifier.testTag("profile_unverified_badge"),
             )
         }
-        if (student.role == UserRole.ORGANIZER) {
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.testTag("profile_organizer_badge"),
-            ) {
-                Text(
-                    stringResource(R.string.auth_organizer_demo_badge),
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(
-                        horizontal = UthDimens.Spacing.Sm,
-                        vertical = UthDimens.Spacing.Xs,
-                    ),
-                )
-            }
+        when (student.role) {
+            UserRole.ADMIN -> RoleBadge(
+                label = stringResource(R.string.auth_admin_badge),
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                testTag = "profile_admin_badge",
+            )
+
+            UserRole.ORGANIZER -> RoleBadge(
+                label = stringResource(R.string.auth_organizer_demo_badge),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                testTag = "profile_organizer_badge",
+            )
+
+            UserRole.LECTURER -> RoleBadge(
+                label = stringResource(R.string.auth_lecturer_badge),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                testTag = "profile_lecturer_badge",
+            )
+
+            UserRole.STUDENT -> RoleBadge(
+                label = stringResource(R.string.auth_student_badge),
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                testTag = "profile_student_badge",
+            )
         }
+    }
+}
+
+@Composable
+private fun RoleBadge(
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+    testTag: String,
+) {
+    Surface(
+        color = containerColor,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.testTag(testTag),
+    ) {
+        Text(
+            label,
+            color = contentColor,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(
+                horizontal = UthDimens.Spacing.Sm,
+                vertical = UthDimens.Spacing.Xs,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun RoleScopeSection(role: UserRole) {
+    val (titleRes, scopeRes) = when (role) {
+        UserRole.STUDENT -> R.string.profile_role_title_student to R.string.profile_role_scope_student
+        UserRole.ORGANIZER -> R.string.profile_role_title_organizer to R.string.profile_role_scope_organizer
+        UserRole.LECTURER -> R.string.profile_role_title_lecturer to R.string.profile_role_scope_lecturer
+        UserRole.ADMIN -> R.string.profile_role_title_admin to R.string.profile_role_scope_admin
+    }
+    UthSectionHeader(stringResource(R.string.profile_section_role_scope))
+    UthCard(modifier = Modifier.fillMaxWidth().testTag("profile_role_scope_card")) {
+        Text(
+            text = stringResource(titleRes),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(UthDimens.Spacing.Xs))
+        Text(
+            text = stringResource(scopeRes),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -618,6 +682,11 @@ private fun ProfileContentDark() = PreviewProfile(ProfileUiState(false, PreviewS
 @Preview(name = "Profile organizer light", showBackground = true)
 @Composable
 private fun ProfileOrganizerLight() = PreviewProfile(ProfileUiState(false, PreviewStudent.copy(role = UserRole.ORGANIZER, uthVerified = true)))
+
+@Suppress("UnusedPrivateMember")
+@Preview(name = "Profile lecturer light", showBackground = true)
+@Composable
+private fun ProfileLecturerLight() = PreviewProfile(ProfileUiState(false, PreviewStudent.copy(role = UserRole.LECTURER, uthVerified = true)))
 
 @Preview(name = "Profile password light", showBackground = true)
 @Composable

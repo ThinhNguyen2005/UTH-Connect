@@ -18,7 +18,13 @@ class SignUpUseCaseTest {
         override suspend fun authenticate(identifier: String, password: String): Result<StudentProfile?> = Result.success(null)
         override suspend fun findStudent(studentId: String): Result<StudentProfile?> = Result.success(null)
         override suspend fun changePassword(studentId: String, oldPassword: String, newPassword: String): Result<Boolean> = Result.success(false)
-        override suspend fun signUp(email: String, password: String, displayName: String, faculty: String): Result<SignUpResult> = onSignUp(email, password, displayName, faculty)
+        override suspend fun signUp(
+            email: String,
+            password: String,
+            displayName: String,
+            faculty: String,
+            studentId: String?,
+        ): Result<SignUpResult> = onSignUp(email, password, displayName, faculty)
     }
 
     @Test
@@ -127,5 +133,91 @@ class SignUpUseCaseTest {
             faculty = "CNTT",
         )
         assertTrue(result is SignUpOutcome.DomainRestriction)
+    }
+
+    @Test
+    fun `dang ky thanh cong voi email edu vn bat ky nhu sv ut edu vn`() = runBlocking {
+        val useCase = SignUpUseCase(createAuthRepo())
+        val result = useCase(
+            identifier = "sv123@sv.ut.edu.vn",
+            password = "securePassword123",
+            confirmPassword = "securePassword123",
+            displayName = "Phạm Văn D",
+            faculty = "CNTT",
+            studentId = "2351050001",
+        )
+        assertTrue(result is SignUpOutcome.Success)
+        assertEquals("sv123@sv.ut.edu.vn", (result as SignUpOutcome.Success).email)
+    }
+
+    @Test
+    fun `bao EmailAlreadyExists khi email da ton tai`() = runBlocking {
+        val repo = object : AuthRepository {
+            override suspend fun authenticate(identifier: String, password: String): Result<StudentProfile?> = Result.success(null)
+            override suspend fun findStudent(studentId: String): Result<StudentProfile?> = Result.success(null)
+            override suspend fun changePassword(studentId: String, oldPassword: String, newPassword: String): Result<Boolean> = Result.success(false)
+            override suspend fun signUp(
+                email: String,
+                password: String,
+                displayName: String,
+                faculty: String,
+                studentId: String?,
+            ): Result<SignUpResult> = Result.failure(
+                com.giathinh.uthconnect.domain.repository.EmailAlreadyRegisteredException(email),
+            )
+        }
+        val useCase = SignUpUseCase(repo)
+        val result = useCase(
+            identifier = "student@ut.edu.vn",
+            password = "securePassword123",
+            confirmPassword = "securePassword123",
+            displayName = "Nguyễn Văn A",
+            faculty = "CNTT",
+        )
+        assertTrue(result is SignUpOutcome.EmailAlreadyExists)
+    }
+
+    @Test
+    fun `bao EmailAlreadyExists khi GoTrue v2 tra ve error_code user_already_exists`() = runBlocking {
+        val repo = createAuthRepo { _, _, _, _ ->
+            Result.failure(
+                com.giathinh.uthconnect.data.repository.SupabaseHttpException(
+                    status = 422,
+                    message = "User already registered (user_already_exists)",
+                    errorCode = "user_already_exists",
+                ),
+            )
+        }
+        val useCase = SignUpUseCase(repo)
+        val result = useCase(
+            identifier = "student@ut.edu.vn",
+            password = "securePassword123",
+            confirmPassword = "securePassword123",
+            displayName = "Nguyễn Văn A",
+            faculty = "CNTT",
+        )
+        assertEquals(SignUpOutcome.EmailAlreadyExists("student@ut.edu.vn"), result)
+    }
+
+    @Test
+    fun `bao RateLimited khi GoTrue v2 tra ve 429 khong chua chuoi 429 trong msg`() = runBlocking {
+        val repo = createAuthRepo { _, _, _, _ ->
+            Result.failure(
+                com.giathinh.uthconnect.data.repository.SupabaseHttpException(
+                    status = 429,
+                    message = "For security purposes, you can only request this after 45 seconds.",
+                    errorCode = "over_email_send_rate_limit",
+                ),
+            )
+        }
+        val useCase = SignUpUseCase(repo)
+        val result = useCase(
+            identifier = "student@ut.edu.vn",
+            password = "securePassword123",
+            confirmPassword = "securePassword123",
+            displayName = "Nguyễn Văn A",
+            faculty = "CNTT",
+        )
+        assertEquals(SignUpOutcome.RateLimited, result)
     }
 }

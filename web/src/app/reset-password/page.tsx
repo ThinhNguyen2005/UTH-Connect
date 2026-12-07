@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { isUniversityEmail } from "@/utils/uth-auth";
 import {
   ShieldAlert,
   CheckCircle2,
@@ -25,81 +26,54 @@ export default function ResetPasswordPage() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [hasSession, setHasSession] = useState(false);
   const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [passwordUpdated, setPasswordUpdated] = useState(false);
   const [appRecoveryHash, setAppRecoveryHash] = useState("");
 
   useEffect(() => {
     let isMounted = true;
-
-    // 1. Lưu hash ban đầu trước khi GoTrue client làm sạch URL
-    if (typeof window !== "undefined" && window.location.hash) {
-      setAppRecoveryHash(window.location.hash);
-    }
-
-    // 2. Kiểm tra hash URL có lỗi từ Supabase không
-    if (typeof window !== "undefined") {
-      const hash = window.location.hash.substring(1);
-      const hashParams = new URLSearchParams(hash);
-      const error = hashParams.get("error");
-      const errorCode = hashParams.get("error_code");
-      const errorDescription = hashParams.get("error_description");
-
-      if (error || errorCode) {
-        if (errorCode === "otp_expired") {
-          setErrorMessage(
-            "Liên kết đặt lại mật khẩu đã hết hạn hoặc đã được sử dụng trước đó. Vui lòng gửi lại yêu cầu mới."
-          );
-        } else {
-          setErrorMessage(
-            decodeURIComponent(errorDescription || "Liên kết đặt lại mật khẩu không hợp lệ.")
-          );
-        }
-        setIsCheckingSession(false);
-        return;
-      }
-    }
-
-    // 3. Lắng nghe trạng thái phiên phục hồi (PASSWORD_RECOVERY)
-    const { data: authListener } = supabaseBrowserClient.auth.onAuthStateChange(
-      async (event, session) => {
-        if (!isMounted) return;
-        if (event === "PASSWORD_RECOVERY" || session) {
-          setHasSession(true);
-          setErrorMessage(null);
-        }
-        setIsCheckingSession(false);
-      }
-    );
-
-    // 4. Kiểm tra phiên hiện tại
-    supabaseBrowserClient.auth.getSession().then(({ data: { session } }) => {
-      if (!isMounted) return;
-      if (session) {
-        setHasSession(true);
-      } else {
-        setErrorMessage((prev) =>
-          prev || "Không tìm thấy phiên đặt lại mật khẩu hợp lệ hoặc liên kết đã hết hạn. Vui lòng yêu cầu link mới."
-        );
-      }
+    const hash = window.location.hash;
+    const params = new URLSearchParams(hash.slice(1));
+    if (params.get("type") === "recovery" && params.has("access_token")) setAppRecoveryHash(hash);
+    const errorCode = params.get("error_code");
+    if (params.has("error") || errorCode) {
+      setErrorMessage(errorCode === "otp_expired"
+        ? "Liên kết đã hết hạn hoặc đã được dùng. Vui lòng gửi yêu cầu mới."
+        : "Liên kết đặt lại mật khẩu không hợp lệ.");
       setIsCheckingSession(false);
-    });
+      return;
+    }
 
-    return () => {
-      isMounted = false;
-      authListener.subscription.unsubscribe();
+    const restoreRecoverySession = async () => {
+      try {
+        const { data: { user }, error } = await supabaseBrowserClient.auth.getUser();
+        if (!isMounted) return;
+        if (user && !isUniversityEmail(user.email)) {
+          await supabaseBrowserClient.auth.signOut({ scope: "local" });
+        }
+        if (!isMounted) return;
+        if (!error && user && isUniversityEmail(user.email)) setHasSession(true);
+        else setErrorMessage("Không tìm thấy phiên đặt lại mật khẩu hợp lệ. Vui lòng yêu cầu liên kết mới.");
+      } catch {
+        if (isMounted) setErrorMessage("Không thể xác thực phiên. Vui lòng kiểm tra kết nối và thử lại.");
+      } finally {
+        if (isMounted) setIsCheckingSession(false);
+      }
     };
+    void restoreRecoverySession();
+    return () => { isMounted = false; };
   }, []);
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!hasSession || isLoading) return;
     setErrorMessage(null);
-    setSuccessMessage(null);
 
-    if (password.length < 6) {
+    if (!passwordUpdated && password.length < 6) {
       setErrorMessage("Mật khẩu mới phải có ít nhất 6 ký tự.");
       return;
     }
 
-    if (password !== confirmPassword) {
+    if (!passwordUpdated && password !== confirmPassword) {
       setErrorMessage("Xác nhận mật khẩu không khớp.");
       return;
     }
@@ -107,18 +81,22 @@ export default function ResetPasswordPage() {
     setIsLoading(true);
 
     try {
-      const { error } = await supabaseBrowserClient.auth.updateUser({
-        password: password,
-      });
-
-      if (error) {
-        setErrorMessage(error.message);
-      } else {
-        setSuccessMessage("Đặt lại mật khẩu thành công! Đang chuyển hướng về trang đăng nhập...");
-        setTimeout(() => {
-          router.push("/login");
-        }, 2000);
+      if (!passwordUpdated) {
+        const { error } = await supabaseBrowserClient.auth.updateUser({ password });
+        if (error) {
+          setErrorMessage(error.message);
+          return;
+        }
+        setPasswordUpdated(true);
       }
+      const { error } = await supabaseBrowserClient.auth.signOut({ scope: "local" });
+      if (error) {
+        setErrorMessage("Mật khẩu đã đổi. Chưa thể kết thúc phiên phục hồi, vui lòng thử lại.");
+        return;
+      }
+      setHasSession(false);
+      setSuccessMessage("Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.");
+      router.replace("/login?message=password_reset");
     } catch (err: any) {
       setErrorMessage(err.message || "Đã xảy ra lỗi không xác định. Vui lòng thử lại.");
     } finally {
@@ -189,7 +167,8 @@ export default function ResetPasswordPage() {
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    required
+                    required={!passwordUpdated}
+                    disabled={passwordUpdated}
                     placeholder="Tối thiểu 6 ký tự"
                     className="block w-full rounded-lg border-slate-300 pr-10 focus:border-sky-600 focus:ring-sky-600 sm:text-sm py-2.5 px-3 border outline-none"
                   />

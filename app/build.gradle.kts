@@ -26,6 +26,18 @@ val supabasePublishableKey = providers.gradleProperty("supabasePublishableKey").
  * Google ID token. It is a public identifier, not a secret, so it can live in BuildConfig.
  */
 val googleWebClientId = providers.gradleProperty("googleWebClientId").orElse("").get()
+val appVersionCode = providers.gradleProperty("appVersionCode").orElse("1").get().toIntOrNull()
+    ?.takeIf { it in 1..2_100_000_000 }
+    ?: error("appVersionCode must be an integer between 1 and 2100000000")
+val appVersionName = providers.gradleProperty("appVersionName").orElse("1.0.0").get()
+require(appVersionName.matches(Regex("[0-9]+(\\.[0-9]+)*")) && appVersionName.split('.').all { it.toIntOrNull() != null }) {
+    "appVersionName must contain numeric version components within the Int range"
+}
+val webBaseUrl = providers.gradleProperty("webBaseUrl")
+    .orElse("https://uth-connect-web.vercel.app").get().trimEnd('/')
+require(webBaseUrl.matches(Regex("https://[A-Za-z0-9.-]+(?::[0-9]+)?"))) {
+    "Supply -PwebBaseUrl as a trusted HTTPS origin"
+}
 require(useSupabase) { "UTH Connect requires Supabase" }
 if (useSupabase) {
     require(supabaseUrl.startsWith("https://") && supabasePublishableKey.startsWith("sb_publishable_")) {
@@ -47,13 +59,14 @@ android {
         applicationId = "com.giathinh.uthconnect"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
         buildConfigField("boolean", "USE_SUPABASE", useSupabase.toString())
         buildConfigField("String", "SUPABASE_URL", "\"${supabaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${supabasePublishableKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
 
+        buildConfigField("String", "WEB_BASE_URL", "\"$webBaseUrl\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -104,10 +117,9 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     // Supabase Auth SDK + Google Credential Manager.
-    // Declared unconditionally: the source set is shared, so SupabaseGoogleExchange must
-    // compile even in mock/Firebase builds. Runtime use is gated by BuildConfig.USE_SUPABASE.
     implementation(platform(libs.supabase.bom))
     implementation(libs.supabase.auth)
+    implementation(libs.supabase.realtime)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.credentials.core)
     implementation(libs.credentials.play.services.auth)
@@ -121,12 +133,10 @@ dependencies {
 
     // Firebase
     implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.auth)
-    implementation(libs.firebase.firestore)
-    implementation(libs.firebase.storage)
     implementation(libs.firebase.messaging)
     implementation(libs.firebase.crashlytics)
     implementation(libs.firebase.config)
+    implementation(libs.firebase.analytics)
     implementation(libs.kotlinx.coroutines.play.services)
 
     // DI

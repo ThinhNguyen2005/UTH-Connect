@@ -38,11 +38,12 @@ class HousingScreenUiTest {
         availableSlots = 1,
         genderPreference = GenderPreference.ANY,
         scheduleNote = "",
-        addressLabel = "Quang Trung",
+        addressLabel = "123 Quang Trung, Gò Vấp, TP.HCM, Việt Nam",
         latitude = 10.8313,
         longitude = 106.6553,
         distanceToCampusM = 300,
         verified = true,
+        areaM2 = 22,
     )
 
     private fun string(res: Int, vararg args: Any): String = InstrumentationRegistry.getInstrumentation().targetContext.getString(res, *args)
@@ -56,22 +57,26 @@ class HousingScreenUiTest {
     }
 
     @Test
-    fun feedShowsTitlePriceAndVerifiedBadge() {
+    fun feedShowsTitlePriceAddressGenderAndArea() {
         setContent(HousingUiState(isLoading = false, listings = listOf(listing)), mutableListOf())
 
         rule.onNodeWithText(listing.title).assertExists()
         rule.onNodeWithText(string(R.string.housing_price_per_month, "2.800.000")).assertExists()
-        rule.onNodeWithText(string(R.string.housing_verified_student_badge)).assertExists()
-    }
+        rule.onNodeWithText("123 Quang Trung, Gò Vấp").assertExists()
+        rule.onNodeWithText(listing.addressLabel).assertDoesNotExist()
+        rule.onNodeWithText(
+            string(
+                R.string.housing_card_distance,
+                string(R.string.housing_campus_cs1),
+                string(R.string.housing_distance_m, 300),
+            ),
+        ).assertExists()
+        rule.onNodeWithText(string(R.string.housing_gender_any)).assertExists()
+        rule.onNodeWithText(string(R.string.housing_area_sqm, 22)).assertExists()
 
-    @Test
-    fun reportButtonEmitsOpenReportWithoutReason() {
-        val actions = mutableListOf<HousingAction>()
-        setContent(HousingUiState(isLoading = false, listings = listOf(listing)), actions)
-
-        rule.onNodeWithContentDescription(string(R.string.housing_report)).performClick()
-
-        rule.runOnIdle { assertTrue(actions.contains(HousingAction.OpenReport("HS-1"))) }
+        rule.onNodeWithText(string(R.string.housing_verified_student_badge)).assertDoesNotExist()
+        rule.onNodeWithContentDescription(string(R.string.housing_report)).assertDoesNotExist()
+        rule.onNodeWithContentDescription(string(R.string.housing_save_listing)).assertDoesNotExist()
     }
 
     @Test

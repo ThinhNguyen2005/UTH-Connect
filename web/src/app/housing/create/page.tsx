@@ -12,6 +12,7 @@ import Link from "next/link";
 export default function CreateHousingPostPage() {
   const router = useRouter();
   const { data: user } = useGetIdentity<AppUserIdentity>();
+  const canPost = user?.role === "admin" || Boolean(user?.studentIdVerified);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -30,6 +31,13 @@ export default function CreateHousingPostPage() {
 
     if (!user?.id) {
       setErrorMsg("Bạn cần đăng nhập để đăng tin.");
+      return;
+    }
+
+    if (!canPost) {
+      setErrorMsg(
+        "Chỉ sinh viên UTH đã xác thực MSSV (email @ut.edu.vn / @uth.edu.vn) mới được đăng tin ghép trọ."
+      );
       return;
     }
 
@@ -57,7 +65,7 @@ export default function CreateHousingPostPage() {
         : "ROOM_FOR_RENT";
 
     const hostEmail = (user as any)?.email || "";
-    const studentId = hostEmail.split("@")[0] || "UTH";
+    const studentId = user.studentId || hostEmail.split("@")[0] || "UTH";
 
     const { error } = await supabaseBrowserClient.from("housing_posts").insert({
       author_id: user.id,
@@ -75,13 +83,22 @@ export default function CreateHousingPostPage() {
           ? contactZalo
           : `https://zalo.me/${contactZalo.replace(/[^0-9]/g, "")}`
         : "",
-      status: "pending",
+      status: "PENDING",
     });
 
     setLoading(false);
 
     if (error) {
-      setErrorMsg(`Lỗi khi tạo bài đăng: ${error.message}`);
+      const msg = error.message || "";
+      if (msg.includes("STUDENT_NOT_VERIFIED")) {
+        setErrorMsg("Tài khoản chưa xác thực MSSV nên chưa thể đăng tin ghép trọ.");
+      } else if (msg.includes("HOUSING_OPEN_LIMIT")) {
+        setErrorMsg("Bạn đã có tối đa 2 tin đang mở hoặc chờ duyệt. Hãy đóng bớt tin trước khi đăng mới.");
+      } else if (msg.includes("HOUSING_ZALO_URL_INVALID")) {
+        setErrorMsg("Link Zalo phải dùng HTTPS thuộc tên miền zalo.me.");
+      } else {
+        setErrorMsg(`Lỗi khi tạo bài đăng: ${msg}`);
+      }
     } else {
       router.push("/housing");
     }
@@ -108,6 +125,15 @@ export default function CreateHousingPostPage() {
             </p>
           </div>
 
+          {user && !canPost && (
+            <div className="p-3 mb-4 rounded-lg bg-amber-50 text-amber-900 text-xs flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <span>
+                Tài khoản của bạn chưa xác thực MSSV nên chỉ được xem tin, chưa thể đăng tin ghép trọ. Vui lòng xác thực email UTH để mở khóa tính năng này.
+              </span>
+            </div>
+          )}
+
           {errorMsg && (
             <div className="p-3 mb-4 rounded-lg bg-red-50 text-red-700 text-xs flex items-start gap-2">
               <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
@@ -125,7 +151,7 @@ export default function CreateHousingPostPage() {
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="vd: Tìm 1 bạn nam ở ghép phòng trọ gần CS2 Quận 12"
+                placeholder="vd: Tìm 1 bạn nam ở ghép phòng trọ gần CS2 An Khánh"
                 className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition"
               />
             </div>
@@ -156,8 +182,8 @@ export default function CreateHousingPostPage() {
                   className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition"
                 >
                   <option value="CS1">Cơ sở 1 (Bình Thạnh)</option>
-                  <option value="CS2">Cơ sở 2 (Quận 12)</option>
-                  <option value="CS3">Cơ sở 3 (Thủ Đức)</option>
+                  <option value="CS2">Cơ sở 2 (An Khánh)</option>
+                  <option value="CS3">Cơ sở 3 (Quận 12)</option>
                 </select>
               </div>
 
@@ -240,7 +266,7 @@ export default function CreateHousingPostPage() {
               </Link>
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || Boolean(user && !canPost)}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition active:scale-[0.98] disabled:opacity-50"
               >
                 <Send className="w-3.5 h-3.5" />

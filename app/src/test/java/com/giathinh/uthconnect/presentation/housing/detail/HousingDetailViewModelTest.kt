@@ -5,6 +5,7 @@ import com.giathinh.uthconnect.domain.model.GenderPreference
 import com.giathinh.uthconnect.domain.model.HousingListing
 import com.giathinh.uthconnect.domain.model.HousingListingStatus
 import com.giathinh.uthconnect.domain.model.HousingListingType
+import com.giathinh.uthconnect.domain.model.ServerErrorCode
 import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.model.UthCampus
 import com.giathinh.uthconnect.domain.repository.HousingRepository
@@ -14,6 +15,8 @@ import com.giathinh.uthconnect.domain.usecase.AccessStudentSessionUseCase
 import com.giathinh.uthconnect.domain.usecase.DeleteHousingListingUseCase
 import com.giathinh.uthconnect.domain.usecase.GetHousingListingDetailUseCase
 import com.giathinh.uthconnect.domain.usecase.MarkHousingListingFulfilledUseCase
+import com.giathinh.uthconnect.domain.usecase.ReportHousingListingUseCase
+import com.giathinh.uthconnect.presentation.housing.HousingReportReason
 import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,6 +70,7 @@ class HousingDetailViewModelTest {
             getListingDetail = GetHousingListingDetailUseCase(repository),
             markFulfilled = MarkHousingListingFulfilledUseCase(repository),
             deleteListing = DeleteHousingListingUseCase(repository),
+            reportListing = ReportHousingListingUseCase(repository),
             sessions = AccessStudentSessionUseCase(FakeSessionRepository(sessionStudentId)),
         )
     }
@@ -359,6 +363,39 @@ class HousingDetailViewModelTest {
         assertEquals("Quang Trung, Gò Vấp", event.addressLabel)
     }
 
+    @Test
+    fun `bao cao thanh cong - dong dialog va phat ReportAccepted`() = runTest {
+        val repository = FakeHousingDetailRepository(sampleListing)
+        val viewModel = createViewModel(repository = repository, sessionStudentId = "2251010099")
+
+        viewModel.onAction(HousingDetailAction.OpenReport)
+        assertTrue(viewModel.uiState.value.isReportDialogOpen)
+        viewModel.onAction(HousingDetailAction.SelectReportReason(HousingReportReason.FAKE_INFO))
+        viewModel.onAction(HousingDetailAction.ConfirmReport)
+
+        assertEquals(HousingDetailEvent.ReportAccepted, viewModel.events.first())
+        assertEquals(listOf("HS-001" to "FAKE_INFO"), repository.reported)
+        assertFalse(viewModel.uiState.value.isReportDialogOpen)
+        assertNull(viewModel.uiState.value.reportingReason)
+    }
+
+    @Test
+    fun `tu bao cao bai cua minh - giu dialog va phat ma loi HousingReportSelf`() = runTest {
+        val repository = FakeHousingDetailRepository(
+            listing = sampleListing,
+            reportFailure = IllegalStateException("HOUSING_REPORT_SELF"),
+        )
+        val viewModel = createViewModel(repository = repository)
+
+        viewModel.onAction(HousingDetailAction.OpenReport)
+        viewModel.onAction(HousingDetailAction.SelectReportReason(HousingReportReason.BROKER_SPAM))
+        viewModel.onAction(HousingDetailAction.ConfirmReport)
+
+        val event = viewModel.events.first() as HousingDetailEvent.ReportRejected
+        assertEquals(ServerErrorCode.HousingReportSelf, event.errorCode)
+        assertTrue(viewModel.uiState.value.isReportDialogOpen)
+    }
+
     private class FakeSessionRepository(studentId: String?) : SessionRepository {
         override val session: StateFlow<StudentSession> = MutableStateFlow(
             StudentSession(
@@ -389,8 +426,10 @@ class HousingDetailViewModelTest {
         var listing: HousingListing,
         var loadFailure: Throwable? = null,
         var deleteFailure: Throwable? = null,
+        var reportFailure: Throwable? = null,
     ) : HousingRepository {
         var deletedId: String? = null
+        val reported = mutableListOf<Pair<String, String>>()
 
         override suspend fun getListings(): Result<List<HousingListing>> = Result.success(listOf(listing))
 
@@ -417,6 +456,11 @@ class HousingDetailViewModelTest {
             return Result.success(Unit)
         }
 
-        override suspend fun reportListing(listingId: String, reason: String): Result<Unit> = Result.success(Unit)
+        override suspend fun reportListing(listingId: String, reason: String): Result<Unit> {
+            val error = reportFailure
+            if (error != null) return Result.failure(error)
+            reported += listingId to reason
+            return Result.success(Unit)
+        }
     }
 }

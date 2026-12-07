@@ -2,6 +2,7 @@ package com.giathinh.uthconnect.presentation.books
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
 import com.giathinh.uthconnect.domain.usecase.BookListingUseCases
@@ -14,6 +15,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+private const val LOG_TAG = "BooksViewModel"
 
 @HiltViewModel
 class BooksViewModel @Inject constructor(
@@ -87,18 +90,20 @@ class BooksViewModel @Inject constructor(
         _uiState.update { it.copy(mutatingIds = it.mutatingIds + id, saveFailure = null) }
         viewModelScope.launch {
             try {
-                listings.updateStatus(id, status).fold(
-                    onSuccess = {
-                        _uiState.update { it.copy(saveFailure = null) }
-                    },
-                    onFailure = {
-                        _uiState.update { it.copy(saveFailure = BooksFailure.UPDATE_STATUS_FAILED) }
-                    },
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                _uiState.update { it.copy(saveFailure = BooksFailure.UPDATE_STATUS_FAILED) }
+                AppErrorReporter.runReporting(
+                    tag = LOG_TAG,
+                    operation = "updateStatus",
+                    onFailure = { _uiState.update { it.copy(saveFailure = BooksFailure.UPDATE_STATUS_FAILED) } },
+                ) {
+                    listings.updateStatus(id, status).fold(
+                        onSuccess = {
+                            _uiState.update { it.copy(saveFailure = null) }
+                        },
+                        onFailure = {
+                            _uiState.update { it.copy(saveFailure = BooksFailure.UPDATE_STATUS_FAILED) }
+                        },
+                    )
+                }
             } finally {
                 _uiState.update { it.copy(mutatingIds = it.mutatingIds - id) }
             }
@@ -110,18 +115,20 @@ class BooksViewModel @Inject constructor(
         _uiState.update { it.copy(mutatingIds = it.mutatingIds + id, saveFailure = null) }
         viewModelScope.launch {
             try {
-                listings.delete(id).fold(
-                    onSuccess = {
-                        _uiState.update { it.copy(saveFailure = null) }
-                    },
-                    onFailure = {
-                        _uiState.update { it.copy(saveFailure = BooksFailure.DELETE_FAILED) }
-                    },
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                _uiState.update { it.copy(saveFailure = BooksFailure.DELETE_FAILED) }
+                AppErrorReporter.runReporting(
+                    tag = LOG_TAG,
+                    operation = "deleteListing",
+                    onFailure = { _uiState.update { it.copy(saveFailure = BooksFailure.DELETE_FAILED) } },
+                ) {
+                    listings.delete(id).fold(
+                        onSuccess = {
+                            _uiState.update { it.copy(saveFailure = null) }
+                        },
+                        onFailure = {
+                            _uiState.update { it.copy(saveFailure = BooksFailure.DELETE_FAILED) }
+                        },
+                    )
+                }
             } finally {
                 _uiState.update { it.copy(mutatingIds = it.mutatingIds - id) }
             }
@@ -132,19 +139,25 @@ class BooksViewModel @Inject constructor(
         _uiState.update { it.copy(isSaving = true, saveFailure = null) }
         viewModelScope.launch {
             try {
-                listings.save(listing).fold(
-                    onSuccess = {
-                        _uiState.update { it.copy(isSaving = false, saveFailure = null, lastSavedId = listing.id) }
-                    },
+                AppErrorReporter.runReporting(
+                    tag = LOG_TAG,
+                    operation = "saveListing",
                     onFailure = {
                         _uiState.update { it.copy(isSaving = false, saveFailure = BooksFailure.SAVE_FAILED) }
                     },
-                )
+                ) {
+                    listings.save(listing).fold(
+                        onSuccess = {
+                            _uiState.update { it.copy(isSaving = false, saveFailure = null, lastSavedId = listing.id) }
+                        },
+                        onFailure = {
+                            _uiState.update { it.copy(isSaving = false, saveFailure = BooksFailure.SAVE_FAILED) }
+                        },
+                    )
+                }
             } catch (cancelled: CancellationException) {
                 _uiState.update { it.copy(isSaving = false) }
                 throw cancelled
-            } catch (_: Exception) {
-                _uiState.update { it.copy(isSaving = false, saveFailure = BooksFailure.SAVE_FAILED) }
             }
         }
     }

@@ -43,15 +43,27 @@ fun HomeRoute(
         onAction = { action ->
             when (action) {
                 is HomeAction.OpenAnnouncement -> onOpenAnnouncement(action.announcementId)
-                is HomeAction.OpenNotifications -> onOpenNotifications()
+
+                is HomeAction.OpenNotifications,
+                HomeAction.OpenArchive,
+                -> onOpenNotifications()
+
                 is HomeAction.OpenEvent -> onOpenEvent(action.eventId)
+
                 HomeAction.OpenAllEvents -> onOpenAllEvents()
+
                 is HomeAction.OpenHousingDetail -> onOpenHousingDetail(action.listingId)
+
                 HomeAction.OpenAllHousing -> onOpenAllHousing()
+
                 is HomeAction.OpenBookDetail -> onOpenBookDetail(action.bookId)
+
                 HomeAction.OpenAllBooks -> onOpenAllBooks()
+
                 is HomeAction.OpenLostFoundDetail -> onOpenLostFoundDetail(action.itemId)
+
                 HomeAction.OpenAllLostFound -> onOpenAllLostFound()
+
                 else -> viewModel.onAction(action)
             }
         },

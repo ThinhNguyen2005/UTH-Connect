@@ -1,164 +1,81 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
+import { TwoWayQrScannerModal } from "@/components/events/TwoWayQrScannerModal";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
-import { Calendar, Plus, MapPin, Users, Tag, Download, Check } from "lucide-react";
+import {
+  ArrowRight,
+  Calendar,
+  Check,
+  MapPin,
+  Plus,
+  ScanLine,
+  Users,
+} from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
+import { canManageEvents, normalizeRole } from "@/utils/roles";
+
+const CAMPUSES = [
+  { label: "Tất cả cơ sở", value: "ALL" },
+  { label: "Cơ sở 1 (Bình Thạnh)", value: "CS1" },
+  { label: "Cơ sở 2 (An Khánh)", value: "CS2" },
+  { label: "Cơ sở 3 (Quận 12)", value: "CS3" },
+];
 
 export default function EventsListPage() {
   const { data: user } = useGetIdentity<AppUserIdentity>();
   const [events, setEvents] = useState<any[]>([]);
-  const [registeredEventIds, setRegisteredEventIds] = useState<Set<string>>(new Set());
+  const [registeredEventIds, setRegisteredEventIds] = useState<Set<string>>(
+    new Set()
+  );
   const [loading, setLoading] = useState(true);
-  const [processingId, setProcessingId] = useState<string | null>(null);
   const [selectedCampus, setSelectedCampus] = useState<string>("ALL");
+  const [scannerOpen, setScannerOpen] = useState(false);
 
-  const role = user?.role || "student";
-  const canManage = role === "admin" || role === "lecturer" || role === "organizer";
-  const canCreate = canManage;
+  const role = normalizeRole(user?.role);
+  const canCreate = canManageEvents(role);
 
-  const campuses = [
-    { label: "Tất cả cơ sở", value: "ALL" },
-    { label: "Cơ sở 1 (Bình Thạnh)", value: "CS1" },
-    { label: "Cơ sở 2 (Quận 12)", value: "CS2" },
-    { label: "Cơ sở 3 (Thủ Đức)", value: "CS3" },
-  ];
+  const loadEvents = useCallback(async () => {
+    setLoading(true);
+    const nowIso = new Date().toISOString();
+    let query = supabaseBrowserClient
+      .from("events")
+      .select("*")
+      .eq("status", "PUBLISHED")
+      .gt("start_at", nowIso)
+      .or(`registration_deadline.is.null,registration_deadline.gt.${nowIso}`)
+      .order("start_at", { ascending: true });
 
-  useEffect(() => {
-    let isMounted = true;
-
-    async function fetchEvents() {
-      setLoading(true);
-      let query = supabaseBrowserClient
-        .from("events")
-        .select("*")
-        .order("start_at", { ascending: true });
-
-      if (selectedCampus !== "ALL") {
-        query = query.eq("campus", selectedCampus);
-      }
-
-      const { data, error } = await query;
-      if (!isMounted) return;
-
-      if (!error && data) {
-        setEvents(data);
-      }
-
-      if (user?.id) {
-        const { data: myRegs } = await supabaseBrowserClient
-          .from("registrations")
-          .select("event_id")
-          .eq("user_id", user.id);
-
-        if (myRegs && isMounted) {
-          setRegisteredEventIds(new Set(myRegs.map((r) => r.event_id)));
-        }
-      }
-      setLoading(false);
+    if (selectedCampus !== "ALL") {
+      query = query.eq("campus", selectedCampus);
     }
 
-    fetchEvents();
+    const { data, error } = await query;
+    if (!error && data) {
+      setEvents(data);
+    }
 
-    return () => {
-      isMounted = false;
-    };
+    if (user?.id) {
+      const { data: myRegs } = await supabaseBrowserClient
+        .from("registrations")
+        .select("event_id, status")
+        .eq("user_id", user.id)
+        .eq("status", "REGISTERED");
+
+      if (myRegs) {
+        setRegisteredEventIds(new Set(myRegs.map((r) => r.event_id)));
+      }
+    }
+    setLoading(false);
   }, [selectedCampus, user?.id]);
 
-  const handleRegisterEvent = async (eventId: string) => {
-    if (!user) {
-      alert("Vui lòng đăng nhập để đăng ký vé tham gia sự kiện!");
-      return;
-    }
-    setProcessingId(eventId);
-    const { error } = await supabaseBrowserClient.from("registrations").insert({
-      event_id: eventId,
-      user_id: user.id,
-      email: user.email,
-      display_name: user.name || user.email,
-      student_id: (user as any).studentId || user.email.split("@")[0] || "",
-      status: "REGISTERED",
-    });
-
-    if (error) {
-      alert("Đăng ký thất bại hoặc bạn đã có vé cho sự kiện này rồi!");
-    } else {
-      setRegisteredEventIds((prev) => new Set([...prev, eventId]));
-      // Update local count
-      setEvents((prev) =>
-        prev.map((e) =>
-          e.id === eventId
-            ? { ...e, current_registered: (e.current_registered || 0) + 1 }
-            : e
-        )
-      );
-      alert("Đăng ký tham gia sự kiện thành công! Bạn có thể xem vé trên App hoặc tra cứu điểm danh.");
-    }
-    setProcessingId(null);
-  };
-
-  const handleExportAttendance = async (event: any) => {
-    setProcessingId(event.id);
-    const [{ data: regs }, { data: atts }] = await Promise.all([
-      supabaseBrowserClient
-        .from("registrations")
-        .select("user_id, student_id, display_name, email, status, registered_at")
-        .eq("event_id", event.id),
-      supabaseBrowserClient
-        .from("attendance")
-        .select("user_id, status, checked_in_at, checked_in_by")
-        .eq("event_id", event.id),
-    ]);
-
-    const attMap = new Map((atts || []).map((a) => [a.user_id, a]));
-    const nowStr = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
-
-    const rows: (string | number | null | undefined)[][] = [
-      ["Sự kiện", event.title],
-      ["Thời gian xuất báo cáo", `${nowStr} Asia/Ho_Chi_Minh`],
-      [],
-      ["MSSV", "Họ và tên", "Email", "Trạng thái điểm danh", "Thời gian điểm danh", "Người điểm danh"],
-    ];
-
-    (regs || []).forEach((reg) => {
-      const att = attMap.get(reg.user_id);
-      const isCheckedIn = Boolean(att);
-      const checkedInTime = att?.checked_in_at
-        ? new Date(att.checked_in_at).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
-        : "";
-
-      rows.push([
-        reg.student_id || "",
-        reg.display_name || "",
-        reg.email || "",
-        isCheckedIn ? "Đã điểm danh" : "Chưa điểm danh",
-        checkedInTime,
-        att?.checked_in_by || "",
-      ]);
-    });
-
-    const escapeCsvCell = (value: string | number | null | undefined): string => {
-      if (value === null || value === undefined) return '""';
-      const str = String(value);
-      const safe = /^[=+\-@]/.test(str.trimStart()) ? `'${str}` : str;
-      return `"${safe.replace(/"/g, '""')}"`;
-    };
-
-    const content = rows.map((r) => r.map(escapeCsvCell).join(",")).join("\r\n");
-    const blob = new Blob(["\uFEFF" + content], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `attendance-${event.id}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    setProcessingId(null);
-  };
+  useEffect(() => {
+    loadEvents();
+  }, [loadEvents]);
 
   return (
     <PortalLayout>
@@ -168,24 +85,43 @@ export default function EventsListPage() {
             Sự Kiện & Hoạt Động Đoàn - Hội UTH
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Tham gia các workshop, hội thảo khoa học và tích lũy Điểm rèn luyện
+            Các sự kiện đang mở đăng ký, tích lũy Điểm rèn luyện
           </p>
         </div>
 
-        {canCreate && (
-          <Link
-            href="/events/create"
-            className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition active:scale-[0.98]"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Tổ chức sự kiện mới</span>
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {user && (
+            <button
+              type="button"
+              onClick={() => setScannerOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-uth-navy hover:bg-uth-navy-dark text-white rounded-lg text-xs font-semibold transition active:scale-[0.98]"
+            >
+              <ScanLine className="w-3.5 h-3.5 stroke-[1.75]" />
+              <span>{canCreate ? "Quét QR soát vé (BTC)" : "Quét QR tự điểm danh"}</span>
+            </button>
+          )}
+          {canCreate && (
+            <>
+              <Link
+                href="/admin/events"
+                className="inline-flex items-center gap-1.5 px-3 py-2 bg-white text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold shadow-subtle transition active:scale-[0.98]"
+              >
+                <span>Quản lý sự kiện</span>
+              </Link>
+              <Link
+                href="/events/create"
+                className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition active:scale-[0.98]"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[1.75]" />
+                <span>Tổ chức sự kiện mới</span>
+              </Link>
+            </>
+          )}
+        </div>
       </div>
 
-      {/* Campus Filter */}
       <div className="flex flex-wrap gap-1.5 mb-6">
-        {campuses.map((c) => (
+        {CAMPUSES.map((c) => (
           <button
             key={c.value}
             onClick={() => setSelectedCampus(c.value)}
@@ -200,7 +136,6 @@ export default function EventsListPage() {
         ))}
       </div>
 
-      {/* Events List (No borders, 12px rounded cards, subtle shadow) */}
       {loading ? (
         <div className="py-12 text-center text-xs text-slate-400">
           Đang tải danh sách sự kiện...
@@ -209,7 +144,7 @@ export default function EventsListPage() {
         <div className="py-12 bg-white rounded-xl shadow-subtle text-center">
           <Calendar className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
           <div className="text-sm font-semibold text-slate-800">
-            Không có sự kiện nào sắp diễn ra
+            Không có sự kiện nào đang mở đăng ký
           </div>
           <p className="text-xs text-slate-400 mt-1">
             Hãy theo dõi thường xuyên để không bỏ lỡ các hoạt động hấp dẫn tại UTH.
@@ -218,81 +153,93 @@ export default function EventsListPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {events.map((evt) => (
-            <div
+            <Link
               key={evt.id}
-              className="bg-white rounded-xl p-5 shadow-subtle flex flex-col justify-between hover:bg-[#F8FAFC]/50 transition"
+              href={`/events/${evt.id}`}
+              className="bg-white rounded-xl shadow-subtle overflow-hidden flex flex-col transition hover:shadow-ambient"
             >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-2.5">
+              {evt.banner_url ? (
+                <div className="relative h-40 w-full">
+                  <Image
+                    src={evt.banner_url}
+                    alt={evt.title}
+                    fill
+                    sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                    unoptimized
+                    className="object-cover"
+                  />
+                </div>
+              ) : (
+                <div className="h-40 w-full bg-gradient-to-br from-slate-900 via-slate-800 to-uth-navy flex items-center justify-center">
+                  <Calendar className="w-10 h-10 text-white/40 stroke-[1.25]" />
+                </div>
+              )}
+
+              <div className="p-5 flex-1 flex flex-col">
+                <div className="flex flex-wrap items-center gap-1.5 mb-2">
                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 tabular-nums">
                     +{evt.points || 0} ĐRL
                   </span>
                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
                     {evt.campus || "CS1"}
                   </span>
+                  {registeredEventIds.has(evt.id) && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700">
+                      <Check className="w-3 h-3 stroke-[2]" />
+                      <span>Đã có vé</span>
+                    </span>
+                  )}
                 </div>
 
                 <h3 className="text-sm font-bold text-slate-900 mb-1.5 line-clamp-2">
                   {evt.title}
                 </h3>
-
                 <p className="text-xs text-slate-500 line-clamp-2 mb-3 leading-relaxed">
                   {evt.description || "Chưa có mô tả chi tiết."}
                 </p>
 
-                <div className="space-y-1 text-[11px] text-slate-400 mb-4">
+                <div className="mt-auto space-y-1 text-[11px] text-slate-400">
                   <div className="flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 shrink-0" />
+                    <Calendar className="w-3.5 h-3.5 shrink-0 stroke-[1.5]" />
                     <span className="tabular-nums">
-                      {new Date(evt.start_at).toLocaleString("vi-VN")}
+                      {new Date(evt.start_at).toLocaleString("vi-VN", {
+                        timeZone: "Asia/Ho_Chi_Minh",
+                      })}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">{evt.location || "Hội trường"}</span>
+                    <MapPin className="w-3.5 h-3.5 shrink-0 stroke-[1.5]" />
+                    <span className="truncate">
+                      {evt.location || "Hội trường"}
+                    </span>
                   </div>
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1 text-[11px] text-slate-500 tabular-nums">
+              <div className="px-5 py-3 bg-[#F8FAFC] flex items-center justify-between gap-2 text-[11px]">
+                <span className="flex items-center gap-1 text-slate-500 tabular-nums">
                   <Users className="w-3.5 h-3.5 stroke-[1.5]" />
-                  <span>
-                    {evt.current_registered || 0}
-                    {evt.max_participants > 0 ? ` / ${evt.max_participants}` : " đăng ký"}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {canManage ? (
-                    <button
-                      onClick={() => handleExportAttendance(evt)}
-                      disabled={processingId === evt.id}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-semibold transition active:scale-[0.98]"
-                      title="Xuất file CSV danh sách điểm danh cho sự kiện này"
-                    >
-                      <Download className="w-3 h-3 stroke-[1.8]" />
-                      <span>{processingId === evt.id ? "Đang xuất..." : "Xuất CSV"}</span>
-                    </button>
-                  ) : registeredEventIds.has(evt.id) ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700">
-                      <Check className="w-3 h-3 stroke-[2]" />
-                      <span>Đã có vé</span>
-                    </span>
-                  ) : (
-                    <button
-                      onClick={() => handleRegisterEvent(evt.id)}
-                      disabled={processingId === evt.id || (evt.max_participants > 0 && evt.current_registered >= evt.max_participants)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-                    >
-                      <span>{processingId === evt.id ? "Đang xử lý..." : "Đăng ký vé"}</span>
-                    </button>
-                  )}
-                </div>
+                  {evt.current_registered || 0}
+                  {evt.max_participants > 0
+                    ? ` / ${evt.max_participants}`
+                    : " đăng ký"}
+                </span>
+                <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                  <span>Xem chi tiết</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
               </div>
-            </div>
+            </Link>
           ))}
         </div>
+      )}
+
+      {scannerOpen && (
+        <TwoWayQrScannerModal
+          userRole={role}
+          onClose={() => setScannerOpen(false)}
+          onCheckInSuccess={loadEvents}
+        />
       )}
     </PortalLayout>
   );

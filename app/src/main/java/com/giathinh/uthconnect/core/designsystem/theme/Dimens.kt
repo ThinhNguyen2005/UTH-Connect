@@ -64,6 +64,12 @@ object UthDimens {
          * bản Material 3 trong dự án chưa có `full`.
          */
         val PillShape = RoundedCornerShape(percent = 50)
+
+        /** Thanh điều hướng kính mờ nổi (Frosted Glass Dock). */
+        val BottomBarGlass: Dp = 28.dp
+        val BottomBarActivePill: Dp = 22.dp
+        val BottomBarGlassShape = RoundedCornerShape(BottomBarGlass)
+        val BottomBarActivePillShape = RoundedCornerShape(BottomBarActivePill)
     }
 
     object Size {
@@ -79,6 +85,12 @@ object UthDimens {
         /** Avatar. */
         val Avatar: Dp = 40.dp
         val AvatarLarge: Dp = 56.dp
+
+        /** Vùng ảnh bìa phía trên thẻ sự kiện (UthEventCard). */
+        val EventCover: Dp = 100.dp
+
+        /** Ảnh bìa lớn đầu bài viết chi tiết sự kiện. */
+        val EventDetailCover: Dp = 220.dp
 
         /** Badge/tag cao 24dp. */
         val Badge: Dp = 24.dp
@@ -202,6 +214,34 @@ object UthDimens {
 
         /** Khoảng đệm đáy danh sách để không bị FAB che mất nút ở thẻ cuối. */
         val FabBottomClearance: Dp = 88.dp
+
+        /** Nút quét QR nổi giữa thanh điều hướng đáy (kiểu MoMo). */
+        val QrFabButton: Dp = 56.dp
+
+        /** Kích thước glyph QR bên trong nút nổi. */
+        val QrFabGlyph: Dp = 28.dp
+
+        /** Vùng vẽ vòng hào quang pulse xung quanh nút QR nổi (không đẩy layout). */
+        val QrFabHaloCanvas: Dp = 72.dp
+
+        /** Độ nhô lên của nút QR so với mép trên NavigationBar. */
+        val QrFabProtrusion: Dp = 14.dp
+
+        /** Viền cắt nền surface quanh nút QR nổi. */
+        val QrFabRingBorder: Dp = 3.dp
+
+        /** Bán kính bo góc ngoài và trong đồng tâm cho nút QR squircle. */
+        val QrFabOuterRadius: Dp = 21.dp
+        val QrFabInnerRadius: Dp = 18.dp
+
+        /** Kích thước & khoảng đệm thanh điều hướng kính mờ nổi (Kiểu 4). */
+        val BottomBarGlassHeight: Dp = 68.dp
+        val BottomBarGlassBlurRadius: Dp = 28.dp
+        val BottomBarGlassQrProtrusion: Dp = 20.dp
+        val BottomBarGlassBorder: Dp = 1.25.dp
+        val BottomBarGlassBottomMargin: Dp = 8.dp
+        val BottomBarGlassClearance: Dp = 110.dp
+        val BottomBarActivePillInset: Dp = 6.dp
     }
 
     /**
@@ -217,6 +257,12 @@ object UthDimens {
 
         /** Bottom navigation 2.dp. */
         val BottomBar: Dp = 2.dp
+
+        /** Bóng đổ cho thanh điều hướng kính mờ nổi. */
+        val BottomBarGlass: Dp = 16.dp
+
+        /** Bóng đổ cho nút QR nổi giữa thanh điều hướng. */
+        val QrFab: Dp = 6.dp
     }
 
     /** Duration (ms) cho các hiệu ứng được dự án quản lý trực tiếp. */
@@ -275,6 +321,25 @@ object UthDimens {
 
         /** Nền panel kết quả / thanh công cụ nổi trên preview của máy quét. */
         const val ScannerPanel = 0.92f
+
+        /** Độ trong suốt lớp kính mờ và viền sáng của thanh điều hướng Kiểu 4. */
+        const val GlassLightTop = 0.60f
+        const val GlassLightBottom = 0.72f
+        const val GlassLightTint = 0.05f
+        const val GlassLightSheenTop = 0.58f
+        const val GlassDarkTop = 0.56f
+        const val GlassDarkBottom = 0.70f
+        const val GlassDarkSheenTop = 0.14f
+        const val GlassLightRimTop = 0.95f
+        const val GlassLightRimBottom = 0.55f
+        const val GlassDarkRimTop = 0.30f
+        const val GlassDarkRimBottom = 0.08f
+        const val GlassActivePillLight = 0.12f
+        const val GlassActivePillDark = 0.22f
+        const val GlassActivePillRimLight = 0.70f
+        const val GlassActivePillRimDark = 0.20f
+        const val GlassShadowLight = 0.18f
+        const val GlassShadowDark = 0.50f
     }
 
     /** Tỷ lệ bố cục và hình trang trí của các màn hiện có; không thay thế quy tắc đo của M3. */

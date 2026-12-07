@@ -27,12 +27,14 @@ class SubmitVerificationRequestUseCaseTest {
         var recordedMssv = ""
         val repo = createAuthRepo { mssv ->
             recordedMssv = mssv
-            Result.success(VerificationRequestResult("req-456", VerificationStatus.PENDING))
+            Result.success(VerificationRequestResult("req-456", VerificationStatus.APPROVED))
         }
         val useCase = SubmitVerificationRequestUseCase(repo)
         val result = useCase("2151010001")
         assertTrue(result is SubmitVerificationOutcome.Success)
-        assertEquals("req-456", (result as SubmitVerificationOutcome.Success).requestId)
+        val success = result as SubmitVerificationOutcome.Success
+        assertEquals("req-456", success.requestId)
+        assertEquals(VerificationStatus.APPROVED, success.status)
         assertEquals("2151010001", recordedMssv)
     }
 

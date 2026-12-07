@@ -3,12 +3,18 @@ package com.giathinh.uthconnect.presentation.housing.detail
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
+import com.giathinh.uthconnect.domain.analytics.NoopAnalyticsTracker
+import com.giathinh.uthconnect.domain.model.ServerErrorCode
 import com.giathinh.uthconnect.domain.model.ZaloLink
 import com.giathinh.uthconnect.domain.usecase.AccessStudentSessionUseCase
 import com.giathinh.uthconnect.domain.usecase.DeleteHousingListingUseCase
 import com.giathinh.uthconnect.domain.usecase.GetHousingListingDetailUseCase
 import com.giathinh.uthconnect.domain.usecase.MarkHousingListingFulfilledUseCase
+import com.giathinh.uthconnect.domain.usecase.ReportHousingListingUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +34,8 @@ sealed interface HousingDetailEvent {
     data object MarkFulfilledSuccess : HousingDetailEvent
     data object Deleted : HousingDetailEvent
     data object ActionFailed : HousingDetailEvent
+    data object ReportAccepted : HousingDetailEvent
+    data class ReportRejected(val errorCode: ServerErrorCode) : HousingDetailEvent
 }
 
 @HiltViewModel
@@ -36,7 +44,9 @@ class HousingDetailViewModel @Inject constructor(
     private val getListingDetail: GetHousingListingDetailUseCase,
     private val markFulfilled: MarkHousingListingFulfilledUseCase,
     private val deleteListing: DeleteHousingListingUseCase,
+    private val reportListing: ReportHousingListingUseCase,
     private val sessions: AccessStudentSessionUseCase,
+    private val analytics: AnalyticsTracker = NoopAnalyticsTracker,
 ) : ViewModel() {
 
     private val listingId: String = checkNotNull(savedStateHandle["listingId"])
@@ -47,6 +57,9 @@ class HousingDetailViewModel @Inject constructor(
     private val _events = Channel<HousingDetailEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
+    private var reportJob: Job? = null
+    private var trackedView = false
+
     init {
         loadDetail()
     }
@@ -54,6 +67,8 @@ class HousingDetailViewModel @Inject constructor(
     fun onAction(action: HousingDetailAction) {
         when (action) {
             HousingDetailAction.Retry -> loadDetail()
+
+            HousingDetailAction.Refresh -> loadDetail(showLoading = _uiState.value.listing == null)
 
             HousingDetailAction.CallHost -> {
                 val phone = _uiState.value.listing?.contactPhone
@@ -96,6 +111,48 @@ class HousingDetailViewModel @Inject constructor(
                     }
                 }
             }
+
+            HousingDetailAction.OpenReport,
+            is HousingDetailAction.SelectReportReason,
+            HousingDetailAction.CloseReport,
+            HousingDetailAction.ConfirmReport,
+            -> handleReportAction(action)
+        }
+    }
+
+    private fun handleReportAction(action: HousingDetailAction) {
+        when (action) {
+            HousingDetailAction.OpenReport -> _uiState.update {
+                it.copy(isReportDialogOpen = true, reportingReason = null)
+            }
+
+            is HousingDetailAction.SelectReportReason -> _uiState.update {
+                it.copy(reportingReason = action.reason)
+            }
+
+            HousingDetailAction.CloseReport -> _uiState.update {
+                it.copy(isReportDialogOpen = false, reportingReason = null)
+            }
+
+            HousingDetailAction.ConfirmReport -> reportCurrentListing()
+
+            else -> Unit
+        }
+    }
+
+    private fun reportCurrentListing() {
+        if (reportJob?.isActive == true) return
+        val reason = _uiState.value.reportingReason ?: return
+        reportJob = viewModelScope.launch {
+            reportListing(listingId = listingId, reason = reason.name).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(isReportDialogOpen = false, reportingReason = null) }
+                    _events.send(HousingDetailEvent.ReportAccepted)
+                },
+                onFailure = { error ->
+                    _events.send(HousingDetailEvent.ReportRejected(ServerErrorCode.of(error)))
+                },
+            )
         }
     }
 
@@ -150,11 +207,17 @@ class HousingDetailViewModel @Inject constructor(
         }
     }
 
-    private fun loadDetail() {
+    private fun loadDetail(showLoading: Boolean = true) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, failure = null) }
+            if (showLoading) {
+                _uiState.update { it.copy(isLoading = true, failure = null) }
+            }
             val result = getListingDetail(listingId)
             result.onSuccess { listing ->
+                if (!trackedView) {
+                    analytics.track(AnalyticsEvent.HOUSING_LISTING_VIEWED)
+                    trackedView = true
+                }
                 val profile = sessions.observe().value.profile
                 val isOwner = profile != null && listing.hostStudentId.isNotBlank() &&
                     listing.hostStudentId == profile.studentId

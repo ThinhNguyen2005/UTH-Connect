@@ -1,80 +1,56 @@
 import { NextResponse } from "next/server";
+import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase-server";
-import { type EmailOtpType } from "@supabase/supabase-js";
+import { getRoleWorkspaceHref, normalizeRole } from "@/utils/roles";
+import {
+  hasVerifiedStudentId,
+  isUniversityEmail,
+  resolveAuthorizedDestination,
+  safeAuthDestination,
+  trustedSiteOrigin,
+  verificationPath,
+} from "@/utils/uth-auth";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
+  const redirect = (path: string) => NextResponse.redirect(new URL(path, trustedSiteOrigin(origin)));
   const code = searchParams.get("code");
-  const token_hash = searchParams.get("token_hash");
-  const type = searchParams.get("type") as EmailOtpType | null;
-  const next = searchParams.get("next") ?? "/";
-
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const isLocalEnv = process.env.NODE_ENV === "development";
-  const baseUrl = isLocalEnv
-    ? origin
-    : forwardedHost
-    ? `https://${forwardedHost}`
-    : origin;
-
+  const tokenHash = searchParams.get("token_hash");
+  const type = searchParams.get("type");
+  const requestedNext = searchParams.get("next") ?? searchParams.get("redirect");
+  const next = safeAuthDestination(requestedNext);
+  const recovery = type === "recovery" || next === "/reset-password";
   const supabase = createClient();
 
-  // 1. Token Hash Verification (Email verification & Password recovery links)
-  if (token_hash && type) {
-    const { error } = await supabase.auth.verifyOtp({
-      type,
-      token_hash,
-    });
-    if (!error) {
-      if (type === "recovery") {
-        return NextResponse.redirect(`${baseUrl}/reset-password`);
-      }
-      if (type === "signup" || type === "email") {
-        return NextResponse.redirect(`${baseUrl}/login?verified=true`);
-      }
-      return NextResponse.redirect(`${baseUrl}${next}`);
-    } else {
-      if (type === "recovery" || next === "/reset-password") {
-        return NextResponse.redirect(
-          `${baseUrl}/reset-password#error=access_denied&error_code=otp_expired&error_description=${encodeURIComponent(
-            error.message
-          )}`
-        );
-      }
-      return NextResponse.redirect(
-        `${baseUrl}/login?error=${encodeURIComponent(error.message)}`
-      );
-    }
-  }
-
-  // 2. PKCE Code Exchange (OAuth Google & PKCE Auth)
-  if (code) {
+  let user: User | null = null;
+  if (tokenHash && (type === "recovery" || type === "signup" || type === "email")) {
+    const { data, error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
+    if (!error) user = data.user;
+  } else if (code) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) {
-      let target = next;
-      if (type === "recovery" || next === "/reset-password") {
-        target = "/reset-password";
-      } else {
-        const role = data?.user?.app_metadata?.role;
-        if (role === "admin" && next === "/") {
-          target = "/admin";
-        }
-      }
-      return NextResponse.redirect(`${baseUrl}${target}`);
-    } else {
-      if (type === "recovery" || next === "/reset-password") {
-        return NextResponse.redirect(
-          `${baseUrl}/reset-password#error=access_denied&error_code=otp_expired&error_description=${encodeURIComponent(
-            error.message
-          )}`
-        );
-      }
-      return NextResponse.redirect(
-        `${baseUrl}/login?error=${encodeURIComponent(error.message)}`
-      );
-    }
+    if (!error) user = data.user;
   }
 
-  // Return user to login page with error state
-  return NextResponse.redirect(`${baseUrl}/login?error=auth_callback_failed`);
+  if (!user) {
+    return redirect(recovery
+      ? "/reset-password#error=access_denied&error_code=otp_expired"
+      : "/login?error=auth_callback_failed");
+  }
+
+  const { data: profile, error } = await supabase.from("profiles")
+    .select("student_id, student_id_verified, role").eq("id", user.id).maybeSingle();
+  if (error) return redirect("/login?error=auth_callback_failed");
+
+  const role = normalizeRole(profile?.role);
+  if (!isUniversityEmail(user.email) && role !== "admin") {
+    await supabase.auth.signOut({ scope: "local" });
+    return redirect("/login?error=domain_restriction");
+  }
+  if (recovery) return redirect("/reset-password");
+  const isVerified = hasVerifiedStudentId(profile);
+  const defaultDestination =
+    role === "admin" || isVerified ? getRoleWorkspaceHref(role) : verificationPath;
+  return redirect(
+    resolveAuthorizedDestination(role, isVerified, requestedNext, defaultDestination),
+  );
 }

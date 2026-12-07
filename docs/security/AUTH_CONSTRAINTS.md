@@ -2,146 +2,63 @@
 
 Tài liệu này quy định đầy đủ các ràng buộc nghiệp vụ, chính sách bảo mật, quy tắc xác minh danh tính và vòng đời phiên đăng nhập của hệ thống UTH Connect.
 
----
-
-## 1. Ràng buộc Tên miền Email Sinh viên (@ut.edu.vn)
+## 1. Ràng buộc tên miền email sinh viên
 
 ### 1.1. Mục tiêu bảo mật
+
 UTH Connect là hệ thống phục vụ riêng cho cộng đồng sinh viên, giảng viên và cán bộ Trường Đại học Giao thông vận tải TP.HCM (UTH). Mọi cơ chế đăng nhập đều phải kiểm soát chặt chẽ danh tính thuộc miền quản lý của nhà trường.
 
-### 1.2. Quy tắc áp dụng cho Đăng nhập bằng Mật khẩu (Password Mode)
-- **Đầu vào hợp lệ**:
-  - Mã số sinh viên (MSSV) gồm 8 đến 12 chữ số: Regex `^[0-9]{8,12}$`.
-  - Email sinh viên chính thức: Regex `^[A-Za-z0-9._%+\\-]+@ut\\.edu\\.vn$` (không phân biệt chữ hoa, chữ thường).
-- **Cơ chế chuẩn hóa**:
-  - Khi sinh viên nhập MSSV (ví dụ: `2023040123`), hệ thống tự động chuẩn hóa thành `2023040123@ut.edu.vn` trước khi gửi tới API xác thực backend (`SupabaseAuthRepository.authenticate`).
-  - Mọi email có đuôi khác (như `@gmail.com`, `@yahoo.com`, `@uth.edu.vn` sai định dạng) đều bị từ chối ngay tại tầng Domain Validator (`LoginValidator.kt`) với mã lỗi `LoginFieldError.InvalidIdentifier`.
+### 1.2. Quy tắc áp dụng cho đăng nhập và đăng ký
 
-### 1.3. Quy tắc áp dụng cho Đăng nhập bằng Google SSO (Google Mode)
-- **Ràng buộc Domain cấp Repository**:
-  - Khi người dùng đăng nhập bằng Google Credential Manager, sau khi hoàn tất trao đổi ID token với Supabase GoTrue, `SupabaseAuthRepository.authenticateWithGoogle` kiểm tra:
-    ```kotlin
-    val email = row?.string("email").orEmpty()
-    if (!email.endsWith("@ut.edu.vn", ignoreCase = true)) {
-        client.signOut()
-        throw DomainRestrictionException(email)
-    }
-    ```
-  - Nếu tài khoản Google không thuộc miền `@ut.edu.vn`, phiên làm việc bị hủy ngay lập tức (`client.signOut()`) và ngoại lệ `DomainRestrictionException` được ném ra.
-  - `SignInWithGoogleUseCase` bắt ngoại lệ này và chuyển thành `SignInWithGoogleResult.Rejected`. Giao diện hiển thị thông báo từ chối đăng nhập.
+- Đăng nhập và yêu cầu đặt lại mật khẩu chấp nhận mã số sinh viên (MSSV) gồm 8–12 chữ số hoặc email sinh viên kết thúc bằng `.edu.vn` (ví dụ `@ut.edu.vn`, `@uth.edu.vn`, `@sv.ut.edu.vn`...). Đăng ký mới yêu cầu email `.edu.vn` hợp lệ (tùy chọn kèm MSSV 8–12 chữ số do sinh viên tự nhập).
+- Migration `20261204220000_edu_vn_auth_and_self_student_id.sql` (kế thừa `20261104000000_auth_security_expansion.sql`) kiểm tra miền `.edu.vn` khi tạo hoặc đổi email trong Supabase Auth (giữ ngoại lệ tài khoản admin hiện hữu). Ứng dụng và Web kiểm tra lại miền `.edu.vn` sau Google OAuth và thu hồi phiên nếu không hợp lệ.
 
----
+### 1.3. Callback xác thực trên Web
 
-## 2. Quy trình Xử lý Tài khoản Google Sinh viên Mới (Verification Lifecycle)
+- Callback xác thực chỉ chuyển tới đường dẫn nội bộ đã kiểm tra. Đặt `NEXT_PUBLIC_SITE_URL` thành origin tin cậy của từng môi trường. Mặc định production dùng `https://uth-connect-web.vercel.app`. Khi phát triển cục bộ, callback có thể dùng origin loopback. Cấu hình URL được Supabase cho phép phải bao gồm `/auth/callback` của môi trường tương ứng.
 
-### 2.1. Trigger tự động trong Cơ sở dữ liệu Postgres
-- Khi sinh viên đăng nhập Google lần đầu, Supabase GoTrue tự động thêm bản ghi vào `auth.users`.
-- Trigger cơ sở dữ liệu `handle_new_user()` (trong file migration `20261103010000_secure_core_workflows.sql`) được kích hoạt:
-  ```sql
-  create or replace function public.handle_new_user()
-  returns trigger language plpgsql security definer as $$
-  begin
-    insert into public.profiles (id, email, display_name, avatar_url, student_id, student_id_verified)
-    values (
-      new.id,
-      new.email,
-      coalesce(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'name', ''),
-      coalesce(new.raw_user_meta_data->>'avatar_url', new.raw_user_meta_data->>'picture', ''),
-      null,
-      false
-    )
-    on conflict (id) do nothing;
-    return new;
-  end;
-  $$;
-  ```
-- **Hệ quả**: Bản ghi `public.profiles` được khởi tạo với:
-  - `student_id = NULL`
-  - `student_id_verified = false`
+**Demo trên Vercel Preview**
 
-### 2.2. Kiểm soát tại Tầng Ứng dụng & Xử lý Trạng thái Chờ (Pending Banner)
-- Tại `SupabaseAuthRepository.authenticateWithGoogle`:
-  ```kotlin
-  if (row == null || !row.bool("student_id_verified") || row.string("student_id").isNullOrBlank()) {
-      val displayName = row?.string("display_name").orEmpty()
-      client.signOut()
-      throw StudentVerificationRequiredException(email = email, displayName = displayName)
-  }
-  ```
-- Khi phát hiện sinh viên chưa xác thực (`student_id_verified == false`):
-  1. Hủy phiên làm việc ngay tại client (`client.signOut()`) để tránh rò rỉ Bearer token.
-  2. Ném ngoại lệ có cấu trúc `StudentVerificationRequiredException(email, displayName)`.
-  3. `SignInWithGoogleUseCase` nhận diện ngoại lệ và trả về `SignInWithGoogleResult.VerificationPending(email, displayName)`.
-  4. `AuthViewModel` cập nhật `uiState.googleVerification = GoogleVerificationNotice(email, displayName)`.
-  5. `AuthScreen` hiển thị khối thông báo **"Đang chờ xác minh MSSV"** (`auth_google_pending`) kèm địa chỉ email sinh viên.
-- **Trải nghiệm người dùng**: Sinh viên hiểu rõ tài khoản đang chờ phê duyệt thay vì thấy thông báo lỗi chung chung ("Sai mật khẩu" hoặc "Đăng nhập thất bại").
+1. Chọn URL HTTPS cố định của bản demo. Trong Vercel, đặt `NEXT_PUBLIC_SITE_URL` cho môi trường **Preview** của nhánh demo bằng chính origin đó, ví dụ `https://<demo-host>`. Sau khi lưu biến, redeploy bản Preview.
+2. Trong Supabase **Authentication → URL Configuration → Redirect URLs**, thêm đúng URL `https://<demo-host>/auth/callback`. Khi người trình bày đổi sang URL Preview khác, cập nhật cả hai cấu hình.
+3. Mở bản Preview bằng cửa sổ riêng tư và đăng nhập Google bằng tài khoản trường. Sau callback, xác nhận thanh địa chỉ vẫn ở domain Preview và phiên đăng nhập hoạt động.
 
-### 2.3. Quy trình Phê duyệt MSSV của Quản trị viên (Admin Verification RPC)
-- Sinh viên không thể tự gán hoặc thay đổi `student_id` và `student_id_verified` (bị chặn bởi chính sách Row-Level Security RLS).
-- Quản trị viên sử dụng RPC chuyên dụng có quyền `SECURITY DEFINER` (migration `20261103030000_enforce_verified_checkin.sql`):
-  ```sql
-  create or replace function public.admin_verify_student(
-    p_user_id uuid,
-    p_student_id text
-  ) returns jsonb ...
-  ```
-- Hàm kiểm tra định dạng MSSV, kiểm tra quyền admin và cập nhật `student_id_verified = true`.
-- **Ràng buộc duy nhất (Identity Uniqueness)**:
-  Index có điều kiện đảm bảo không bao giờ có 2 tài khoản cùng mang một MSSV đã xác thực:
-  ```sql
-  create unique index if not exists profiles_verified_student_id_unique
-    on public.profiles (upper(btrim(student_id)))
-    where student_id_verified;
-  ```
+Tham khảo [Vercel Environment Variables](https://vercel.com/docs/environment-variables) và [Supabase Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls).
 
-### 2.4. Khóa bảo vệ Tính năng Nghiệp vụ (Security Gate)
-Tất cả các hàm RPC cốt lõi liên quan đến sự kiện trường đều khóa cứng đối với tài khoản chưa xác thực MSSV:
-- `register_for_event(p_event_id)`
-- `issue_checkin_token(p_event_id)`
-- `check_in(p_event_id, p_token)`
-Nếu tài khoản chưa có `student_id_verified = true`, cơ sở dữ liệu sẽ raise exception `STUDENT_NOT_VERIFIED` với mã lỗi SQL `42501` (Forbidden).
+## 2. Quy trình xác minh MSSV
 
----
+### 2.1. Trigger tự động trong cơ sở dữ liệu Postgres
 
-## 3. Kiến trúc Lưu trữ & Quản lý Phiên Đăng nhập (Session Persistence)
+Khi tạo người dùng, trigger `handle_new_user()` tạo hồ sơ với `student_id = NULL` và `student_id_verified = false`. Định nghĩa hiện tại nằm trong `20261107000000_auth_rbac_and_housing.sql`.
 
-### 3.1. Nguyên tắc An toàn Tuyệt đối: Zero Unencrypted Token Storage
-Theo tiêu chuẩn bảo mật hệ thống thông tin trường học:
-- **Không bao giờ lưu Bearer Access Token hoặc Refresh Token dạng văn bản thô (plaintext)** vào `SharedPreferences` hoặc `SQLite`.
-- Trong môi trường Supabase (`BuildConfig.USE_SUPABASE == true`), toàn bộ phiên làm việc của người dùng là **Ephemeral In-Memory**:
-  - `MemorySessionManager()` được cấu hình cho Supabase Auth SDK.
-  - Tầng HTTP Transport `SupabaseRestClient` lưu thông tin phiên trong biến `credentials: InFlightCredentials?` trên RAM.
-  - Khi tiến trình ứng dụng kết thúc (Process Death / Cold Start), token tự động bị giải phóng khỏi bộ nhớ RAM. Người dùng cần đăng nhập lại ở phiên làm việc kế tiếp.
+### 2.2. Trạng thái chờ xác minh
 
-### 3.2. Ràng buộc Tùy chọn "Ghi nhớ đăng nhập" (Remember Me)
-- Trong `PreferencesSessionRepository.kt`:
-  ```kotlin
-  if (remember && !BuildConfig.USE_SUPABASE) {
-      edit.putString(KEY_ID, profile.studentId)
-  } else {
-      edit.remove(KEY_ID)
-  }
-  ```
-- Tùy chọn ghi nhớ mã sinh viên chỉ hoạt động ở chế độ Demo nội bộ. Ở chế độ Supabase kết nối dữ liệu thật của trường, hệ thống luôn loại bỏ cờ ghi nhớ để ngăn chặn rủi ro lộ định danh khi dùng chung thiết bị.
+- Quyền truy cập vào ứng dụng dựa trên MSSV có giá trị trong `profiles.student_id` và `profiles.student_id_verified = true`. Hồ sơ chưa xác minh dùng phiên để gọi `submit_student_verification_request` và theo dõi yêu cầu của chính mình.
+- Android hiển thị màn chờ xác minh và xóa thông tin xác thực cục bộ khi người dùng chọn đổi tài khoản hoặc rời luồng chờ. Web chuyển tới `/student-verification` và kết thúc phiên trước khi quay lại form đăng nhập khi người dùng chọn đổi tài khoản.
+- Middleware xác thực người dùng bằng `getUser()` trước khi cho truy cập `/admin`, `/settings`, các trang tạo nội dung và trang xác minh MSSV. Vai trò được đọc từ `profiles.role`, kể cả khi access token vẫn chứa vai trò cũ.
 
-### 3.3. Ràng buộc Đăng nhập Sinh trắc học (Biometric Authentication)
-- Ở chế độ Demo: Mã sinh viên có thể được lưu trữ cục bộ khi người dùng tích chọn "Kích hoạt vân tay lần sau", cho phép gọi `BiometricPrompt` để mở nhanh phiên sinh viên demo.
-- Ở chế độ Supabase: `PreferencesSessionRepository` kiểm tra nghiêm ngặt:
-  ```kotlin
-  check(!BuildConfig.USE_SUPABASE) {
-      "Biometric unlock requires an authenticated Supabase session"
-  }
-  ```
-  Để mở rộng tính năng sinh trắc học với Supabase trong tương lai, hệ thống yêu cầu triển khai `Android Keystore` với khóa `MasterKey` phần cứng mã hóa Refresh Token an toàn (Keystore-backed Token Storage).
+### 2.3. Tự kích hoạt MSSV sau khi xác thực email `.edu.vn`
 
----
+- Khi email `.edu.vn` đã được xác thực (`email_confirmed_at IS NOT NULL`), trigger `on_auth_user_email_confirmed` tự động kích hoạt `student_id_verified = true` nếu sinh viên đã nhập MSSV lúc đăng ký.
+- Trường hợp sinh viên đăng nhập qua Google hoặc chưa nhập MSSV lúc đăng ký, RPC `submit_student_verification_request(p_student_id)` kiểm tra email `.edu.vn` đã xác thực, định dạng MSSV 8–12 chữ số và tính duy nhất trên `profiles`, rồi cập nhật ngay `student_id` và `student_id_verified = true` (trả trạng thái `APPROVED`) mà không cần chờ quản trị viên duyệt thủ công.
+- Index `profiles_verified_student_id_unique` trong `20261103050000_identity_uniqueness.sql` bảo đảm mỗi MSSV đã xác minh chỉ gắn với một hồ sơ.
 
-## 4. Tóm tắt Bảng Ma trận Quyền & Ràng buộc Xác thực
+### 2.4. Kiểm tra quyền ở máy chủ
 
-| Trạng thái tài khoản | Đăng nhập Google | Đăng nhập MSSV | Xem Bảng tin / Tiện ích | Đăng ký Sự kiện / Nhận vé QR | Điểm danh Sự kiện |
-|---|:---:|:---:|:---:|:---:|:---:|
-| **Chưa đăng nhập** | Có | Có | Chỉ xem thông tin công khai | Không | Không |
-| **Email ngoài @ut.edu.vn** | Bị từ chối | Không hỗ trợ | Không | Không | Không |
-| **Google SV chưa duyệt MSSV** | Chờ xác minh | Không | Không | Bị chặn (42501) | Bị chặn (42501) |
-| **Sinh viên UTH đã xác minh** | Thành công | Thành công | Đầy đủ | Đầy đủ | Đầy đủ |
-| **Ban tổ chức / Admin** | Thành công | Thành công | Đầy đủ + Quản trị | Quản lý & Tạo sự kiện | Quét QR điểm danh |
+Các RPC đăng ký sự kiện, cấp vé QR và điểm danh vẫn kiểm tra trạng thái xác minh hoặc vai trò theo nghiệp vụ. Quyền truy cập dữ liệu tiếp tục được thực thi bằng RLS và kiểm tra trong RPC.
+
+## 3. Kiến trúc lưu trữ và quản lý phiên đăng nhập Android
+
+### 3.1. Lưu trữ token
+
+- `SupabaseRestClient` giữ access token trong RAM. Nếu chọn **Ghi nhớ đăng nhập**, `SecureSessionStore` chỉ lưu mã hồ sơ và refresh token đã mã hóa AES-GCM với khóa Android Keystore trong `uth_secure_session.xml`. Khi khởi động lại, app dùng refresh token đã mã hóa để khôi phục và kiểm tra lại hồ sơ.
+- `backup_rules.xml` loại trừ `uth_secure_session.xml`, `uth_auth_demo.xml` và `uth_auth_demo_account.xml` trên Android dùng quy tắc backup cũ. `data_extraction_rules.xml` loại trừ cả ba tệp cho cloud backup và device transfer.
+
+### 3.2. Ghi nhớ đăng nhập và sinh trắc học
+
+- Đăng xuất tắt ghi nhớ và xóa phiên đã lưu. Đăng nhập sinh trắc học qua Supabase hiện chưa được hỗ trợ.
+
+## 4. Đặt lại mật khẩu và xác nhận email
+
+- Android dùng `BuildConfig.WEB_BASE_URL` và đường dẫn `/auth/callback?next=/reset-password` cho yêu cầu đặt lại mật khẩu. Có thể đặt origin HTTPS tin cậy qua `-PwebBaseUrl=...`. Token phục hồi chỉ dùng để đổi mật khẩu và yêu cầu thu hồi phiên.
+- Web chờ xác thực phiên từ Supabase. Sau khi cập nhật mật khẩu, ứng dụng kết thúc phiên phục hồi rồi quay về trang đăng nhập. Gửi lại mã đăng ký dùng loại `signup`.

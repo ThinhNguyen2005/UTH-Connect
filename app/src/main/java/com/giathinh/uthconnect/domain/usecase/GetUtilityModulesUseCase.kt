@@ -1,7 +1,11 @@
 package com.giathinh.uthconnect.domain.usecase
 
 import com.giathinh.uthconnect.domain.model.UtilityModule
+import com.giathinh.uthconnect.domain.model.UtilityModuleId
+import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.UtilityModuleRepository
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 /**
@@ -22,12 +26,15 @@ import javax.inject.Inject
  */
 class GetUtilityModulesUseCase @Inject constructor(
     private val repository: UtilityModuleRepository,
+    private val sessions: SessionRepository,
 ) {
+    fun observePublishingAccess() = sessions.session
+        .map { it.profile?.role?.canPublishAnnouncements == true && !it.isRestoring }
+        .distinctUntilChanged()
 
-    /**
-     * Chưa có rule lọc nào — toàn bộ module đều trả về kèm `phase` để UI gắn badge.
-     * Khi cần chốt rule (ví dụ ẩn module BACKLOG, hoặc chỉ hiện module đã bật),
-     * thêm **ở đây**, không thêm trong ViewModel hay Composable.
-     */
-    suspend operator fun invoke(): Result<List<UtilityModule>> = repository.modules()
+    suspend operator fun invoke(): Result<List<UtilityModule>> = repository.modules().map { modules ->
+        val session = sessions.session.value
+        val canPublish = !session.isRestoring && session.profile?.role?.canPublishAnnouncements == true
+        modules.filter { it.id != UtilityModuleId.PUBLISH_ANNOUNCEMENT || canPublish }
+    }
 }

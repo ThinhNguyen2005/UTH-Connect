@@ -15,6 +15,7 @@ import {
 export default function LoginPage() {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
+  const [studentId, setStudentId] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [fullName, setFullName] = useState("");
@@ -24,6 +25,7 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -46,15 +48,19 @@ export default function LoginPage() {
       if (errCode === "otp_expired") {
         setErrorMessage("Liên kết xác thực hoặc đặt lại mật khẩu đã hết hạn. Vui lòng gửi lại yêu cầu.");
       } else if (err === "auth_callback_failed") {
-        setErrorMessage("Đăng nhập Google không thành công hoặc phiên làm việc đã hết hạn.");
+        setErrorMessage("Xác thực không thành công hoặc phiên làm việc đã hết hạn.");
+      } else if (err === "domain_restriction") {
+        setErrorMessage("Chỉ chấp nhận email sinh viên có đuôi .edu.vn.");
       } else if (errDesc) {
-        setErrorMessage(decodeURIComponent(errDesc));
+        setErrorMessage(errDesc);
       } else if (err) {
-        setErrorMessage(decodeURIComponent(err));
+        setErrorMessage(err);
       }
 
       if (verified === "true") {
         setSuccessMessage("Xác thực email thành công! Bạn có thể đăng nhập ngay bây giờ.");
+      } else if (msg === "password_reset") {
+        setSuccessMessage("Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.");
       } else if (msg === "check_email") {
         setSuccessMessage("Đăng ký thành công! Vui lòng kiểm tra email trường để xác nhận tài khoản.");
       }
@@ -65,16 +71,18 @@ export default function LoginPage() {
     setMode(newMode);
     setErrorMessage(null);
     setSuccessMessage(null);
+    setUnconfirmedEmail(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
+    setUnconfirmedEmail(null);
 
     const cleanEmail = email.trim();
     if (!cleanEmail) {
-      setErrorMessage("Vui lòng nhập Email hoặc MSSV.");
+      setErrorMessage("Vui lòng nhập email sinh viên (.edu.vn) hoặc MSSV.");
       return;
     }
 
@@ -88,6 +96,12 @@ export default function LoginPage() {
     if (mode === "register") {
       if (!fullName.trim()) {
         setErrorMessage("Vui lòng nhập họ và tên của bạn.");
+        setIsLoading(false);
+        return;
+      }
+      const cleanStudentId = studentId.trim();
+      if (cleanStudentId && !/^[0-9]{8,12}$/.test(cleanStudentId)) {
+        setErrorMessage("Mã số sinh viên (MSSV) phải gồm 8–12 chữ số.");
         setIsLoading(false);
         return;
       }
@@ -107,15 +121,16 @@ export default function LoginPage() {
           email: cleanEmail,
           password,
           name: fullName.trim(),
+          studentId: cleanStudentId || undefined,
         });
 
         if (res?.success) {
           if (res.redirectTo?.includes("check_email")) {
-            setSuccessMessage("Đăng ký thành công! Vui lòng kiểm tra hộp thư email trường để kích hoạt.");
+            setSuccessMessage("Đăng ký thành công! Vui lòng kiểm tra hộp thư email .edu.vn để xác thực.");
             setIsLoading(false);
           } else {
             setSuccessMessage("Đăng ký thành công! Đang chuyển hướng...");
-            window.location.href = res.redirectTo || "/";
+            window.location.href = res.redirectTo || `/verify-otp?email=${encodeURIComponent(cleanEmail)}&sent=1`;
           }
         } else {
           setErrorMessage(res?.error?.message || "Đăng ký không thành công. Vui lòng thử lại.");
@@ -130,10 +145,13 @@ export default function LoginPage() {
 
     // Login mode
     try {
+      const params = new URLSearchParams(window.location.search);
+      const requestedRedirect = params.get("redirect") || params.get("next");
       const res = await authProvider.login({
         email: cleanEmail,
         password,
         remember: rememberMe,
+        redirectTo: requestedRedirect,
       });
 
       if (res?.success) {
@@ -141,6 +159,9 @@ export default function LoginPage() {
         const target = res.redirectTo || "/";
         window.location.href = target;
       } else {
+        if (res?.error?.name === "EmailNotConfirmedError" && res.redirectTo) {
+          setUnconfirmedEmail(res.redirectTo);
+        }
         setErrorMessage(res?.error?.message || "Tài khoản hoặc mật khẩu không chính xác.");
         setIsLoading(false);
       }
@@ -156,7 +177,12 @@ export default function LoginPage() {
     setIsLoading(true);
 
     try {
-      const res = await authProvider.login({ providerName: "google" });
+      const params = new URLSearchParams(window.location.search);
+      const requestedRedirect = params.get("redirect") || params.get("next");
+      const res = await authProvider.login({
+        providerName: "google",
+        redirectTo: requestedRedirect,
+      });
       if (!res?.success) {
         setErrorMessage(res?.error?.message || "Đăng nhập Google thất bại.");
         setIsLoading(false);
@@ -224,9 +250,19 @@ export default function LoginPage() {
 
           {/* Feedback alerts */}
           {errorMessage && (
-            <div className="mb-4 flex items-start gap-2.5 rounded-xl bg-red-50 p-3 text-xs text-red-700 animate-in fade-in duration-200">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-              <span>{errorMessage}</span>
+            <div className="mb-4 rounded-xl bg-red-50 p-3 text-xs text-red-700 animate-in fade-in duration-200 space-y-1.5">
+              <div className="flex items-start gap-2.5">
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                <span>{errorMessage}</span>
+              </div>
+              {unconfirmedEmail && (
+                <Link
+                  href={unconfirmedEmail}
+                  className="inline-block pl-6 font-semibold text-red-800 underline hover:text-red-950"
+                >
+                  Nhập mã xác thực OTP →
+                </Link>
+              )}
             </div>
           )}
 
@@ -240,31 +276,47 @@ export default function LoginPage() {
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === "register" && (
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-neutral-700">
-                  Full name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Nguyen Van A"
-                  className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none ring-neutral-900/10 focus:border-neutral-900 focus:ring-4 transition"
-                />
-              </div>
+              <>
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-neutral-700">
+                    Họ và tên
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Nguyễn Văn A"
+                    className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none ring-neutral-900/10 focus:border-neutral-900 focus:ring-4 transition"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-neutral-700">
+                    Mã số sinh viên (8–12 chữ số, tùy chọn)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={12}
+                    value={studentId}
+                    onChange={(e) => setStudentId(e.target.value)}
+                    placeholder="vd: 2351050001"
+                    className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none ring-neutral-900/10 focus:border-neutral-900 focus:ring-4 transition"
+                  />
+                </div>
+              </>
             )}
 
             <div>
               <label className="mb-1.5 block text-sm font-medium text-neutral-700">
-                Email or Student ID
+                {mode === "register" ? "Email sinh viên (.edu.vn)" : "Email (.edu.vn) hoặc MSSV"}
               </label>
               <input
-                type="text"
+                type={mode === "register" ? "email" : "text"}
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@ut.edu.vn or 2151050000"
+                placeholder={mode === "register" ? "sinhvien@ut.edu.vn" : "sinhvien@ut.edu.vn hoặc MSSV"}
                 className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none ring-neutral-900/10 focus:border-neutral-900 focus:ring-4 transition"
               />
             </div>
@@ -325,10 +377,10 @@ export default function LoginPage() {
                 </label>
                 <div className="flex items-center gap-3">
                   <Link
-                    href={`/verify-email?email=${encodeURIComponent(email || "")}`}
+                    href={`/verify-otp?email=${encodeURIComponent(email || "")}`}
                     className="font-medium text-neutral-600 hover:text-neutral-900 hover:underline text-xs"
                   >
-                    Xác thực email...
+                    Xác thực OTP...
                   </Link>
                   <Link
                     href="/forgot-password"
@@ -445,7 +497,7 @@ export default function LoginPage() {
           </div> */}
 
           <p className="mt-4 text-xs text-neutral-400/80 text-center lg:text-left">
-            Trụ sở chính: Số 2, Đường Võ Oanh, Phường 25, Quận Bình Thạnh, TP.HCM
+            Trụ sở chính: Số 2, Đường Võ Oanh, Phường Thạnh Mỹ Tây, TP.HCM
           </p>
         </div>
       </div>

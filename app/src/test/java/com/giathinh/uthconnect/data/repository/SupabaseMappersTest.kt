@@ -43,12 +43,74 @@ class SupabaseMappersTest {
         }
     }
 
+    /** Cột `campus` do quản trị nhập tay lộn xộn; mọi biến thể phải quy về nhãn chuẩn để bộ lọc khớp. */
+    @Test fun eventCampusAliasesMapToCanonicalLabel() {
+        val cases = mapOf(
+            "CS3" to "Cơ sở 3",
+            "3" to "Cơ sở 3",
+            "cơ sở 3" to "Cơ sở 3",
+            "cs2" to "Cơ sở 2",
+            "ca 1" to "Cơ sở 1",
+            "Cơ sở 1" to "Cơ sở 1",
+            "Khu A" to "Khu A",
+            "" to "",
+        )
+        for ((raw, expected) in cases) {
+            val event = objectFromJson(
+                """
+                {
+                  "id":"33333333-3333-4333-8333-333333333333",
+                  "title":"Ngày hội UTH",
+                  "start_at":"2026-11-03T12:30:00+07:00",
+                  "end_at":"2026-11-03T15:30:00+07:00",
+                  "campus":"$raw",
+                  "status":"PUBLISHED"
+                }
+            """,
+            ).toDomainEvent()
+            assertEquals("campus '$raw'", expected, event.campus)
+        }
+    }
+
+    /** Hạn đăng ký riêng phải giữ đúng mốc; cột null nghĩa là đăng ký đến khi sự kiện bắt đầu. */
+    @Test fun eventRegistrationDeadlineMapsToMillisOrNull() {
+        val deadline = objectFromJson(
+            """
+            {
+              "id":"33333333-3333-4333-8333-333333333333",
+              "title":"Ngày hội UTH",
+              "start_at":"2026-11-03T12:30:00+07:00",
+              "end_at":"2026-11-03T15:30:00+07:00",
+              "registration_deadline":"2026-11-02T12:30:00+07:00",
+              "status":"PUBLISHED"
+            }
+            """,
+        ).toDomainEvent()
+        assertEquals(
+            Instant.parse("2026-11-02T05:30:00Z").toEpochMilli(),
+            deadline.registrationDeadline,
+        )
+
+        val noDeadline = objectFromJson(
+            """
+            {
+              "id":"33333333-3333-4333-8333-333333333333",
+              "title":"Ngày hội UTH",
+              "start_at":"2026-11-03T12:30:00+07:00",
+              "end_at":"2026-11-03T15:30:00+07:00",
+              "status":"PUBLISHED"
+            }
+            """,
+        ).toDomainEvent()
+        assertNull(noDeadline.registrationDeadline)
+    }
+
     /** Verifies a valid profile maps its role and student fields. */
     @Test fun verifiedProfileMapsRolesAndStudentData() {
         for ((remote, expected) in listOf(
             "student" to UserRole.STUDENT,
             "organizer" to UserRole.ORGANIZER,
-            "lecturer" to UserRole.ORGANIZER,
+            "lecturer" to UserRole.LECTURER,
             "admin" to UserRole.ADMIN,
         )) {
             val profile = objectFromJson(
@@ -142,6 +204,19 @@ class SupabaseMappersTest {
         assertNull(missingEvent)
     }
 
+    /** Verifies completed or cancelled embedded events never stay VALID unless checked in. */
+    @Test fun toDomainTicketRespectsEmbeddedEventStatus() {
+        val eventId = "33333333-3333-4333-8333-333333333333"
+        fun mapTicket(eventStatus: String, attended: Set<String> = emptySet()) = objectFromJson(
+            """{"event_id":"$eventId","status":"REGISTERED","events":{"title":"T","status":"$eventStatus"}}""",
+        ).toDomainTicket("23510001", "uid-1", attended)
+
+        assertEquals(TicketStatus.EXPIRED, mapTicket("COMPLETED")?.status)
+        assertEquals(TicketStatus.CHECKED_IN, mapTicket("COMPLETED", setOf(eventId))?.status)
+        assertEquals(TicketStatus.CANCELLED, mapTicket("CANCELLED")?.status)
+        assertEquals(TicketStatus.VALID, mapTicket("PUBLISHED")?.status)
+    }
+
     @Test fun toDomainLostFoundListingMapsAllFieldsCorrectly() {
         val raw = """
             {
@@ -207,6 +282,124 @@ class SupabaseMappersTest {
 
         assertEquals("a%2Bb%26c%3Dd", urlEncode("a+b&c=d"))
         assertEquals("33333333-3333-4333-8333-333333333333", urlEncode(validId))
+    }
+
+    @Test fun incidentNotificationsMapTargetTypeToIncident() {
+        for (type in listOf(
+            "INCIDENT_SUBMITTED",
+            "INCIDENT_STATUS_UPDATED",
+            "INCIDENT_RESOLVED",
+            "INCIDENT_REJECTED",
+        )) {
+            val mapped = objectFromJson(
+                """
+                {
+                  "id":"44444444-4444-4444-8444-444444444444",
+                  "recipient_id":"11111111-1111-4111-8111-111111111111",
+                  "title":"Cập nhật báo cáo sự cố",
+                  "content":"Phiếu INC-2026-000001 đã được tiếp nhận.",
+                  "type":"$type",
+                  "created_at":"2026-12-03T04:00:00Z"
+                }
+            """,
+            ).toUniversityNotification()
+            assertEquals("INCIDENT", mapped.targetType)
+            assertNull(mapped.targetId)
+        }
+    }
+
+    @Test fun dispatcherSyncedIncidentInboxPreservesIncidentTargetType() {
+        val sourceId = "44444444-4444-4444-8444-444444444444"
+        val inboxId = "55555555-5555-4555-8555-555555555555"
+        val userId = "11111111-1111-4111-8111-111111111111"
+        val source = objectFromJson(
+            """
+            {
+              "id":"$sourceId",
+              "recipient_id":"$userId",
+              "title":"Cập nhật báo cáo sự cố",
+              "content":"Phiếu INC-2026-000001 đã được khắc phục.",
+              "type":"INCIDENT_RESOLVED",
+              "created_at":"2026-12-03T04:00:00Z"
+            }
+        """,
+        ).toUniversityNotification()
+        val dispatcherInbox = objectFromJson(
+            """
+            {
+              "id":"$inboxId",
+              "recipient_id":"$userId",
+              "title":"Cập nhật báo cáo sự cố",
+              "summary":"",
+              "content":"Phiếu INC-2026-000001 đã được khắc phục.",
+              "category":"GENERAL",
+              "author":"UTH Connect",
+              "published_at":"2026-12-03T04:00:01Z",
+              "target_type":"SYSTEM",
+              "target_id":"$sourceId",
+              "read_at":null,
+              "source_table":"notifications",
+              "source_id":"$sourceId"
+            }
+        """,
+        ).toInboxNotification()
+
+        val merged = source.mergeWithInbox(dispatcherInbox)
+        assertEquals(inboxId, merged.id)
+        assertEquals("notification_inbox", merged.sourceTable)
+        assertEquals("INCIDENT", merged.targetType)
+        assertNull(merged.targetId)
+
+        for (nonIncidentType in listOf("SYSTEM", "HOUSING_APPROVED", "EVENT_REMINDER")) {
+            val nonIncidentSource = objectFromJson(
+                """
+                {
+                  "id":"$sourceId",
+                  "recipient_id":"$userId",
+                  "title":"Thông báo",
+                  "content":"Nội dung thông báo.",
+                  "type":"$nonIncidentType",
+                  "created_at":"2026-12-03T04:00:00Z"
+                }
+            """,
+            ).toUniversityNotification()
+            val nonIncidentMerged = nonIncidentSource.mergeWithInbox(dispatcherInbox)
+            assertEquals("SYSTEM", nonIncidentMerged.targetType)
+            assertEquals(sourceId, nonIncidentMerged.targetId)
+        }
+    }
+
+    @Test fun mergedPersonalNotificationsPreserveLinkedHousingAndEventIds() {
+        val sourceId = "44444444-4444-4444-8444-444444444444"
+        val targetId = "66666666-6666-4666-8666-666666666666"
+        val inbox = objectFromJson(
+            """
+            {
+              "id":"55555555-5555-4555-8555-555555555555",
+              "target_type":"SYSTEM",
+              "target_id":"$sourceId",
+              "published_at":"2026-12-03T04:00:01Z"
+            }
+        """,
+        ).toInboxNotification()
+
+        val types = mapOf("HOUSING_APPROVED" to "HOUSING", "HOUSING_REJECTED" to "HOUSING", "EVENT_REMINDER" to "EVENT")
+        for ((type, expectedTarget) in types) {
+            val source = objectFromJson(
+                """
+                {
+                  "id":"$sourceId",
+                  "type":"$type",
+                  "target_id":"$targetId",
+                  "published_at":"2026-12-03T04:00:00Z"
+                }
+            """,
+            ).toUniversityNotification()
+
+            assertEquals(expectedTarget, source.targetType)
+            assertEquals(targetId, source.mergeWithInbox(inbox).targetId)
+            assertEquals(expectedTarget, source.mergeWithInbox(inbox).targetType)
+        }
     }
 
     /**

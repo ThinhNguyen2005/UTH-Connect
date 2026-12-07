@@ -2,208 +2,172 @@ package com.giathinh.uthconnect.presentation.auth
 
 import com.giathinh.uthconnect.data.repository.SupabaseHttpException
 import com.giathinh.uthconnect.data.repository.SupabaseRestClient
-import kotlinx.coroutines.CancellationException
+import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
+import com.giathinh.uthconnect.domain.analytics.NoopAnalyticsTracker
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.io.IOException
+import java.net.URI
+import java.net.URISyntaxException
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.atomic.AtomicLong
 
 sealed interface AuthDeepLinkTarget {
     data class PasswordRecovery(val accessToken: String?, val tokenHash: String?) : AuthDeepLinkTarget
-    data class EmailVerification(val tokenHash: String?, val accessToken: String?) : AuthDeepLinkTarget
-    data class Error(val message: String, val isRecovery: Boolean) : AuthDeepLinkTarget
+    data class EmailVerification(
+        val type: String,
+        val tokenHash: String?,
+        val accessToken: String?,
+    ) : AuthDeepLinkTarget
+    data class Error(val message: AuthMessage, val isRecovery: Boolean) : AuthDeepLinkTarget
     data object Unknown : AuthDeepLinkTarget
 }
 
 object AuthDeepLinkParser {
-    private var activeRequestId = 0L
-
     fun parse(uriString: String): AuthDeepLinkTarget {
-        val fragment = uriString.substringAfter('#', "")
-        val query = uriString.substringAfter('?', "").substringBefore('#')
-
-        val params = mutableMapOf<String, String>()
-        extractParams(query, params)
-        extractParams(fragment, params)
-
-        val error = params["error"]
+        val uri = trustedAuthUri(uriString) ?: return AuthDeepLinkTarget.Unknown
+        val params = (uri.rawQuery.orEmpty() + "&" + uri.rawFragment.orEmpty())
+            .split('&')
+            .mapNotNull(::decodeParam)
+            .toMap()
+        val type = params["type"]
+        val recovery = type == "recovery" || uri.path == "/reset-password" || uri.host == "reset-password"
+        val accessToken = params["access_token"]?.takeIf(String::isNotBlank)
+        val tokenHash = params["token_hash"]?.takeIf(String::isNotBlank)
         val errorCode = params["error_code"]
-        val errorDesc = params["error_description"]
-
-        if (!error.isNullOrBlank() || !errorCode.isNullOrBlank()) {
-            val isRecovery = uriString.contains("reset-password") || params["type"] == "recovery"
-            val message = when (errorCode) {
-                "otp_expired" -> "Liên kết đã hết hạn hoặc đã được sử dụng trước đó. Vui lòng gửi lại yêu cầu mới."
-                else -> errorDesc?.let { decodeUrl(it) } ?: "Liên kết xác thực không hợp lệ hoặc đã hết hạn."
-            }
-            return AuthDeepLinkTarget.Error(message = message, isRecovery = isRecovery)
-        }
-
-        val type = params["type"].orEmpty()
-        val accessToken = params["access_token"]
-        val tokenHash = params["token_hash"]
-
+        val hasError = !params["error"].isNullOrBlank() || !errorCode.isNullOrBlank()
         return when {
-            type == "recovery" || uriString.contains("reset-password") ->
-                AuthDeepLinkTarget.PasswordRecovery(accessToken, tokenHash)
+            hasError -> AuthDeepLinkTarget.Error(
+                if (errorCode == "otp_expired") AuthMessage.LinkExpired else AuthMessage.InvalidLink,
+                recovery,
+            )
 
-            type == "signup" || type == "email" ->
-                AuthDeepLinkTarget.EmailVerification(tokenHash, accessToken)
+            recovery -> AuthDeepLinkTarget.PasswordRecovery(accessToken, tokenHash)
+
+            type == "signup" || type == "email" -> AuthDeepLinkTarget.EmailVerification(type, tokenHash, accessToken)
 
             else -> AuthDeepLinkTarget.Unknown
         }
     }
 
-    private fun decodeUrl(value: String): String = try {
-        java.net.URLDecoder.decode(value, java.nio.charset.StandardCharsets.UTF_8.name())
-    } catch (_: Exception) {
-        value
+    private fun trustedAuthUri(value: String): URI? = try {
+        URI(value).takeIf { it.scheme == "uthconnect" && it.host in trustedHosts }
+    } catch (_: URISyntaxException) {
+        null
     }
 
-    private fun extractParams(segment: String, out: MutableMap<String, String>) {
-        if (segment.isBlank()) return
-        segment.split('&').forEach { param ->
-            val parts = param.split('=', limit = 2)
-            if (parts.size == 2) out[parts[0]] = parts[1]
+    private fun decodeParam(value: String): Pair<String, String>? {
+        val separator = value.indexOf('=')
+        if (separator <= 0) return null
+        return try {
+            val decoded = URLDecoder.decode(value.substring(separator + 1), StandardCharsets.UTF_8.name())
+            value.substring(0, separator) to decoded
+        } catch (_: IllegalArgumentException) {
+            null
         }
+    }
+
+    private val trustedHosts = setOf("auth", "reset-password")
+}
+
+/** Owns pending verification in one ViewModel; the parser holds no session state. */
+internal class AuthDeepLinkHandler(
+    private val client: SupabaseRestClient,
+    private val analytics: AnalyticsTracker = NoopAnalyticsTracker,
+) {
+    private val requestId = AtomicLong()
+    private var job: Job? = null
+
+    fun cancel() {
+        requestId.incrementAndGet()
+        job?.cancel()
+        job = null
     }
 
     fun handle(
         target: AuthDeepLinkTarget,
-        client: SupabaseRestClient,
         uiState: MutableStateFlow<AuthUiState>,
         events: Channel<AuthEvent>,
         scope: CoroutineScope,
     ) {
+        if (target == AuthDeepLinkTarget.Unknown) return
+        cancel()
+        val generation = requestId.get()
+        val isRecovery = target is AuthDeepLinkTarget.PasswordRecovery ||
+            (target is AuthDeepLinkTarget.Error && target.isRecovery)
+        uiState.update {
+            it.copy(
+                screenStep = if (isRecovery) AuthScreenStep.ResetPassword else it.screenStep,
+                isVerifyingAuthLink = isRecovery,
+                resetPasswordError = null,
+                recoveryAccessToken = null,
+            )
+        }
+        job = scope.launch {
+            val result = resolve(target)
+            if (generation != requestId.get()) return@launch
+            if (result.message == AuthMessage.EmailVerified) analytics.track(AnalyticsEvent.AUTH_EMAIL_VERIFIED)
+            uiState.update {
+                val step = if (result.message == AuthMessage.EmailVerified) AuthScreenStep.Password else it.screenStep
+                it.copy(
+                    isVerifyingAuthLink = false,
+                    recoveryAccessToken = result.recoveryToken,
+                    resetPasswordError = result.message.takeIf { isRecovery && result.recoveryToken == null },
+                    screenStep = step,
+                )
+            }
+            if (!isRecovery || result.recoveryToken != null) events.send(AuthEvent.GeneralMessage(result.message))
+        }
+    }
+
+    private data class LinkResult(val message: AuthMessage, val recoveryToken: String? = null)
+
+    private suspend fun resolve(target: AuthDeepLinkTarget): LinkResult = try {
         when (target) {
-            is AuthDeepLinkTarget.PasswordRecovery -> handleRecovery(target, client, uiState, events, scope)
-            is AuthDeepLinkTarget.EmailVerification -> handleVerification(target, client, uiState, events, scope)
-            is AuthDeepLinkTarget.Error -> handleError(target, uiState, events, scope)
-            AuthDeepLinkTarget.Unknown -> Unit
-        }
-    }
-
-    private fun handleError(
-        target: AuthDeepLinkTarget.Error,
-        uiState: MutableStateFlow<AuthUiState>,
-        events: Channel<AuthEvent>,
-        scope: CoroutineScope,
-    ) {
-        if (target.isRecovery) {
-            uiState.update {
-                it.copy(
-                    screenStep = AuthScreenStep.ResetPassword,
-                    resetPasswordError = target.message,
-                )
-            }
-        }
-        scope.launch {
-            events.send(AuthEvent.GeneralMessage(target.message))
-        }
-    }
-
-    private fun handleRecovery(
-        target: AuthDeepLinkTarget.PasswordRecovery,
-        client: SupabaseRestClient,
-        uiState: MutableStateFlow<AuthUiState>,
-        events: Channel<AuthEvent>,
-        scope: CoroutineScope,
-    ) {
-        val requestId = ++activeRequestId
-        val accessToken = target.accessToken
-        val tokenHash = target.tokenHash
-        if (!accessToken.isNullOrBlank()) {
-            uiState.update {
-                it.copy(
-                    screenStep = AuthScreenStep.ResetPassword,
-                    recoveryAccessToken = accessToken,
-                    resetPasswordError = null,
-                )
-            }
-            scope.launch {
-                events.send(AuthEvent.GeneralMessage("Đã xác thực liên kết email. Vui lòng nhập mật khẩu mới."))
-            }
-        } else if (!tokenHash.isNullOrBlank()) {
-            scope.launch {
-                try {
-                    val verified = client.verifyEmailTokenHash(tokenHash, "recovery")
-                    val token = verified["access_token"]?.jsonPrimitive?.content
-                    if (token != null && requestId == activeRequestId) {
-                        uiState.update {
-                            it.copy(
-                                screenStep = AuthScreenStep.ResetPassword,
-                                recoveryAccessToken = token,
-                                resetPasswordError = null,
-                            )
-                        }
-                        events.send(AuthEvent.GeneralMessage("Đã xác thực thành công. Vui lòng nhập mật khẩu mới."))
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: SupabaseHttpException) {
-                    if (requestId == activeRequestId) {
-                        val msg = error.message?.ifBlank {
-                            "Liên kết đặt lại mật khẩu đã hết hạn hoặc không hợp lệ."
-                        } ?: "Liên kết đặt lại mật khẩu đã hết hạn hoặc không hợp lệ."
-                        uiState.update { it.copy(screenStep = AuthScreenStep.ResetPassword, resetPasswordError = msg) }
-                    }
-                } catch (io: IOException) {
-                    if (requestId == activeRequestId) {
-                        val msg = io.message?.ifBlank { "Lỗi mạng" } ?: "Lỗi kết nối mạng khi xác thực liên kết."
-                        uiState.update { it.copy(screenStep = AuthScreenStep.ResetPassword, resetPasswordError = msg) }
-                    }
+            is AuthDeepLinkTarget.PasswordRecovery -> {
+                val token = target.accessToken ?: target.tokenHash?.let { tokenHash ->
+                    val response = client.verifyEmailTokenHash(tokenHash, "recovery")
+                    (response["access_token"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+                }
+                if (token == null) {
+                    LinkResult(AuthMessage.InvalidLink)
+                } else {
+                    LinkResult(AuthMessage.RecoveryVerified, token)
                 }
             }
-        } else {
-            uiState.update { it.copy(screenStep = AuthScreenStep.ResetPassword) }
+
+            is AuthDeepLinkTarget.EmailVerification -> {
+                target.tokenHash?.let { client.verifyEmailTokenHash(it, target.type) }
+                val verified = target.tokenHash != null || target.accessToken != null
+                LinkResult(if (verified) AuthMessage.EmailVerified else AuthMessage.InvalidLink)
+            }
+
+            is AuthDeepLinkTarget.Error -> LinkResult(target.message)
+
+            AuthDeepLinkTarget.Unknown -> LinkResult(AuthMessage.InvalidLink)
         }
+    } catch (error: SupabaseHttpException) {
+        LinkResult(verificationFailureMessage(error.status))
+    } catch (_: IOException) {
+        LinkResult(AuthMessage.NetworkError)
     }
 
-    private fun handleVerification(
-        target: AuthDeepLinkTarget.EmailVerification,
-        client: SupabaseRestClient,
-        uiState: MutableStateFlow<AuthUiState>,
-        events: Channel<AuthEvent>,
-        scope: CoroutineScope,
-    ) {
-        val requestId = ++activeRequestId
-        val tokenHash = target.tokenHash
-        if (!tokenHash.isNullOrBlank()) {
-            scope.launch {
-                try {
-                    client.verifyEmailTokenHash(tokenHash, "signup")
-                    if (requestId == activeRequestId) {
-                        uiState.update { it.copy(screenStep = AuthScreenStep.Password) }
-                        events.send(AuthEvent.GeneralMessage("Xác thực email thành công! Bạn có thể đăng nhập ngay."))
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: SupabaseHttpException) {
-                    if (requestId == activeRequestId) {
-                        val msg = error.message?.ifBlank {
-                            "Liên kết xác thực đã hết hạn hoặc không hợp lệ."
-                        } ?: "Liên kết xác thực đã hết hạn hoặc không hợp lệ."
-                        events.send(AuthEvent.GeneralMessage(msg))
-                    }
-                } catch (io: IOException) {
-                    if (requestId == activeRequestId) {
-                        val msg = io.message?.ifBlank { "Lỗi mạng" } ?: "Lỗi kết nối mạng khi xác thực email."
-                        events.send(AuthEvent.GeneralMessage(msg))
-                    }
-                }
-            }
-        } else if (!target.accessToken.isNullOrBlank()) {
-            uiState.update { it.copy(screenStep = AuthScreenStep.Password) }
-            scope.launch {
-                events.send(AuthEvent.GeneralMessage("Xác thực email thành công! Bạn có thể đăng nhập ngay."))
-            }
-        } else {
-            scope.launch {
-                events.send(AuthEvent.GeneralMessage("Liên kết xác thực không hợp lệ hoặc thiếu mã xác nhận."))
-            }
-        }
+    private fun verificationFailureMessage(status: Int): AuthMessage = when (status) {
+        HTTP_TOO_MANY_REQUESTS -> AuthMessage.RateLimited
+        in HTTP_CLIENT_ERROR_RANGE -> AuthMessage.LinkExpired
+        else -> AuthMessage.Unexpected
+    }
+
+    private companion object {
+        const val HTTP_TOO_MANY_REQUESTS = 429
+        val HTTP_CLIENT_ERROR_RANGE = 400..499
     }
 }

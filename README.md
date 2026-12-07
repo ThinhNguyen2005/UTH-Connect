@@ -605,7 +605,7 @@ cd uth-connect
 
 ### 8.3. Backend và dịch vụ vận hành
 
-Android dùng Supabase Auth/PostgreSQL/Storage cho dữ liệu và Firebase cho Crashlytics, Performance, Remote Config, FCM. Cấu hình credentials theo hướng dẫn tương ứng; không đặt service-role key trong ứng dụng.
+Android dùng Supabase Auth/PostgreSQL/Storage cho dữ liệu và Firebase cho Crashlytics, Remote Config và FCM. Cấu hình credentials theo hướng dẫn tương ứng; không đặt service-role key trong ứng dụng.
 
 Cấu hình URL và publishable key Supabase cho môi trường sử dụng; tham khảo `supabase/README.md`.
 
@@ -675,6 +675,20 @@ Dự án thiết lập quy trình kiểm thử tự động qua workflow `.githu
 > **Lưu ý với Pull Request từ Fork:**
 > - GitHub mặc định cấp token chỉ đọc (`read-only`) và không cho phép truy cập Secrets cho các PR từ fork ngoài để đảm bảo an toàn bảo mật.
 > - Workflow được thiết kế an toàn: Tự động fallback về cấu hình mặc định, đồng thời bỏ qua bước ghi comment/check khi không có quyền, giúp PR từ fork vẫn build và test thành công bình thường mà không bị lỗi `Resource not accessible by integration`.
+
+#### 6. Kiểm tra chất lượng cục bộ
+
+Xem [hướng dẫn cho agent](.agents/skills/uth-quality/SKILL.md). Từ thư mục gốc, chạy:
+
+```sh
+node scripts/agent-quality.mjs verify android
+node scripts/agent-quality.mjs verify web
+node scripts/agent-quality.mjs dslop
+# Tùy chọn: web đang chạy cục bộ tại port 3000
+node scripts/agent-quality.mjs verify smoke http://localhost:3000
+```
+
+`verify` trả nguyên mã lỗi của lệnh con; `dslop` gợi ý review diff từ merge-base `main` tới working tree cùng file chưa theo dõi. Smoke chỉ gọi loopback để kiểm tra `/login` và chuyển hướng chưa đăng nhập từ `/admin` về `/login`. Không lệnh nào tự stage hoặc gọi backend.
 
 ---
 

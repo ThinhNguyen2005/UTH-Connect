@@ -3,37 +3,49 @@ package com.giathinh.uthconnect.presentation.navigation
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.UtilityModuleId
 import com.giathinh.uthconnect.presentation.announcement.AnnouncementDetailDestination
@@ -42,22 +54,23 @@ import com.giathinh.uthconnect.presentation.attendance.attendanceGraph
 import com.giathinh.uthconnect.presentation.auth.AuthRoute
 import com.giathinh.uthconnect.presentation.books.navigation.BooksDestination
 import com.giathinh.uthconnect.presentation.books.navigation.booksGraph
-import com.giathinh.uthconnect.presentation.events.EventSourceDestination
+import com.giathinh.uthconnect.presentation.eventdetail.EventDetailDestination
+import com.giathinh.uthconnect.presentation.eventdetail.eventDetailGraph
 import com.giathinh.uthconnect.presentation.events.EventsDestination
 import com.giathinh.uthconnect.presentation.events.eventsGraph
 import com.giathinh.uthconnect.presentation.home.HomeRoute
 import com.giathinh.uthconnect.presentation.housing.HousingDestination
 import com.giathinh.uthconnect.presentation.housing.HousingDetailDestination
-import com.giathinh.uthconnect.presentation.housing.MyListingsDestination
 import com.giathinh.uthconnect.presentation.housing.housingGraph
+import com.giathinh.uthconnect.presentation.incidents.IncidentsDestination
+import com.giathinh.uthconnect.presentation.incidents.incidentsGraph
 import com.giathinh.uthconnect.presentation.lostfound.LostFoundDestination
 import com.giathinh.uthconnect.presentation.lostfound.lostFoundGraph
+import com.giathinh.uthconnect.presentation.notification.NotificationBadgeViewModel
 import com.giathinh.uthconnect.presentation.notification.NotificationDestination
-import com.giathinh.uthconnect.presentation.notification.NotificationDetailDestination
 import com.giathinh.uthconnect.presentation.notification.notificationGraph
-import com.giathinh.uthconnect.presentation.notificationshub.NotificationBadgeViewModel
-import com.giathinh.uthconnect.presentation.notificationshub.UserNotificationsRoute
 import com.giathinh.uthconnect.presentation.profile.ProfileRoute
+import com.giathinh.uthconnect.presentation.publishannouncement.PublishAnnouncementRoute
 import com.giathinh.uthconnect.presentation.scanner.ScannerDestination
 import com.giathinh.uthconnect.presentation.scanner.scannerGraph
 import com.giathinh.uthconnect.presentation.schedule.ScheduleRoute
@@ -106,15 +119,24 @@ private fun SignedInUthApp(
     onPushNavigationHandled: (String) -> Unit = {},
 ) {
     val badgeViewModel: NotificationBadgeViewModel = hiltViewModel()
-    LaunchedEffect(badgeViewModel.currentUserId) { badgeViewModel.onSignedInUserChanged() }
+    val unreadNotificationCount by badgeViewModel.unreadCount.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val badgeUserId = badgeViewModel.currentUserId
+    LaunchedEffect(badgeViewModel, badgeUserId, lifecycle) {
+        badgeViewModel.onSignedInUserChanged()
+        if (badgeUserId != null) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                badgeViewModel.observeUnreadCount(badgeUserId)
+            }
+        }
+    }
     DisposableEffect(badgeViewModel) {
         onDispose { badgeViewModel.onSignedInSessionEnded() }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { badgeViewModel.refresh() }
 
     LaunchedEffect(pushNotificationId) {
         pushNotificationId?.let { id ->
-            navController.navigate(NotificationDetailDestination(id)) { launchSingleTop = true }
+            navController.navigate(NotificationDestination(notificationId = id))
             onPushNavigationHandled(id)
         }
     }
@@ -125,39 +147,117 @@ private fun SignedInUthApp(
             destination.hasRoute<BooksDestination>() ||
             destination.hasRoute<LostFoundDestination>()
     } == true
+    val showBottomBar = selectedDestination != null && selectedDestination != UthDestination.SCANNER
+    val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
+    val useFrostedOverlay = showBottomBar && !largeText
+    val backdropLayer = rememberGraphicsLayer()
+    var isBackdropReady by remember { mutableStateOf(false) }
+    var rootWindowOffset by remember { mutableStateOf(Offset.Zero) }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomBarContentPadding = if (useFrostedOverlay) {
+        UthDimens.Size.BottomBarGlassClearance + navBarBottom
+    } else {
+        0.dp
+    }
 
-    Scaffold(
-        contentWindowInsets = if (drawsEdgeToEdgeHeader) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
-        bottomBar = {
-            if (selectedDestination != null && selectedDestination != UthDestination.SCANNER) {
-                UthBottomBar(
-                    selected = selectedDestination,
-                    onSelect = { destination ->
-                        if (destination == UthDestination.SCANNER) {
-                            navController.navigate(ScannerDestination) { launchSingleTop = true }
-                        } else if (destination != selectedDestination) {
-                            navController.navigate(destination.route) {
-                                // Tab cấp 1: lưu/trả trạng thái riêng từng tab, không xếp chồng bản sao.
-                                popUpTo(UthDestination.start.route) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        }
-                    },
+    val navigateToTab: (UthDestination) -> Unit = { destination ->
+        if (destination == UthDestination.SCANNER) {
+            navController.navigate(ScannerDestination) { launchSingleTop = true }
+        } else if (destination != selectedDestination) {
+            navController.navigate(destination.route) {
+                // Tab cấp 1: lưu/trả trạng thái riêng từng tab, không xếp chồng bản sao.
+                popUpTo(UthDestination.start.route) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
+    CompositionLocalProvider(LocalUthBottomBarPadding provides bottomBarContentPadding) {
+        if (showBottomBar && largeText) {
+            val scaffoldInsets = if (drawsEdgeToEdgeHeader) {
+                WindowInsets(0)
+            } else {
+                ScaffoldDefaults.contentWindowInsets
+            }
+            Scaffold(
+                contentWindowInsets = scaffoldInsets,
+                bottomBar = {
+                    UthFrostedBottomBar(
+                        selected = selectedDestination,
+                        onSelect = navigateToTab,
+                        backdropLayer = backdropLayer,
+                        isBackdropReady = isBackdropReady,
+                        rootWindowOffset = { rootWindowOffset },
+                    )
+                },
+            ) { innerPadding ->
+                UthNavHost(
+                    navController = navController,
+                    unreadNotificationCount = unreadNotificationCount,
+                    onHomeResumed = badgeViewModel::refresh,
+                    modifier = Modifier.padding(innerPadding),
                 )
             }
-        },
-    ) { innerPadding ->
-        UthNavHost(
-            navController = navController,
-            modifier = Modifier.padding(innerPadding),
-        )
+        } else {
+            val contentModifier = when {
+                drawsEdgeToEdgeHeader -> Modifier.fillMaxSize()
+                useFrostedOverlay -> Modifier.fillMaxSize().statusBarsPadding()
+                else -> Modifier.fillMaxSize().systemBarsPadding()
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .onGloballyPositioned { rootWindowOffset = it.positionInWindow() },
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (useFrostedOverlay) {
+                                Modifier.drawWithContent {
+                                    backdropLayer.record {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                    drawLayer(backdropLayer)
+                                    if (!isBackdropReady) {
+                                        isBackdropReady = true
+                                    }
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
+                    UthNavHost(
+                        navController = navController,
+                        unreadNotificationCount = unreadNotificationCount,
+                        onHomeResumed = badgeViewModel::refresh,
+                        modifier = contentModifier,
+                    )
+                }
+
+                if (useFrostedOverlay) {
+                    UthFrostedBottomBar(
+                        selected = selectedDestination,
+                        onSelect = navigateToTab,
+                        backdropLayer = backdropLayer,
+                        isBackdropReady = isBackdropReady,
+                        rootWindowOffset = { rootWindowOffset },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun UthNavHost(
     navController: NavHostController,
+    unreadNotificationCount: Int,
+    onHomeResumed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     NavHost(
@@ -172,15 +272,17 @@ private fun UthNavHost(
         // ba tab còn lại chưa có dữ liệu nên đang gọi thẳng Screen stateless.
         // Screen không được tự cầm repository (README mục 5.2); ViewModel do Hilt cung cấp.
         composable<HomeDestination> {
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME, onEvent = onHomeResumed)
             HomeRoute(
+                unreadNotificationCount = unreadNotificationCount,
                 onOpenAnnouncement = { announcementId ->
                     navController.navigate(AnnouncementDetailDestination(announcementId))
                 },
                 onOpenNotifications = {
-                    navController.navigate(NotificationDestination)
+                    navController.navigate(NotificationDestination()) { launchSingleTop = true }
                 },
                 onOpenEvent = { eventId ->
-                    navController.navigate(EventSourceDestination(eventId))
+                    navController.navigate(EventDetailDestination(eventId))
                 },
                 onOpenAllEvents = {
                     navController.navigate(EventsDestination)
@@ -205,7 +307,14 @@ private fun UthNavHost(
                 },
             )
         }
-        composable<ScheduleDestination> { ScheduleRoute() }
+        composable<ScheduleDestination> {
+            ScheduleRoute(
+                unreadNotificationCount = unreadNotificationCount,
+                onOpenNotifications = {
+                    navController.navigate(NotificationDestination()) { launchSingleTop = true }
+                },
+            )
+        }
         composable<UtilitiesDestination> {
             UtilitiesRoute(
                 onOpenModule = { module ->
@@ -218,6 +327,10 @@ private fun UthNavHost(
 
                         UtilityModuleId.HOUSING -> navController.navigate(HousingDestination)
 
+                        UtilityModuleId.PUBLISH_ANNOUNCEMENT -> navController.navigate(PublishAnnouncementDestination)
+
+                        UtilityModuleId.INCIDENTS -> navController.navigate(IncidentsDestination)
+
                         // Module chưa có graph riêng thì ở lại lưới Tiện ích với badge giai đoạn;
                         // graph của nó do branch feature của module đó thêm (docs/GIT_WORKFLOW.md mục 4).
                         else -> Unit
@@ -228,75 +341,24 @@ private fun UthNavHost(
         composable<SettingsDestination> {
             SettingsRoute(onBack = { navController.popBackStack() })
         }
+        composable<PublishAnnouncementDestination> {
+            PublishAnnouncementRoute(onBack = { navController.popBackStack() })
+        }
         composable<ProfileDestination> {
             // Vé chuyển từ tab đáy vào tab Cá nhân (docs/Design.md mục 8.2).
             ProfileRoute(onOpenTickets = { navController.navigate(TicketsDestination) })
-        }
-        composable<UserNotificationsDestination> {
-            UserNotificationsRoute(
-                onOpenHousing = { navController.navigate(MyListingsDestination) },
-                onOpenEvents = { navController.navigate(EventsDestination) },
-            )
         }
         attendanceGraph(navController)
         ticketsGraph(navController)
         scannerGraph(navController)
         eventsGraph(navController)
+        eventDetailGraph(navController)
 
-        // Graph con của module Thông báo (route Chi tiết). Mỗi module tự khai báo graph của mình;
-        // file này chỉ gọi một dòng, không biết chi tiết bên trong.
         notificationGraph(navController)
         announcementGraph(navController)
         lostFoundGraph(navController)
         booksGraph(navController)
         housingGraph(navController)
-    }
-}
-
-@Composable
-private fun UthBottomBar(
-    selected: UthDestination?,
-    onSelect: (UthDestination) -> Unit,
-) {
-    val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
-    val destinations = UthDestination.entries
-    val scrollState = rememberScrollState()
-    NavigationBar(
-        modifier = if (largeText) {
-            Modifier
-                .horizontalScroll(scrollState)
-                .width(UthDimens.Layout.LargeTextNavigationItemWidth * destinations.size)
-        } else {
-            Modifier
-        },
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = UthDimens.Elevation.BottomBar,
-    ) {
-        destinations.forEach { destination ->
-            val isSelected = destination == selected
-            val isScanner = destination == UthDestination.SCANNER
-            val interactionSource = remember { MutableInteractionSource() }
-            NavigationBarItem(
-                selected = isSelected,
-                onClick = { onSelect(destination) },
-                interactionSource = interactionSource,
-                icon = {
-                    if (isScanner) {
-                        AnimatedQrScannerIcon(interactionSource = interactionSource)
-                    } else {
-                        Icon(
-                            imageVector = destination.icon,
-                            contentDescription = null, // NavigationBarItem đã có label cho TalkBack.
-                        )
-                    }
-                },
-                label = { Text(stringResource(destination.labelRes)) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                ),
-            )
-        }
+        incidentsGraph(navController)
     }
 }

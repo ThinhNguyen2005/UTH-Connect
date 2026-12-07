@@ -2,7 +2,9 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { Check, Mail } from "lucide-react";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { invalidIdentifierMessage, normalizeAndValidateUthIdentifier } from "@/utils/uth-auth";
 
 export default function VerifyEmailPage() {
   const [email, setEmail] = useState("");
@@ -38,23 +40,17 @@ export default function VerifyEmailPage() {
   const handleResend = async () => {
     if (left > 0 || isResending) return;
 
-    const cleanEmail = email.trim();
-    if (!cleanEmail) {
-      setErrorMessage("Vui lòng nhập email trường hoặc MSSV để gửi liên kết xác thực.");
+    const targetEmail = normalizeAndValidateUthIdentifier(email);
+    if (!targetEmail) {
+      setErrorMessage(invalidIdentifierMessage);
       return;
     }
-
-    const targetEmail = cleanEmail.includes("@") ? cleanEmail : `${cleanEmail}@ut.edu.vn`;
 
     setIsResending(true);
     setErrorMessage(null);
 
     try {
-      const origin =
-        typeof window !== "undefined"
-          ? window.location.origin
-          : "https://uth-connect-web-git-main-nguyenthinhk52005-5982.vercel.app";
-
+      const origin = window.location.origin;
       const { error } = await supabaseBrowserClient.auth.resend({
         type: "signup",
         email: targetEmail,
@@ -63,7 +59,11 @@ export default function VerifyEmailPage() {
         },
       });
       if (error) {
-        setErrorMessage(error.message || "Không thể gửi email xác thực. Vui lòng thử lại.");
+        setErrorMessage(
+          error.status === 429 || error.message.toLowerCase().includes("rate limit")
+            ? "Bạn đã gửi quá nhiều yêu cầu. Vui lòng đợi ít phút rồi thử lại."
+            : error.message || "Không thể gửi email xác thực. Vui lòng thử lại."
+        );
       } else {
         setEmail(targetEmail);
         // Each retry costs a little more patience than the last
@@ -83,46 +83,38 @@ export default function VerifyEmailPage() {
   const isLocked = left > 0 || isResending || !email.trim();
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-neutral-50 px-6 py-14">
-      <div className="w-full max-w-sm rounded-2xl border border-neutral-200 bg-white p-7 text-center shadow-sm">
-        {/* Envelope Tile */}
-        <div className="mx-auto mb-5 grid h-12 w-12 place-items-center rounded-full bg-neutral-100 text-neutral-700">
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="h-5 w-5"
-          >
-            <rect x="3" y="5" width="18" height="14" rx="2" />
-            <path d="m4 7 8 6 8-6" />
-          </svg>
+    <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] px-6 py-14">
+      <div className="w-full max-w-sm rounded-xl bg-white p-7 shadow-subtle">
+        {/* Monochrome Lucide Mail Icon */}
+        <div className="mb-4 flex items-center text-slate-500">
+          <Mail className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
         </div>
 
         {sends > 0 ? (
           <>
-            <h1 className="text-lg font-semibold text-neutral-900">Check your inbox</h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-neutral-500">
-              We sent a verification link to{" "}
-              <span className="font-medium text-neutral-900">{email}</span>
+            <h1 className="text-lg font-bold tracking-tight text-slate-900">
+              Kiểm tra hộp thư của bạn
+            </h1>
+            <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+              Chúng tôi đã gửi liên kết và mã xác thực OTP tới{" "}
+              <span className="font-semibold text-slate-900">{email}</span>
               <Link
                 href="/register"
-                className="ml-1 text-neutral-500 underline underline-offset-4 hover:text-neutral-900"
+                className="ml-1 text-slate-500 underline underline-offset-4 hover:text-slate-900"
               >
-                change
+                đổi email
               </Link>
             </p>
           </>
         ) : (
           <>
-            <h1 className="text-lg font-semibold text-neutral-900">Verify your email</h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-neutral-500">
-              Enter your student email or Student ID to receive a verification link.
+            <h1 className="text-lg font-bold tracking-tight text-slate-900">
+              Xác thực email sinh viên
+            </h1>
+            <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+              Nhập email sinh viên (.edu.vn) để nhận mã OTP và liên kết xác thực.
             </p>
-            <div className="mt-4 text-left">
+            <div className="mt-4">
               <input
                 type="text"
                 value={email}
@@ -130,9 +122,9 @@ export default function VerifyEmailPage() {
                   setEmail(e.target.value);
                   setErrorMessage(null);
                 }}
-                placeholder="you@ut.edu.vn or 2151050000"
-                aria-label="Student email or Student ID"
-                className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none ring-neutral-900/10 focus:border-neutral-900 focus:ring-4 transition"
+                placeholder="sinhvien@ut.edu.vn"
+                aria-label="Email sinh viên (.edu.vn)"
+                className="w-full rounded-lg bg-[#F1F5F9] px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:bg-white focus:ring-2 focus:ring-slate-900/15 transition"
               />
             </div>
           </>
@@ -141,97 +133,87 @@ export default function VerifyEmailPage() {
         {errorMessage && (
           <div
             role="alert"
-            className="mt-4 rounded-xl bg-red-50 p-3 text-left text-xs text-red-700"
+            className="mt-4 rounded-lg bg-red-50 p-3 text-left text-xs text-red-700 leading-relaxed"
           >
             {errorMessage}
           </div>
         )}
 
-        {/* Hints Checklist */}
-        <ul className="mt-6 space-y-2 rounded-xl bg-neutral-50 p-4 text-left text-xs text-neutral-600">
+        {/* Hints Checklist (Tonal Layering, Lucide Check) */}
+        <ul className="mt-5 space-y-2 rounded-lg bg-[#F8FAFC] p-4 text-left text-xs text-slate-600">
           <li className="flex items-start gap-2">
-            <svg
+            <Check
               aria-hidden="true"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-neutral-700"
-            >
-              <path d="m5 12.5 4.25 4.25L19 7" />
-            </svg>
-            <span>The link signs you in once, then stops working.</span>
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500 stroke-[1.75]"
+            />
+            <span className="leading-relaxed">
+              Bạn có thể nhập trực tiếp mã OTP hoặc nhấn vào liên kết trong email.
+            </span>
           </li>
           <li className="flex items-start gap-2">
-            <svg
+            <Check
               aria-hidden="true"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-neutral-700"
-            >
-              <path d="m5 12.5 4.25 4.25L19 7" />
-            </svg>
-            <span>It expires 60 minutes after it was sent.</span>
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500 stroke-[1.75]"
+            />
+            <span className="leading-relaxed tabular-nums">
+              Mã và liên kết có hiệu lực trong 60 phút, dùng một lần.
+            </span>
           </li>
           <li className="flex items-start gap-2">
-            <svg
+            <Check
               aria-hidden="true"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-neutral-700"
-            >
-              <path d="m5 12.5 4.25 4.25L19 7" />
-            </svg>
-            <span>You can close this tab — we will pick up where you left off.</span>
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500 stroke-[1.75]"
+            />
+            <span className="leading-relaxed">
+              Kiểm tra cả thư mục Spam / Junk nếu chưa thấy email đến.
+            </span>
           </li>
         </ul>
 
-        {/* Resend Button */}
+        {email.trim() && (
+          <Link
+            href={`/verify-otp?email=${encodeURIComponent(email.trim())}`}
+            className="mt-5 inline-flex w-full items-center justify-center rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-[0.98]"
+          >
+            Nhập mã xác thực OTP
+          </Link>
+        )}
+
+        {/* Resend Button (Secondary Tonal Button, no border) */}
         <button
           id="resendBtn"
           type="button"
           onClick={handleResend}
           disabled={isLocked}
-          className={`mt-6 w-full rounded-xl border border-neutral-200 py-2.5 text-sm font-medium transition ${
-            isLocked
-              ? "cursor-not-allowed text-neutral-400"
-              : "text-neutral-700 hover:bg-neutral-50 active:scale-[0.99]"
-          }`}
+          className={`mt-2.5 w-full rounded-lg bg-[#F1F5F9] py-2.5 text-sm font-medium transition tabular-nums ${isLocked
+              ? "cursor-not-allowed text-slate-400"
+              : "text-slate-700 hover:bg-[#E2E8F0] active:scale-[0.98]"
+            }`}
         >
           {isResending
-            ? "Sending..."
+            ? "Đang gửi..."
             : left > 0
-            ? `Resend email in ${left}s`
-            : sends > 0
-            ? "Resend email"
-            : "Send verification email"}
+              ? `Gửi lại email sau ${left}s`
+              : sends > 0
+                ? "Gửi lại email xác thực"
+                : "Gửi email xác thực"}
         </button>
 
         {/* Sent Counter Note */}
         {sends > 0 && (
-          <p id="resendNote" className="mt-2 text-xs text-neutral-400">
-            Sent {sends === 1 ? "once" : `${sends} times`} to this address.
+          <p id="resendNote" className="mt-2.5 text-xs text-slate-400 tabular-nums">
+            Đã gửi {sends === 1 ? "1 lần" : `${sends} lần`} tới địa chỉ này.
           </p>
         )}
 
-        {/* Contact Support Footer */}
-        <p className="mt-6 border-t border-neutral-200 pt-4 text-xs text-neutral-400">
-          Nothing arrived?{" "}
+        {/* Contact Support Footer (Whitespace separation, no border) */}
+        <p className="mt-5 text-xs text-slate-400">
+          Chưa nhận được email?{" "}
           <a
             href="mailto:support@ut.edu.vn"
-            className="font-medium text-neutral-600 underline underline-offset-4 hover:text-neutral-900"
+            className="font-medium text-slate-600 underline underline-offset-4 hover:text-slate-900"
           >
-            Contact support
+            Liên hệ hỗ trợ
           </a>
         </p>
       </div>
