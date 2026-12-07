@@ -120,7 +120,11 @@ fun NotificationScreen(
         }
     }
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        NotificationTopBar(onBack = { onAction(NotificationAction.Back) })
+        NotificationTopBar(
+            onBack = { onAction(NotificationAction.Back) },
+            onMarkAllRead = { onAction(NotificationAction.MarkAllAsRead) },
+            markAllEnabled = !uiState.isMarkingAllRead,
+        )
         NotificationTabs(uiState.selectedTab) { onAction(NotificationAction.SelectTab(it)) }
         NotificationFilterChipsRow(uiState) { onAction(NotificationAction.SelectCategory(it)) }
         PullToRefreshBox(
@@ -180,7 +184,7 @@ private fun NotificationInboxMessages(uiState: NotificationUiState, onAction: (N
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NotificationTopBar(onBack: () -> Unit) {
+private fun NotificationTopBar(onBack: () -> Unit, onMarkAllRead: () -> Unit, markAllEnabled: Boolean) {
     TopAppBar(
         title = { Text(stringResource(R.string.notification_title), style = MaterialTheme.typography.titleLarge) },
         navigationIcon = {
@@ -189,6 +193,11 @@ private fun NotificationTopBar(onBack: () -> Unit) {
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(R.string.notification_back),
                 )
+            }
+        },
+        actions = {
+            TextButton(onClick = onMarkAllRead, enabled = markAllEnabled) {
+                Text(stringResource(R.string.notification_mark_all_read))
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),

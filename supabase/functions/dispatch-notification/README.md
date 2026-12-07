@@ -30,6 +30,7 @@ Android FCM tokens now and stores a `WEB` platform value for later web clients.
    - `supabase/migrations/20261201084354_notification_hub_unread_badge_alignment.sql`
    - `supabase/migrations/20261201084355_notification_hub_campus_read_state.sql`
    - `supabase/migrations/20261205084755_notification_badge_realtime_and_webhook.sql`
+   - `supabase/migrations/20261205101505_notification_source_targets.sql`
 2. Deploy the function with `supabase functions deploy dispatch-notification`.
 3. Store these values in Supabase Vault before the first scheduler run. While either value is missing, the scheduler logs a warning and skips the run:
    - `SUPABASE_FUNCTIONS_URL`: `https://<project-ref>.supabase.co/functions/v1`
@@ -83,6 +84,10 @@ events and non-open housing posts, writes an idempotent per-user inbox item, and
 pending rows before delivery so duplicate webhook invocations do not normally duplicate
 pushes. Users must have a verified profile to receive broadcast messages; a targeted
 school notification is sent only to its `recipient_id`.
+
+Housing moderation notices link to the author's post. An event reminder can link
+to its event by setting `notifications.type` to `EVENT_REMINDER` and setting
+`notifications.target_id` to the event ID.
 
 ## Android setup and verification
 

@@ -8,9 +8,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
@@ -29,7 +26,6 @@ fun NotificationRoute(
     notificationId: String? = null,
     onOpenSource: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
-    markAllOnOpen: Boolean = false,
     viewModel: NotificationViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -53,18 +49,12 @@ fun NotificationRoute(
         notificationId?.let { viewModel.onAction(NotificationAction.LoadDetail(it, selectTab = true)) }
     }
 
-    var didMarkAllOnOpen by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(markAllOnOpen) {
-        if (markAllOnOpen && !didMarkAllOnOpen) {
-            didMarkAllOnOpen = true
-            viewModel.onAction(NotificationAction.MarkAllAsRead)
-        }
-    }
-
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
                 is NotificationNavigationEvent.Back -> onBack()
+
+                is NotificationNavigationEvent.OpenSource -> onOpenSource(event.type, event.id)
 
                 is NotificationNavigationEvent.OpenDetail -> {
                     if (viewModel.uiState.value.detailId == event.notificationId) {

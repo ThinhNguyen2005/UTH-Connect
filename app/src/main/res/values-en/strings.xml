@@ -1137,12 +1137,6 @@
     <string name="user_notifications_title">Personal notifications</string>
     <string name="user_notifications_empty">No notifications yet</string>
     <string name="user_notifications_empty_description">Housing and event updates will appear here.</string>
-    <string name="user_notification_housing_approved">Housing post approved</string>
-    <string name="user_notification_housing_rejected">Housing post needs an update</string>
-    <string name="user_notification_event_reminder">Event reminder</string>
-    <string name="user_notification_system">System</string>
-    <string name="user_notification_show_more">Show more</string>
-    <string name="user_notification_show_less">Show less</string>
     <string name="event_checkin_already_at">This ticket was already checked in at %1$s.</string>
     <string name="event_checkin_success">Checked in successfully</string>
     <string name="event_qr_open">Generate Check-in QR</string>
@@ -1177,7 +1171,6 @@
     <string name="common_cancel">Cancel</string>
     <string name="module_incidents_title">Incident Reporting</string>
     <string name="module_incidents_desc">Report classroom, equipment, and facility issues.</string>
-    <string name="user_notification_incident_update">Incident update</string>
     <string name="incident_title">Incident Reports</string>
     <string name="incident_refresh">Refresh incidents</string>
     <string name="incident_create_action">Report Issue</string>

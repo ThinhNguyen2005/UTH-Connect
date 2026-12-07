@@ -204,37 +204,28 @@ class LocalNotificationCache @Inject constructor(
 
     fun currentReadVersion(userId: String): Long = synchronized(lock) { readVersions[userId] ?: 0L }
 
-    fun markRead(userId: String, notificationId: String) {
+    fun markRead(userId: String, notificationId: String) = markRead(userId, setOf(notificationId))
+
+    fun markRead(userId: String, notificationIds: Set<String>) {
+        if (notificationIds.isEmpty()) return
         synchronized(lock) {
             val state = stateFor(userId)
             val version = (readVersions[userId] ?: 0L) + 1L
             readVersions[userId] = version
-            readVersionById.getOrPut(userId) { mutableMapOf() }[notificationId] = version
-            pendingReadIds.getOrPut(userId) { mutableSetOf() }.add(notificationId)
+            readVersionById.getOrPut(userId) { mutableMapOf() }.putAll(notificationIds.associateWith { version })
+            pendingReadIds.getOrPut(userId) { mutableSetOf() }.addAll(notificationIds)
+            val readAt = System.currentTimeMillis()
             publish(
                 userId,
                 state,
                 state.value.map { item ->
-                    if (item.id == notificationId) {
-                        item.copy(readAt = item.readAt ?: System.currentTimeMillis())
+                    if (item.id in notificationIds) {
+                        item.copy(readAt = item.readAt ?: readAt)
                     } else {
                         item
                     }
                 },
             )
-        }
-    }
-
-    fun markAllRead(userId: String) {
-        synchronized(lock) {
-            val now = System.currentTimeMillis()
-            val state = stateFor(userId)
-            val version = (readVersions[userId] ?: 0L) + 1L
-            readVersions[userId] = version
-            val ids = state.value.mapTo(mutableSetOf()) { it.id }
-            readVersionById.getOrPut(userId) { mutableMapOf() }.putAll(ids.associateWith { version })
-            pendingReadIds.getOrPut(userId) { mutableSetOf() }.addAll(ids)
-            publish(userId, state, state.value.map { it.copy(readAt = it.readAt ?: now) })
         }
     }
 
