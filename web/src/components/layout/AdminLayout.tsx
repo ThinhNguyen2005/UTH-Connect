@@ -175,7 +175,7 @@ export const AdminLayout: React.FC<{
       allowAnnouncementStaff={allowAnnouncementStaff}
       allowEventOrganizer={allowEventOrganizer}
     >
-      <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans">
+      <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#F8FAFC] flex flex-col font-sans">
         {/* Top Header */}
         <header className="sticky top-0 z-30 h-14 bg-white px-3 sm:px-6 flex items-center justify-between gap-2 shadow-subtle">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -188,7 +188,7 @@ export const AdminLayout: React.FC<{
             >
               <Menu className="w-5 h-5 stroke-[1.75]" />
             </button>
-            <span className="text-xs font-bold tracking-wider uppercase text-slate-900 truncate">
+            <span className="text-[11px] sm:text-xs font-bold tracking-wider uppercase text-slate-900 truncate">
               {deskTitle}
             </span>
             <span className="hidden sm:inline text-slate-300">/</span>
@@ -288,7 +288,7 @@ export const AdminLayout: React.FC<{
         )}
 
         {/* Body Layout */}
-        <div className="flex flex-1 min-w-0">
+        <div className="flex flex-1 min-w-0 max-w-full">
           {/* Admin Sidebar */}
           <aside className="hidden lg:flex w-60 bg-white p-4 shrink-0 flex-col justify-between shadow-subtle">
             {renderNav()}

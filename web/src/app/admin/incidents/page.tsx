@@ -158,8 +158,38 @@ function IncidentsContent() {
       <button type="button" onClick={() => void load()} disabled={loading} className="mb-3 text-sm text-blue-700 underline disabled:opacity-50">Tải lại</button>
       <p className="mb-3 text-xs text-slate-500 tabular-nums">Hiển thị tối đa 200 báo cáo gần nhất. Có {filtered.length} kết quả theo bộ lọc.</p>
       {loading ? <p className="text-sm text-slate-500">Đang tải báo cáo…</p> : filtered.length === 0 ? <p className="text-sm text-slate-500">Không có báo cáo phù hợp.</p> :
-        <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="bg-[#F8FAFC] text-slate-500"><th className="p-2.5">Mã / phòng</th><th className="p-2.5">Tiêu đề</th><th className="p-2.5">Mức độ</th><th className="p-2.5">Trạng thái</th><th className="p-2.5"><span className="sr-only">Chi tiết</span></th></tr></thead>
-          <tbody>{filtered.map(item => <tr key={item.id} className="odd:bg-white even:bg-[#F8FAFC]/60 hover:bg-[#F1F5F9]/70 transition"><td className="p-2.5 tabular-nums"><span className="font-medium text-slate-900">{item.code}</span><br />{item.campus} · {item.room_code}</td><td className="p-2.5">{item.title}</td><td className="p-2.5">{item.severity}</td><td className="p-2.5">{labels[item.status] || item.status}</td><td className="p-2.5"><button type="button" className="text-blue-700 underline" onClick={() => { setSelected(item); setTarget(""); setNote(""); setDuplicateId(""); setAssignedUnit(item.assigned_unit || ""); setError(""); }}>Xem</button></td></tr>)}</tbody></table></div>}
+        <>
+          <div className="md:hidden space-y-3">
+            {filtered.map(item => (
+              <div key={item.id} className="bg-[#F8FAFC] rounded-xl p-3.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-xs text-slate-900 tabular-nums">{item.code}</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="px-2 py-0.5 rounded bg-white text-[11px] font-medium text-slate-700 shadow-subtle">
+                      {labels[item.status] || item.status}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-slate-200/70 text-[11px] font-medium text-slate-700">
+                      {item.severity}
+                    </span>
+                  </div>
+                </div>
+                <p className="text-sm font-medium text-slate-800 break-words">{item.title}</p>
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="text-xs text-slate-500 tabular-nums">{item.campus} · {item.room_code}</span>
+                  <button
+                    type="button"
+                    className="rounded-lg bg-white hover:bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-subtle shrink-0 transition"
+                    onClick={() => { setSelected(item); setTarget(""); setNote(""); setDuplicateId(""); setAssignedUnit(item.assigned_unit || ""); setError(""); }}
+                  >
+                    Xem chi tiết
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="hidden md:block overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="bg-[#F8FAFC] text-slate-500"><th className="p-2.5">Mã / phòng</th><th className="p-2.5">Tiêu đề</th><th className="p-2.5">Mức độ</th><th className="p-2.5">Trạng thái</th><th className="p-2.5"><span className="sr-only">Chi tiết</span></th></tr></thead>
+            <tbody>{filtered.map(item => <tr key={item.id} className="odd:bg-white even:bg-[#F8FAFC]/60 hover:bg-[#F1F5F9]/70 transition"><td className="p-2.5 tabular-nums"><span className="font-medium text-slate-900">{item.code}</span><br />{item.campus} · {item.room_code}</td><td className="p-2.5">{item.title}</td><td className="p-2.5">{item.severity}</td><td className="p-2.5">{labels[item.status] || item.status}</td><td className="p-2.5"><button type="button" className="text-blue-700 underline" onClick={() => { setSelected(item); setTarget(""); setNote(""); setDuplicateId(""); setAssignedUnit(item.assigned_unit || ""); setError(""); }}>Xem</button></td></tr>)}</tbody></table></div>
+        </>}
     </section>
     {selected && <section className="space-y-4 rounded-xl bg-white p-5 shadow-subtle" aria-label="Chi tiết báo cáo">
       <div className="flex flex-wrap items-start justify-between gap-3"><h2 className="text-lg font-semibold text-slate-900">{selected.code} · {selected.title}</h2><button type="button" onClick={() => setSelected(null)} className="text-sm underline">Đóng chi tiết</button></div>
