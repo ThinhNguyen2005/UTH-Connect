@@ -75,14 +75,14 @@ internal fun JsonObject.toDomainEvent(): Event {
         orgName = string("organizer_name").orEmpty(),
         location = string("location").orEmpty(),
         campus = campusLabel,
-        startAt = Instant.parse(requireNotNull(string("start_at"))).toEpochMilli(),
-        endAt = Instant.parse(requireNotNull(string("end_at"))).toEpochMilli(),
+        startAt = parseSupabaseTimestamp(requireNotNull(string("start_at"))).toEpochMilli(),
+        endAt = parseSupabaseTimestamp(requireNotNull(string("end_at"))).toEpochMilli(),
         capacity = int("max_participants"),
         registeredCount = int("current_registered"),
         status = EventStatus.fromString(string("status")),
         coverUrl = string("banner_url"),
         points = int("points"),
-        registrationDeadline = string("registration_deadline")?.let { Instant.parse(it).toEpochMilli() },
+        registrationDeadline = string("registration_deadline")?.let { parseSupabaseTimestamp(it).toEpochMilli() },
         category = EventCategory.fromString(string("category")),
     )
 }
