@@ -93,7 +93,7 @@ test("event client hides tickets and closes QR on account changes, with no initi
     "next/link": ({ children, ...props }) => React.createElement("a", props, children),
     "next/image": () => null,
     "next/navigation": { useRouter: () => router },
-    "@refinedev/core": { useGetIdentity: () => ({ data: { id: "A", role: "organizer" } }) },
+    "@refinedev/core": { useGetIdentity: () => ({ data: { id: "A", role: "organizer" }, refetch: async () => ({ data: { id: "A", role: "organizer" } }) }) },
     "lucide-react": new Proxy({}, { get: () => () => null }),
     "@/utils/roles": load("src/utils/roles.ts"),
     "@/components/layout/PortalLayout": { PortalLayout: ({ children }) => children },
