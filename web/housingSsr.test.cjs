@@ -63,7 +63,7 @@ test("housing server page uses each request's client and normalizes the URL filt
 test("housing hides old session rows until refreshed server props arrive, without an initial duplicate refresh", () => {
   const effects = [];
   let cursor = 0;
-  let currentUserId = "A";
+  let currentUserId;
   let callback;
   let refreshes = 0;
   let unsubscribed = false;
@@ -84,9 +84,10 @@ test("housing hides old session rows until refreshed server props arrive, withou
   });
   const props = { initialPosts: [{ id: "1", title: "Account A listing", type: "ROOM_FOR_RENT" }], initialError: null, initialUserId: "A", selectedCampus: "ALL" };
   const render = p => { cursor = 0; return renderToStaticMarkup(component.default(p)); };
-  assert.ok(render(props).includes("Account A listing"));
+  assert.ok(!render(props).includes("Account A listing"));
   const cleanup = effects[0]();
   callback("INITIAL_SESSION", { user: { id: "A" } });
+  assert.ok(render(props).includes("Account A listing"));
   assert.equal(refreshes, 0);
   callback("SIGNED_IN", { user: { id: "B" } });
   assert.equal(refreshes, 1);

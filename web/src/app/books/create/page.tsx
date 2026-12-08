@@ -144,6 +144,7 @@ export default function CreateBookListingPage() {
       if (insertError) throw insertError;
 
       // Thành công: chuyển hướng về danh sách sách
+      router.refresh();
       router.push("/books");
     } catch (err: unknown) {
       setErrorMsg(getErrorMessage(err, "Không thể đăng bài. Vui lòng kiểm tra lại thông tin."));

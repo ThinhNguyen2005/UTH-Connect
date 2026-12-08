@@ -32,34 +32,12 @@ export default function PortalHome({ initialData, initialUserId }: Props) {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   const { data: identity } = useGetIdentity<AppUserIdentity>();
-  const [sessionUserId, setSessionUserId] = useState(initialUserId);
+  const [sessionUserId, setSessionUserId] = useState<string | null | undefined>(initialUserId ? undefined : null);
   const loading = sessionUserId !== initialUserId;
   const user = !loading && identity?.id === sessionUserId ? identity : null;
   const { stats, notifications, events, housing } = loading ? emptyHomeData() : initialData;
 
-  useEffect(() => {
-    setMounted(true);
-    if (typeof window !== "undefined") {
-      const searchParams = new URLSearchParams(window.location.search);
-      const code = searchParams.get("code");
-      if (code) {
-        window.location.href = `/auth/callback${window.location.search}`;
-        return;
-      }
-
-      if (window.location.hash) {
-        const hash = window.location.hash.substring(1);
-        const params = new URLSearchParams(hash);
-        const type = params.get("type");
-        const error = params.get("error");
-        const errorCode = params.get("error_code");
-
-        if (type === "recovery" || errorCode || error) {
-          window.location.href = `/reset-password${window.location.hash}`;
-        }
-      }
-    }
-  }, []);
+  useEffect(() => { setMounted(true); }, []);
 
   const role = normalizeRole(user?.role);
   const roleMeta = ROLE_META[role];

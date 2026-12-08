@@ -81,7 +81,7 @@ test("event server page uses independent session clients, and query errors becom
 
 test("event client hides tickets and closes QR on account changes, with no initial duplicate refresh", () => {
   const effects = [];
-  const state = ["A", true];
+  const state = [];
   let cursor = 0;
   let authCallback;
   let refreshes = 0;
@@ -89,7 +89,7 @@ test("event client hides tickets and closes QR on account changes, with no initi
   let unsubscribed = false;
   const router = { refresh: () => { refreshes++; } };
   const component = load("src/components/events/EventsList.tsx", {
-    react: { ...React, useState: () => { const i = cursor++; return [state[i], value => { state[i] = value; }]; }, useEffect: effect => effects.push(effect) },
+    react: { ...React, useState: initial => { const i = cursor++; if (!(i in state)) state[i] = initial; return [state[i], value => { state[i] = value; }]; }, useEffect: effect => effects.push(effect) },
     "next/link": ({ children, ...props }) => React.createElement("a", props, children),
     "next/image": () => null,
     "next/navigation": { useRouter: () => router },
@@ -111,11 +111,13 @@ test("event client hides tickets and closes QR on account changes, with no initi
   } };
   const render = p => { cursor = 0; return renderToStaticMarkup(component.default(p)); };
   const first = render(props);
-  assert.ok(first.includes("Đã có vé"));
-  assert.ok(first.includes("Quản lý sự kiện"));
-  assert.ok(first.includes("QR scanner"));
+  assert.ok(!first.includes("Đã có vé"));
+  assert.ok(!first.includes("Quản lý sự kiện"));
   const cleanup = effects[0]();
   authCallback("INITIAL_SESSION", { user: { id: "A" } });
+  state[1] = true;
+  assert.ok(render(props).includes("Đã có vé"));
+  assert.ok(render(props).includes("QR scanner"));
   assert.equal(refreshes, 0);
   onCheckInSuccess();
   assert.equal(refreshes, 1);

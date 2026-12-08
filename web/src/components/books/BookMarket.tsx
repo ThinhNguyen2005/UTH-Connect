@@ -4,7 +4,7 @@ import { getErrorMessage } from "@/utils/errorMessage";
 import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
 import { BookListingCard } from "./BookListingCard";
-import type { BookListingItem } from "@/types/books";
+import type { BookListItem } from "@/types/books";
 import { fetchBookListings } from "@/utils/bookListings";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
@@ -34,19 +34,21 @@ const POPULAR_SUBJECTS = [
 ];
 
 interface Props {
-  initialListings: BookListingItem[];
+  initialListings: BookListItem[];
   initialError: string | null;
   initialUserId: string | null;
 }
 
 export default function BookMarket({ initialListings, initialError, initialUserId }: Props) {
-  const { data: user } = useGetIdentity<AppUserIdentity>();
+  const { data: identity, refetch: refetchIdentity } = useGetIdentity<AppUserIdentity>();
 
-  const [listings, setListings] = useState<BookListingItem[]>(initialListings);
-  const [loading, setLoading] = useState(false);
+  const [listings, setListings] = useState<BookListItem[]>(initialListings);
+  const [loading, setLoading] = useState(initialUserId !== null);
   const [error, setError] = useState<string | null>(initialError);
   const requestId = useRef(0);
   const sessionUserId = useRef(initialUserId);
+  const [confirmedUserId, setConfirmedUserId] = useState<string | null>(null);
+  const user = identity?.id === confirmedUserId ? identity : null;
 
   // Filters & State
   const [searchQuery, setSearchQuery] = useState("");
@@ -80,7 +82,11 @@ export default function BookMarket({ initialListings, initialError, initialUserI
     let timer: ReturnType<typeof setTimeout> | undefined;
     const { data: { subscription } } = supabaseBrowserClient.auth.onAuthStateChange((_event, session) => {
       const nextUserId = session?.user.id ?? null;
-      if (nextUserId === sessionUserId.current) return;
+      setConfirmedUserId(nextUserId);
+      if (nextUserId === sessionUserId.current) {
+        setLoading(false);
+        return;
+      }
       sessionUserId.current = nextUserId;
       ++requestId.current;
       setListings([]);
@@ -88,17 +94,17 @@ export default function BookMarket({ initialListings, initialError, initialUserI
       setLoading(true);
       clearTimeout(timer);
       // Defer Supabase calls until its auth callback has released the session lock.
-      timer = setTimeout(() => { void fetchListings(); }, 0);
+      timer = setTimeout(() => { void refetchIdentity(); void fetchListings(); }, 0);
     });
     return () => {
       subscription.unsubscribe();
       clearTimeout(timer);
       ++pendingRequest.current;
     };
-  }, [fetchListings]);
+  }, [fetchListings, refetchIdentity]);
 
   // Toggle status AVAILABLE <-> SOLD for owner
-  const handleToggleStatus = async (item: BookListingItem) => {
+  const handleToggleStatus = async (item: BookListItem) => {
     if (togglingId) return;
     const nextStatus = item.status === "AVAILABLE" ? "SOLD" : "AVAILABLE";
     setTogglingId(item.id);
@@ -125,7 +131,7 @@ export default function BookMarket({ initialListings, initialError, initialUserI
   };
 
   // Delete listing for owner
-  const handleDeleteListing = async (item: BookListingItem) => {
+  const handleDeleteListing = async (item: BookListItem) => {
     if (deletingId) return;
     const confirmDelete = window.confirm(
       `Bạn có chắc chắn muốn xóa tin sách "${item.title}" không? Thao tác này không thể hoàn tác.`

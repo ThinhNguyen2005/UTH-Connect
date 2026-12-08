@@ -10,7 +10,7 @@ import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { getBookImageUrl, deleteBookImage } from "@/utils/bookImages";
 import { extractPhoneForTel, resolveBookZaloUrl } from "@/utils/zaloUrl";
 import type { AppUserIdentity } from "@/providers/auth-provider";
-import type { BookListingItem } from "../page";
+import type { BookListingItem } from "@/types/books";
 import {
   ArrowLeft,
   BookOpen,

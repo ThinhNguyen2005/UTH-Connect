@@ -69,6 +69,14 @@ test("event, housing and book exports retain their row values and filenames", as
   }
 });
 
+test("events and books exports request exactly their consumed columns", async () => {
+  const db = client({});
+  await reports.loadReportEvents(db);
+  await reports.buildBooksReport(db);
+  assert.equal(db.queries[0].columns, "id, title, campus, location, start_at, end_at, current_registered, max_participants, points, status, organizer_name");
+  assert.equal(db.queries[1].columns, "id, title, subject, price_vnd, deal_type, condition, status, seller_name, contact, created_at");
+});
+
 test("CSV download writes BOM, escapes formulas and releases its object URL", async () => {
   const { downloadReportCsv } = load("src/utils/downloadReportCsv.ts");
   const originalDocument = global.document;

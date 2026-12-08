@@ -1,20 +1,21 @@
 import BookMarket from "@/components/books/BookMarket";
 import { createClient } from "@/utils/supabase-server";
 import { fetchBookListings } from "@/utils/bookListings";
-import type { BookListingItem } from "@/types/books";
+import type { BookListItem } from "@/types/books";
 
-export type { BookListingItem } from "@/types/books";
+export type { BookListItem } from "@/types/books";
 
 // Cookies and RLS apply to each request; never share a user's response through a route cache.
 export const dynamic = "force-dynamic";
 
 export default async function BookMarketPage() {
-  let listings: BookListingItem[] = [];
+  let listings: BookListItem[] = [];
   let error: string | null = null;
   let userId: string | null = null;
   try {
     const client = createClient();
-    const { data: { user } } = await client.auth.getUser();
+    const { data: { user }, error: authError } = await client.auth.getUser();
+    if (authError && authError.name !== "AuthSessionMissingError") throw authError;
     userId = user?.id ?? null;
     listings = await fetchBookListings(client);
   } catch {

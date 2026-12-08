@@ -14,7 +14,8 @@ export default async function HousingPostsPage({ searchParams }: {
   let userId: string | null = null;
   try {
     const client = createClient();
-    const { data: { user } } = await client.auth.getUser();
+    const { data: { user }, error: authError } = await client.auth.getUser();
+    if (authError && authError.name !== "AuthSessionMissingError") throw authError;
     userId = user?.id ?? null;
     posts = await fetchHousingListings(client, campus);
   } catch {

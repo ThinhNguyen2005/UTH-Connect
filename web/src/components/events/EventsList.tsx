@@ -38,7 +38,7 @@ interface Props {
 export default function EventsList({ initialData, initialError, initialUserId, selectedCampus }: Props) {
   const router = useRouter();
   const { data: user } = useGetIdentity<AppUserIdentity>();
-  const [sessionUserId, setSessionUserId] = useState(initialUserId);
+  const [sessionUserId, setSessionUserId] = useState<string | null | undefined>(initialUserId ? undefined : null);
   const [scannerOpen, setScannerOpen] = useState(false);
   const loading = sessionUserId !== initialUserId;
   const events = loading ? [] : initialData.events;

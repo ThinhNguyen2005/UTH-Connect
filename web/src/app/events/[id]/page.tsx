@@ -73,6 +73,7 @@ export default function EventDetailPage() {
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const requestGeneration = useRef(0);
   const joiningGeneration = useRef<number | null>(null);
+  const activeLoad = useRef<(() => Promise<void>) | null>(null);
 
   const load = useCallback(async () => {
     const generation = ++requestGeneration.current;
@@ -121,8 +122,9 @@ export default function EventDetailPage() {
 
   useEffect(() => {
     const pendingRequest = requestGeneration;
+    activeLoad.current = load;
     void load();
-    return () => { ++pendingRequest.current; };
+    return () => { activeLoad.current = null; ++pendingRequest.current; };
   }, [load]);
 
   const join = async () => {
@@ -140,7 +142,11 @@ export default function EventDetailPage() {
       const { error } = await supabaseBrowserClient.rpc("register_for_event", {
         p_event_id: event.id,
       });
-      if (generation !== requestGeneration.current) return;
+      if (generation !== requestGeneration.current) {
+        // Reconcile the current scope after the old write commits, never copy its ticket or count.
+        if (!error) void activeLoad.current?.();
+        return;
+      }
       if (error) throw error;
       setRegistered(true);
       setEvent((prev) =>

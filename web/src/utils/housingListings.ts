@@ -12,7 +12,7 @@ export async function fetchHousingListings(
   campus: HousingCampus = "ALL",
 ): Promise<HousingPostListItem[]> {
   let query = client.from("housing_posts")
-    .select("*, profiles:author_id(display_name, email)")
+    .select("id, title, type, campus, monthly_rent_vnd, area_m2, available_slots, utilities_included, address_label, images")
     .eq("status", "OPEN")
     .order("created_at", { ascending: false });
   if (campus !== "ALL") {

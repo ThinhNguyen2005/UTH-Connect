@@ -40,7 +40,12 @@ test("home queries preserve audience/status/limits and retain successful section
     assert.ok(queries[index].some(call => JSON.stringify(call) === JSON.stringify(["is", "user_id", null])));
     assert.ok(queries[index].some(call => JSON.stringify(call) === JSON.stringify(["is", "recipient_id", null])));
   }
-  for (const index of [0, 4]) assert.ok(queries[index].some(call => call[0] === "eq" && call[2] === "PUBLISHED"));
+  for (const index of [0, 4]) {
+    assert.ok(queries[index].some(call => call[0] === "eq" && call[1] === "status" && call[2] === "PUBLISHED"));
+    const time = queries[index].find(call => call[0] === "gt" && call[1] === "start_at");
+    assert.ok(time && !Number.isNaN(Date.parse(time[2])));
+    assert.deepEqual(time, queries[0].find(call => call[0] === "gt"));
+  }
   for (const index of [2, 5]) assert.ok(queries[index].some(call => call[0] === "eq" && call[2] === "OPEN"));
   assert.deepEqual(queries[3].find(call => call[0] === "limit"), ["limit", 4]);
   for (const index of [4, 5]) assert.deepEqual(queries[index].find(call => call[0] === "limit"), ["limit", 3]);
@@ -53,7 +58,7 @@ test("home queries preserve audience/status/limits and retain successful section
 test("home server page creates independent request data and reports total query failures", async () => {
   let count = 0;
   let fail = false;
-  const page = load("src/app/page.tsx", {
+  const page = load("src/components/home/HomeContent.tsx", {
     "@/components/home/PortalHome": () => null,
     "@/utils/supabase-server": { createClient: () => {
       const id = `user-${++count}`;
@@ -66,7 +71,7 @@ test("home server page creates independent request data and reports total query 
   });
   const first = await page.default();
   const second = await page.default();
-  assert.equal(page.dynamic, "force-dynamic");
+  assert.match(fs.readFileSync(path.join(__dirname, "src/app/page.tsx"), "utf8"), /force-dynamic/);
   assert.deepEqual(first.props.initialData.notifications, [{ id: "user-1" }]);
   assert.deepEqual(second.props.initialData.notifications, [{ id: "user-2" }]);
   fail = true;
@@ -77,7 +82,7 @@ test("home server page creates independent request data and reports total query 
 });
 
 function homeHarness(browser) {
-  const state = [false, "A"];
+  const state = [];
   const effects = [];
   let cursor = 0;
   let callback;
@@ -86,7 +91,7 @@ function homeHarness(browser) {
   const router = { refresh: () => { refreshes++; } };
   const roles = load("src/utils/roles.ts");
   const component = load("src/components/home/PortalHome.tsx", {
-    react: { ...React, useState: () => { const i = cursor++; return [state[i], value => { state[i] = value; }]; }, useEffect: effect => effects.push(effect) },
+    react: { ...React, useState: initial => { const i = cursor++; if (!(i in state)) state[i] = initial; return [state[i], value => { state[i] = value; }]; }, useEffect: effect => effects.push(effect) },
     "next/link": ({ children, ...props }) => React.createElement("a", props, children),
     "next/image": () => null,
     "next/navigation": { useRouter: () => router },
@@ -116,12 +121,13 @@ function homeHarness(browser) {
 test("home renders initial data without duplicate fetching and hides old session data and role actions", () => {
   const h = homeHarness();
   const initial = h.render();
-  assert.ok(initial.includes("Account A notice"));
-  assert.ok(initial.includes("7/12/2026"));
+  assert.ok(!initial.includes("Account A notice"));
   h.effects[0]();
   const cleanup = h.effects[1]();
   h.auth("INITIAL_SESSION", { user: { id: "A" } });
   assert.equal(h.refreshes(), 0);
+  assert.ok(h.render().includes("Account A notice"));
+  assert.ok(h.render().includes("7/12/2026"));
   assert.ok(h.render().includes("Đăng thông báo"));
   h.auth("SIGNED_OUT", null);
   const pending = h.render();
@@ -142,9 +148,10 @@ test("home keeps legacy code callback and recovery/error hash redirects", () => 
     ["", "#error_code=expired", "/reset-password#error_code=expired"],
   ]) {
     const browser = { location: { search, hash, href: "" } };
-    const h = homeHarness(browser);
-    h.render();
-    h.effects[0]();
+    const effects = [];
+    const redirect = load("src/components/home/RecoveryRedirect.tsx", { react: { useEffect: fn => effects.push(fn) } }, browser);
+    redirect.default();
+    effects[0]();
     assert.equal(browser.location.href, expected);
   }
 });

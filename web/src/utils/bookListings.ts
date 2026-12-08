@@ -1,12 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { BookListingItem } from "@/types/books";
+import type { BookListItem } from "@/types/books";
 
-export async function fetchBookListings(client: Pick<SupabaseClient, "from">): Promise<BookListingItem[]> {
+export async function fetchBookListings(client: Pick<SupabaseClient, "from">): Promise<BookListItem[]> {
   const { data, error } = await client
     .from("book_listings")
-    .select("*, profiles:owner_user_id(display_name, email, student_id)")
+    .select("id, owner_user_id, title, subject, condition, deal_type, price_vnd, description, seller_name, image_path, status, created_at")
     .order("created_at", { ascending: false })
-    .returns<BookListingItem[]>();
+    .returns<BookListItem[]>();
   if (error) throw error;
   return data ?? [];
 }

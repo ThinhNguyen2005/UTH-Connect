@@ -1,19 +1,14 @@
-import PortalHome from "@/components/home/PortalHome";
-import { createClient } from "@/utils/supabase-server";
-import { emptyHomeData, fetchHomeData } from "@/utils/homeData";
+import { Suspense } from "react";
+import HomeContent from "@/components/home/HomeContent";
+import RecoveryRedirect from "@/components/home/RecoveryRedirect";
 
 export const dynamic = "force-dynamic";
 
-export default async function PortalHomePage() {
-  let data = emptyHomeData();
-  let userId: string | null = null;
-  try {
-    const client = createClient();
-    const { data: { user } } = await client.auth.getUser();
-    userId = user?.id ?? null;
-    data = await fetchHomeData(client);
-  } catch {
-    data.hasError = true;
-  }
-  return <PortalHome initialData={data} initialUserId={userId} />;
+export default function PortalHomePage() {
+  return <>
+    <RecoveryRedirect />
+    <Suspense fallback={<p role="status">Đang tải trang chủ...</p>}>
+      <HomeContent />
+    </Suspense>
+  </>;
 }

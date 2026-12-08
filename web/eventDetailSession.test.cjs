@@ -97,8 +97,13 @@ test("old join success cannot increment or mark a newly opened event", async () 
   h.requests[3].resolve({ data: event("event-B"), error: null }); await tick();
   h.requests[4].resolve({ data: null, error: null }); await tick();
   oldJoin.resolve({ error: null }); await joining;
+  assert.equal(h.requests[5].kind, "events");
+  assert.deepEqual(h.requests[5].filters, [["id", "event-B"]]);
+  h.requests[5].resolve({ data: event("event-B"), error: null }); await tick();
+  assert.ok(h.requests[6].filters.some(([key, value]) => key === "user_id" && value === "B"));
+  h.requests[6].resolve({ data: { event_id: "event-B" }, error: null }); await tick();
   assert.equal(h.states[0].current_registered, 0);
-  assert.equal(h.states[1], false);
+  assert.equal(h.states[1], true);
   assert.equal(h.states[4], null);
   h.dispose();
 });

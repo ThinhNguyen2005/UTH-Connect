@@ -19,3 +19,5 @@ export interface BookListingItem {
     student_id?: string | null;
   } | null;
 }
+
+export type BookListItem = Omit<BookListingItem, "contact" | "updated_at" | "profiles">;

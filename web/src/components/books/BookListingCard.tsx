@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { BookOpen, Trash2, User } from "lucide-react";
 import { getBookImageUrl } from "@/utils/bookImages";
-import type { BookListingItem } from "@/types/books";
+import type { BookListItem } from "@/types/books";
 
 const CONDITION_MAP: Record<string, { label: string; badgeClass: string }> = {
   NEW: { label: "Mới 100%", badgeClass: "bg-emerald-50 text-emerald-700 font-medium" },
@@ -18,12 +18,12 @@ const DEAL_TYPE_MAP: Record<string, { label: string; badgeClass: string }> = {
 };
 
 interface Props {
-  item: BookListingItem;
+  item: BookListItem;
   isOwner: boolean;
   togglingId: string | null;
   deletingId: string | null;
-  handleToggleStatus: (item: BookListingItem) => Promise<void>;
-  handleDeleteListing: (item: BookListingItem) => Promise<void>;
+  handleToggleStatus: (item: BookListItem) => Promise<void>;
+  handleDeleteListing: (item: BookListItem) => Promise<void>;
 }
 
 export function BookListingCard({ item, isOwner, togglingId, deletingId, handleToggleStatus, handleDeleteListing }: Props) {

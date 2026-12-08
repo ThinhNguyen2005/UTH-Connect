@@ -63,6 +63,7 @@ test("books client avoids duplicate initial fetch and discards an old account's 
   let authCallback;
   let unsubscribed = false;
   let timerId = 0;
+  let identityRefreshes = 0;
   const hooks = { ...React,
     useState: initial => {
       const index = states.push(initial) - 1;
@@ -76,7 +77,7 @@ test("books client avoids duplicate initial fetch and discards an old account's 
   const market = load("src/components/books/BookMarket.tsx", {
     react: hooks,
     "next/link": () => null,
-    "@refinedev/core": { useGetIdentity: () => ({ data: { id: "A" } }) },
+    "@refinedev/core": { useGetIdentity: () => ({ data: { id: "A" }, refetch: () => { identityRefreshes++; } }) },
     "@/components/layout/PortalLayout": { PortalLayout: () => null },
     "./BookListingCard": { BookListingCard: () => null },
     "@/utils/bookImages": { deleteBookImage: async () => {} },
@@ -93,7 +94,7 @@ test("books client avoids duplicate initial fetch and discards an old account's 
     setTimeout: callback => { scheduled.set(++timerId, callback); return timerId; },
     clearTimeout: id => scheduled.delete(id),
   });
-  market.default({ initialListings: [], initialError: null, initialUserId: "A" });
+  market.default({ initialListings: [{ id: "private-book-from-A" }], initialError: null, initialUserId: "A" });
   const cleanup = effects.map(effect => effect());
   authCallback("INITIAL_SESSION", { user: { id: "A" } });
   assert.equal(scheduled.size, 0);
@@ -108,6 +109,7 @@ test("books client avoids duplicate initial fetch and discards an old account's 
   for (const callback of scheduled.values()) callback();
   scheduled.clear();
   assert.equal(pending.length, 2);
+  assert.equal(identityRefreshes, 2);
   pending[1]([]);
   await new Promise(resolve => setImmediate(resolve));
   pending[0]([{ id: "private-book-from-B" }]);
