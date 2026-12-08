@@ -766,7 +766,7 @@
     <string name="common_error_invalid_qr">Invalid QR: not a UTH Connect check-in code or the code was altered</string>
     <string name="common_error_qr_expired">The QR has expired — ask the student to reopen the ticket for a fresh code</string>
     <string name="common_error_event_qr_expired">Event QR has expired — ask the organizer to refresh the QR code and scan again</string>
-    <string name="common_error_checkin_not_open">Check-in is not open yet: scanning works from 30 minutes before start to 30 minutes after end</string>
+    <string name="common_error_checkin_not_open">Check-in is unavailable. You can scan from 30 minutes before to 30 minutes after the event starts.</string>
     <string name="common_error_checkin_not_started">Check-in has not started yet — check-in opens 30 minutes before the event starts</string>
     <string name="common_error_checkin_closed">Check-in has closed (more than 30 minutes after the event ended)</string>
     <string name="common_error_already_checked_in">This student is already checked in for the event</string>

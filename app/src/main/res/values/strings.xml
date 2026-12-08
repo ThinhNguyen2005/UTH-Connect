@@ -790,7 +790,7 @@
     <string name="common_error_invalid_qr">Mã QR không hợp lệ: không thuộc hệ thống điểm danh UTH Connect hoặc mã đã bị thay đổi</string>
     <string name="common_error_qr_expired">Mã QR đã hết hạn — nhờ sinh viên mở lại vé để lấy mã mới</string>
     <string name="common_error_event_qr_expired">Mã QR sự kiện đã hết hạn — hãy yêu cầu Ban tổ chức làm mới mã QR rồi quét lại</string>
-    <string name="common_error_checkin_not_open">Chưa tới giờ điểm danh: chỉ quét được từ 30 phút trước khi bắt đầu đến 30 phút sau khi kết thúc</string>
+    <string name="common_error_checkin_not_open">Hiện không thể điểm danh. Chỉ quét được trong khoảng 30 phút trước và sau giờ bắt đầu sự kiện.</string>
     <string name="common_error_checkin_not_started">Chưa tới giờ điểm danh — cổng điểm danh mở từ 30 phút trước giờ bắt đầu sự kiện</string>
     <string name="common_error_checkin_closed">Đã hết thời gian điểm danh (quá 30 phút sau khi sự kiện kết thúc)</string>
     <string name="common_error_already_checked_in">Sinh viên này đã điểm danh cho sự kiện rồi</string>
