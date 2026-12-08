@@ -66,6 +66,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
+import com.giathinh.uthconnect.core.designsystem.component.UthBrandMark
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
@@ -184,7 +185,7 @@ fun TicketsScreen(
 }
 
 /**
- * Bản rút gọn của thanh nhận diện Trang chủ: giữ dải nền `primary`, ô logo chữ tắt trường và
+ * Bản rút gọn của thanh nhận diện Trang chủ: giữ dải nền `primary`, logo ứng dụng và
  * tên tab; bỏ lời chào và chuông thông báo vì tab Vé không có luồng thông báo riêng.
  *
  * Hai vòng tròn trang trí vẽ bằng [drawBehind] ở alpha thấp, không mang thông tin nên không
@@ -231,19 +232,7 @@ private fun TicketsTopBar(
             }
             Spacer(Modifier.width(UthDimens.Spacing.Xs))
         }
-        Box(
-            modifier = Modifier
-                .size(UthDimens.Size.Avatar)
-                .clip(MaterialTheme.shapes.small)
-                .background(colors.onPrimary),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stringResource(R.string.tickets_logo_abbr),
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.primary,
-            )
-        }
+        UthBrandMark()
         Spacer(Modifier.width(UthDimens.Spacing.Md))
         Column(modifier = Modifier.weight(1f)) {
             Text(

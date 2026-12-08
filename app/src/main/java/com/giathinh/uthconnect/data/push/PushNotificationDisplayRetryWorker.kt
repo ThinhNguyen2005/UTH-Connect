@@ -195,7 +195,7 @@ class PushNotificationDisplayRetryWorker(
         val notification =
             NotificationCompat
                 .Builder(applicationContext, PushIntentContract.CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_notification)
+                .setSmallIcon(R.drawable.ic_notification_brand)
                 .setContentTitle(payload.title)
                 .setContentText(payload.body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(payload.body))

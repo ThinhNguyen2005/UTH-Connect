@@ -26,7 +26,6 @@
     <!-- Vé sự kiện / CHECKIN-1 -->
     <string name="tickets_title">Vé của tôi</string>
     <string name="tickets_brand">UTH CONNECT</string>
-    <string name="tickets_logo_abbr">UTH</string>
     <string name="tickets_subtitle">Tất cả vé sự kiện và hội thảo học thuật của bạn ở một nơi.</string>
     <plurals name="tickets_count">
         <item quantity="other">%1$d vé</item>
@@ -67,7 +66,6 @@
     <!-- Trang chủ / bảng tin (presentation/home) -->
     <string name="home_uni_name">ĐH Giao thông Vận tải TP.HCM</string>
     <string name="home_uni_tagline">Cổng thông tin sinh viên kết nối</string>
-    <string name="home_logo_abbr">UTH</string>
     <string name="home_greeting_hello">Xin chào,</string>
     <string name="home_greeting_name">Sinh viên UTH</string>
     <string name="home_greeting_subtitle">Cùng cập nhật những thông tin mới nhất nhé!</string>
@@ -360,7 +358,6 @@
     <string name="auth_badge_pro">PRO</string>
     <string name="auth_lang_vi">VI</string>
     <string name="auth_lang_en">EN</string>
-    <string name="auth_brand_monogram">U</string>
     <string name="auth_verify_email_default_mailbox">hòm thư sinh viên</string>
     <string name="auth_divider_or">Hoặc</string>
     <string name="auth_google_sso">Tài khoản Google SV (@ut.edu.vn)</string>
@@ -790,7 +787,7 @@
     <string name="common_error_invalid_qr">Mã QR không hợp lệ: không thuộc hệ thống điểm danh UTH Connect hoặc mã đã bị thay đổi</string>
     <string name="common_error_qr_expired">Mã QR đã hết hạn — nhờ sinh viên mở lại vé để lấy mã mới</string>
     <string name="common_error_event_qr_expired">Mã QR sự kiện đã hết hạn — hãy yêu cầu Ban tổ chức làm mới mã QR rồi quét lại</string>
-    <string name="common_error_checkin_not_open">Chưa tới giờ điểm danh: chỉ quét được từ 30 phút trước khi bắt đầu đến 30 phút sau khi kết thúc</string>
+    <string name="common_error_checkin_not_open">Hiện không thể điểm danh. Chỉ quét được trong khoảng 30 phút trước và sau giờ bắt đầu sự kiện.</string>
     <string name="common_error_checkin_not_started">Chưa tới giờ điểm danh — cổng điểm danh mở từ 30 phút trước giờ bắt đầu sự kiện</string>
     <string name="common_error_checkin_closed">Đã hết thời gian điểm danh (quá 30 phút sau khi sự kiện kết thúc)</string>
     <string name="common_error_already_checked_in">Sinh viên này đã điểm danh cho sự kiện rồi</string>

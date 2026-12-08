@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
+import com.giathinh.uthconnect.core.designsystem.component.UthBrandMark
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
@@ -529,11 +530,7 @@ private fun ListingCard(
                     shape = MaterialTheme.shapes.small,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = stringResource(R.string.home_logo_abbr),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        UthBrandMark(modifier = Modifier.size(UthDimens.Size.BrandLogoMonogram))
                     }
                 }
             }
