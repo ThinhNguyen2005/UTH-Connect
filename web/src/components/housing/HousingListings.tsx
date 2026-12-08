@@ -68,15 +68,12 @@ interface Props {
 
 export default function HousingListings({ initialPosts, initialError, initialUserId, selectedCampus }: Props) {
   const router = useRouter();
-  const [sessionUserId, setSessionUserId] = useState<string | null | undefined>(initialUserId ?? null);
-  const loading = sessionUserId !== initialUserId;
-  const posts = loading ? [] : initialPosts;
+  const posts = initialPosts;
   const error = initialError;
 
   useEffect(() => {
     const { data: { subscription } } = supabaseBrowserClient.auth.onAuthStateChange((_event, session) => {
       const nextUserId = session?.user.id ?? null;
-      setSessionUserId(nextUserId);
       if (nextUserId !== initialUserId) router.refresh();
     });
     return () => subscription.unsubscribe();
