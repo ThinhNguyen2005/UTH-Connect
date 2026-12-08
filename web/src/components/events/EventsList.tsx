@@ -37,27 +37,34 @@ interface Props {
 
 export default function EventsList({ initialData, initialError, initialUserId, selectedCampus }: Props) {
   const router = useRouter();
-  const { data: user } = useGetIdentity<AppUserIdentity>();
+  const { data: user, refetch: refetchIdentity } = useGetIdentity<AppUserIdentity>();
   const [sessionUserId, setSessionUserId] = useState<string | null | undefined>(initialUserId ? undefined : null);
   const [scannerOpen, setScannerOpen] = useState(false);
-  const loading = sessionUserId !== initialUserId;
-  const events = loading ? [] : initialData.events;
-  const registeredEventIds = new Set(loading ? [] : initialData.registeredEventIds);
-  const currentUser = !loading && user?.id === sessionUserId ? user : null;
+  const sessionMatchesInitial = sessionUserId === initialUserId;
+  const events = initialData.events;
+  const currentUser = sessionMatchesInitial && user?.id === initialUserId ? user : null;
+  const registeredEventIds = new Set(sessionMatchesInitial && currentUser ? initialData.registeredEventIds : []);
   const role = normalizeRole(currentUser?.role);
   const canCreate = canManageEvents(role);
 
   useEffect(() => {
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     const { data: { subscription } } = supabaseBrowserClient.auth.onAuthStateChange((_event, session) => {
       const nextUserId = session?.user.id ?? null;
       setSessionUserId(nextUserId);
-      if (nextUserId !== initialUserId) {
-        setScannerOpen(false);
-        router.refresh();
-      }
+      if (nextUserId !== initialUserId) setScannerOpen(false);
+      clearTimeout(refreshTimer);
+      // Refine caches identity separately from Supabase; refresh it after the auth lock is released.
+      refreshTimer = setTimeout(() => {
+        void refetchIdentity();
+        if (nextUserId !== initialUserId) router.refresh();
+      }, 0);
     });
-    return () => subscription.unsubscribe();
-  }, [initialUserId, router]);
+    return () => {
+      subscription.unsubscribe();
+      clearTimeout(refreshTimer);
+    };
+  }, [initialUserId, refetchIdentity, router]);
 
   return (
     <PortalLayout>
