@@ -32,8 +32,9 @@ export default function PortalHome({ initialData, initialUserId }: Props) {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   const { data: identity, refetch: refetchIdentity } = useGetIdentity<AppUserIdentity>();
-  const [sessionUserId, setSessionUserId] = useState<string | null | undefined>(initialUserId ? undefined : null);
-  const sessionMatchesInitial = sessionUserId === initialUserId;
+  const [sessionUserId, setSessionUserId] = useState<string | null>(null);
+  const [sessionReady, setSessionReady] = useState(false);
+  const sessionMatchesInitial = sessionReady && sessionUserId === initialUserId;
   const user = sessionMatchesInitial && identity?.id === initialUserId ? identity : null;
   const { stats, notifications, events, housing } = initialData;
 
@@ -49,6 +50,7 @@ export default function PortalHome({ initialData, initialUserId }: Props) {
     const { data: { subscription } } = supabaseBrowserClient.auth.onAuthStateChange((_event, session) => {
       const nextUserId = session?.user.id ?? null;
       setSessionUserId(nextUserId);
+      setSessionReady(true);
       clearTimeout(refreshTimer);
       // Defer identity lookup until Supabase releases the auth callback lock.
       refreshTimer = setTimeout(() => {
