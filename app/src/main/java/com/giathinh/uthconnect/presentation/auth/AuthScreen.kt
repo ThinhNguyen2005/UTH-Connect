@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.UthBrandMark
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.validation.LoginFieldError
@@ -306,20 +307,7 @@ internal fun AuthTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(UthDimens.Size.Avatar)
-                    .clip(UthDimens.Radius.MdShape)
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.auth_brand_monogram),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-            }
+            UthBrandMark()
             Spacer(Modifier.width(UthDimens.Spacing.Sm))
             Column {
                 Text(

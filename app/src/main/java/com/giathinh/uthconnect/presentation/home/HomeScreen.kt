@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.UthBrandMark
 import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -235,7 +236,7 @@ internal fun HomeHeader(
             ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            HomeBrandMark()
+            UthBrandMark()
             Spacer(Modifier.width(UthDimens.Spacing.Md))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -269,24 +270,6 @@ internal fun HomeHeader(
             text = stringResource(R.string.home_greeting_subtitle),
             style = MaterialTheme.typography.bodySmall,
             color = colors.onPrimary.copy(alpha = UthDimens.Opacity.HeaderMetadata),
-        )
-    }
-}
-
-/** Ô vuông trắng mang chữ tắt trường — dấu nhận diện, không phải nút bấm được. */
-@Composable
-internal fun HomeBrandMark(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .size(UthDimens.Size.Avatar)
-            .clip(MaterialTheme.shapes.small)
-            .background(MaterialTheme.colorScheme.onPrimary),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.home_logo_abbr),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
         )
     }
 }

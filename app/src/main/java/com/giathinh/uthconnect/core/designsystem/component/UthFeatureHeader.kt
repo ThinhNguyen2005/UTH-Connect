@@ -1,7 +1,6 @@
 package com.giathinh.uthconnect.core.designsystem.component
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -78,20 +76,7 @@ fun UthFeatureHeader(
             )
         }
         Spacer(Modifier.width(UthDimens.Spacing.Sm))
-        Box(
-            modifier = Modifier
-                .size(UthDimens.Size.Avatar)
-                .clip(MaterialTheme.shapes.small)
-                .background(colors.onPrimary),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stringResource(R.string.home_logo_abbr),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = colors.primary,
-            )
-        }
+        UthBrandMark()
         Spacer(Modifier.width(UthDimens.Spacing.Md))
         Text(
             text = title,

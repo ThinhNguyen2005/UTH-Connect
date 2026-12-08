@@ -21,7 +21,6 @@
 
     <string name="tickets_title">My tickets</string>
     <string name="tickets_brand">UTH CONNECT</string>
-    <string name="tickets_logo_abbr">UTH</string>
     <string name="tickets_subtitle">Every event and academic workshop ticket you hold, in one place.</string>
     <plurals name="tickets_count">
         <item quantity="one">%1$d ticket</item>
@@ -62,7 +61,6 @@
 
     <string name="home_uni_name">University of Transport and Communications</string>
     <string name="home_uni_tagline">Connected student portal</string>
-    <string name="home_logo_abbr">UTH</string>
     <string name="home_greeting_hello">Hello,</string>
     <string name="home_greeting_name">UTH student</string>
     <string name="home_greeting_subtitle">Catch up on the latest updates from your university.</string>
@@ -355,7 +353,6 @@
     <string name="auth_badge_pro">PRO</string>
     <string name="auth_lang_vi">VI</string>
     <string name="auth_lang_en">EN</string>
-    <string name="auth_brand_monogram">U</string>
     <string name="auth_verify_email_default_mailbox">student email address</string>
     <string name="auth_divider_or">Or</string>
     <string name="auth_google_sso">Student Google Account (@ut.edu.vn)</string>
