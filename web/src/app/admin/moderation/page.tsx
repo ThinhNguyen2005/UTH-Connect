@@ -56,6 +56,9 @@ export default function AdminModerationPage() {
   const [pendingPosts, setPendingPosts] = useState<HousingModerationItem[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
   const [pendingPage, setPendingPage] = useState(0);
+  const [openPosts, setOpenPosts] = useState<HousingModerationItem[]>([]);
+  const [openCount, setOpenCount] = useState(0);
+  const [openPage, setOpenPage] = useState(0);
   const [reportedPosts, setReportedPosts] = useState<HousingModerationItem[]>([]);
   const [reportedCount, setReportedCount] = useState(0);
   const [reportedPage, setReportedPage] = useState(0);
@@ -66,7 +69,7 @@ export default function AdminModerationPage() {
   const fetchPosts = useCallback(async () => {
     setLoading(true);
     try {
-      const [allResult, pendingResult, reportedResult] = await Promise.all([
+      const [allResult, pendingResult, openResult, reportedResult] = await Promise.all([
         supabaseBrowserClient.from("housing_posts")
           .select("*, profiles:author_id(display_name, email)").order("created_at", { ascending: false }).returns<HousingModerationItem[]>(),
         supabaseBrowserClient.from("housing_posts")
@@ -75,15 +78,25 @@ export default function AdminModerationPage() {
           .range(pendingPage * PAGE_SIZE, (pendingPage + 1) * PAGE_SIZE - 1).returns<HousingModerationItem[]>(),
         supabaseBrowserClient.from("housing_posts")
           .select("*, profiles:author_id(display_name, email)", { count: "exact" })
+          .eq("status", "OPEN").order("created_at", { ascending: false })
+          .range(openPage * PAGE_SIZE, (openPage + 1) * PAGE_SIZE - 1).returns<HousingModerationItem[]>(),
+        supabaseBrowserClient.from("housing_posts")
+          .select("*, profiles:author_id(display_name, email)", { count: "exact" })
           .gt("report_count", 0).order("created_at", { ascending: false })
           .range(reportedPage * PAGE_SIZE, (reportedPage + 1) * PAGE_SIZE - 1).returns<HousingModerationItem[]>(),
       ]);
       if (allResult.error) throw allResult.error;
       if (pendingResult.error) throw pendingResult.error;
+      if (openResult.error) throw openResult.error;
       if (reportedResult.error) throw reportedResult.error;
       const lastPendingPage = Math.max(0, Math.ceil((pendingResult.count || 0) / PAGE_SIZE) - 1);
       if (pendingPage > lastPendingPage) {
         setPendingPage(lastPendingPage);
+        return;
+      }
+      const lastOpenPage = Math.max(0, Math.ceil((openResult.count || 0) / PAGE_SIZE) - 1);
+      if (openPage > lastOpenPage) {
+        setOpenPage(lastOpenPage);
         return;
       }
       const lastReportedPage = Math.max(0, Math.ceil((reportedResult.count || 0) / PAGE_SIZE) - 1);
@@ -94,17 +107,21 @@ export default function AdminModerationPage() {
       setPosts(allResult.data || []);
       setPendingPosts(pendingResult.data || []);
       setPendingCount(pendingResult.count || 0);
+      setOpenPosts(openResult.data || []);
+      setOpenCount(openResult.count || 0);
       setReportedPosts(reportedResult.data || []);
       setReportedCount(reportedResult.count || 0);
     } catch {
       setPosts([]);
       setPendingPosts([]);
       setPendingCount(0);
+      setOpenPosts([]);
+      setOpenCount(0);
       setReportedPosts([]);
       setReportedCount(0);
       setToast("Không tải được tin trọ. Vui lòng thử làm mới.");
     } finally { setLoading(false); }
-  }, [pendingPage, reportedPage]);
+  }, [pendingPage, openPage, reportedPage]);
 
   useEffect(() => { void fetchPosts(); }, [fetchPosts]);
 
@@ -167,7 +184,7 @@ export default function AdminModerationPage() {
     } finally { mutationRunning.current = false; setBusy(false); }
   }
 
-  const visible = tab === "pending" ? pendingPosts : tab === "reported" ? reportedPosts : posts;
+  const visible = tab === "pending" ? pendingPosts : tab === "open" ? openPosts : tab === "reported" ? reportedPosts : posts;
   const p = selected;
   const mapDestination = p ? (isReferencePoint(p.latitude, p.longitude) ? p.address_label : p.latitude || p.longitude ? `${p.latitude},${p.longitude}` : p.address_label) : "";
   const selectedImages = p ? getSafeHttpsImages(p.images) : [];
@@ -183,11 +200,12 @@ export default function AdminModerationPage() {
       </div>
       {!selected && toast && <p role="status" className="bg-blue-50 text-blue-900 p-3 rounded-lg text-sm mb-4">{toast}</p>}
       <div role="group" aria-label="Lọc trạng thái kiểm duyệt" className="flex flex-wrap gap-2 mb-5">
-        {[["pending", `Chờ duyệt (${pendingCount})`], ["reported", `Có báo cáo (${reportedCount})`], ["all", `Tất cả (${posts.length})`]].map(([value, label]) => (
+        {[["pending", `Chờ duyệt (${pendingCount})`], ["open", `Đang hiện (${openCount})`], ["reported", `Có báo cáo (${reportedCount})`], ["all", `Tất cả (${posts.length})`]].map(([value, label]) => (
           <button key={value} type="button" onClick={() => setTab(value)} aria-pressed={tab === value} className={`px-4 py-2 rounded-lg text-sm font-medium tabular-nums transition active:scale-[0.98] ${tab === value ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-[#F1F5F9]"}`}>{label}</button>
         ))}
       </div>
       {tab === "pending" && pendingCount > PAGE_SIZE && <nav aria-label="Trang chờ duyệt" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={pendingPage === 0 || loading} onClick={() => setPendingPage(page => page - 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {pendingPage + 1} / {Math.ceil(pendingCount / PAGE_SIZE)}</span><button type="button" disabled={(pendingPage + 1) * PAGE_SIZE >= pendingCount || loading} onClick={() => setPendingPage(page => page + 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Tiếp</button></nav>}
+      {tab === "open" && openCount > PAGE_SIZE && <nav aria-label="Trang tin đang hiện" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={openPage === 0 || loading} onClick={() => setOpenPage(page => page - 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {openPage + 1} / {Math.ceil(openCount / PAGE_SIZE)}</span><button type="button" disabled={(openPage + 1) * PAGE_SIZE >= openCount || loading} onClick={() => setOpenPage(page => page + 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Tiếp</button></nav>}
       {tab === "reported" && reportedCount > PAGE_SIZE && <nav aria-label="Trang tin có báo cáo" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={reportedPage === 0 || loading} onClick={() => setReportedPage(page => page - 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {reportedPage + 1} / {Math.ceil(reportedCount / PAGE_SIZE)}</span><button type="button" disabled={(reportedPage + 1) * PAGE_SIZE >= reportedCount || loading} onClick={() => setReportedPage(page => page + 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Tiếp</button></nav>}
       <div className="md:hidden space-y-3">
         {loading ? (
@@ -202,17 +220,22 @@ export default function AdminModerationPage() {
           visible.map((post) => (
             <div key={post.id} className="bg-white rounded-xl p-4 shadow-subtle space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span
-                  className={`inline-block px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${
-                    post.status === "PENDING"
-                      ? "bg-amber-50 text-amber-700"
-                      : post.status === "OPEN"
-                      ? "bg-emerald-50 text-emerald-700"
-                      : "bg-[#F1F5F9] text-slate-600"
-                  }`}
-                >
-                  {STATUS_LABEL[post.status]}
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`inline-block px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${
+                      post.status === "PENDING"
+                        ? "bg-amber-50 text-amber-700"
+                        : post.status === "OPEN"
+                        ? "bg-emerald-50 text-emerald-700"
+                        : "bg-[#F1F5F9] text-slate-600"
+                    }`}
+                  >
+                    {STATUS_LABEL[post.status]}
+                  </span>
+                  <span className="inline-block px-2 py-0.5 rounded text-xs font-medium bg-uth-navy-subtle text-uth-navy whitespace-nowrap">
+                    {CAMPUS_LABEL[post.campus] || post.campus || "Chưa rõ cơ sở"}
+                  </span>
+                </div>
                 <span
                   className={`text-xs tabular-nums px-2 py-0.5 rounded ${
                     post.report_count
@@ -255,10 +278,11 @@ export default function AdminModerationPage() {
 
       <div className="hidden md:block bg-white rounded-xl overflow-x-auto shadow-subtle">
         <table className="w-full text-left text-sm">
-          <thead className="bg-[#F8FAFC] text-slate-500"><tr><th className="p-4">Tin đăng</th><th className="p-4">Giá / tháng</th><th className="p-4">Trạng thái</th><th className="p-4">Báo cáo</th><th className="p-4"><span className="sr-only">Thao tác</span></th></tr></thead>
-          <tbody>{loading ? <tr><td colSpan={5} className="p-8 text-center text-slate-500">Đang tải danh sách tin...</td></tr> : !visible.length ? <tr><td colSpan={5} className="p-8 text-center text-slate-500">Không có tin nào trong mục này.</td></tr> : visible.map(post => (
+          <thead className="bg-[#F8FAFC] text-slate-500"><tr><th className="p-4">Tin đăng</th><th className="p-4">Cơ sở</th><th className="p-4">Giá / tháng</th><th className="p-4">Trạng thái</th><th className="p-4">Báo cáo</th><th className="p-4"><span className="sr-only">Thao tác</span></th></tr></thead>
+          <tbody>{loading ? <tr><td colSpan={6} className="p-8 text-center text-slate-500">Đang tải danh sách tin...</td></tr> : !visible.length ? <tr><td colSpan={6} className="p-8 text-center text-slate-500">Không có tin nào trong mục này.</td></tr> : visible.map(post => (
             <tr key={post.id} className="even:bg-[#F8FAFC]/60 hover:bg-[#F1F5F9]/70 transition-colors align-top">
-              <td className="p-4"><button type="button" onClick={() => openPost(post)} className="text-left font-semibold text-slate-900 hover:underline max-w-sm break-words">{post.title}</button><p className="text-xs text-slate-500 mt-1">{post.profiles?.display_name || post.host_name}{post.campus ? ` · ${CAMPUS_LABEL[post.campus] || post.campus}` : ""}</p></td>
+              <td className="p-4"><button type="button" onClick={() => openPost(post)} className="text-left font-semibold text-slate-900 hover:underline max-w-sm break-words">{post.title}</button><p className="text-xs text-slate-500 mt-1">{post.profiles?.display_name || post.host_name}</p></td>
+              <td className="p-4 whitespace-nowrap"><span className="inline-block px-2 py-0.5 rounded text-xs font-medium bg-uth-navy-subtle text-uth-navy">{CAMPUS_LABEL[post.campus] || post.campus || "Chưa rõ"}</span></td>
               <td className="p-4 tabular-nums whitespace-nowrap text-slate-900">{new Intl.NumberFormat("vi-VN").format(post.monthly_rent_vnd)} đ</td>
               <td className="p-4"><span className={`inline-block px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${post.status === "PENDING" ? "bg-amber-50 text-amber-700" : post.status === "OPEN" ? "bg-emerald-50 text-emerald-700" : "bg-[#F1F5F9] text-slate-600"}`}>{STATUS_LABEL[post.status]}</span></td>
               <td className="p-4 tabular-nums"><button type="button" onClick={() => openPost(post)} className={post.report_count ? "font-semibold text-red-700 underline" : "text-slate-400"}>{post.report_count || 0}</button></td>
@@ -269,7 +293,7 @@ export default function AdminModerationPage() {
       </div>
       {p && <dialog ref={drawer} aria-labelledby="housing-review-title" onCancel={event => { event.preventDefault(); closePost(); }} className="fixed inset-0 sm:left-auto m-0 h-dvh max-h-none w-screen max-w-full sm:w-full sm:max-w-2xl overflow-x-hidden p-0 bg-[#F8FAFC] backdrop:bg-slate-900/40">
         <div className="flex flex-col h-full w-full min-w-0 overflow-hidden">
-          <header className="bg-white px-4 sm:px-6 py-4 flex items-start justify-between gap-3 shrink-0 min-w-0"><div className="min-w-0 flex-1"><p className="text-xs text-slate-500 mb-1">{STATUS_LABEL[p.status]} · {TYPE_LABEL[p.type]}</p><h2 id="housing-review-title" className="font-semibold text-base sm:text-lg tracking-tight text-slate-900 break-words">{p.title}</h2></div><button type="button" autoFocus onClick={closePost} disabled={busy} aria-label="Đóng chi tiết" className="shrink-0 rounded-lg bg-[#F1F5F9] hover:bg-slate-200 text-slate-700 px-3 py-2 text-xs sm:text-sm font-medium transition active:scale-[0.98]">Đóng</button></header>
+          <header className="bg-white px-4 sm:px-6 py-4 flex items-start justify-between gap-3 shrink-0 min-w-0"><div className="min-w-0 flex-1"><p className="text-xs text-slate-500 mb-1">{STATUS_LABEL[p.status]} · {TYPE_LABEL[p.type]} · {CAMPUS_LABEL[p.campus] || p.campus || "Chưa rõ cơ sở"}</p><h2 id="housing-review-title" className="font-semibold text-base sm:text-lg tracking-tight text-slate-900 break-words">{p.title}</h2></div><button type="button" autoFocus onClick={closePost} disabled={busy} aria-label="Đóng chi tiết" className="shrink-0 rounded-lg bg-[#F1F5F9] hover:bg-slate-200 text-slate-700 px-3 py-2 text-xs sm:text-sm font-medium transition active:scale-[0.98]">Đóng</button></header>
           <div className="overflow-y-auto overflow-x-hidden flex-1 min-h-0 p-4 sm:p-6 space-y-4 sm:space-y-5">
             {toast && <p role="alert" className="bg-red-50 text-red-700 rounded-lg p-3 text-sm">{toast}</p>}
             <section className="space-y-3">
@@ -283,11 +307,15 @@ export default function AdminModerationPage() {
             </section>
             <section className="bg-white rounded-xl p-5 space-y-3 text-sm"><h3 className="font-semibold text-slate-900">Thông tin phòng</h3><p className="text-xl font-bold tabular-nums text-slate-900">{new Intl.NumberFormat("vi-VN").format(p.monthly_rent_vnd)} đ / tháng</p><p className="break-words text-slate-600">{p.address_label}{p.campus ? ` · ${CAMPUS_LABEL[p.campus] || p.campus}` : ""}</p><a className="inline-block underline" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(mapDestination)}`}>Xem vị trí trên bản đồ</a>
               <dl className="grid grid-cols-2 gap-3 sm:gap-4 pt-2">
+                <div className="min-w-0"><dt className="text-slate-500">Cơ sở</dt><dd className="mt-1 font-medium text-slate-900">{CAMPUS_LABEL[p.campus] || p.campus || "Chưa cung cấp"}</dd></div>
                 <div className="min-w-0"><dt className="text-slate-500">Tiền cọc</dt><dd className="mt-1 tabular-nums">{new Intl.NumberFormat("vi-VN").format(p.deposit_vnd)} đ</dd></div>
                 <div className="min-w-0"><dt className="text-slate-500">Diện tích</dt><dd className="mt-1 tabular-nums">{p.area_m2 == null ? "Chưa cung cấp" : `${p.area_m2} m²`}</dd></div>
                 <div className="min-w-0"><dt className="text-slate-500">Chỗ còn trống</dt><dd className="mt-1 tabular-nums">{p.available_slots}</dd></div>
                 <div className="min-w-0"><dt className="text-slate-500">Giới tính</dt><dd className="mt-1">{GENDER_LABEL[p.gender_preference]}</dd></div>
                 <div className="min-w-0"><dt className="text-slate-500">Điện nước</dt><dd className="mt-1">{p.utilities_included ? "Đã gồm trong giá" : "Chưa gồm trong giá"}</dd></div>
+                {!p.utilities_included && p.electricity_price && <div className="min-w-0"><dt className="text-slate-500">Tiền điện</dt><dd className="mt-1 tabular-nums">{p.electricity_price}</dd></div>}
+                {!p.utilities_included && p.water_price && <div className="min-w-0"><dt className="text-slate-500">Tiền nước</dt><dd className="mt-1 tabular-nums">{p.water_price}</dd></div>}
+                {!p.utilities_included && p.service_fee && <div className="min-w-0"><dt className="text-slate-500">Phí dịch vụ</dt><dd className="mt-1 tabular-nums">{p.service_fee}</dd></div>}
                 <div className="min-w-0"><dt className="text-slate-500">Giờ giấc</dt><dd className="mt-1 break-words">{p.schedule_note || "Chưa cung cấp"}</dd></div>
               </dl>
             </section>

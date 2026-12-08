@@ -55,9 +55,9 @@ import java.util.concurrent.Executors
  * Route là nơi duy nhất được đụng Context/quyền/CameraX theo quy ước presentation;
  * [QrScannerScreen] chỉ nhận [QrScannerUiState] và phát [QrScannerAction].
  *
- * Chống quét trùng: một mã đã gửi thì không gửi lại trong cùng phiên, kể cả khi
- * người dùng vẫn chĩa vé vào camera (server sẽ trả `ALREADY_CHECKED_IN`, nhưng ép
- * người quét bấm "Quét tiếp" chủ ý hơn). Sau lượt thất bại mã được cho phép gửi lại.
+ * Chống quét trùng trong lúc một lượt quét đang xử lý hoặc đang hiển thị kết quả:
+ * khi có kết quả, camera giữ nguyên nhưng không gửi lại mã cho tới khi người dùng
+ * bấm "Quét tiếp" ([QrScannerAction.ContinueScanning]) để đặt lại trạng thái.
  */
 @Composable
 fun QrScannerDialog(
@@ -195,9 +195,9 @@ fun QrScannerContent(
 
             QrScannerAction.ContinueScanning -> {
                 pendingToken = null
-                // Mã vừa bị từ chối thì cho phép gửi lại chính nó (BTC sửa hậu quả rồi quét
-                // tiếp); mã đã thành công thì giữ để không vô tình điểm danh lần hai.
-                if (outcome == QrScannerOutcome.Failure) lastToken = null
+                // Xóa mã vừa quét khi người dùng chủ động bấm "Quét tiếp" để quét lại
+                // cùng một mã vẫn gửi server và trả kết quả (vd: Đã điểm danh lúc ...).
+                lastToken = null
                 onContinue()
             }
         }

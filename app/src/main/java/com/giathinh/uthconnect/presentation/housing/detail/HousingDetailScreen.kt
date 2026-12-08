@@ -22,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,6 +39,7 @@ import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.HousingListing
 import com.giathinh.uthconnect.presentation.housing.HousingReportBottomSheet
+import com.giathinh.uthconnect.presentation.housing.HousingToastHost
 
 /**
  * Màn chi tiết tin trọ — tuân thủ Design System (core/designsystem).
@@ -60,7 +60,7 @@ fun HousingDetailScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = { HousingToastHost(hostState = snackbarHostState) },
         topBar = {
             UthBrandTopBar(
                 title = stringResource(R.string.housing_detail_title),

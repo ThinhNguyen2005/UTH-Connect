@@ -5,11 +5,15 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Warning
@@ -19,8 +23,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -82,7 +93,6 @@ internal fun ValidationErrorBanner(error: CreateHousingPostError, modifier: Modi
         CreateHousingPostError.INVALID_AREA -> R.string.housing_create_error_area
         CreateHousingPostError.EMPTY_ADDRESS -> R.string.housing_create_error_address
         CreateHousingPostError.EMPTY_PHONE -> R.string.housing_create_error_phone
-        CreateHousingPostError.INVALID_ZALO -> R.string.housing_create_error_zalo
         CreateHousingPostError.SIGN_IN_REQUIRED -> R.string.housing_create_sign_in_required
     }
     Surface(
@@ -201,13 +211,7 @@ internal fun UthCampus.labelRes(): Int = when (this) {
 internal class MoneyVisualTransformation : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val digits = text.text
-        val grouped = buildString {
-            digits.forEachIndexed { index, char ->
-                append(char)
-                val remaining = digits.length - index - 1
-                if (remaining > 0 && remaining % GROUP_SIZE == 0) append('.')
-            }
-        }
+        val grouped = formatGroupedMoney(digits)
         // Ranh giới đặt dấu chấm tính từ phải sang: sau 1, 4, 7… chữ số (với "1500000").
         val boundaries = (digits.length - GROUP_SIZE downTo 1 step GROUP_SIZE).sorted()
         val dotOffsets = boundaries.mapIndexed { index, boundary -> boundary + index }
@@ -222,4 +226,21 @@ internal class MoneyVisualTransformation : VisualTransformation {
         /** Kiểu nhóm chữ số Việt Nam: mỗi 3 chữ số một dấu chấm. */
         const val GROUP_SIZE = 3
     }
+}
+
+/** Tự cuộn ô nhập lên vùng nhìn thấy khi bàn phím mở che phần đáy màn hình. */
+@Composable
+internal fun Modifier.bringIntoViewOnFocus(): Modifier {
+    val requester = remember { BringIntoViewRequester() }
+    var isFocused by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val imeBottom = WindowInsets.ime.getBottom(density)
+    LaunchedEffect(isFocused, imeBottom) {
+        if (isFocused && imeBottom > 0) {
+            requester.bringIntoView()
+        }
+    }
+    return this
+        .bringIntoViewRequester(requester)
+        .onFocusChanged { isFocused = it.isFocused }
 }

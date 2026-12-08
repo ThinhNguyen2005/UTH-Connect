@@ -3,25 +3,40 @@ package com.giathinh.uthconnect.presentation.events
 import android.net.Uri
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -37,16 +52,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
+import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
+import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthEventCard
-import com.giathinh.uthconnect.core.designsystem.component.UthFeatureHeader
 import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
+import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
+import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.Event
 import com.giathinh.uthconnect.domain.model.EventCategory
 import com.giathinh.uthconnect.domain.model.EventDraft
@@ -69,13 +88,11 @@ private val CAMPUS_FILTERS = listOf(null, "Cơ sở 1", "Cơ sở 2", "Cơ sở 
 @Composable
 fun EventsScreen(
     state: EventsUiState,
-    checkInResultMessage: String? = null,
-    checkInErrorMessage: String? = null,
     onRefresh: () -> Unit,
     onSave: (String?, EventDraft) -> Unit,
     onSetStatus: (String, EventStatus) -> Unit,
-    onScan: () -> Unit,
     onOpenAttendance: (String) -> Unit,
+    modifier: Modifier = Modifier,
     onOpenEventQr: (Event) -> Unit = {},
     onOpenDetail: (String) -> Unit = {},
     onSelectCampus: (String?) -> Unit = {},
@@ -126,91 +143,227 @@ fun EventsScreen(
         )
     }
     Scaffold(
+        modifier = modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets(0),
         topBar = {
-            UthFeatureHeader(
+            UthBrandTopBar(
                 title = stringResource(R.string.module_events_title),
+                subtitle = stringResource(R.string.events_header_subtitle),
                 onNavigateBack = onNavigateBack,
             )
         },
     ) { innerPadding ->
-        PullToRefreshBox(
-            isRefreshing = state.refreshing,
-            onRefresh = onRefresh,
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        // Ưu tiên câu dịch theo mã server; chuỗi thô chỉ còn dùng khi mã không nhận diện được.
+        val resolvedError = state.errorCode?.messageText(state.error) ?: state.error
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(UthDimens.Spacing.Xl),
-                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg),
+            EventsCampusFilterBar(
+                selectedCampus = state.selectedCampus,
+                onSelectCampus = onSelectCampus,
+            )
+            state.message?.let {
+                Text(
+                    text = it,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = UthDimens.Spacing.Lg),
+                )
+            }
+            if (resolvedError != null && visibleEvents.isNotEmpty()) {
+                Text(
+                    text = resolvedError,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = UthDimens.Spacing.Lg),
+                )
+            }
+            PullToRefreshBox(
+                isRefreshing = state.refreshing,
+                onRefresh = onRefresh,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
             ) {
-                item {
-                    Text("Đăng ký sự kiện và quản lý vé tham gia", style = MaterialTheme.typography.bodyMedium)
-                    if (isOrganizer) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
-                            OutlinedButton(onClick = { editor = EventEditorTarget(null) }) { Text("Tạo sự kiện") }
-                            Button(onClick = onScan, enabled = !state.checkingIn) {
-                                Text(if (state.checkingIn) "Đang điểm danh…" else "Quét QR điểm danh")
-                            }
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                when {
+                    state.loading && state.events.isEmpty() -> LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = UthDimens.Spacing.Lg,
+                            end = UthDimens.Spacing.Lg,
+                            top = UthDimens.Spacing.Sm,
+                            bottom = UthDimens.Spacing.Xl + navBarBottom,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg),
                     ) {
-                        CAMPUS_FILTERS.forEach { campus ->
-                            val isSelected = campus == state.selectedCampus
-                            UthPillTab(
-                                label = when (campus) {
-                                    null -> stringResource(R.string.home_campus_all)
-                                    "Cơ sở 1" -> stringResource(R.string.home_campus_1)
-                                    "Cơ sở 2" -> stringResource(R.string.home_campus_2)
-                                    "Cơ sở 3" -> stringResource(R.string.home_campus_3)
-                                    else -> campus
+                        item { UthContentSkeleton() }
+                    }
+
+                    visibleEvents.isEmpty() && resolvedError != null -> UthEmptyState(
+                        title = stringResource(R.string.events_load_error_title),
+                        body = resolvedError,
+                        icon = Icons.Filled.Warning,
+                        actionLabel = stringResource(R.string.common_retry),
+                        onAction = onRefresh,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = navBarBottom),
+                    )
+
+                    visibleEvents.isEmpty() -> EventsEmptyState(
+                        selectedCampus = state.selectedCampus,
+                        onClearCampusFilter = { onSelectCampus(null) },
+                        onRefresh = onRefresh,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = navBarBottom),
+                    )
+
+                    else -> LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = UthDimens.Spacing.Lg,
+                            end = UthDimens.Spacing.Lg,
+                            top = UthDimens.Spacing.Sm,
+                            bottom = UthDimens.Spacing.Xl + navBarBottom,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg),
+                    ) {
+                        items(visibleEvents, key = { it.id }) { event ->
+                            val registered = event.id in state.registeredIds
+                            val canManageEvent = isOrganizer &&
+                                (state.role == UserRole.ADMIN || event.orgId == state.currentUserId)
+                            EventCard(
+                                event = event,
+                                registered = registered,
+                                busy = state.busyEvent != null,
+                                canManage = canManageEvent,
+                                onOpen = { onOpenDetail(event.id) },
+                                onEdit = { editor = EventEditorTarget(event) },
+                                onOpenAttendance = { onOpenAttendance(event.id) },
+                                onShowEventQr = { onOpenEventQr(event) },
+                                onSetStatus = { status ->
+                                    if (status == EventStatus.CANCELLED) {
+                                        cancelEvent = event
+                                    } else {
+                                        onSetStatus(event.id, status)
+                                    }
                                 },
-                                selected = isSelected,
-                                onClick = { onSelectCampus(campus) },
                             )
                         }
                     }
-                    state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-                    // Ưu tiên câu dịch theo mã server; chuỗi thô chỉ còn dùng khi mã không nhận diện được.
-                    (state.errorCode?.messageText(state.error) ?: state.error)
-                        ?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    checkInResultMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-                    checkInErrorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                }
-                if (state.loading && state.events.isEmpty()) item { UthContentSkeleton() }
-                if (!state.loading && visibleEvents.isEmpty()) {
-                    item { Text(stringResource(R.string.events_empty_open)) }
-                }
-                items(visibleEvents, key = { it.id }) { event ->
-                    val registered = event.id in state.registeredIds
-                    EventCard(
-                        event = event,
-                        registered = registered,
-                        busy = state.busyEvent != null,
-                        canManage = isOrganizer && (state.role == UserRole.ADMIN || event.orgId == state.currentUserId),
-                        onOpen = { onOpenDetail(event.id) },
-                        onEdit = { editor = EventEditorTarget(event) },
-                        onOpenAttendance = { onOpenAttendance(event.id) },
-                        onShowEventQr = { onOpenEventQr(event) },
-                        onSetStatus = { status ->
-                            if (status == EventStatus.CANCELLED) {
-                                cancelEvent = event
-                            } else {
-                                onSetStatus(event.id, status)
-                            }
-                        },
-                    )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun EventsCampusFilterBar(
+    selectedCampus: String?,
+    onSelectCampus: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Sm),
+        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+    ) {
+        CAMPUS_FILTERS.forEach { campus ->
+            val isSelected = campus == selectedCampus
+            UthPillTab(
+                label = campusFilterLabel(campus),
+                selected = isSelected,
+                onClick = { onSelectCampus(campus) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun EventsEmptyState(
+    selectedCampus: String?,
+    onClearCampusFilter: () -> Unit,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = UthTheme.extendedColors
+    val title = if (selectedCampus != null) {
+        stringResource(R.string.events_empty_campus_title, campusFilterLabel(selectedCampus))
+    } else {
+        stringResource(R.string.events_empty_open_title)
+    }
+    val body = stringResource(
+        if (selectedCampus != null) R.string.events_empty_campus_body else R.string.events_empty_open_body,
+    )
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = UthDimens.Spacing.Xl, vertical = UthDimens.Spacing.Xxl),
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(UthDimens.Size.Thumbnail),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.DateRange,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(UthDimens.Size.UtilityFeatureIcon),
+                    )
+                }
+            }
+            Spacer(Modifier.height(UthDimens.Spacing.Lg))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(UthDimens.Spacing.Sm))
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = extended.textSecondary,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(UthDimens.Spacing.Xl))
+            if (selectedCampus != null) {
+                OutlinedButton(onClick = onClearCampusFilter) {
+                    Text(stringResource(R.string.events_empty_show_all_campuses))
+                }
+            } else {
+                UthPrimaryButton(
+                    text = stringResource(R.string.events_empty_refresh),
+                    onClick = onRefresh,
+                    leadingIcon = Icons.Filled.Refresh,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun campusFilterLabel(campus: String?): String = when (campus) {
+    null -> stringResource(R.string.home_campus_all)
+    "Cơ sở 1" -> stringResource(R.string.home_campus_1)
+    "Cơ sở 2" -> stringResource(R.string.home_campus_2)
+    "Cơ sở 3" -> stringResource(R.string.home_campus_3)
+    else -> campus
 }
 
 @Composable
