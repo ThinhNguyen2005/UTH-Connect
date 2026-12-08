@@ -110,6 +110,14 @@ class CreateHousingPostViewModel @Inject constructor(
         viewModelScope.launch {
             getListingDetail(listingId).fold(
                 onSuccess = { listing ->
+                    val (waterInput, waterUnit) = parseUtilityFeeForInput(
+                        raw = listing.waterPrice,
+                        defaultUnit = UtilityFeeUnit.PER_PERSON,
+                    )
+                    val (serviceInput, serviceUnit) = parseUtilityFeeForInput(
+                        raw = listing.serviceFee,
+                        defaultUnit = UtilityFeeUnit.PER_ROOM,
+                    )
                     _uiState.update {
                         CreateHousingPostUiState(
                             type = listing.type,
@@ -119,9 +127,11 @@ class CreateHousingPostViewModel @Inject constructor(
                             rentInput = listing.monthlyRentVnd.toString(),
                             depositInput = listing.depositVnd.takeIf { v -> v > 0 }?.toString().orEmpty(),
                             utilitiesIncluded = listing.utilitiesIncluded,
-                            electricityPrice = listing.electricityPrice,
-                            waterPrice = listing.waterPrice,
-                            serviceFee = listing.serviceFee,
+                            electricityPrice = parseElectricityForInput(listing.electricityPrice),
+                            waterPrice = waterInput,
+                            waterFeeUnit = waterUnit,
+                            serviceFee = serviceInput,
+                            serviceFeeUnit = serviceUnit,
                             address = listing.addressLabel,
                             latitude = listing.latitude,
                             longitude = listing.longitude,
@@ -131,8 +141,6 @@ class CreateHousingPostViewModel @Inject constructor(
                             scheduleNote = listing.scheduleNote,
                             selectedAmenities = listing.amenities.toSet(),
                             contactPhone = listing.contactPhone,
-                            contactZalo = listing.contactZaloUrl,
-                            allowZalo = listing.contactZaloEnabled,
                             photos = listing.images,
                             editingListingId = listing.id,
                             isLoadingInitial = false,
@@ -173,11 +181,11 @@ class CreateHousingPostViewModel @Inject constructor(
             is CreateHousingPostAction.ChangeArea,
             is CreateHousingPostAction.ChangeScheduleNote,
             is CreateHousingPostAction.ChangeContactPhone,
-            is CreateHousingPostAction.ChangeContactZalo,
-            is CreateHousingPostAction.ChangeAllowZalo,
             -> handleFieldChange(action)
 
             is CreateHousingPostAction.ChangeUtilitiesIncluded,
+            is CreateHousingPostAction.ChangeWaterFeeUnit,
+            is CreateHousingPostAction.ChangeServiceFeeUnit,
             is CreateHousingPostAction.ChangeSlots,
             is CreateHousingPostAction.ChangeGender,
             is CreateHousingPostAction.ToggleAmenity,
@@ -248,12 +256,6 @@ class CreateHousingPostViewModel @Inject constructor(
             is CreateHousingPostAction.ChangeContactPhone ->
                 _uiState.update { it.copy(contactPhone = action.phone, validationError = null) }
 
-            is CreateHousingPostAction.ChangeContactZalo ->
-                _uiState.update { it.copy(contactZalo = action.zalo, validationError = null) }
-
-            is CreateHousingPostAction.ChangeAllowZalo ->
-                _uiState.update { it.copy(allowZalo = action.allowed, validationError = null) }
-
             else -> Unit
         }
     }
@@ -263,6 +265,12 @@ class CreateHousingPostViewModel @Inject constructor(
         when (action) {
             is CreateHousingPostAction.ChangeUtilitiesIncluded ->
                 _uiState.update { it.copy(utilitiesIncluded = action.included) }
+
+            is CreateHousingPostAction.ChangeWaterFeeUnit ->
+                _uiState.update { it.copy(waterFeeUnit = action.unit) }
+
+            is CreateHousingPostAction.ChangeServiceFeeUnit ->
+                _uiState.update { it.copy(serviceFeeUnit = action.unit) }
 
             is CreateHousingPostAction.ChangeSlots ->
                 _uiState.update { it.copy(slots = action.slots.coerceAtLeast(1)) }
@@ -396,9 +404,7 @@ class CreateHousingPostViewModel @Inject constructor(
 
         state.address.isBlank() -> CreateHousingPostError.EMPTY_ADDRESS
 
-        state.contactPhone.isBlank() -> CreateHousingPostError.EMPTY_PHONE
-
-        state.allowZalo && !ZaloLink.isValid(zaloUrlOf(state)) -> CreateHousingPostError.INVALID_ZALO
+        state.contactPhone.filter(Char::isDigit).isEmpty() -> CreateHousingPostError.EMPTY_PHONE
 
         else -> null
     }
@@ -409,55 +415,57 @@ class CreateHousingPostViewModel @Inject constructor(
         rent: Int,
         deposit: Int,
         submitId: String,
-    ): HousingListing = HousingListing(
-        id = submitId,
-        type = state.type,
-        campus = state.campus,
-        title = state.title.trim(),
-        description = state.description.trim(),
-        hostName = host.displayName,
-        hostStudentId = host.studentId,
-        contactPhone = state.contactPhone.trim(),
-        contactZaloUrl = if (state.allowZalo) zaloUrlOf(state) else "",
-        contactZaloEnabled = state.allowZalo,
-        images = state.photos,
-        monthlyRentVnd = rent,
-        depositVnd = deposit,
-        utilitiesIncluded = state.utilitiesIncluded,
-        electricityPrice = state.electricityPrice.trim(),
-        waterPrice = state.waterPrice.trim(),
-        serviceFee = state.serviceFee.trim(),
-        availableSlots = state.slots,
-        genderPreference = state.genderPreference,
-        scheduleNote = state.scheduleNote.trim(),
-        amenities = state.selectedAmenities.toList(),
-        addressLabel = state.address.trim(),
-        areaM2 = parseArea(state.areaInput),
-        latitude = state.latitude,
-        longitude = state.longitude,
-        status = HousingListingStatus.PENDING,
-        verified = host.uthVerified,
-        verificationMethod = if (host.uthVerified) HostVerificationMethod.EMAIL_UTH else null,
-    )
+    ): HousingListing {
+        val zaloUrl = ZaloLink.forPhone(state.contactPhone)
+        return HousingListing(
+            id = submitId,
+            type = state.type,
+            campus = state.campus,
+            title = state.title.trim(),
+            description = state.description.trim(),
+            hostName = host.displayName,
+            hostStudentId = host.studentId,
+            contactPhone = state.contactPhone.trim(),
+            contactZaloUrl = zaloUrl,
+            contactZaloEnabled = zaloUrl.isNotEmpty(),
+            images = state.photos,
+            monthlyRentVnd = rent,
+            depositVnd = deposit,
+            utilitiesIncluded = state.utilitiesIncluded,
+            electricityPrice = if (state.utilitiesIncluded) {
+                ""
+            } else {
+                formatUtilityFeeForStorage(state.electricityPrice, "đ/kWh")
+            },
+            waterPrice = if (state.utilitiesIncluded) {
+                ""
+            } else {
+                formatUtilityFeeForStorage(state.waterPrice, state.waterFeeUnit.storageSuffix)
+            },
+            serviceFee = if (state.utilitiesIncluded) {
+                ""
+            } else {
+                formatUtilityFeeForStorage(state.serviceFee, state.serviceFeeUnit.storageSuffix)
+            },
+            availableSlots = state.slots,
+            genderPreference = state.genderPreference,
+            scheduleNote = state.scheduleNote.trim(),
+            amenities = state.selectedAmenities.toList(),
+            addressLabel = state.address.trim(),
+            areaM2 = parseArea(state.areaInput),
+            latitude = state.latitude,
+            longitude = state.longitude,
+            status = HousingListingStatus.PENDING,
+            verified = host.uthVerified,
+            verificationMethod = if (host.uthVerified) HostVerificationMethod.EMAIL_UTH else null,
+        )
+    }
 
     /** Chỉ nhận chữ số, bỏ dấu phân cách người dùng gõ — `null` khi không phải số dương. */
     private fun parseAmount(input: String): Int? = input.filter { it.isDigit() }.toIntOrNull()?.takeIf { it > 0 }
 
     /** Tiền cọc khác giá thuê: chấp nhận 0 (không cọc); `null` khi tràn số hoặc không có chữ số. */
     private fun parseDeposit(input: String): Int? = input.filter { it.isDigit() }.toIntOrNull()
-
-    /**
-     * Ô Zalo nhận link HTTPS zalo.me hoặc SĐT thuần (ô nhập ghi "Link Zalo hoặc
-     * SĐT Zalo"); SĐT được ghép thành link đúng quy tắc fallback của module.
-     */
-    private fun zaloUrlOf(state: CreateHousingPostUiState): String {
-        val input = state.contactZalo.trim()
-        return when {
-            input.isBlank() -> ZaloLink.forPhone(state.contactPhone)
-            input.all(Char::isDigit) -> ZaloLink.forPhone(input)
-            else -> input
-        }
-    }
 
     /** Cột area_m2 là số nguyên: từ chối "25.5"/"25,5" thay vì nối chữ số như [parseAmount]. */
     private fun parseArea(input: String): Int? {

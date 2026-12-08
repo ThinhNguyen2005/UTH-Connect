@@ -12,5 +12,8 @@ object ZaloLink {
 
     fun isValid(url: String): Boolean = pattern.matches(url.trim())
 
-    fun forPhone(phone: String): String = "https://zalo.me/${phone.trim()}"
+    fun forPhone(phone: String): String {
+        val digits = phone.filter(Char::isDigit)
+        return if (digits.isNotEmpty()) "https://zalo.me/$digits" else ""
+    }
 }

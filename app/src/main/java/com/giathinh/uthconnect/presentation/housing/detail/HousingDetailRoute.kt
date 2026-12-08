@@ -19,6 +19,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.domain.model.ServerErrorCode
+import com.giathinh.uthconnect.presentation.housing.HousingToastTone
+import com.giathinh.uthconnect.presentation.housing.showHousingToast
 import org.osmdroid.config.Configuration
 import java.io.File
 import java.text.NumberFormat
@@ -60,7 +62,10 @@ fun HousingDetailRoute(
                 }
 
                 HousingDetailEvent.InvalidZaloLink -> {
-                    snackbars.showSnackbar(context.getString(R.string.housing_detail_zalo_invalid))
+                    snackbars.showHousingToast(
+                        context.getString(R.string.housing_detail_zalo_invalid),
+                        tone = HousingToastTone.ERROR,
+                    )
                 }
 
                 is HousingDetailEvent.OpenMap -> {
@@ -97,21 +102,33 @@ fun HousingDetailRoute(
                 is HousingDetailEvent.CopyAddress -> {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     clipboard?.setPrimaryClip(ClipData.newPlainText("address", event.addressLabel))
-                    snackbars.showSnackbar(context.getString(R.string.housing_detail_address_copied))
+                    snackbars.showHousingToast(
+                        context.getString(R.string.housing_detail_address_copied),
+                        tone = HousingToastTone.SUCCESS,
+                    )
                 }
 
                 HousingDetailEvent.MarkFulfilledSuccess -> {
-                    snackbars.showSnackbar(context.getString(R.string.housing_detail_fulfilled_success))
+                    snackbars.showHousingToast(
+                        context.getString(R.string.housing_detail_fulfilled_success),
+                        tone = HousingToastTone.SUCCESS,
+                    )
                 }
 
                 HousingDetailEvent.Deleted -> onNavigateBack()
 
                 HousingDetailEvent.ActionFailed -> {
-                    snackbars.showSnackbar(context.getString(R.string.housing_load_error_title))
+                    snackbars.showHousingToast(
+                        context.getString(R.string.housing_load_error_title),
+                        tone = HousingToastTone.ERROR,
+                    )
                 }
 
                 HousingDetailEvent.ReportAccepted -> {
-                    snackbars.showSnackbar(context.getString(R.string.housing_report_accepted))
+                    snackbars.showHousingToast(
+                        context.getString(R.string.housing_report_accepted),
+                        tone = HousingToastTone.SUCCESS,
+                    )
                 }
 
                 is HousingDetailEvent.ReportRejected -> {
@@ -122,7 +139,7 @@ fun HousingDetailRoute(
                         ServerErrorCode.Network -> R.string.common_error_network
                         else -> R.string.housing_report_rejected
                     }
-                    snackbars.showSnackbar(context.getString(messageRes))
+                    snackbars.showHousingToast(context.getString(messageRes), tone = HousingToastTone.ERROR)
                 }
             }
         }
@@ -143,6 +160,9 @@ private suspend fun openExternal(context: Context, intent: Intent, snackbars: Sn
     try {
         context.startActivity(intent)
     } catch (ignored: ActivityNotFoundException) {
-        snackbars.showSnackbar(context.getString(R.string.housing_no_app_to_open))
+        snackbars.showHousingToast(
+            context.getString(R.string.housing_no_app_to_open),
+            tone = HousingToastTone.ERROR,
+        )
     }
 }

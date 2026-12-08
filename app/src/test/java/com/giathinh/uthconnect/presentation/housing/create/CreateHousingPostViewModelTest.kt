@@ -259,34 +259,7 @@ class CreateHousingPostViewModelTest {
     }
 
     @Test
-    fun `allowZalo mac dinh true va ChangeAllowZalo toggle duoc`() {
-        val viewModel = viewModel(FakeCreateHousingRepository())
-        assertTrue(viewModel.uiState.value.allowZalo)
-
-        viewModel.onAction(CreateHousingPostAction.ChangeAllowZalo(false))
-        assertFalse(viewModel.uiState.value.allowZalo)
-
-        viewModel.onAction(CreateHousingPostAction.ChangeAllowZalo(true))
-        assertTrue(viewModel.uiState.value.allowZalo)
-    }
-
-    @Test
-    fun `allowZalo tat - contactZaloUrl rong khi dang tin`() = runTest {
-        val repo = FakeCreateHousingRepository()
-        val viewModel = viewModel(repo)
-        fillValidForm(viewModel)
-        viewModel.onAction(CreateHousingPostAction.ChangeContactZalo("https://zalo.me/0901234567"))
-        viewModel.onAction(CreateHousingPostAction.ChangeAllowZalo(false))
-
-        viewModel.onAction(CreateHousingPostAction.Submit)
-
-        assertEquals(CreateHousingPostEvent.PostCreated, viewModel.events.first())
-        assertEquals("", repo.createdListing?.contactZaloUrl)
-        assertEquals(false, repo.createdListing?.contactZaloEnabled)
-    }
-
-    @Test
-    fun `allowZalo bat - chua nhap link thi fallback theo so dien thoai`() = runTest {
+    fun `sdt lien he tu dong tao link zalo va bat contactZaloEnabled`() = runTest {
         val repo = FakeCreateHousingRepository()
         val viewModel = viewModel(repo)
         fillValidForm(viewModel)
@@ -294,6 +267,21 @@ class CreateHousingPostViewModelTest {
         viewModel.onAction(CreateHousingPostAction.Submit)
 
         assertEquals(CreateHousingPostEvent.PostCreated, viewModel.events.first())
+        assertEquals("https://zalo.me/0901234567", repo.createdListing?.contactZaloUrl)
+        assertEquals(true, repo.createdListing?.contactZaloEnabled)
+    }
+
+    @Test
+    fun `sdt co khoang trang va dau gach - chuan hoa thanh link zalo chi gom chu so`() = runTest {
+        val repo = FakeCreateHousingRepository()
+        val viewModel = viewModel(repo)
+        fillValidForm(viewModel)
+        viewModel.onAction(CreateHousingPostAction.ChangeContactPhone("0901 234-567"))
+
+        viewModel.onAction(CreateHousingPostAction.Submit)
+
+        assertEquals(CreateHousingPostEvent.PostCreated, viewModel.events.first())
+        assertEquals("0901 234-567", repo.createdListing?.contactPhone)
         assertEquals("https://zalo.me/0901234567", repo.createdListing?.contactZaloUrl)
         assertEquals(true, repo.createdListing?.contactZaloEnabled)
     }
@@ -633,81 +621,16 @@ class CreateHousingPostViewModelTest {
     }
 
     @Test
-    fun `zalo ngoai mien - bao loi INVALID_ZALO va khong dang`() {
+    fun `sdt khong co chu so - bao loi EMPTY_PHONE va khong dang`() {
         val repo = FakeCreateHousingRepository()
         val viewModel = viewModel(repo)
         fillValidForm(viewModel)
-        viewModel.onAction(CreateHousingPostAction.ChangeContactZalo("https://evil.example/zalo"))
+        viewModel.onAction(CreateHousingPostAction.ChangeContactPhone("---"))
 
         viewModel.onAction(CreateHousingPostAction.Submit)
 
-        assertEquals(CreateHousingPostError.INVALID_ZALO, viewModel.uiState.value.validationError)
+        assertEquals(CreateHousingPostError.EMPTY_PHONE, viewModel.uiState.value.validationError)
         assertNull(repo.createdListing)
-    }
-
-    @Test
-    fun `zalo http - bao loi INVALID_ZALO`() {
-        val repo = FakeCreateHousingRepository()
-        val viewModel = viewModel(repo)
-        fillValidForm(viewModel)
-        viewModel.onAction(CreateHousingPostAction.ChangeContactZalo("http://zalo.me/0901234567"))
-
-        viewModel.onAction(CreateHousingPostAction.Submit)
-
-        assertEquals(CreateHousingPostError.INVALID_ZALO, viewModel.uiState.value.validationError)
-        assertNull(repo.createdListing)
-    }
-
-    @Test
-    fun `zalo hop le - dang voi link giu nguyen`() = runTest {
-        val repo = FakeCreateHousingRepository()
-        val viewModel = viewModel(repo)
-        fillValidForm(viewModel)
-        viewModel.onAction(CreateHousingPostAction.ChangeContactZalo("https://zalo.me/0901234567"))
-
-        viewModel.onAction(CreateHousingPostAction.Submit)
-
-        assertEquals(CreateHousingPostEvent.PostCreated, viewModel.events.first())
-        assertEquals("https://zalo.me/0901234567", repo.createdListing?.contactZaloUrl)
-    }
-
-    @Test
-    fun `zalo la sdt - ghep thanh link zalo me`() = runTest {
-        val repo = FakeCreateHousingRepository()
-        val viewModel = viewModel(repo)
-        fillValidForm(viewModel)
-        viewModel.onAction(CreateHousingPostAction.ChangeContactZalo("0908123456"))
-
-        viewModel.onAction(CreateHousingPostAction.Submit)
-
-        assertEquals(CreateHousingPostEvent.PostCreated, viewModel.events.first())
-        assertEquals("https://zalo.me/0908123456", repo.createdListing?.contactZaloUrl)
-    }
-
-    @Test
-    fun `zalo trong - fallback theo sdt lien he`() = runTest {
-        val repo = FakeCreateHousingRepository()
-        val viewModel = viewModel(repo)
-        fillValidForm(viewModel)
-
-        viewModel.onAction(CreateHousingPostAction.Submit)
-
-        assertEquals(CreateHousingPostEvent.PostCreated, viewModel.events.first())
-        assertEquals("https://zalo.me/0901234567", repo.createdListing?.contactZaloUrl)
-    }
-
-    @Test
-    fun `tat zalo - link rac van dang duoc voi contactZaloUrl rong`() = runTest {
-        val repo = FakeCreateHousingRepository()
-        val viewModel = viewModel(repo)
-        fillValidForm(viewModel)
-        viewModel.onAction(CreateHousingPostAction.ChangeContactZalo("khong phai link"))
-        viewModel.onAction(CreateHousingPostAction.ChangeAllowZalo(false))
-
-        viewModel.onAction(CreateHousingPostAction.Submit)
-
-        assertEquals(CreateHousingPostEvent.PostCreated, viewModel.events.first())
-        assertEquals("", repo.createdListing?.contactZaloUrl)
     }
 
     @Test
@@ -791,17 +714,53 @@ class CreateHousingPostViewModelTest {
     fun `nhap tien dien nuoc dich vu - gui dung gia tri trong HousingListing`() = runTest {
         val repo = FakeCreateHousingRepository()
         val viewModel = viewModel(repo)
+        assertTrue(viewModel.uiState.value.utilitiesIncluded)
         fillValidForm(viewModel)
-        viewModel.onAction(CreateHousingPostAction.ChangeElectricityPrice("3.500đ/kWh"))
-        viewModel.onAction(CreateHousingPostAction.ChangeWaterPrice("100.000đ/người"))
-        viewModel.onAction(CreateHousingPostAction.ChangeServiceFee("150.000đ/phòng"))
+        viewModel.onAction(CreateHousingPostAction.ChangeUtilitiesIncluded(false))
+        viewModel.onAction(CreateHousingPostAction.ChangeElectricityPrice("3500"))
+        viewModel.onAction(CreateHousingPostAction.ChangeWaterPrice("100000"))
+        viewModel.onAction(CreateHousingPostAction.ChangeWaterFeeUnit(UtilityFeeUnit.PER_PERSON))
+        viewModel.onAction(CreateHousingPostAction.ChangeServiceFee("150000"))
+        viewModel.onAction(CreateHousingPostAction.ChangeServiceFeeUnit(UtilityFeeUnit.PER_ROOM))
 
         viewModel.onAction(CreateHousingPostAction.Submit)
 
         assertEquals(CreateHousingPostEvent.PostCreated, viewModel.events.first())
+        assertFalse(repo.createdListing?.utilitiesIncluded ?: true)
         assertEquals("3.500đ/kWh", repo.createdListing?.electricityPrice)
         assertEquals("100.000đ/người", repo.createdListing?.waterPrice)
         assertEquals("150.000đ/phòng", repo.createdListing?.serviceFee)
+    }
+
+    @Test
+    fun `mac dinh bao gom dien nuoc xoa phi le khi gui va doi duoc don vi nguoi phong`() = runTest {
+        val repoIncluded = FakeCreateHousingRepository()
+        val vmIncluded = viewModel(repoIncluded)
+        fillValidForm(vmIncluded)
+        vmIncluded.onAction(CreateHousingPostAction.ChangeElectricityPrice("3500"))
+        vmIncluded.onAction(CreateHousingPostAction.ChangeWaterPrice("100000"))
+        vmIncluded.onAction(CreateHousingPostAction.ChangeServiceFee("150000"))
+        vmIncluded.onAction(CreateHousingPostAction.Submit)
+
+        assertEquals(CreateHousingPostEvent.PostCreated, vmIncluded.events.first())
+        assertTrue(repoIncluded.createdListing?.utilitiesIncluded ?: false)
+        assertEquals("", repoIncluded.createdListing?.electricityPrice)
+        assertEquals("", repoIncluded.createdListing?.waterPrice)
+        assertEquals("", repoIncluded.createdListing?.serviceFee)
+
+        val repoCustomUnit = FakeCreateHousingRepository()
+        val vmCustomUnit = viewModel(repoCustomUnit)
+        fillValidForm(vmCustomUnit)
+        vmCustomUnit.onAction(CreateHousingPostAction.ChangeUtilitiesIncluded(false))
+        vmCustomUnit.onAction(CreateHousingPostAction.ChangeWaterPrice("100000"))
+        vmCustomUnit.onAction(CreateHousingPostAction.ChangeWaterFeeUnit(UtilityFeeUnit.PER_ROOM))
+        vmCustomUnit.onAction(CreateHousingPostAction.ChangeServiceFee("150000"))
+        vmCustomUnit.onAction(CreateHousingPostAction.ChangeServiceFeeUnit(UtilityFeeUnit.PER_PERSON))
+        vmCustomUnit.onAction(CreateHousingPostAction.Submit)
+
+        assertEquals(CreateHousingPostEvent.PostCreated, vmCustomUnit.events.first())
+        assertEquals("100.000đ/phòng", repoCustomUnit.createdListing?.waterPrice)
+        assertEquals("150.000đ/người", repoCustomUnit.createdListing?.serviceFee)
     }
 
     @Test
@@ -845,10 +804,13 @@ class CreateHousingPostViewModelTest {
         val loaded = viewModel.uiState.value
         assertTrue(loaded.isEditing)
         assertFalse(loaded.isLoadingInitial)
+        assertFalse(loaded.utilitiesIncluded)
         assertEquals("Phòng trọ Võ Oanh cũ", loaded.title)
-        assertEquals("3.800đ/kWh", loaded.electricityPrice)
-        assertEquals("90.000đ/người", loaded.waterPrice)
-        assertEquals("100.000đ/phòng", loaded.serviceFee)
+        assertEquals("3800", loaded.electricityPrice)
+        assertEquals("90000", loaded.waterPrice)
+        assertEquals(UtilityFeeUnit.PER_PERSON, loaded.waterFeeUnit)
+        assertEquals("100000", loaded.serviceFee)
+        assertEquals(UtilityFeeUnit.PER_ROOM, loaded.serviceFeeUnit)
 
         viewModel.onAction(CreateHousingPostAction.ChangeTitle("Phòng trọ Võ Oanh mới sửa"))
         viewModel.onAction(CreateHousingPostAction.Submit)
@@ -857,6 +819,9 @@ class CreateHousingPostViewModelTest {
         assertNull(repo.createdListing)
         assertEquals("HS-EDIT", repo.updatedListing?.id)
         assertEquals("Phòng trọ Võ Oanh mới sửa", repo.updatedListing?.title)
+        assertEquals("3.800đ/kWh", repo.updatedListing?.electricityPrice)
+        assertEquals("90.000đ/người", repo.updatedListing?.waterPrice)
+        assertEquals("100.000đ/phòng", repo.updatedListing?.serviceFee)
         assertNotNull(draftStore.payload)
     }
 
