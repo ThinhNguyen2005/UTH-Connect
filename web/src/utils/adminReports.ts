@@ -32,7 +32,8 @@ interface ProfileReportRow {
 }
 
 export async function loadReportEvents(client: ReportClient): Promise<EventItem[]> {
-  const { data, error } = await client.from("events").select("*")
+  const { data, error } = await client.from("events")
+  .select("id, title, campus, location, start_at, end_at, current_registered, max_participants, points, status, organizer_name")
   .order("start_at", { ascending: false }).returns<EventItem[]>();
   if (error) throw error;
   return data ?? [];
@@ -213,8 +214,9 @@ export async function buildBooksReport(client: ReportClient): Promise<ReportDown
 
   const { data: books, error } = await client
     .from("book_listings")
-    .select("*")
-    .order("created_at", { ascending: false }).returns<BookListingItem[]>();
+    .select("id, title, subject, price_vnd, deal_type, condition, status, seller_name, contact, created_at")
+    .order("created_at", { ascending: false })
+    .returns<Pick<BookListingItem, "id" | "title" | "subject" | "price_vnd" | "deal_type" | "condition" | "status" | "seller_name" | "contact" | "created_at">[]>();
   if (error) throw error;
 
   const rows: (string | number | null | undefined)[][] = [
