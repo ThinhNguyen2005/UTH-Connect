@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.presentation.housing.create
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -36,6 +38,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -55,7 +58,9 @@ internal fun CostRequirementsCard(
     utilitiesIncluded: Boolean,
     electricityPrice: String,
     waterPrice: String,
+    waterFeeUnit: UtilityFeeUnit,
     serviceFee: String,
+    serviceFeeUnit: UtilityFeeUnit,
     slots: Int,
     gender: GenderPreference,
     scheduleNote: String,
@@ -64,7 +69,9 @@ internal fun CostRequirementsCard(
     onUtilitiesChange: (Boolean) -> Unit,
     onElectricityChange: (String) -> Unit,
     onWaterChange: (String) -> Unit,
+    onWaterUnitChange: (UtilityFeeUnit) -> Unit,
     onServiceChange: (String) -> Unit,
+    onServiceUnitChange: (UtilityFeeUnit) -> Unit,
     onSlotsChange: (Int) -> Unit,
     onGenderChange: (GenderPreference) -> Unit,
     onScheduleChange: (String) -> Unit,
@@ -106,7 +113,9 @@ internal fun CostRequirementsCard(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 visualTransformation = MoneyVisualTransformation(),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .bringIntoViewOnFocus(),
                 shape = MaterialTheme.shapes.small,
                 singleLine = true,
             )
@@ -131,17 +140,28 @@ internal fun CostRequirementsCard(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 visualTransformation = MoneyVisualTransformation(),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .bringIntoViewOnFocus(),
                 shape = MaterialTheme.shapes.small,
                 singleLine = true,
             )
         }
         Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.small)
+                .toggleable(
+                    value = utilitiesIncluded,
+                    role = Role.Checkbox,
+                    onValueChange = onUtilitiesChange,
+                )
+                .padding(vertical = UthDimens.Spacing.Xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Checkbox(checked = utilitiesIncluded, onCheckedChange = onUtilitiesChange)
+            Checkbox(checked = utilitiesIncluded, onCheckedChange = null)
+            Spacer(modifier = Modifier.width(UthDimens.Spacing.Sm))
             Text(
                 text = stringResource(R.string.housing_create_utilities_included),
                 style = MaterialTheme.typography.bodyMedium,
@@ -149,76 +169,63 @@ internal fun CostRequirementsCard(
                 modifier = Modifier.weight(1f),
             )
         }
-        Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
-        ) {
-            OutlinedTextField(
-                value = electricityPrice,
-                onValueChange = onElectricityChange,
-                label = {
-                    Text(
-                        text = stringResource(R.string.housing_create_electricity_label),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.housing_create_electricity_hint),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier.weight(1f),
-                shape = MaterialTheme.shapes.small,
-                singleLine = true,
-            )
-            OutlinedTextField(
-                value = waterPrice,
-                onValueChange = onWaterChange,
-                label = {
-                    Text(
-                        text = stringResource(R.string.housing_create_water_label),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.housing_create_water_hint),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier.weight(1f),
-                shape = MaterialTheme.shapes.small,
-                singleLine = true,
-            )
+        AnimatedVisibility(visible = !utilitiesIncluded) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
+                OutlinedTextField(
+                    value = electricityPrice,
+                    onValueChange = { onElectricityChange(it.filter(Char::isDigit)) },
+                    label = {
+                        Text(
+                            text = stringResource(R.string.housing_create_electricity_label),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.housing_create_electricity_hint),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    trailingIcon = {
+                        Text(
+                            text = "đ/kWh",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = UthDimens.Spacing.Sm),
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    visualTransformation = MoneyVisualTransformation(),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewOnFocus(),
+                    shape = MaterialTheme.shapes.small,
+                    singleLine = true,
+                )
+                Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
+                UtilityFeeWithUnitRow(
+                    value = waterPrice,
+                    onValueChange = { onWaterChange(it.filter(Char::isDigit)) },
+                    label = stringResource(R.string.housing_create_water_label),
+                    placeholder = stringResource(R.string.housing_create_water_hint),
+                    selectedUnit = waterFeeUnit,
+                    onSelectUnit = onWaterUnitChange,
+                )
+                Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
+                UtilityFeeWithUnitRow(
+                    value = serviceFee,
+                    onValueChange = { onServiceChange(it.filter(Char::isDigit)) },
+                    label = stringResource(R.string.housing_create_service_label),
+                    placeholder = stringResource(R.string.housing_create_service_hint),
+                    selectedUnit = serviceFeeUnit,
+                    onSelectUnit = onServiceUnitChange,
+                )
+            }
         }
-        Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
-        OutlinedTextField(
-            value = serviceFee,
-            onValueChange = onServiceChange,
-            label = {
-                Text(
-                    text = stringResource(R.string.housing_create_service_label),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            placeholder = {
-                Text(
-                    text = stringResource(R.string.housing_create_service_hint),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.small,
-            singleLine = true,
-        )
         Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
         SlotsStepper(slots = slots, onChange = onSlotsChange)
         Spacer(modifier = Modifier.height(UthDimens.Spacing.Lg))
@@ -274,10 +281,122 @@ internal fun CostRequirementsCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .bringIntoViewOnFocus(),
             shape = MaterialTheme.shapes.small,
             singleLine = true,
         )
+    }
+}
+
+@Composable
+private fun UtilityFeeWithUnitRow(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String,
+    selectedUnit: UtilityFeeUnit,
+    onSelectUnit: (UtilityFeeUnit) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = {
+                Text(
+                    text = label,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            placeholder = {
+                Text(
+                    text = placeholder,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            trailingIcon = {
+                Text(
+                    text = "đ",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = UthDimens.Spacing.Sm),
+                )
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            visualTransformation = MoneyVisualTransformation(),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+            modifier = Modifier
+                .weight(1f)
+                .bringIntoViewOnFocus(),
+            shape = MaterialTheme.shapes.small,
+            singleLine = true,
+        )
+        UtilityUnitToggle(
+            selected = selectedUnit,
+            onSelect = onSelectUnit,
+            modifier = Modifier.padding(top = UthDimens.Spacing.Xs),
+        )
+    }
+}
+
+@Composable
+private fun UtilityUnitToggle(
+    selected: UtilityFeeUnit,
+    onSelect: (UtilityFeeUnit) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val units = listOf(
+        UtilityFeeUnit.PER_PERSON to R.string.housing_unit_per_person,
+        UtilityFeeUnit.PER_ROOM to R.string.housing_unit_per_room,
+    )
+    Row(
+        modifier = modifier
+            .height(IntrinsicSize.Min)
+            .clip(MaterialTheme.shapes.small)
+            .border(
+                BorderStroke(UthDimens.Size.Stroke, MaterialTheme.colorScheme.outlineVariant),
+                MaterialTheme.shapes.small,
+            ),
+    ) {
+        units.forEach { (unit, labelRes) ->
+            val isSelected = unit == selected
+            Surface(
+                onClick = { onSelect(unit) },
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .heightIn(min = UthDimens.Size.ButtonHeight),
+                color = if (isSelected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    UthTheme.extendedColors.surfaceSubtle
+                },
+                contentColor = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            ) {
+                Box(
+                    modifier = Modifier.padding(horizontal = UthDimens.Spacing.Sm),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(labelRes),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
     }
 }
 

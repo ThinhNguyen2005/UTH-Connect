@@ -146,7 +146,9 @@ private fun SignedInUthApp(
     val drawsEdgeToEdgeHeader = backStackEntry?.destination?.let { destination ->
         destination.hasRoute<HousingDetailDestination>() ||
             destination.hasRoute<BooksDestination>() ||
-            destination.hasRoute<LostFoundDestination>()
+            destination.hasRoute<LostFoundDestination>() ||
+            destination.hasRoute<EventsDestination>() ||
+            destination.hasRoute<EventDetailDestination>()
     } == true
     val showBottomBar = selectedDestination != null && selectedDestination != UthDestination.SCANNER
     val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale

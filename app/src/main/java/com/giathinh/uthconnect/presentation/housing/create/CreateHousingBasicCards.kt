@@ -188,7 +188,9 @@ internal fun LocationTitleCard(
             } else {
                 null
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .bringIntoViewOnFocus(),
             shape = MaterialTheme.shapes.small,
             singleLine = true,
         )
@@ -217,7 +219,9 @@ internal fun LocationTitleCard(
                     tint = MaterialTheme.colorScheme.primary,
                 )
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .bringIntoViewOnFocus(),
             shape = MaterialTheme.shapes.small,
             singleLine = true,
         )
@@ -275,7 +279,9 @@ internal fun LocationTitleCard(
                 )
             },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .bringIntoViewOnFocus(),
             shape = MaterialTheme.shapes.small,
             singleLine = true,
         )

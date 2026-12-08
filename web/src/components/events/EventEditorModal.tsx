@@ -6,6 +6,13 @@ import { useGetIdentity } from "@refinedev/core";
 import { AlertCircle, Save, Send, X } from "lucide-react";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { uploadEventBanner } from "@/utils/eventImages";
+import { EventDateTimeField } from "@/components/events/EventDateTimeField";
+import {
+  addMinutesToLocalDateTime,
+  getDefaultEventDateRange,
+  shiftEndAfterStart,
+  toLocalDateTimeValue,
+} from "@/utils/eventDateTime";
 import {
   persistEvent,
   resolveInitialEventCampus,
@@ -39,12 +46,7 @@ interface EventEditorModalProps {
 }
 
 function toDateTimeLocal(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate()
-  )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return toLocalDateTimeValue(new Date(iso));
 }
 
 export const EventEditorModal: React.FC<EventEditorModalProps> = ({
@@ -54,6 +56,13 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
   onSaved,
 }) => {
   const { data: user } = useGetIdentity<AppUserIdentity>();
+  const defaultRange = useMemo(() => getDefaultEventDateRange(), []);
+  const minFutureDateTime = useMemo(
+    () => toLocalDateTimeValue(new Date(Date.now() + 60_000)),
+    []
+  );
+  const enforceFutureStart = mode === "create" || event?.status === "DRAFT";
+  const minStartAt = enforceFutureStart ? minFutureDateTime : undefined;
   const [title, setTitle] = useState(event?.title ?? "");
   const [description, setDescription] = useState(event?.description ?? "");
   const [location, setLocation] = useState(event?.location ?? "");
@@ -73,16 +82,54 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
       ? initialCampus
       : null;
   const [startAt, setStartAt] = useState(
-    event ? toDateTimeLocal(event.start_at) : ""
+    event ? toDateTimeLocal(event.start_at) : defaultRange.startAt
   );
   const [endAt, setEndAt] = useState(
-    event ? toDateTimeLocal(event.end_at) : ""
+    event ? toDateTimeLocal(event.end_at) : defaultRange.endAt
   );
   const [registrationDeadline, setRegistrationDeadline] = useState(
     event?.registration_deadline
       ? toDateTimeLocal(event.registration_deadline)
       : ""
   );
+
+  const handleStartAtChange = (nextStart: string) => {
+    setStartAt(nextStart);
+    setEndAt((prevEnd) => shiftEndAfterStart(nextStart, startAt, prevEnd));
+    setRegistrationDeadline((prevDeadline) =>
+      prevDeadline && nextStart && prevDeadline >= nextStart ? "" : prevDeadline
+    );
+  };
+
+  const minEndAt = startAt
+    ? addMinutesToLocalDateTime(startAt, 5)
+    : minStartAt;
+  const maxDeadlineAt = startAt
+    ? addMinutesToLocalDateTime(startAt, -1)
+    : undefined;
+
+  const endQuickActions = useMemo(() => {
+    if (!startAt) return [];
+    return [
+      { label: "+1 giờ", value: addMinutesToLocalDateTime(startAt, 60) },
+      { label: "+2 giờ", value: addMinutesToLocalDateTime(startAt, 120) },
+      { label: "+3 giờ", value: addMinutesToLocalDateTime(startAt, 180) },
+    ];
+  }, [startAt]);
+
+  const deadlineQuickActions = useMemo(() => {
+    if (!startAt) return [];
+    const candidates = [
+      { label: "Trước 1 giờ", value: addMinutesToLocalDateTime(startAt, -60) },
+      {
+        label: "Trước 1 ngày",
+        value: addMinutesToLocalDateTime(startAt, -24 * 60),
+      },
+    ];
+    return minStartAt
+      ? candidates.filter((item) => item.value >= minStartAt)
+      : candidates;
+  }, [startAt, minStartAt]);
   const [maxParticipants, setMaxParticipants] = useState(
     event?.max_participants ?? 100
   );
@@ -328,57 +375,41 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div>
-              <label
-                htmlFor="event-start"
-                className="block text-[11px] font-semibold text-slate-700 mb-1"
-              >
-                Thời gian bắt đầu *
-              </label>
-              <input
-                id="event-start"
-                type="datetime-local"
-                value={startAt}
-                onChange={(e) => setStartAt(e.target.value)}
-                className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition tabular-nums"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="event-end"
-                className="block text-[11px] font-semibold text-slate-700 mb-1"
-              >
-                Thời gian kết thúc *
-              </label>
-              <input
-                id="event-end"
-                type="datetime-local"
-                value={endAt}
-                onChange={(e) => setEndAt(e.target.value)}
-                className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition tabular-nums"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="event-registration-deadline"
-              className="block text-[11px] font-semibold text-slate-700 mb-1"
-            >
-              Hạn đăng ký (để trống = đến khi sự kiện bắt đầu)
-            </label>
-            <input
-              id="event-registration-deadline"
-              type="datetime-local"
-              value={registrationDeadline}
-              onChange={(e) => setRegistrationDeadline(e.target.value)}
-              className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition tabular-nums"
+            <EventDateTimeField
+              id="event-start"
+              label="Thời gian bắt đầu *"
+              value={startAt}
+              onChange={handleStartAtChange}
+              min={minStartAt}
+              disabled={saving}
+              align="left"
             />
-            <p className="mt-1 text-[11px] text-slate-400">
-              Phải sớm hơn giờ bắt đầu. Sau mốc này sinh viên không thể đăng ký.
-            </p>
+
+            <EventDateTimeField
+              id="event-end"
+              label="Thời gian kết thúc *"
+              value={endAt}
+              onChange={setEndAt}
+              min={minEndAt}
+              disabled={saving}
+              align="right"
+              quickActions={endQuickActions}
+            />
           </div>
+
+          <EventDateTimeField
+            id="event-registration-deadline"
+            label="Hạn đăng ký (để trống = đến khi sự kiện bắt đầu)"
+            value={registrationDeadline}
+            onChange={setRegistrationDeadline}
+            min={minStartAt}
+            max={maxDeadlineAt}
+            allowClear
+            disabled={saving}
+            placeholder="Không giới hạn (đến lúc bắt đầu)"
+            quickActions={deadlineQuickActions}
+            helperText="Phải sớm hơn giờ bắt đầu. Sau mốc này sinh viên không thể đăng ký."
+          />
 
           <div>
             <label

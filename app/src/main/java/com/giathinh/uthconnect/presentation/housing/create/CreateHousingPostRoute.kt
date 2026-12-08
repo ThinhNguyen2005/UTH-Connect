@@ -6,7 +6,9 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,11 +22,15 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.ServerErrorCode
 import com.giathinh.uthconnect.presentation.common.messageText
+import com.giathinh.uthconnect.presentation.housing.HousingToastHost
+import com.giathinh.uthconnect.presentation.housing.HousingToastTone
 import com.giathinh.uthconnect.presentation.housing.PICKED_ADDRESS_KEY
 import com.giathinh.uthconnect.presentation.housing.PICKED_LATITUDE_KEY
 import com.giathinh.uthconnect.presentation.housing.PICKED_LONGITUDE_KEY
+import com.giathinh.uthconnect.presentation.housing.showHousingToast
 import kotlinx.coroutines.launch
 
 @Composable
@@ -72,7 +78,10 @@ fun CreateHousingPostRoute(
         }
         if (deniedCount > 0) {
             scope.launch {
-                snackbars.showSnackbar(context.getString(R.string.housing_create_photo_permission_denied))
+                snackbars.showHousingToast(
+                    context.getString(R.string.housing_create_photo_permission_denied),
+                    tone = HousingToastTone.ERROR,
+                )
             }
         }
     }
@@ -81,18 +90,27 @@ fun CreateHousingPostRoute(
         viewModel.events.collect { event ->
             when (event) {
                 CreateHousingPostEvent.PostCreated -> {
-                    snackbars.showSnackbar(context.getString(R.string.housing_create_success))
+                    snackbars.showHousingToast(
+                        context.getString(R.string.housing_create_success),
+                        tone = HousingToastTone.SUCCESS,
+                    )
                     onPostCreated()
                 }
 
                 CreateHousingPostEvent.PostUpdated -> {
-                    snackbars.showSnackbar(context.getString(R.string.housing_edit_success))
+                    snackbars.showHousingToast(
+                        context.getString(R.string.housing_edit_success),
+                        tone = HousingToastTone.SUCCESS,
+                    )
                     onPostCreated()
                 }
 
                 CreateHousingPostEvent.EditLoadFailed -> {
                     // Không phụ thuộc snackbar để điều hướng — màn hình giữ trạng thái lỗi + chặn lưu.
-                    snackbars.showSnackbar(context.getString(R.string.housing_load_error_title))
+                    snackbars.showHousingToast(
+                        context.getString(R.string.housing_load_error_title),
+                        tone = HousingToastTone.ERROR,
+                    )
                 }
 
                 is CreateHousingPostEvent.SubmitFailed -> {
@@ -102,19 +120,28 @@ fun CreateHousingPostRoute(
                     } else {
                         errorMessages[event.code] ?: context.getString(R.string.housing_load_error_title)
                     }
-                    snackbars.showSnackbar(text)
+                    snackbars.showHousingToast(text, tone = HousingToastTone.ERROR)
                 }
 
                 CreateHousingPostEvent.DraftSaved -> {
-                    snackbars.showSnackbar(context.getString(R.string.housing_create_draft_saved))
+                    snackbars.showHousingToast(
+                        context.getString(R.string.housing_create_draft_saved),
+                        tone = HousingToastTone.SUCCESS,
+                    )
                 }
 
                 CreateHousingPostEvent.DraftSaveFailed -> {
-                    snackbars.showSnackbar(context.getString(R.string.housing_create_draft_save_failed))
+                    snackbars.showHousingToast(
+                        context.getString(R.string.housing_create_draft_save_failed),
+                        tone = HousingToastTone.ERROR,
+                    )
                 }
 
                 CreateHousingPostEvent.DraftRestored -> {
-                    snackbars.showSnackbar(context.getString(R.string.housing_create_draft_restored))
+                    snackbars.showHousingToast(
+                        context.getString(R.string.housing_create_draft_restored),
+                        tone = HousingToastTone.INFO,
+                    )
                 }
             }
         }
@@ -131,6 +158,13 @@ fun CreateHousingPostRoute(
             onPickLocation = onPickLocation,
             modifier = Modifier.fillMaxSize(),
         )
-        SnackbarHost(hostState = snackbars, modifier = Modifier.align(Alignment.BottomCenter))
+        HousingToastHost(
+            hostState = snackbars,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(bottom = UthDimens.Size.ButtonHeight + UthDimens.Spacing.Xl),
+        )
     }
 }
