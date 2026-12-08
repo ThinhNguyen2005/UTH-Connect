@@ -38,9 +38,10 @@ interface Props {
 export default function EventsList({ initialData, initialError, initialUserId, selectedCampus }: Props) {
   const router = useRouter();
   const { data: user, refetch: refetchIdentity } = useGetIdentity<AppUserIdentity>();
-  const [sessionUserId, setSessionUserId] = useState<string | null | undefined>(initialUserId ? undefined : null);
+  const [sessionUserId, setSessionUserId] = useState<string | null>(null);
+  const [sessionReady, setSessionReady] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
-  const sessionMatchesInitial = sessionUserId === initialUserId;
+  const sessionMatchesInitial = sessionReady && sessionUserId === initialUserId;
   const events = initialData.events;
   const currentUser = sessionMatchesInitial && user?.id === initialUserId ? user : null;
   const registeredEventIds = new Set(sessionMatchesInitial && currentUser ? initialData.registeredEventIds : []);
@@ -52,6 +53,7 @@ export default function EventsList({ initialData, initialError, initialUserId, s
     const { data: { subscription } } = supabaseBrowserClient.auth.onAuthStateChange((_event, session) => {
       const nextUserId = session?.user.id ?? null;
       setSessionUserId(nextUserId);
+      setSessionReady(true);
       if (nextUserId !== initialUserId) setScannerOpen(false);
       clearTimeout(refreshTimer);
       // Refine caches identity separately from Supabase; refresh it after the auth lock is released.
