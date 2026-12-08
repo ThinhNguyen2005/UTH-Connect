@@ -68,7 +68,7 @@ interface Props {
 
 export default function HousingListings({ initialPosts, initialError, initialUserId, selectedCampus }: Props) {
   const router = useRouter();
-  const [sessionUserId, setSessionUserId] = useState<string | null | undefined>(initialUserId ? undefined : null);
+  const [sessionUserId, setSessionUserId] = useState<string | null | undefined>(initialUserId ?? null);
   const loading = sessionUserId !== initialUserId;
   const posts = loading ? [] : initialPosts;
   const error = initialError;
