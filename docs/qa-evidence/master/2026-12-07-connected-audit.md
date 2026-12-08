@@ -1,5 +1,7 @@
 # UTH-Connect — Đối chiếu nguồn kết nối ngày 07/12/2026
 
+> Snapshot lịch sử ngày 07/12. Xem [cập nhật ngày 08/12](2026-12-08-final-validation.md) cho push, PR, CI và môi trường mới; các trạng thái dưới đây không phải trạng thái hiện tại.
+
 Đây là checkpoint audit, chưa phải báo cáo nghiệm thu cuối. Không có cập nhật trạng thái Jira, gửi comment, push, merge hoặc thao tác production trong lần đối chiếu này.
 
 ## Jira: phạm vi đầy đủ
@@ -87,4 +89,3 @@ Các báo cáo chi tiết nằm trên worktree KAN-190; không mặc định cá
 - Chưa có công cụ Firebase trong danh sách hiện tại để đọc template/version của uthconnect-d4d91. KAN-195/196 và nghiệm thu KAN-102 còn CHƯA THỰC HIỆN; không publish hay bật maintenance trên môi trường dùng chung.
 - Báo cáo KAN-116 Word/Markdown hiện có chưa có toàn bộ ảnh/video và nghiệm thu thực tế mới. Báo cáo tổng hợp Word/Markdown cuối cùng còn phải hoàn thiện.
 - Chưa thực hiện push, reviewer re-review, nghiệm thu của Leader hoặc đóng Jira. Không có ticket nào được đánh dấu hoàn tất bởi agent trong audit này.
-
