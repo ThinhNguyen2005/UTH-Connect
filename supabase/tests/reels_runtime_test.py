@@ -136,6 +136,7 @@ def duplicate_and_fk():
     sql(f"insert into reels_likes(reel_id,user_id) values ('{REEL}','{USERS['student']}');", ok=False)
     sql(f"insert into reels_likes(reel_id,user_id) values ('{REEL}','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');", ok=False)
 check("22 duplicate likes and orphan rejected", duplicate_and_fk)
-output = ROOT / "docs/qa/REELS/2026-11-29/logs/sql-results.json"
+output = Path(os.environ.get("REELS_TEST_OUTPUT", str(ROOT / "docs/qa/REELS/2026-11-29/logs/sql-results.json")))
+output.parent.mkdir(parents=True, exist_ok=True)
 output.write_text(json.dumps({"database": DATABASE, "scope": "PostgreSQL isolated auth/profile contract fixture; not full Supabase integration", "results": RESULTS}, indent=2), encoding="utf-8")
 raise SystemExit(any(item["status"] != "PASS" for item in RESULTS))
