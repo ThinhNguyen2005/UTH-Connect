@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.giathinh.uthconnect.R
@@ -87,7 +88,7 @@ class HousingScreenUiTest {
             actions,
         )
 
-        rule.onNodeWithText(string(R.string.housing_report_submit)).assertIsNotEnabled()
+        rule.onNodeWithText(string(R.string.housing_report_submit), ignoreCase = true).assertIsNotEnabled()
         rule.onNodeWithText(string(R.string.housing_report_reason_fake)).performClick()
 
         rule.runOnIdle {
@@ -118,7 +119,8 @@ class HousingScreenUiTest {
         val actions = mutableListOf<HousingAction>()
         setContent(HousingUiState(isLoading = false, isFilterDialogOpen = true), actions)
 
-        rule.onNodeWithText(string(R.string.housing_filter_rent_option, "2.500.000")).performClick()
+        val formattedRent = java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("vi-VN")).format(2_500_000)
+        rule.onNodeWithText(string(R.string.housing_filter_rent_option, formattedRent)).performScrollTo().performClick()
 
         rule.runOnIdle { assertTrue(actions.contains(HousingAction.SelectMaxRent(2_500_000))) }
     }

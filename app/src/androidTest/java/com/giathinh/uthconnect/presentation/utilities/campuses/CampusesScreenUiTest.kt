@@ -8,9 +8,6 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -42,7 +39,10 @@ class CampusesScreenUiTest {
 
     @Test
     fun directionsButtonOpensGeoIntentForCampusAddress() {
-        composeRule.onAllNodesWithTag("campus_directions_button").onFirst().performScrollTo().performClick()
+        composeRule.onNodeWithText(
+            composeRule.activity.getString(com.giathinh.uthconnect.R.string.campuses_directions_action),
+            useUnmergedTree = true,
+        ).performScrollTo().performClick()
 
         val intent = recordingContext.lastStartedIntent
         assertNotNull(intent)

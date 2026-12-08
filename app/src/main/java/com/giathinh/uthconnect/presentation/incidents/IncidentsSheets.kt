@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.presentation.incidents
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,11 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -20,13 +24,21 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import coil3.compose.SubcomposeAsyncImage
+import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.R
-import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
-import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.IncidentCategory
 import com.giathinh.uthconnect.domain.model.IncidentReport
@@ -36,31 +48,38 @@ import com.giathinh.uthconnect.domain.model.IncidentStatusLog
 import com.giathinh.uthconnect.domain.validation.IncidentFieldError
 
 @Composable
-internal fun IncidentCreateBottomSheet(
+internal fun IncidentCreateDialog(
     form: IncidentFormState,
+    error: IncidentErrorCode?,
     onAction: (IncidentsAction) -> Unit,
     onPickPhotos: () -> Unit,
 ) {
-    UthFormBottomSheet(
-        title = stringResource(R.string.incident_create_title),
-        onDismiss = { onAction(IncidentsAction.DismissCreateSheet) },
-        dismissEnabled = !form.isSubmitting && !form.isUploadingImage,
-        footer = {
-            OutlinedButton(
-                onClick = { onAction(IncidentsAction.DismissCreateSheet) },
-                enabled = !form.isSubmitting && !form.isUploadingImage,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = UthDimens.Size.ButtonHeight),
-            ) {
-                Text(stringResource(R.string.common_cancel))
+    AlertDialog(
+        onDismissRequest = { onAction(IncidentsAction.DismissCreateSheet) },
+        title = {
+            Column {
+                Text(
+                    text = stringResource(R.string.incident_create_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (form.roomError != null || form.titleError != null || form.descriptionError != null || form.imageError != null) {
+                    Text(stringResource(R.string.incident_check_fields), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                error?.let { Text(stringResource(it.messageRes()), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
+        },
+        text = {
+            IncidentCreateFormBody(
+                form = form,
+                onAction = onAction,
+                onPickPhotos = onPickPhotos,
+            )
+        },
+        confirmButton = {
             Button(
                 onClick = { onAction(IncidentsAction.SubmitReport) },
-                enabled = !form.isSubmitting && !form.isUploadingImage,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = UthDimens.Size.ButtonHeight),
+                enabled = !form.isSubmitting && !form.isUploadingImage && !form.isPreparingImage,
             ) {
                 Text(
                     stringResource(
@@ -73,13 +92,15 @@ internal fun IncidentCreateBottomSheet(
                 )
             }
         },
-    ) {
-        IncidentCreateFormBody(
-            form = form,
-            onAction = onAction,
-            onPickPhotos = onPickPhotos,
-        )
-    }
+        dismissButton = {
+            TextButton(
+                onClick = { onAction(IncidentsAction.DismissCreateSheet) },
+                enabled = !form.isSubmitting && !form.isUploadingImage && !form.isPreparingImage,
+            ) {
+                Text(stringResource(R.string.common_cancel))
+            }
+        },
+    )
 }
 
 @Composable
@@ -89,24 +110,21 @@ private fun IncidentCreateFormBody(
     onPickPhotos: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
     ) {
         Text(
             text = stringResource(R.string.incident_campus_label),
             style = MaterialTheme.typography.labelLarge,
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-        ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
             INCIDENT_CAMPUSES.forEach { campus ->
-                UthPillTab(
-                    label = campus,
+                FilterChip(
                     selected = form.campus == campus,
                     onClick = { onAction(IncidentsAction.CampusChanged(campus)) },
+                    label = { Text(campus) },
                 )
             }
         }
@@ -185,10 +203,10 @@ private fun IncidentCategorySelector(
         horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
     ) {
         IncidentCategory.entries.forEach { category ->
-            UthPillTab(
-                label = stringResource(category.labelRes()),
+            FilterChip(
                 selected = selected == category,
                 onClick = { onSelect(category) },
+                label = { Text(stringResource(category.labelRes())) },
             )
         }
     }
@@ -210,10 +228,10 @@ private fun IncidentSeveritySelector(
         horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
     ) {
         IncidentSeverity.entries.forEach { severity ->
-            UthPillTab(
-                label = stringResource(severity.labelRes()),
+            FilterChip(
                 selected = selected == severity,
                 onClick = { onSelect(severity) },
+                label = { Text(stringResource(severity.labelRes())) },
             )
         }
     }
@@ -241,12 +259,13 @@ private fun IncidentPhotosSection(
         OutlinedButton(
             onClick = onPickPhotos,
             enabled = !form.isUploadingImage &&
+                !form.isPreparingImage &&
                 !form.isSubmitting &&
                 form.imagePaths.size < MAX_INCIDENT_IMAGES,
         ) {
             Text(
                 stringResource(
-                    if (form.isUploadingImage) {
+                    if (form.isUploadingImage || form.isPreparingImage) {
                         R.string.incident_uploading_image
                     } else {
                         R.string.incident_add_image
@@ -261,9 +280,11 @@ private fun IncidentPhotosSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IncidentImage(path = path, index = index)
             Text(
                 text = stringResource(R.string.incident_image_item, index + 1),
                 style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f).padding(start = UthDimens.Spacing.Sm),
             )
             TextButton(onClick = { onAction(IncidentsAction.RemoveImage(path)) }) {
                 Text(stringResource(R.string.books_remove_photo))
@@ -280,39 +301,40 @@ private fun IncidentPhotosSection(
 }
 
 @Composable
-internal fun IncidentDetailBottomSheet(
+internal fun IncidentDetailDialog(
     report: IncidentReport,
     history: List<IncidentStatusLog>,
     isLoadingHistory: Boolean,
     isTransitioning: Boolean,
     reopenNote: String,
+    error: IncidentErrorCode?,
     onAction: (IncidentsAction) -> Unit,
 ) {
-    UthFormBottomSheet(
-        title = "${report.code} · ${report.title}",
-        onDismiss = { onAction(IncidentsAction.DismissDetail) },
-        dismissEnabled = !isTransitioning,
-        footer = {
-            OutlinedButton(
-                onClick = { onAction(IncidentsAction.DismissDetail) },
-                enabled = !isTransitioning,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = UthDimens.Size.ButtonHeight),
-            ) {
+    AlertDialog(
+        onDismissRequest = { onAction(IncidentsAction.DismissDetail) },
+        title = {
+            Text(
+                text = "${report.code} · ${report.title}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            IncidentDetailBody(
+                report = report,
+                history = history,
+                isLoadingHistory = isLoadingHistory,
+                isTransitioning = isTransitioning,
+                reopenNote = reopenNote,
+                onAction = onAction,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onAction(IncidentsAction.DismissDetail) }) {
                 Text(stringResource(R.string.common_close))
             }
         },
-    ) {
-        IncidentDetailBody(
-            report = report,
-            history = history,
-            isLoadingHistory = isLoadingHistory,
-            isTransitioning = isTransitioning,
-            reopenNote = reopenNote,
-            onAction = onAction,
-        )
-    }
+    )
 }
 
 @Composable
@@ -325,7 +347,9 @@ private fun IncidentDetailBody(
     onAction: (IncidentsAction) -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
     ) {
         Text(
@@ -338,6 +362,13 @@ private fun IncidentDetailBody(
             Text(text = detail, style = MaterialTheme.typography.bodySmall)
         }
         Text(text = report.description, style = MaterialTheme.typography.bodyMedium)
+        if (report.imagePaths.isNotEmpty()) {
+            Text(stringResource(R.string.incident_photos_title), style = MaterialTheme.typography.titleSmall)
+            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
+                report.imagePaths.forEachIndexed { index, path -> IncidentImage(path = path, index = index) }
+            }
+            Text(stringResource(R.string.incident_photo_hint), style = MaterialTheme.typography.bodySmall)
+        }
 
         if (report.status == IncidentStatus.SUBMITTED) {
             OutlinedButton(
@@ -408,4 +439,44 @@ internal fun IncidentFieldError.labelRes(): Int = when (this) {
     IncidentFieldError.TITLE_LENGTH -> R.string.incident_field_error_title
     IncidentFieldError.DESCRIPTION_LENGTH -> R.string.incident_field_error_description
     IncidentFieldError.INVALID_IMAGE_COUNT -> R.string.incident_field_error_images
+}
+
+@Composable
+internal fun IncidentImage(path: String, index: Int) {
+    var expanded by remember(path) { mutableStateOf(false) }
+    val photoDescription = stringResource(R.string.incident_image_item, index + 1)
+    val imageUrl = remember(path) {
+        val safePath = path.split("/").joinToString("/") { android.net.Uri.encode(it) }
+        "${BuildConfig.SUPABASE_URL.trimEnd('/')}/storage/v1/object/public/media_uploads/$safePath"
+    }
+    SubcomposeAsyncImage(
+        model = imageUrl,
+        contentDescription = stringResource(R.string.incident_image_item, index + 1),
+        modifier = Modifier
+            .size(72.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = photoDescription
+            }
+            .clickable { expanded = true },
+        contentScale = ContentScale.Crop,
+        loading = { Text(stringResource(R.string.incident_photo_loading), style = MaterialTheme.typography.bodySmall) },
+        error = { Text(stringResource(R.string.incident_photo_error), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) },
+    )
+    if (expanded) {
+        AlertDialog(
+            onDismissRequest = { expanded = false },
+            title = { Text(stringResource(R.string.incident_image_item, index + 1)) },
+            text = {
+                SubcomposeAsyncImage(
+                    model = imageUrl,
+                    contentDescription = stringResource(R.string.incident_image_item, index + 1),
+                    modifier = Modifier.fillMaxWidth().height(320.dp),
+                    contentScale = ContentScale.Fit,
+                    loading = { Text(stringResource(R.string.incident_photo_loading)) },
+                    error = { Text(stringResource(R.string.incident_photo_error)) },
+                )
+            },
+            confirmButton = { TextButton(onClick = { expanded = false }) { Text(stringResource(R.string.common_close)) } },
+        )
+    }
 }

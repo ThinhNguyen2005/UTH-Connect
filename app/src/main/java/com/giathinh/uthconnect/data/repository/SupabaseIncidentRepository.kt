@@ -111,7 +111,7 @@ class SupabaseIncidentRepository @Inject constructor(
     override suspend fun getOpenReports(campus: String?): Result<List<IncidentSummary>> = suspendResult {
         val ownerId = uuid(client.userId)
         val rows = client.rpc(
-            "list_open_incidents",
+            "list_open_incidents_with_images",
             buildJsonObject { put("p_campus", campus) },
             expectedUserId = ownerId,
         ).jsonArray
@@ -212,6 +212,7 @@ internal fun JsonObject.toIncidentSummary(): IncidentSummary = IncidentSummary(
     status = IncidentStatus.valueOf(requireNotNull(string("status"))),
     createdAt = requireNotNull(string("created_at")),
     confirmationCount = getValue("confirmation_count").jsonPrimitive.long,
+    imagePaths = (get("image_paths") as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty(),
 )
 
 internal fun isValidWebpImage(bytes: ByteArray): Boolean {

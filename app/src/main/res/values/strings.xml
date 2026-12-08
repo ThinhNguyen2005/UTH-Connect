@@ -11,7 +11,7 @@
 
     <!-- 5 tab cấp 1 (presentation/navigation/UthDestination.kt) -->
     <string name="tab_home">Trang chủ</string>
-    <string name="tab_schedule">Lịch</string>
+    <string name="tab_schedule">Lịch sự kiện</string>
     <string name="tab_scanner">Quét QR</string>
     <string name="tab_utilities">Tiện ích</string>
     <string name="tab_profile">Tôi</string>
@@ -26,6 +26,7 @@
     <!-- Vé sự kiện / CHECKIN-1 -->
     <string name="tickets_title">Vé của tôi</string>
     <string name="tickets_brand">UTH CONNECT</string>
+    <string name="tickets_logo_abbr">UTH</string>
     <string name="tickets_subtitle">Tất cả vé sự kiện và hội thảo học thuật của bạn ở một nơi.</string>
     <plurals name="tickets_count">
         <item quantity="other">%1$d vé</item>
@@ -66,6 +67,7 @@
     <!-- Trang chủ / bảng tin (presentation/home) -->
     <string name="home_uni_name">ĐH Giao thông Vận tải TP.HCM</string>
     <string name="home_uni_tagline">Cổng thông tin sinh viên kết nối</string>
+    <string name="home_logo_abbr">UTH</string>
     <string name="home_greeting_hello">Xin chào,</string>
     <string name="home_greeting_name">Sinh viên UTH</string>
     <string name="home_greeting_subtitle">Cùng cập nhật những thông tin mới nhất nhé!</string>
@@ -81,25 +83,23 @@
     <string name="home_new_count">%1$d mới</string>
     <string name="home_feed_title">Bảng tin</string>
     <string name="home_feed_subtitle">Thông báo chính thức từ các phòng ban</string>
+    <string name="home_filter">Bộ lọc</string>
     <string name="home_category_all">Tất cả</string>
     <string name="home_category_training">Đào tạo</string>
     <string name="home_category_student_affairs">Công tác sinh viên</string>
     <string name="home_category_tuition">Học phí</string>
     <string name="home_category_youth_union">Đoàn – Hội</string>
+    <string name="home_chip_count">%1$s (%2$d)</string>
     <string name="home_badge_new">Mới</string>
-    <string name="home_archive">Xem tất cả</string>
-    <string name="home_archive_title">Thông báo chung</string>
-    <string name="home_archive_search">Tìm theo tiêu đề hoặc đơn vị</string>
-    <string name="home_archive_clear_search">Xóa tìm kiếm</string>
-    <string name="home_archive_no_results">Không tìm thấy thông báo</string>
-    <string name="home_archive_no_results_body">Thử tìm bằng từ khóa khác.</string>
-    <string name="home_archive_load_more">Xem thêm</string>
-    <string name="home_empty_category_title">Không có tin trong mục này</string>
-    <string name="home_empty_category_body">Chọn Tất cả để xem các thông báo chung.</string>
+    <string name="home_archive">Xem lưu trữ thông báo</string>
     <string name="home_loading">Đang tải bảng tin…</string>
     <string name="home_error_title">Không tải được bảng tin</string>
+    <string name="home_error_body">Kiểm tra kết nối rồi bấm Thử lại. Bảng tin không chứa dữ liệu cá nhân của bạn.</string>
     <string name="home_empty_title">Chưa có thông báo nào</string>
-    <string name="home_empty_body">Thông báo mới từ nhà trường sẽ xuất hiện ở đây.</string>
+    <string name="home_empty_body">Thông báo mới từ nhà trường sẽ xuất hiện ở đây. Nếu đang lọc theo nhóm, chọn Tất cả để xem hết.</string>
+    <plurals name="home_feed_count">
+        <item quantity="other">Hiển thị %1$d thông báo mới nhất</item>
+    </plurals>
 
     <!-- Khoá cũ của placeholder Trang chủ (nhánh events): REPO_TREE mục 5 cấm xoá key của
          module khác, nên giữ lại dù bảng tin hiện chưa dùng. Module Sự kiện sẽ dùng lại. -->
@@ -122,14 +122,7 @@
     <string name="events_status_draft">Bản nháp</string>
     <string name="events_status_completed">Đã kết thúc</string>
     <string name="events_status_cancelled">Đã hủy</string>
-    <string name="events_header_subtitle">Đăng ký sự kiện và quản lý vé tham gia</string>
-    <string name="events_empty_open_title">Chưa có sự kiện nào đang mở</string>
-    <string name="events_empty_open_body">Hiện chưa có sự kiện nào đang mở đăng ký. Bạn có thể kéo xuống để làm mới hoặc quay lại sau nhé.</string>
-    <string name="events_empty_campus_title">Chưa có sự kiện tại %1$s</string>
-    <string name="events_empty_campus_body">Thử chuyển sang Tất cả cơ sở hoặc kéo xuống để cập nhật sự kiện mới nhất.</string>
-    <string name="events_empty_show_all_campuses">Xem tất cả cơ sở</string>
-    <string name="events_empty_refresh">Làm mới</string>
-    <string name="events_load_error_title">Không thể tải danh sách sự kiện</string>
+    <string name="events_empty_open">Không có sự kiện nào đang mở đăng ký.</string>
     <string name="event_detail_join">Tham gia</string>
     <string name="event_detail_cancel_registration">Hủy đăng ký</string>
     <string name="event_detail_full">Hết chỗ</string>
@@ -367,6 +360,7 @@
     <string name="auth_badge_pro">PRO</string>
     <string name="auth_lang_vi">VI</string>
     <string name="auth_lang_en">EN</string>
+    <string name="auth_brand_monogram">U</string>
     <string name="auth_verify_email_default_mailbox">hòm thư sinh viên</string>
     <string name="auth_divider_or">Hoặc</string>
     <string name="auth_google_sso">Tài khoản Google SV (@ut.edu.vn)</string>
@@ -406,17 +400,6 @@
     <string name="schedule_category_workshops">Workshop &amp; hội thảo</string>
     <string name="schedule_category_culture">Văn hóa &amp; thể thao</string>
     <string name="schedule_category_career">Nghề nghiệp &amp; kết nối</string>
-    <string name="schedule_category_selection">Nhóm: %1$s</string>
-    <string name="schedule_category_all_label">Tất cả sự kiện</string>
-    <string name="schedule_category_other">Khác</string>
-    <string name="schedule_category_empty">Không có sự kiện thuộc nhóm này</string>
-    <string name="schedule_clear_category_hint">Xóa bộ lọc để xem các sự kiện khác trong ngày.</string>
-    <string name="schedule_empty_date_hint">Chọn ngày khác hoặc quay về Hôm nay để xem lịch.</string>
-    <string name="schedule_load_retry_body">Kiểm tra kết nối mạng rồi bấm Thử lại.</string>
-    <string name="schedule_registration_deadline">Hạn đăng ký: %1$s</string>
-    <string name="schedule_remaining_seats">Còn %1$d chỗ</string>
-    <string name="schedule_event_full">Đã hết chỗ</string>
-    <string name="schedule_open_ticket">Xem vé QR</string>
     <string name="schedule_day_mon">T2</string>
     <string name="schedule_day_tue">T3</string>
     <string name="schedule_day_wed">T4</string>
@@ -962,9 +945,8 @@
     <string name="housing_create_amenities_label">Tiện ích phòng</string>
     <string name="housing_create_phone_label">Số điện thoại liên hệ</string>
     <string name="housing_create_phone_hint">VD: 0901234567</string>
-    <string name="housing_create_phone_zalo_hint">Người tìm trọ có thể gọi hoặc nhắn Zalo trực tiếp qua số điện thoại này.</string>
     <string name="housing_create_zalo_label">Link Zalo hoặc SĐT Zalo</string>
-    <string name="housing_create_utilities_included">Điện, nước, dịch vụ đã bao gồm trong tiền phòng</string>
+    <string name="housing_create_utilities_included">Điện nước đã bao gồm trong tiền phòng</string>
     <string name="housing_create_submit">Đăng tin ngay</string>
     <string name="housing_create_success">Đã gửi tin! Tin sẽ hiển thị sau khi được kiểm duyệt.</string>
     <string name="housing_create_error_title">Vui lòng nhập tiêu đề bài đăng</string>
@@ -972,7 +954,7 @@
     <string name="housing_create_error_area">Diện tích phải là số lớn hơn 0</string>
     <string name="housing_create_error_rent">Vui lòng nhập giá thuê hợp lệ</string>
     <string name="housing_create_error_deposit">Vui lòng nhập tiền cọc hợp lệ</string>
-    <string name="housing_create_error_phone">Vui lòng nhập số điện thoại liên hệ hợp lệ (8–15 chữ số)</string>
+    <string name="housing_create_error_phone">Vui lòng nhập số điện thoại liên hệ</string>
     <string name="housing_create_error_zalo">Link Zalo phải là HTTPS thuộc zalo.me, hoặc nhập SĐT Zalo</string>
     <string name="housing_create_sign_in_required">Vui lòng đăng nhập để đăng tin bằng hồ sơ sinh viên của bạn</string>
     <string name="housing_create_error_address">Vui lòng nhập địa chỉ phòng</string>
@@ -1043,13 +1025,11 @@
     <string name="housing_my_listings_edit">Chỉnh sửa</string>
     <string name="housing_detail_edit">Chỉnh sửa tin</string>
     <string name="housing_create_electricity_label">Tiền điện</string>
-    <string name="housing_create_electricity_hint">VD: 3.500</string>
+    <string name="housing_create_electricity_hint">VD: 3.500đ/kWh</string>
     <string name="housing_create_water_label">Tiền nước</string>
-    <string name="housing_create_water_hint">VD: 100.000</string>
+    <string name="housing_create_water_hint">VD: 100.000đ/người</string>
     <string name="housing_create_service_label">Dịch vụ (Wi-Fi, rác...)</string>
-    <string name="housing_create_service_hint">VD: 150.000</string>
-    <string name="housing_unit_per_person">/ người</string>
-    <string name="housing_unit_per_room">/ phòng</string>
+    <string name="housing_create_service_hint">VD: 150.000đ/phòng hoặc miễn phí</string>
     <string name="housing_detail_utilities_heading">Chi phí dịch vụ</string>
     <string name="housing_detail_electricity">Tiền điện</string>
     <string name="housing_detail_water">Tiền nước</string>
@@ -1124,20 +1104,15 @@
     <string name="notification_tab_personal">Thông báo cá nhân</string>
     <string name="notification_personal_empty_desc">Các thông báo gửi riêng cho bạn sẽ xuất hiện tại đây.</string>
     <string name="notification_back">Quay lại</string>
-    <string name="notification_mark_all_read">Đọc hết</string>
-    <string name="notification_mark_all_read_title">Đánh dấu đã đọc tất cả?</string>
-    <string name="notification_mark_all_read_scope">Áp dụng cho cả Thông báo chung và Thông báo cá nhân, kể cả tin ngoài bộ lọc đang chọn.</string>
+    <string name="notification_mark_all_read">Đánh dấu đã đọc tất cả</string>
     <string name="notification_refresh">Làm mới thông báo</string>
     <string name="notification_settings">Cài đặt thông báo</string>
     <string name="notification_profile">Hồ sơ cá nhân</string>
-    <string name="notification_category_all">Tất cả</string>
-    <string name="notification_category_study">Học tập &amp; TKB</string>
-    <string name="notification_category_event">Sự kiện</string>
+    <string name="notification_category_all">Tất cả (%1$d)</string>
+    <string name="notification_category_study">Học tập &amp; TKB (%1$d)</string>
+    <string name="notification_category_event">Sự kiện (%1$d)</string>
     <string name="notification_category_auction">Đấu giá (%1$d)</string>
-    <string name="notification_category_system">Hệ thống</string>
-    <string name="notification_category_tuition">Học phí</string>
-    <string name="notification_category_filter">Loại: %1$s</string>
-    <string name="notification_category_option">%1$s (%2$d)</string>
+    <string name="notification_category_system">Hệ thống (%1$d)</string>
     <string name="notification_section_today">Hôm nay</string>
     <string name="notification_section_previous">Hôm qua &amp; Trước đó</string>
     <string name="notification_new_count">%1$d mới</string>
@@ -1146,20 +1121,11 @@
     <string name="notification_unread">Chưa đọc</string>
     <string name="notification_empty_title">Không có thông báo nào</string>
     <string name="notification_empty_desc">Bạn sẽ nhận được các thông báo cập nhật về học tập, sự kiện tại đây.</string>
-    <string name="notification_category_empty_title">Không có thông báo thuộc nhóm này</string>
-    <string name="notification_category_empty_desc">Xóa bộ lọc để xem các thông báo khác trong tab này.</string>
-    <string name="notification_clear_filter">Xóa bộ lọc</string>
     <string name="notification_detail_unavailable">Không tìm thấy thông báo này.</string>
     <string name="notification_open_source">Mở nội dung liên quan</string>
-    <string name="notification_expand">Mở thông báo</string>
-    <string name="notification_collapse">Thu gọn thông báo</string>
-    <string name="notification_expanded">Đã mở rộng</string>
-    <string name="notification_collapsed">Đã thu gọn</string>
-    <string name="notification_card_state">%1$s, %2$s</string>
     <string name="notification_delete">Xóa thông báo</string>
     <string name="notification_delete_title">Xóa thông báo này?</string>
     <string name="notification_delete_confirmation">Thông báo sẽ được ẩn khỏi hộp thư của bạn.</string>
-    <string name="notification_delete_failed">Không thể xóa thông báo.</string>
     <string name="notification_cancel">Hủy</string>
     <string name="notification_pinned">Được ghim</string>
     <string name="notification_author">Tác giả: %1$s</string>
@@ -1303,32 +1269,9 @@
     <string name="auth_verify_otp_submit">Xác nhận mã OTP</string>
     <string name="auth_signup_password_short">Mật khẩu phải có ít nhất 6 ký tự.</string>
     <string name="auth_link_checking">Đang xác thực liên kết…</string>
-
-    <!-- Redesign v1.0.0 Teal & Simplified Layout -->
-    <string name="home_greeting_user">Chào %1$s</string>
-    <string name="home_role_student">Sinh viên</string>
-    <string name="home_role_student_verified">Sinh viên · Đã xác thực MSSV</string>
-    <string name="home_role_organizer">Ban tổ chức · Điều phối sự kiện</string>
-    <string name="home_role_lecturer">Giảng viên UTH</string>
-    <string name="home_role_admin">Quản trị viên</string>
-    <string name="home_hero_eyebrow_today">Sắp diễn ra hôm nay</string>
-    <string name="home_hero_eyebrow_organizer">Phiên điểm danh</string>
-    <string name="home_hero_eyebrow_lecturer">Thông báo giảng dạy</string>
-    <string name="home_hero_eyebrow_admin">Kiểm duyệt hệ thống</string>
-    <string name="home_hero_empty_title">Khám phá sự kiện và hoạt động UTH</string>
-    <string name="home_hero_empty_subtitle">Theo dõi lịch trình và cộng điểm rèn luyện</string>
-    <string name="home_hero_lecturer_title">Gửi thông báo tới sinh viên</string>
-    <string name="home_hero_admin_title">Quản lý sự kiện và kiểm duyệt tin</string>
-    <string name="home_hero_cta_ticket">Xem vé QR Check-in</string>
-    <string name="home_hero_cta_event_detail">Xem chi tiết sự kiện</string>
-    <string name="home_hero_cta_explore_events">Khám phá sự kiện UTH</string>
-    <string name="home_hero_cta_scanner">Mở máy quét điểm danh</string>
-    <string name="home_hero_cta_publish">Soạn thông báo mới</string>
-    <string name="home_quick_actions_title">Truy cập nhanh</string>
-    <string name="home_quick_actions_all">Tất cả</string>
-    <string name="home_quick_events">Sự kiện</string>
-    <string name="home_quick_housing">Tìm trọ</string>
-    <string name="home_quick_books">Chợ sách</string>
-    <string name="home_quick_lost_found">Đồ thất lạc</string>
-    <string name="utilities_grid_tickets_desc">Mã động &amp; mã dự phòng</string>
+    <string name="incident_check_fields">Vui lòng kiểm tra các trường được đánh dấu bên dưới.</string>
+    <string name="incident_photos_title">Ảnh hiện trạng</string>
+    <string name="incident_photo_hint">Chạm vào ảnh để xem lớn.</string>
+    <string name="incident_photo_loading">Đang tải ảnh…</string>
+    <string name="incident_photo_error">Không tải được ảnh</string>
 </resources>

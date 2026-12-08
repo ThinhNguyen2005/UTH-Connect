@@ -2,6 +2,7 @@ package com.giathinh.uthconnect.presentation.incidents
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,13 +14,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +41,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
-import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.IncidentCategory
 import com.giathinh.uthconnect.domain.model.IncidentReport
@@ -110,20 +110,22 @@ fun IncidentsScreen(
     }
 
     if (uiState.showCreateSheet) {
-        IncidentCreateBottomSheet(
+        IncidentCreateDialog(
             form = uiState.form,
+            error = uiState.error,
             onAction = onAction,
             onPickPhotos = onPickPhotos,
         )
     }
 
     uiState.selectedReport?.let { report ->
-        IncidentDetailBottomSheet(
+        IncidentDetailDialog(
             report = report,
             history = uiState.statusHistory,
             isLoadingHistory = uiState.isLoadingDetail,
             isTransitioning = uiState.isTransitioning,
             reopenNote = uiState.reopenNote,
+            error = uiState.error,
             onAction = onAction,
         )
     }
@@ -156,16 +158,16 @@ private fun IncidentTopControls(
                 .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Sm),
             horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
         ) {
-            UthPillTab(
-                label = stringResource(R.string.incident_campus_all),
+            FilterChip(
                 selected = uiState.campusFilter == null,
                 onClick = { onAction(IncidentsAction.SelectCampusFilter(null)) },
+                label = { Text(stringResource(R.string.incident_campus_all)) },
             )
             INCIDENT_CAMPUSES.forEach { campus ->
-                UthPillTab(
-                    label = campus,
+                FilterChip(
                     selected = uiState.campusFilter == campus,
                     onClick = { onAction(IncidentsAction.SelectCampusFilter(campus)) },
+                    label = { Text(campus) },
                 )
             }
         }
@@ -329,6 +331,20 @@ private fun CampusOpenFeedList(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(UthDimens.Spacing.Xs))
+                Text(
+                    text = "${stringResource(item.category.labelRes())} \u00b7 ${stringResource(item.severity.labelRes())}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(UthDimens.Spacing.Xs))
+                if (item.imagePaths.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                    ) {
+                        item.imagePaths.forEachIndexed { index, path -> IncidentImage(path = path, index = index) }
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
