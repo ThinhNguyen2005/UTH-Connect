@@ -114,7 +114,6 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setIsEditOpen(false);
-      router.refresh();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -256,6 +255,7 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
           : null
       );
       setIsEditOpen(false);
+      router.refresh();
     } catch (err: unknown) {
       setEditError(getErrorMessage(err, "Lỗi khi cập nhật thông tin sách."));
     } finally {
