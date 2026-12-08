@@ -51,11 +51,11 @@ export default function PortalHome({ initialData, initialUserId }: Props) {
       const nextUserId = session?.user.id ?? null;
       setSessionUserId(nextUserId);
       setSessionReady(true);
+      if (nextUserId !== initialUserId) router.refresh();
       clearTimeout(refreshTimer);
       // Defer identity lookup until Supabase releases the auth callback lock.
       refreshTimer = setTimeout(() => {
         void refetchIdentity();
-        if (nextUserId !== initialUserId) router.refresh();
       }, 0);
     });
     return () => {
