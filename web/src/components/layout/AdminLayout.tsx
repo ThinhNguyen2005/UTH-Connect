@@ -165,7 +165,9 @@ export const AdminLayout: React.FC<{
       </div>
       <nav className="space-y-1">
         {visibleNavItems.map((item) => {
-          const isActive = cleanPath === item.href;
+          const isActive =
+            cleanPath === item.href ||
+            (item.href !== "/admin" && cleanPath.startsWith(`${item.href}/`));
           const Icon = item.icon;
           return (
             <Link

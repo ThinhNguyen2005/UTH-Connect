@@ -1,0 +1,885 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  ExternalLink,
+  RefreshCw,
+  Wrench,
+} from "lucide-react";
+import { AdminLayout } from "@/components/layout/AdminLayout";
+import { supabaseBrowserClient } from "@/utils/supabase-client";
+import {
+  INCIDENT_REJECTION_PRESETS,
+  INCIDENT_RESOLUTION_PRESETS,
+  INCIDENT_SELECT_COLUMNS,
+  describeIncidentAdminError,
+  getIncidentCategoryLabel,
+  getIncidentSeverityMeta,
+  getIncidentStatusMeta,
+  isSafeIncidentImagePath,
+  type IncidentRecord,
+} from "@/utils/incidentAdmin";
+
+interface ReporterProfile {
+  id: string;
+  display_name: string | null;
+  email: string | null;
+  student_id: string | null;
+}
+
+interface IncidentLogEntry {
+  id: string;
+  from_status: string | null;
+  to_status: string;
+  note: string | null;
+  created_at: string;
+}
+
+interface DuplicateCandidate {
+  id: string;
+  code: string;
+  campus: string;
+  room_code: string;
+  title: string;
+  status: string;
+}
+
+function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function SafeIncidentPhoto({
+  src,
+  alt,
+  index,
+}: {
+  src: string;
+  alt: string;
+  index: number;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <div className="w-full h-56 rounded-lg bg-[#F1F5F9] flex items-center justify-center text-xs text-slate-500">
+        Không thể tải ảnh #{index + 1}.
+      </div>
+    );
+  }
+
+  return (
+    <a
+      href={src}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="group relative block rounded-lg bg-[#F1F5F9] overflow-hidden"
+      title="Mở ảnh kích thước gốc ở tab mới"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={alt}
+        onError={() => setFailed(true)}
+        className="w-full max-h-80 object-contain mx-auto"
+      />
+      <span className="inline-flex items-center gap-1 absolute bottom-2 right-2 px-2 py-1 rounded bg-slate-900/75 text-white text-[10px] font-medium opacity-90 group-hover:opacity-100 transition">
+        <span>Ảnh #{index + 1}</span>
+        <ExternalLink className="w-3 h-3 stroke-[1.5]" aria-hidden="true" />
+      </span>
+    </a>
+  );
+}
+
+function IncidentDetailContent() {
+  const params = useParams<{ id: string }>();
+  const incidentId = params?.id;
+
+  const [incident, setIncident] = useState<IncidentRecord | null>(null);
+  const [reporter, setReporter] = useState<ReporterProfile | null>(null);
+  const [logs, setLogs] = useState<IncidentLogEntry[]>([]);
+  const [candidates, setCandidates] = useState<DuplicateCandidate[]>([]);
+  const [linkedOriginal, setLinkedOriginal] = useState<{
+    id: string;
+    code: string;
+    title: string;
+  } | null>(null);
+
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const [subMode, setSubMode] = useState<"NONE" | "REJECT" | "DUPLICATE">("NONE");
+  const [note, setNote] = useState("");
+  const [duplicateId, setDuplicateId] = useState("");
+  const running = useRef(false);
+  const loadSeq = useRef(0);
+
+  const loadDetail = useCallback(async () => {
+    if (!incidentId) return;
+    const seq = ++loadSeq.current;
+    setLoading(true);
+    setLoadFailed(false);
+    try {
+      const { data, error } = await supabaseBrowserClient
+        .from("incident_reports")
+        .select(INCIDENT_SELECT_COLUMNS)
+        .eq("id", incidentId)
+        .maybeSingle();
+
+      if (seq !== loadSeq.current) return;
+      if (error) throw error;
+      if (!data) {
+        setIncident(null);
+        return;
+      }
+
+      const record = data as IncidentRecord;
+      setIncident(record);
+
+      const [profileRes, logRes, candidateRes, origRes] = await Promise.all([
+        supabaseBrowserClient
+          .from("profiles")
+          .select("id, display_name, email, student_id")
+          .eq("id", record.reporter_id)
+          .maybeSingle(),
+        supabaseBrowserClient
+          .from("incident_status_logs")
+          .select("id, from_status, to_status, note, created_at")
+          .eq("incident_id", record.id)
+          .order("created_at", { ascending: false }),
+        record.status === "SUBMITTED"
+          ? supabaseBrowserClient
+              .from("incident_reports")
+              .select("id, code, campus, room_code, title, status")
+              .neq("id", record.id)
+              .neq("status", "DUPLICATE")
+              .order("created_at", { ascending: false })
+              .limit(60)
+          : Promise.resolve({ data: [], error: null }),
+        record.duplicate_of_id
+          ? supabaseBrowserClient
+              .from("incident_reports")
+              .select("id, code, title")
+              .eq("id", record.duplicate_of_id)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+      ]);
+
+      if (seq !== loadSeq.current) return;
+      setReporter((profileRes.data as ReporterProfile | null) ?? null);
+      setLogs((logRes.data as IncidentLogEntry[] | null) ?? []);
+      setCandidates((candidateRes.data as DuplicateCandidate[] | null) ?? []);
+      setLinkedOriginal(
+        (origRes.data as { id: string; code: string; title: string } | null) ??
+          null
+      );
+    } catch {
+      if (seq !== loadSeq.current) return;
+      setLoadFailed(true);
+      setNotice({
+        kind: "error",
+        text: "Không tải được chi tiết sự cố. Vui lòng thử lại.",
+      });
+    } finally {
+      if (seq === loadSeq.current) {
+        setLoading(false);
+      }
+    }
+  }, [incidentId]);
+
+  useEffect(() => {
+    setSubMode("NONE");
+    setNote("");
+    setDuplicateId("");
+    setNotice(null);
+    void loadDetail();
+  }, [loadDetail]);
+
+  const sortedCandidates = useMemo(() => {
+    if (!incident) return candidates;
+    return [...candidates].sort((a, b) => {
+      const aSameRoom =
+        a.campus === incident.campus && a.room_code === incident.room_code ? 1 : 0;
+      const bSameRoom =
+        b.campus === incident.campus && b.room_code === incident.room_code ? 1 : 0;
+      if (aSameRoom !== bSameRoom) return bSameRoom - aSameRoom;
+      const aSameCampus = a.campus === incident.campus ? 1 : 0;
+      const bSameCampus = b.campus === incident.campus ? 1 : 0;
+      return bSameCampus - aSameCampus;
+    });
+  }, [candidates, incident]);
+
+  const imageUrls = useMemo(() => {
+    if (!incident || !Array.isArray(incident.image_paths)) return [];
+    return incident.image_paths
+      .filter((path) => isSafeIncidentImagePath(path))
+      .map(
+        (path) =>
+          supabaseBrowserClient.storage.from("media_uploads").getPublicUrl(path)
+            .data.publicUrl
+      )
+      .filter(Boolean);
+  }, [incident]);
+
+  const resolutionImageUrls = useMemo(() => {
+    if (!incident || !Array.isArray(incident.resolution_image_paths)) return [];
+    return incident.resolution_image_paths
+      .filter((path) => isSafeIncidentImagePath(path))
+      .map(
+        (path) =>
+          supabaseBrowserClient.storage.from("media_uploads").getPublicUrl(path)
+            .data.publicUrl
+      )
+      .filter(Boolean);
+  }, [incident]);
+
+  async function transition(
+    targetStatus: "ACKNOWLEDGED" | "IN_PROGRESS" | "RESOLVED" | "REJECTED" | "DUPLICATE",
+    explicitNote?: string
+  ) {
+    if (!incident || running.current) return;
+    const cleanNote = (explicitNote ?? note).trim();
+
+    if (
+      (targetStatus === "RESOLVED" ||
+        targetStatus === "REJECTED" ||
+        targetStatus === "DUPLICATE") &&
+      !cleanNote
+    ) {
+      setNotice({
+        kind: "error",
+        text: "Vui lòng chọn gợi ý nhanh hoặc nhập ghi chú xử lý.",
+      });
+      return;
+    }
+
+    if (targetStatus === "DUPLICATE" && !duplicateId.trim()) {
+      setNotice({
+        kind: "error",
+        text: "Vui lòng chọn phiếu gốc bị trùng.",
+      });
+      return;
+    }
+
+    running.current = true;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const { error } = await supabaseBrowserClient.rpc(
+        "transition_incident_report",
+        {
+          p_incident_id: incident.id,
+          p_expected_version: incident.row_version,
+          p_target_status: targetStatus,
+          p_note: cleanNote || null,
+          p_duplicate_of_id:
+            targetStatus === "DUPLICATE" ? duplicateId.trim() : null,
+        }
+      );
+
+      if (error) {
+        if (error.message.includes("INCIDENT_CONFLICT")) {
+          await loadDetail();
+        }
+        setNotice({ kind: "error", text: describeIncidentAdminError(error) });
+        return;
+      }
+
+      setSubMode("NONE");
+      setNote("");
+      setDuplicateId("");
+      await loadDetail();
+      setNotice({
+        kind: "success",
+        text: `Đã chuyển trạng thái sang "${getIncidentStatusMeta(targetStatus).label}".`,
+      });
+    } catch {
+      setNotice({
+        kind: "error",
+        text: "Không thể kết nối để cập nhật trạng thái. Vui lòng thử lại.",
+      });
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div
+        role="status"
+        className="bg-white rounded-xl p-12 text-center text-xs text-slate-400 shadow-subtle"
+      >
+        Đang tải chi tiết báo cáo sự cố…
+      </div>
+    );
+  }
+
+  if (!incident) {
+    return (
+      <div className="max-w-2xl mx-auto bg-white rounded-xl p-10 text-center shadow-subtle space-y-3">
+        <Wrench
+          className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto"
+          aria-hidden="true"
+        />
+        <h1 className="text-base font-bold text-slate-900">
+          {loadFailed
+            ? "Không tải được chi tiết sự cố"
+            : "Không tìm thấy báo cáo sự cố"}
+        </h1>
+        <p className="text-xs text-slate-500">
+          {loadFailed
+            ? "Vui lòng kiểm tra kết nối mạng và thử tải lại."
+            : "Phiếu không tồn tại hoặc bạn không có quyền truy cập."}
+        </p>
+        <div className="flex items-center justify-center gap-2 pt-1">
+          {loadFailed && (
+            <button
+              type="button"
+              onClick={() => void loadDetail()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold transition active:scale-[0.98]"
+            >
+              <RefreshCw className="w-3.5 h-3.5 stroke-[1.5]" />
+              <span>Thử lại</span>
+            </button>
+          )}
+          <Link
+            href="/admin/incidents"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-800 text-xs font-semibold transition active:scale-[0.98]"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 stroke-[1.5]" />
+            <span>Về danh sách sự cố</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const sevMeta = getIncidentSeverityMeta(incident.severity);
+  const statusMeta = getIncidentStatusMeta(incident.status);
+  const reporterLabel = reporter
+    ? [reporter.display_name, reporter.student_id]
+        .filter(Boolean)
+        .join(" · ") ||
+      reporter.email ||
+      "Người dùng đã xác thực"
+    : "Người dùng đã xác thực";
+
+  return (
+    <div className="space-y-5">
+      {/* Top Bar */}
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          href="/admin/incidents"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition"
+        >
+          <ArrowLeft className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
+          <span>Quay lại danh sách sự cố</span>
+        </Link>
+
+        <button
+          type="button"
+          onClick={() => void loadDetail()}
+          disabled={busy}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-subtle transition active:scale-[0.98] disabled:opacity-50"
+        >
+          <RefreshCw className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
+          <span>Làm mới</span>
+        </button>
+      </div>
+
+      {/* Feedback Banner */}
+      {notice && (
+        <div
+          role={notice.kind === "error" ? "alert" : "status"}
+          className={`rounded-xl p-3.5 flex items-start gap-2.5 text-xs ${
+            notice.kind === "success"
+              ? "bg-emerald-50 text-emerald-900"
+              : "bg-red-50 text-red-800"
+          }`}
+        >
+          {notice.kind === "success" ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-700 stroke-[1.75] shrink-0 mt-0.5" />
+          ) : (
+            <AlertCircle className="w-4 h-4 text-red-600 stroke-[1.75] shrink-0 mt-0.5" />
+          )}
+          <span className="leading-relaxed flex-1">{notice.text}</span>
+        </div>
+      )}
+
+      {/* Main 2-Column Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Column: Details & Inline Photos (7 cols) */}
+        <div className="lg:col-span-7 space-y-5">
+          {/* Core Report Card */}
+          <section
+            aria-label="Thông tin sự cố"
+            className="bg-white rounded-xl p-5 sm:p-6 shadow-subtle space-y-4"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2.5 py-1 rounded bg-[#F1F5F9] text-slate-800 text-xs font-bold tabular-nums">
+                {incident.code}
+              </span>
+              <span
+                className={`px-2.5 py-1 rounded text-xs font-semibold ${sevMeta.badgeClass}`}
+              >
+                Mức độ: {sevMeta.label}
+              </span>
+              <span
+                className={`px-2.5 py-1 rounded text-xs font-semibold ${statusMeta.badgeClass}`}
+              >
+                {statusMeta.label}
+              </span>
+              <span className="px-2.5 py-1 rounded bg-[#F8FAFC] text-slate-600 text-xs font-medium">
+                {getIncidentCategoryLabel(incident.category)}
+              </span>
+            </div>
+
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-snug break-words">
+              {incident.title}
+            </h1>
+
+            <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#F8FAFC] rounded-lg p-3.5 text-xs">
+              <div>
+                <dt className="text-slate-400 font-medium">Vị trí</dt>
+                <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">
+                  {incident.campus} · Phòng {incident.room_code}
+                </dd>
+                {incident.location_detail && (
+                  <dd className="text-[11px] text-slate-500 mt-0.5 break-words">
+                    {incident.location_detail}
+                  </dd>
+                )}
+              </div>
+
+              <div>
+                <dt className="text-slate-400 font-medium">Người báo cáo</dt>
+                <dd className="mt-0.5 font-semibold text-slate-900 break-words">
+                  {reporterLabel}
+                </dd>
+                {reporter?.email && reporter.display_name && (
+                  <dd className="text-[11px] text-slate-500 break-all">
+                    {reporter.email}
+                  </dd>
+                )}
+                {incident.is_anonymous_public && (
+                  <dd className="text-[10px] text-slate-400 mt-0.5">
+                    Ẩn danh trên bảng tin công khai
+                  </dd>
+                )}
+              </div>
+
+              <div>
+                <dt className="text-slate-400 font-medium">Thời gian gửi</dt>
+                <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">
+                  {formatDateTime(incident.created_at)}
+                </dd>
+                {incident.resolved_at && (
+                  <dd className="text-[11px] text-emerald-700 tabular-nums mt-0.5">
+                    Xong: {formatDateTime(incident.resolved_at)}
+                  </dd>
+                )}
+              </div>
+            </dl>
+
+            <div className="space-y-1.5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Mô tả chi tiết
+              </h2>
+              <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed break-words">
+                {incident.description}
+              </p>
+            </div>
+
+            {incident.resolution_note && (
+              <div className="rounded-lg bg-emerald-50 p-3.5 text-xs text-emerald-900 space-y-1">
+                <div className="font-semibold">Kết quả khắc phục</div>
+                <p className="whitespace-pre-wrap leading-relaxed break-words">
+                  {incident.resolution_note}
+                </p>
+              </div>
+            )}
+
+            {incident.rejection_reason && (
+              <div className="rounded-lg bg-red-50 p-3.5 text-xs text-red-900 space-y-1">
+                <div className="font-semibold">
+                  {incident.status === "DUPLICATE"
+                    ? "Ghi chú gộp trùng"
+                    : "Lý do từ chối"}
+                </div>
+                <p className="whitespace-pre-wrap leading-relaxed break-words">
+                  {incident.rejection_reason}
+                </p>
+                {linkedOriginal && (
+                  <Link
+                    href={`/admin/incidents/${linkedOriginal.id}`}
+                    className="inline-flex items-center gap-1 font-semibold underline pt-1"
+                  >
+                    <span>
+                      Xem phiếu gốc {linkedOriginal.code}: {linkedOriginal.title}
+                    </span>
+                  </Link>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* Inline Photos Card — rendered directly on the page */}
+          <section
+            aria-label="Ảnh hiện trạng"
+            className="bg-white rounded-xl p-5 sm:p-6 shadow-subtle space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-slate-900">
+                Ảnh hiện trạng ({imageUrls.length})
+              </h2>
+              {imageUrls.length > 0 && (
+                <span className="text-[11px] text-slate-400">
+                  Nhấn vào ảnh để phóng to toàn màn hình
+                </span>
+              )}
+            </div>
+
+            {imageUrls.length === 0 ? (
+              <div className="rounded-lg bg-[#F8FAFC] p-6 text-center text-xs text-slate-400">
+                Người gửi không đính kèm ảnh hiện trạng.
+              </div>
+            ) : (
+              <div
+                className={`grid gap-3 ${
+                  imageUrls.length > 1 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"
+                }`}
+              >
+                {imageUrls.map((url, idx) => (
+                  <SafeIncidentPhoto
+                    key={url}
+                    src={url}
+                    alt={`Ảnh hiện trạng ${incident.code} #${idx + 1}`}
+                    index={idx}
+                  />
+                ))}
+              </div>
+            )}
+
+            {resolutionImageUrls.length > 0 && (
+              <div className="pt-3 space-y-2">
+                <h3 className="text-xs font-semibold text-slate-700">
+                  Ảnh nghiệm thu ({resolutionImageUrls.length})
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {resolutionImageUrls.map((url, idx) => (
+                    <SafeIncidentPhoto
+                      key={url}
+                      src={url}
+                      alt={`Ảnh nghiệm thu ${incident.code} #${idx + 1}`}
+                      index={idx}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Right Column: Minimum-Click Operations & History (5 cols) */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* Fast Action Card */}
+          <section
+            aria-label="Xử lý sự cố"
+            className="bg-white rounded-xl p-5 sm:p-6 shadow-subtle space-y-4"
+          >
+            <h2 className="text-sm font-bold text-slate-900">Thao tác xử lý</h2>
+
+            {/* Case 1: SUBMITTED -> 1-click Acknowledge, or inline Reject / Duplicate */}
+            {incident.status === "SUBMITTED" && (
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void transition("ACKNOWLEDGED")}
+                  className="w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+                >
+                  {busy ? "Đang cập nhật…" : "Tiếp nhận xử lý ngay"}
+                </button>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setSubMode(subMode === "REJECT" ? "NONE" : "REJECT");
+                      setNote("");
+                      setNotice(null);
+                    }}
+                    className={`rounded-lg px-3 py-2 text-xs font-semibold transition active:scale-[0.98] ${
+                      subMode === "REJECT"
+                        ? "bg-red-700 text-white"
+                        : "bg-red-50 hover:bg-red-100 text-red-700"
+                    }`}
+                  >
+                    Từ chối phiếu
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setSubMode(subMode === "DUPLICATE" ? "NONE" : "DUPLICATE");
+                      setNote("");
+                      setDuplicateId("");
+                      setNotice(null);
+                    }}
+                    className={`rounded-lg px-3 py-2 text-xs font-semibold transition active:scale-[0.98] ${
+                      subMode === "DUPLICATE"
+                        ? "bg-slate-800 text-white"
+                        : "bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700"
+                    }`}
+                  >
+                    Gộp phiếu trùng
+                  </button>
+                </div>
+
+                {subMode === "REJECT" && (
+                  <div className="rounded-lg bg-[#F8FAFC] p-3.5 space-y-3">
+                    <div className="space-y-1.5">
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        Chọn nhanh lý do từ chối:
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {INCIDENT_REJECTION_PRESETS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setNote(preset)}
+                            className={`text-left px-2.5 py-1 rounded-lg text-[11px] font-medium transition active:scale-[0.98] ${
+                              note === preset
+                                ? "bg-slate-900 text-white"
+                                : "bg-white text-slate-700 hover:bg-[#F1F5F9] shadow-subtle"
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <textarea
+                      aria-label="Lý do từ chối"
+                      rows={2}
+                      maxLength={1000}
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="Hoặc nhập lý do cụ thể..."
+                      className="w-full rounded-lg bg-white p-2.5 text-xs text-slate-900 shadow-subtle focus:outline-none focus:ring-1 focus:ring-slate-900"
+                    />
+
+                    <button
+                      type="button"
+                      disabled={busy || !note.trim()}
+                      onClick={() => void transition("REJECTED")}
+                      className="w-full rounded-lg bg-red-700 hover:bg-red-800 px-3 py-2 text-xs font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+                    >
+                      {busy ? "Đang gửi…" : "Xác nhận từ chối"}
+                    </button>
+                  </div>
+                )}
+
+                {subMode === "DUPLICATE" && (
+                  <div className="rounded-lg bg-[#F8FAFC] p-3.5 space-y-3">
+                    <label className="block text-xs font-medium text-slate-700">
+                      Chọn phiếu gốc đang mở (ưu tiên cùng phòng):
+                      <select
+                        value={duplicateId}
+                        onChange={(e) => {
+                          const pickedId = e.target.value;
+                          setDuplicateId(pickedId);
+                          const match = sortedCandidates.find(
+                            (c) => c.id === pickedId
+                          );
+                          if (match && (!note.trim() || note.startsWith("Gộp trùng với phiếu "))) {
+                            setNote(`Gộp trùng với phiếu ${match.code}.`);
+                          }
+                        }}
+                        className="mt-1.5 w-full rounded-lg bg-white px-3 py-2 text-xs text-slate-900 shadow-subtle focus:outline-none focus:ring-1 focus:ring-slate-900"
+                      >
+                        <option value="">-- Chọn phiếu gốc --</option>
+                        {sortedCandidates.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.code} · {c.campus} · {c.room_code} — {c.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <input
+                      type="text"
+                      aria-label="Ghi chú gộp trùng"
+                      maxLength={1000}
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="Ghi chú gộp trùng..."
+                      className="w-full rounded-lg bg-white px-3 py-2 text-xs text-slate-900 shadow-subtle focus:outline-none focus:ring-1 focus:ring-slate-900"
+                    />
+
+                    <button
+                      type="button"
+                      disabled={busy || !duplicateId || !note.trim()}
+                      onClick={() => void transition("DUPLICATE")}
+                      className="w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-xs font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+                    >
+                      {busy ? "Đang gộp…" : "Xác nhận gộp trùng"}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Case 2: ACKNOWLEDGED or REOPENED -> 1-click Start Processing */}
+            {(incident.status === "ACKNOWLEDGED" ||
+              incident.status === "REOPENED") && (
+              <div className="space-y-2.5">
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Phiếu đã được tiếp nhận. Nhấn nút dưới đây ngay khi bắt đầu kiểm tra / sửa chữa tại hiện trường.
+                </p>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void transition("IN_PROGRESS")}
+                  className="w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+                >
+                  {busy ? "Đang cập nhật…" : "Bắt đầu xử lý"}
+                </button>
+              </div>
+            )}
+
+            {/* Case 3: IN_PROGRESS -> Pre-opened Resolution with 1-click presets */}
+            {incident.status === "IN_PROGRESS" && (
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <span className="text-xs font-medium text-slate-600">
+                    Chọn nhanh kết quả khắc phục:
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {INCIDENT_RESOLUTION_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setNote(preset)}
+                        className={`text-left px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition active:scale-[0.98] ${
+                          note === preset
+                            ? "bg-slate-900 text-white"
+                            : "bg-[#F1F5F9] text-slate-700 hover:bg-[#E2E8F0]"
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <textarea
+                  aria-label="Ghi chú khắc phục"
+                  rows={3}
+                  maxLength={1000}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Nhập kết quả xử lý để thông báo cho người gửi..."
+                  className="w-full rounded-lg bg-[#F1F5F9] p-3 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
+                />
+
+                <button
+                  type="button"
+                  disabled={busy || !note.trim()}
+                  onClick={() => void transition("RESOLVED")}
+                  className="w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+                >
+                  {busy ? "Đang hoàn tất…" : "Hoàn tất khắc phục"}
+                </button>
+              </div>
+            )}
+
+            {/* Case 4: Terminal or awaiting reporter close */}
+            {!["SUBMITTED", "ACKNOWLEDGED", "REOPENED", "IN_PROGRESS"].includes(
+              incident.status
+            ) && (
+              <p className="text-xs text-slate-500 bg-[#F8FAFC] rounded-lg p-3.5 leading-relaxed">
+                {incident.status === "RESOLVED"
+                  ? "Sự cố đã được đánh dấu khắc phục và gửi thông báo cho người báo cáo xác nhận đóng phiếu."
+                  : `Phiếu đang ở trạng thái "${statusMeta.label}", không cần thêm thao tác từ quản trị viên.`}
+              </p>
+            )}
+          </section>
+
+          {/* Timeline History Card */}
+          <section
+            aria-label="Lịch sử xử lý"
+            className="bg-white rounded-xl p-5 sm:p-6 shadow-subtle space-y-3"
+          >
+            <h2 className="text-sm font-bold text-slate-900">Lịch sử trạng thái</h2>
+
+            {logs.length === 0 ? (
+              <p className="text-xs text-slate-400">Chưa có lịch sử ghi nhận.</p>
+            ) : (
+              <ul className="space-y-2.5">
+                {logs.map((entry) => {
+                  const toMeta = getIncidentStatusMeta(entry.to_status);
+                  return (
+                    <li
+                      key={entry.id}
+                      className="rounded-lg bg-[#F8FAFC] p-3 text-xs space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-semibold ${toMeta.badgeClass}`}
+                        >
+                          {toMeta.label}
+                        </span>
+                        <time
+                          dateTime={entry.created_at}
+                          className="text-[11px] text-slate-400 tabular-nums"
+                        >
+                          {formatDateTime(entry.created_at)}
+                        </time>
+                      </div>
+                      {entry.note && (
+                        <p className="text-slate-600 whitespace-pre-wrap break-words pt-0.5">
+                          {entry.note}
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function AdminIncidentDetailPage() {
+  return (
+    <AdminLayout>
+      <IncidentDetailContent />
+    </AdminLayout>
+  );
+}
