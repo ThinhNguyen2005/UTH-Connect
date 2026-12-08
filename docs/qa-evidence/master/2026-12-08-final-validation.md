@@ -1,18 +1,18 @@
 # UTH-Connect — Final validation / push checkpoint
 
 Ngày 08/12/2026 (Asia/Bangkok). Đây là báo cáo để review code và bằng chứng, **không phải READY TO MERGE hoặc nghiệm thu Done**.
-Baseline `origin/main`: `f21d61a939d33275b3c8767a58a64157c8b41b22`.
+Baseline đầu phiên: `f21d61a939d33275b3c8767a58a64157c8b41b22`. Main mới nhất được xác minh: `85768615f251b6f469368c75cbcfd9b863522eb1` (merge PR #129 trong lúc validation chạy). KAN-190 đã đồng bộ main mới; các kết quả Android vẫn áp dụng vì main mới chỉ thay đổi Web.
 
 ## Push và PR
 
 | Task | Branch | Local SHA | Remote SHA | Tests | Push | PR / review | CI | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|
 | KAN-183 | feature/reels-youtube-shorts | 2b68afe5f418b04d1e51cd1c4a298fdc45c3a825 | 2b68afe5f418b04d1e51cd1c4a298fdc45c3a825 | Android gates PASS tái dùng output; SQL fixture 22 nhóm PASS | PASS exit 0 | #105 CLOSED, chưa merge; giữ đóng theo người dùng | NOT RUN trên 2b68afe5 | W06, ảnh/playback, app E2E và full migration |
-| KAN-190 | feature/kan190-web-ssr-type-audit | 691d41145af3a8639900df475b907a3baf97edbf | 691d41145af3a8639900df475b907a3baf97edbf | tsc/lint/build + 107 test PASS | PASS | #130 Draft, clean | 3 workflow SUCCESS | Shared SQL history, live RLS/browser; phối hợp PR #129 |
-| KAN-201 | feature/kan201-web-qa-anhph | 7a9da6883ad8034711695832a2d46f2216ad3993 | 7a9da6883ad8034711695832a2d46f2216ad3993 | tsc/lint/build + 74 test PASS | PASS | #131 Draft, clean | 3 workflow SUCCESS | Bốn role trên browser/backend QA |
-| KAN-95 | feature/kan95-campus-exact-addresses | 7ef07dd8240e18f2b56a4de088e0ec6a36c2feec | 7ef07dd8240e18f2b56a4de088e0ec6a36c2feec | Detekt/Spotless, 636 test, Debug/Release PASS | PASS exit 0 | #133 Draft, clean | 3 workflow SUCCESS | Maps/Dialer và xác nhận cách ghi địa chỉ |
-| KAN-102 | feature/kan102-analytics-audit | c0523bf36d2ad9cc5b1be938486c896249615a5a | c0523bf36d2ad9cc5b1be938486c896249615a5a | Detekt/Spotless, 636 test, Debug/Release và 5 CI validator tests PASS | PASS exit 0 | #134 Draft | PENDING | Console/device, signed CI Release và đối chiếu yêu cầu cũ |
-| KAN-116 | feature/kan116-master-qa-report | 0aadda55 (checkpoint đầu) | 0aadda55 (đã xác minh push) | Markdown/DOCX PASS | PASS exit 0 | #132 Draft; bản cập nhật là commit chứa báo cáo này | 3 workflow SUCCESS trên 0aadda55; commit sau cần CI mới | QA thủ công / Leader nghiệm thu |
+| KAN-190 | feature/kan190-web-ssr-type-audit | ea7f71105fe5460ac56bb1df4b6ee7742298ad00 | ea7f71105fe5460ac56bb1df4b6ee7742298ad00 | 113 tests, tsc/lint/build PASS; 0 any / 82 files | PASS exit 0 | #130 Open, mergeable, chưa review | PENDING trên SHA mới | Full SQL/history và live RLS/browser |
+| KAN-201 | feature/kan201-web-qa-anhph | 7a9da6883ad8034711695832a2d46f2216ad3993 | 7a9da6883ad8034711695832a2d46f2216ad3993 | tsc/lint/build + 74 test PASS | PASS | #131 Open, mergeable | 3 workflow SUCCESS | Bốn role trên browser/backend QA |
+| KAN-95 | feature/kan95-campus-exact-addresses | 7ef07dd8240e18f2b56a4de088e0ec6a36c2feec | 7ef07dd8240e18f2b56a4de088e0ec6a36c2feec | Detekt/Spotless, 636 test, Debug/Release PASS | PASS exit 0 | #133 Open, mergeable | 3 workflow SUCCESS | Maps/Dialer và xác nhận cách ghi địa chỉ |
+| KAN-102 | feature/kan102-analytics-audit | c0523bf36d2ad9cc5b1be938486c896249615a5a | c0523bf36d2ad9cc5b1be938486c896249615a5a | Detekt/Spotless, 636 test, Debug/Release và 5 CI validator tests PASS | PASS exit 0 | #134 Open, mergeable | 3 workflow SUCCESS | Console/device, signed CI Release và đối chiếu yêu cầu cũ |
+| KAN-116 | feature/kan116-master-qa-report | 34171bb3 (checkpoint trước cập nhật này) | 34171bb3 (đã xác minh push) | Markdown/DOCX PASS | PASS exit 0 | #132 Open; bản cập nhật là commit chứa báo cáo này | 3 workflow SUCCESS trên 34171bb3; commit sau cần CI mới | QA thủ công / Leader nghiệm thu |
 | KAN-195 | Không tạo branch mới | N/A | N/A | BLOCKED | N/A | Jira chưa đổi | N/A | Đọc template và publish QA được cấp quyền |
 | KAN-196 | Không tạo branch mới | N/A | N/A | BLOCKED | N/A | Jira chưa đổi | N/A | Release thật, thiết bị, UID/role và kill-switch |
 
@@ -26,7 +26,7 @@ Báo cáo hiện tại bổ sung kết quả Android sau checkpoint 0aadda55; SH
 
 **Phân biệt PR #105 và branch:** lệnh `git push origin feature/reels-youtube-shorts` đã thành công. GitHub branch bằng local `2b68afe5`; PR đã đóng vẫn giữ head snapshot `6fdfa8d4`. Không tuyên bố PR head đã đổi. Mô tả PR đã cập nhật SHA mới và 9 findings; không reopen, tạo PR thay thế, force push hoặc merge. Các run xanh cũ trên `6fdfa8d4` không chứng minh CI cho `2b68afe5`.
 
-CI KAN-190: [Android](https://github.com/ThinhNguyen2005/UTH-Connect/actions/runs/47849344062), [release workflow](https://github.com/ThinhNguyen2005/UTH-Connect/actions/runs/47849344228), [static](https://github.com/ThinhNguyen2005/UTH-Connect/actions/runs/47849344094).
+CI KAN-190 lịch sử trên 691d4114 (không thay thế CI ea7f7110): [Android](https://github.com/ThinhNguyen2005/UTH-Connect/actions/runs/47849344062), [release workflow](https://github.com/ThinhNguyen2005/UTH-Connect/actions/runs/47849344228), [static](https://github.com/ThinhNguyen2005/UTH-Connect/actions/runs/47849344094).
 CI KAN-201: [Android](https://github.com/ThinhNguyen2005/UTH-Connect/actions/runs/47963494408), [release workflow](https://github.com/ThinhNguyen2005/UTH-Connect/actions/runs/47963494032), [static](https://github.com/ThinhNguyen2005/UTH-Connect/actions/runs/47963494175).
 “Android release APK” chạy trên PR là PR validation, không phải bằng chứng signed production APK.
 
@@ -93,7 +93,7 @@ Xem [báo cáo KAN-116](../kan116/KAN-116-App-Web-QA-2026-12-07.md) và DOCX cù
 | Cao | Full migration chưa PASS; bốn nhóm timestamp trùng lịch sử: 20261107000000 x2, 20261108000000 x2, 20261114000000 x3, 20261117000000 x2 | DB owner cung cấp history QA; không tự rename các file đã áp dụng. Fixture Reels không thay thế full chain. |
 | Cao | Firebase runtime KAN-102/195/196 chưa nghiệm thu | Cấp quyền QA/read template; dùng thiết bị và APK Release thật. Không bật kill-switch production. |
 | Trung bình | Reels W06 + app playback/E2E còn thiếu; PR đóng | Giữ PR đóng; thu video dọc hợp lệ và ảnh/audio trước khi xin nghiệm thu theo quyết định tiếp theo của owner. |
-| Trung bình | PR #129 chồng phạm vi admin books/moderation/reports/users với KAN-190; head đã đổi d76bf46c ngày 08/12 | Đối chiếu lại bản mới khi tích hợp; không ghi đè branch người khác. |
+| Trung bình | Main đã merge PR #129; xung đột KAN-190 ở admin books/users đã giải quyết và test lại | Giữ mobile cards/filters/focus trap/custom campus; live browser vẫn NOT RUN. |
 | Trung bình | KAN-95 AC ghi địa giới cũ, website hiện tại dùng phường mới | Giữ chuỗi Jira được giao; owner quyết định thay yêu cầu nếu muốn dùng địa giới mới. |
 | Nhẹ | Cảnh báo deprecated/unused và JVM Metaspace trong Android build | Ghi nhận theo output, không coi warning là test failure; không sửa lan sang task khác. |
 
@@ -119,3 +119,15 @@ Current main dùng GOOGLE_SERVICES_JSON dưới dạng JSON trực tiếp (khôn
 Release APK KAN-102 local unsigned: SHA-256 66a66da332f68ef4fba9172d61725311c7b795182838eebe993c4a0452f8bdfc. Không dùng hash này như bằng chứng APK signed do trusted CI phát hành.
 
 Bằng chứng chi tiết: [KAN-95](https://github.com/ThinhNguyen2005/UTH-Connect/blob/7ef07dd8240e18f2b56a4de088e0ec6a36c2feec/docs/qa-evidence/kan95/2026-12-08-campus-validation.md), [KAN-102](https://github.com/ThinhNguyen2005/UTH-Connect/blob/c0523bf36d2ad9cc5b1be938486c896249615a5a/docs/qa-evidence/kan102/2026-12-08-release-guard.md). Không có nguồn secret/keystore trong các tài liệu.
+
+## Cập nhật sau khi main thay đổi trong phiên
+
+Main 85768615 đã merge PR #129 sau các build Android. Sao lưu branch và tag backup/kan190-sync-main-20261208 tại 691d4114, merge main vào KAN-190 và giải quyết hai file admin/books/page.tsx, admin/users/page.tsx. Giữ type checks của KAN-190 cùng mobile cards, filter widths, role filters, button types, drawer focus trap và custom event campus của main. Không sửa nhánh contributor khác, không force push.
+
+Commit merge ea7f7110 đã push thường và xác minh local = remote. Kiểm thử mới ngày 08/12: 113 tests PASS, 0 fail/skip; tsc/lint/build PASS, 32 trang, bốn route SSR vẫn dynamic; AST: 82 file, 0 explicit any. Admin Reports hiện 274 dòng sau khi nhận responsive classes từ main. Nguồn: [main-sync evidence](https://github.com/ThinhNguyen2005/UTH-Connect/blob/ea7f71105fe5460ac56bb1df4b6ee7742298ad00/docs/qa-evidence/kan190/2026-12-08-main-sync.md).
+
+Integration local mới 75bc80bc52a24e9ead7ebfc3339452b3c3c030b8, branch integration/kan190-kan201-validation-20261208: KAN-190 mới + code KAN-201, 114 tests PASS, tsc/lint/build PASS (32 trang). Code Web của be88234a và 7a9da688 giống nhau; commit sau chỉ thêm evidence. Không push integration hoặc merge main. Node 26.14.0 mới tải từ nodejs.org, kiểm SHA-256 chính thức, đúng engines 26.x.
+
+GitHub snapshot sau lần tiếp tục: #105 CLOSED/unmerged, #130–#134 OPEN, draft=false, mergeable=true và chưa có review submission. Agent không chuyển chúng sang ready hoặc merge; mô tả vẫn ghi nghiệm thu thiếu. Trạng thái Draft ở các checkpoint trước là lịch sử. CI ea7f7110: Static SUCCESS, Android/release workflow PENDING tại thời điểm ghi; không lấy CI 691d4114 thay thế. KAN-102 c0523bf3 và báo cáo checkpoint 34171bb3 đều đã xanh cả ba workflow.
+
+Một lần đọc GitHub bị automatic approval review chặn do credits; sau yêu cầu tiếp tục, GitHub connector đã đọc và cập nhật mô tả thành công. Không coi lệnh bị chặn trước đó là đã chạy.
