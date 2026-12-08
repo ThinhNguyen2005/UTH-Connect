@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.UthBrandMark
 import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -76,22 +77,7 @@ fun HomeScreen(
             )
         }
 
-        when {
-            uiState.isLoading &&
-                uiState.announcements.isEmpty() &&
-                uiState.banners.isEmpty() -> item(key = HomeKey.Loading) {
-                HomeLoading()
-            }
-
-            uiState.failure != null -> item(key = HomeKey.Error) {
-                HomeError(onRetry = { onAction(HomeAction.Retry) })
-            }
-
-            else -> homeFeed(
-                state = uiState,
-                onAction = onAction,
-            )
-        }
+        homeFeed(state = uiState, onAction = onAction)
     }
 }
 
@@ -99,100 +85,102 @@ internal fun LazyListScope.homeFeed(
     state: HomeUiState,
     onAction: (HomeAction) -> Unit,
 ) {
-    item(key = HomeKey.Highlights) {
-        HomeHighlightsSection(
-            banners = state.banners,
-            onOpen = { onAction(HomeAction.OpenAnnouncement(it.id)) },
+    homeAnnouncements(state = state, onAction = onAction)
+
+    item(key = HomeKey.Events) {
+        HomeEventsSection(
+            events = state.visibleEvents,
+            registeredIds = state.registeredEventIds,
+            selectedCampus = state.selectedCampus,
+            onSelectCampus = { onAction(HomeAction.SelectCampus(it)) },
+            onOpenEvent = { onAction(HomeAction.OpenEvent(it)) },
+            onOpenAllEvents = { onAction(HomeAction.OpenAllEvents) },
+            modifier = Modifier.padding(top = UthDimens.Spacing.Xl),
         )
     }
 
-    if (state.selectedCategory == null || state.selectedCategory == AnnouncementCategory.YOUTH_UNION) {
-        item(key = HomeKey.Events) {
-            HomeEventsSection(
-                events = state.visibleEvents,
-                registeredIds = state.registeredEventIds,
-                selectedCampus = state.selectedCampus,
-                onSelectCampus = { onAction(HomeAction.SelectCampus(it)) },
-                onOpenEvent = { onAction(HomeAction.OpenEvent(it)) },
-                onOpenAllEvents = { onAction(HomeAction.OpenAllEvents) },
-                modifier = Modifier.padding(top = UthDimens.Spacing.Xl),
-            )
-        }
+    item(key = HomeKey.Community) {
+        HomeCommunitySections(
+            uiState = state,
+            onAction = onAction,
+            modifier = Modifier.padding(top = UthDimens.Spacing.Xl),
+        )
     }
-
-    if (state.selectedCategory == null) {
-        item(key = HomeKey.Community) {
-            HomeCommunitySections(
-                uiState = state,
-                onAction = onAction,
-                modifier = Modifier.padding(top = UthDimens.Spacing.Xl),
-            )
-        }
-    }
-
-    homeAnnouncements(state = state, onAction = onAction)
 }
 
 internal fun LazyListScope.homeAnnouncements(
     state: HomeUiState,
     onAction: (HomeAction) -> Unit,
 ) {
+    val inset = Modifier.padding(horizontal = UthDimens.Spacing.Xl)
     item(key = HomeKey.FeedHeader) {
         HomeFeedHeader(
             unreadCount = state.unreadCount,
-            onOpenFilter = { onAction(HomeAction.OpenFilter) },
-            modifier = Modifier.padding(
-                start = UthDimens.Spacing.Xl,
-                end = UthDimens.Spacing.Xl,
-                top = UthDimens.Spacing.Xl,
-            ),
+            onOpenArchive = { onAction(HomeAction.OpenArchive) },
+            modifier = inset.padding(top = UthDimens.Spacing.Xl),
         )
     }
-
     item(key = HomeKey.Categories) {
         HomeCategoryChips(
-            counts = state.categoryCounts,
-            total = state.announcements.size,
             selected = state.selectedCategory,
             onSelect = { onAction(HomeAction.SelectCategory(it)) },
-            modifier = Modifier.padding(
-                start = UthDimens.Spacing.Xl,
-                end = UthDimens.Spacing.Xl,
-                top = UthDimens.Spacing.Sm,
-                bottom = UthDimens.Spacing.Md,
-            ),
+            modifier = inset.padding(top = UthDimens.Spacing.Sm, bottom = UthDimens.Spacing.Md),
         )
     }
 
-    if (state.visibleAnnouncements.isEmpty()) {
-        item(key = HomeKey.Empty) {
-            HomeEmpty(
-                modifier = Modifier.padding(horizontal = UthDimens.Spacing.Xl),
+    if (state.failure != null) {
+        item(key = HomeKey.Error) {
+            HomeError(
+                onRetry = { onAction(HomeAction.Retry) },
+                modifier = inset.padding(bottom = UthDimens.Spacing.Sm),
             )
         }
-    } else {
-        item(key = HomeKey.FeedList) {
-            AnnouncementList(
-                announcements = state.visibleAnnouncements,
+    }
+    homeAnnouncementPreview(state, onAction, inset)
+}
+
+private fun LazyListScope.homeAnnouncementPreview(
+    state: HomeUiState,
+    onAction: (HomeAction) -> Unit,
+    inset: Modifier,
+) {
+    val banners = state.visibleBanners
+    if (banners.isNotEmpty()) {
+        item(key = HomeKey.Highlights) {
+            HomeHighlightsSection(
+                banners = banners,
                 onOpen = { onAction(HomeAction.OpenAnnouncement(it.id)) },
-                modifier = Modifier.padding(horizontal = UthDimens.Spacing.Xl),
+                modifier = Modifier.padding(bottom = UthDimens.Spacing.Md),
             )
         }
     }
+    val bannerIds = banners.mapTo(mutableSetOf()) { it.id }
+    val latest = state.visibleAnnouncements.asSequence()
+        .filterNot { it.id in bannerIds }
+        .take(HOME_PREVIEW_SIZE)
+        .toList()
+    when {
+        latest.isNotEmpty() -> item(key = HomeKey.FeedList) {
+            AnnouncementList(
+                announcements = latest,
+                onOpen = { onAction(HomeAction.OpenAnnouncement(it.id)) },
+                modifier = inset,
+            )
+        }
 
-    item(key = HomeKey.Footer) {
-        HomeFooter(
-            total = state.visibleAnnouncements.size,
-            onOpenArchive = { onAction(HomeAction.OpenArchive) },
-            modifier = Modifier.padding(
-                start = UthDimens.Spacing.Xl,
-                end = UthDimens.Spacing.Xl,
-                top = UthDimens.Spacing.Md,
-                bottom = UthDimens.Spacing.Xl,
-            ),
-        )
+        banners.isEmpty() && state.isLoading -> item(key = HomeKey.Loading) { HomeLoading(modifier = inset) }
+
+        banners.isEmpty() && state.failure == null -> item(key = HomeKey.Empty) {
+            HomeEmpty(
+                filtered = state.selectedCategory != null,
+                onClearFilter = { onAction(HomeAction.SelectCategory(null)) },
+                modifier = inset,
+            )
+        }
     }
 }
+
+private const val HOME_PREVIEW_SIZE = 3
 
 /**
  * Khối nhận diện + lời chào trên nền `primary`, viền dưới không kẻ vì nền đậm tự tách
@@ -235,7 +223,7 @@ internal fun HomeHeader(
             ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            HomeBrandMark()
+            UthBrandMark()
             Spacer(Modifier.width(UthDimens.Spacing.Md))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -273,29 +261,7 @@ internal fun HomeHeader(
     }
 }
 
-/** Ô vuông trắng mang chữ tắt trường — dấu nhận diện, không phải nút bấm được. */
-@Composable
-internal fun HomeBrandMark(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .size(UthDimens.Size.Avatar)
-            .clip(MaterialTheme.shapes.small)
-            .background(MaterialTheme.colorScheme.onPrimary),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.home_logo_abbr),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-        )
-    }
-}
-
-/**
- * Chuông thông báo: vùng chạm [UthDimens.Size.MinTouchTarget], hình nhìn thấy
- * [UthDimens.Size.Avatar]. Chấm Gold chỉ là nền (`docs/Design-system.md` mục 1.4) và luôn
- * đi kèm số chưa đọc trong `contentDescription` — trạng thái không truyền tải chỉ bằng màu.
- */
+/** The bell keeps a full touch target and exposes its unread count to TalkBack. */
 @Composable
 internal fun HomeNotificationButton(
     unreadCount: Int,
@@ -314,15 +280,7 @@ internal fun HomeNotificationButton(
         modifier = modifier.size(UthDimens.Size.MinTouchTarget),
     ) {
         Box(
-            modifier = Modifier
-                .size(UthDimens.Size.Avatar)
-                .clip(MaterialTheme.shapes.small)
-                .background(colors.onPrimary.copy(alpha = UthDimens.Opacity.HeaderActionFill))
-                .border(
-                    width = UthDimens.Size.Stroke,
-                    color = colors.onPrimary.copy(alpha = UthDimens.Opacity.HeaderActionBorder),
-                    shape = MaterialTheme.shapes.small,
-                ),
+            modifier = Modifier.size(UthDimens.Size.Avatar),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -366,7 +324,6 @@ internal object HomeKey {
     const val Categories = "home_categories"
     const val FeedList = "home_feed_list"
     const val Empty = "home_empty"
-    const val Footer = "home_footer"
     const val Loading = "home_loading"
     const val Error = "home_error"
 }

@@ -42,7 +42,7 @@ Code và tài liệu này lệch nhau → **sửa code trước, chỉ sửa tà
 | Application | `<TênApp>Application` mở đầu bằng tên app | `UTHConnectApplication` |
 | Component design system | mở đầu `Uth` | `UthCard`, `UthStatusBadge`, `UthPreview` |
 | Token | `UthDimens.<Nhóm>.<Tên>`, `UthTheme.extendedColors.<tên>` | `UthDimens.Size.IconBadge` |
-| Màu | `Uth<Tên>` + hậu tố `Light`/`Dark`/`Container`/`OnContainer` | `UthNavyContainerLight`, `SuccessOnContainerDark` |
+| Màu | `Uth<Tên>` + hậu tố `Light`/`Dark`/`Container`/`OnContainer` | `UthTealContainerLight`, `SuccessOnContainerDark` *(giữ alias `UthNavy*` trong thời gian chuyển tiếp)* |
 | Hàm public | verb-first, không `get` vô nghĩa | `collectTicket()`, không `getCollectTicket()` |
 | Composable | PascalCase, **danh từ / tính từ**, không thêm hậu tố `View`/`Screen` | `UthModuleRow`, `UtilitiesScreen` |
 | Tham số Composable | `modifier: Modifier = Modifier` đặt **ngay sau tham số bắt buộc, trước mọi tham số tuỳ chọn** (chuẩn API Compose) | `UtilitiesScreen(uiState, onAction, modifier)` · `UthEmptyState(title, body, modifier, icon, …)` |
@@ -238,7 +238,7 @@ Chuẩn viết test:
 
 - Comment giải thích **vì sao**, không giải thích **cái gì**. Code tự mô tả được thì xoá comment.
 - KDoc bắt buộc cho: mọi public API trong `core/`, mọi file tầng trong `presentation/<module>/`, quy tắc tương phản/elevation trong token.
-- Tỷ lệ: code mới phải có comment đặc tả ở các điểm dễ hiểu sai (bo màu Gold, saveState của tab, `popUpTo`) — tài liệu `docs/Design.md`/`docs/Design-system.md` là chỗ dẫn nguồn, ghi `Xem docs/Design-system.md mục 1.4`.
+- Tỷ lệ: code mới phải có comment đặc tả ở các điểm dễ hiểu sai (cấm chữ trắng trên `#15BEC3`, saveState của tab, `popUpTo`) — tài liệu `docs/Design.md`/`docs/Design-system.md` là chỗ dẫn nguồn, ghi `Xem docs/Design-system.md mục 1.4`.
 - `TODO(<tên>): <việc> — <issue/PR>` — không có tên người thì không được merge.
 - Không commit code bị comment-out, không giữ `println`/`Log.d` tạm (dùng `Log` có tag khi thật sự cần chẩn đoán, và ghi rõ lý do).
 - Mỗi folder module có `README.md` ngắn: luồng chính, ai phụ trách, màn hình nào chưa làm.

@@ -204,6 +204,34 @@ test("executeTwoWayQrScan hỗ trợ organizer/admin quét cả 2 chiều", asyn
   ]);
 });
 
+test("executeTwoWayQrScan rejects malformed RPC data without reporting a successful check-in", async () => {
+  const { executeTwoWayQrScan } = loadEventQr();
+  for (const data of [null, undefined, false, 42, "CHECKED_IN", [], {}, { status: 42 }]) {
+    const result = await executeTwoWayQrScan(
+      { rpc: async () => ({ data, error: null }) },
+      VALID_EVENT_QR,
+      "student"
+    );
+    assert.equal(result.outcome, "error");
+    assert.equal(result.code, "UNKNOWN");
+  }
+});
+
+test("executeTwoWayQrScan only exposes string metadata from a successful RPC", async () => {
+  const { executeTwoWayQrScan } = loadEventQr();
+  const result = await executeTwoWayQrScan(
+    { rpc: async () => ({
+      data: { status: "CHECKED_IN", checked_in_at: 123, event_title: { text: "invalid" } },
+      error: null,
+    }) },
+    VALID_EVENT_QR,
+    "student"
+  );
+  assert.equal(result.outcome, "checked_in");
+  assert.equal(result.checkedInAt, "");
+  assert.equal(result.eventTitle, undefined);
+});
+
 test("Migration 20261130000000_event_self_check_in_qr.sql tuân thủ security definer & grants", () => {
   const sql = fs.readFileSync(
     path.join(

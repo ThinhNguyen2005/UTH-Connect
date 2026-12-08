@@ -70,7 +70,7 @@ export default function CreateHousingPostPage() {
         ? "ROOM_FOR_RENT"
         : "ROOM_FOR_RENT";
 
-    const hostEmail = (user as any)?.email || "";
+    const hostEmail = user.email || "";
     const studentId = user.studentId || hostEmail.split("@")[0] || "UTH";
 
     const { error } = await supabaseBrowserClient.from("housing_posts").insert({

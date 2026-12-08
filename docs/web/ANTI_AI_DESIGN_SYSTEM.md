@@ -45,9 +45,9 @@ $$\text{Radius}_{\text{ngoài}} = \text{Radius}_{\text{trong}} + \text{Padding}$
 Không bao giờ dùng đường viền để chia card. Hãy phân tầng theo 3 lớp sắc độ:
 
 ### 3.1. Bảng màu phân lớp (Light Mode)
-- **Lớp 0 (Nền trang web chính - Background)**: `#F8FAFC` (Slate 50).
-- **Lớp 1 (Card nội dung, khối nổi)**: `#FFFFFF` (Trắng tinh khiết). Tự động nổi bật trên nền Slate 50 mà không cần viền.
-- **Lớp 2 (Input field, khối chìm, vùng hover)**: `#F1F5F9` (Slate 100).
+- **Lớp 0 (Nền trang web chính - Background)**: `#F7FAFA` (Cool Mist siêu nhẹ đồng tông với Android `#15BEC3` Teal).
+- **Lớp 1 (Card nội dung, khối nổi)**: `#FFFFFF` (Trắng tinh khiết). Tự động nổi bật trên nền Cool Mist mà không cần viền.
+- **Lớp 2 (Input field, khối chìm, vùng hover)**: `#EDF4F5` (hoặc `#F1F5F9`).
 
 ### 3.2. Chuẩn Ambient Shadow Siêu Nhẹ
 - 90% các Card trên trang **không cần shadow** (chỉ cần màu nền trắng trên nền Slate).
@@ -85,9 +85,11 @@ Không bao giờ dùng đường viền để chia card. Hãy phân tầng theo 
 
 ## 6. Nút Bấm Tinh Tế & Tỷ Lệ Màu 60-30-10
 
-1. **Tiết chế màu Brand**: Xanh Cobalt UTH `#0F5FC2` và Vàng Amber `#F59E0B` chỉ chiếm **5% - 10%** diện tích giao diện (nút CTA chính, badge trạng thái quan trọng).
-2. **Nút Primary Đen Than (`#0F172A`)**: Ưu tiên dùng nền đen than chữ trắng `#FFFFFF` cho các thao tác tiêu chuẩn (chuẩn Stripe / Vercel).
-3. **Nút Secondary**: Dùng nền xám nhạt `#F1F5F9` chữ `#334155`, không viền, khi hover đổi màu `#E2E8F0`.
+1. **Tiết chế màu Brand (UTH Teal `#15BEC3` / `#086F73`)**: chỉ chiếm **5% - 10%** diện tích giao diện:
+   - Dùng **`#15BEC3`** cho điểm nhấn thương hiệu, active indicator, focus ring, badge nhấn (nếu đặt làm nền nút/badge bắt buộc dùng chữ tối **`#062426`** đạt 7.13:1 AAA; **CẤM** chữ trắng trên `#15BEC3`).
+   - Dùng **`#086F73`** cho nút thương hiệu nền đậm chữ trắng `#FFFFFF` (5.95:1 AA), link và mục điều hướng đang chọn.
+2. **Nút Primary Đen Than (`#0F172A`)**: Ưu tiên dùng nền đen than chữ trắng `#FFFFFF` cho các thao tác tiêu chuẩn trong Admin Console (chuẩn Stripe / Vercel).
+3. **Nút Secondary**: Dùng nền nhạt `#EDF4F5` (hoặc `#F1F5F9`) chữ `#334155`, không viền, khi hover đổi sang `#DCE8EA` (`#E2E8F0`).
 4. **Tương tác vi mô (Micro-interaction)**: Nút bấm khi nhấn giữ có hiệu ứng vật lý `active:scale-[0.98] transition-transform duration-150`.
 
 ---

@@ -6,6 +6,7 @@ import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { deleteListingWithImages } from "@/utils/housingImages";
 import { isReferencePoint } from "@/utils/campusReference";
 import { getSafeHttpsImages, resolveHousingZaloUrl } from "@/utils/zaloUrl";
+import type { HousingModerationItem } from "@/types/housing";
 
 const STATUS_LABEL: Record<string, string> = { PENDING: "Chờ duyệt", OPEN: "Đang hiện", REJECTED: "Bị từ chối", FULFILLED: "Hết phòng", HIDDEN_BY_REPORTS: "Bị ẩn" };
 const CAMPUS_LABEL: Record<string, string> = {
@@ -41,10 +42,10 @@ type Action = "approve" | "reject" | "hide" | "delete";
 type Report = { reason: string; created_at: string };
 
 export default function AdminModerationPage() {
-  const [posts, setPosts] = useState<any[]>([]);
+  const [posts, setPosts] = useState<HousingModerationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState("");
-  const [selected, setSelected] = useState<any>(null);
+  const [selected, setSelected] = useState<HousingModerationItem | null>(null);
   const [reports, setReports] = useState<Report[]>([]);
   const [reportError, setReportError] = useState("");
   const [reportsLoading, setReportsLoading] = useState(false);
@@ -52,13 +53,13 @@ export default function AdminModerationPage() {
   const [reason, setReason] = useState("");
   const [intent, setIntent] = useState<Action | null>(null);
   const [tab, setTab] = useState("pending");
-  const [pendingPosts, setPendingPosts] = useState<any[]>([]);
+  const [pendingPosts, setPendingPosts] = useState<HousingModerationItem[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
   const [pendingPage, setPendingPage] = useState(0);
-  const [openPosts, setOpenPosts] = useState<any[]>([]);
+  const [openPosts, setOpenPosts] = useState<HousingModerationItem[]>([]);
   const [openCount, setOpenCount] = useState(0);
   const [openPage, setOpenPage] = useState(0);
-  const [reportedPosts, setReportedPosts] = useState<any[]>([]);
+  const [reportedPosts, setReportedPosts] = useState<HousingModerationItem[]>([]);
   const [reportedCount, setReportedCount] = useState(0);
   const [reportedPage, setReportedPage] = useState(0);
   const [imageIndex, setImageIndex] = useState(0);
@@ -70,19 +71,19 @@ export default function AdminModerationPage() {
     try {
       const [allResult, pendingResult, openResult, reportedResult] = await Promise.all([
         supabaseBrowserClient.from("housing_posts")
-          .select("*, profiles:author_id(display_name, email)").order("created_at", { ascending: false }),
+          .select("*, profiles:author_id(display_name, email)").order("created_at", { ascending: false }).returns<HousingModerationItem[]>(),
         supabaseBrowserClient.from("housing_posts")
           .select("*, profiles:author_id(display_name, email)", { count: "exact" })
           .eq("status", "PENDING").order("created_at", { ascending: false })
-          .range(pendingPage * PAGE_SIZE, (pendingPage + 1) * PAGE_SIZE - 1),
+          .range(pendingPage * PAGE_SIZE, (pendingPage + 1) * PAGE_SIZE - 1).returns<HousingModerationItem[]>(),
         supabaseBrowserClient.from("housing_posts")
           .select("*, profiles:author_id(display_name, email)", { count: "exact" })
           .eq("status", "OPEN").order("created_at", { ascending: false })
-          .range(openPage * PAGE_SIZE, (openPage + 1) * PAGE_SIZE - 1),
+          .range(openPage * PAGE_SIZE, (openPage + 1) * PAGE_SIZE - 1).returns<HousingModerationItem[]>(),
         supabaseBrowserClient.from("housing_posts")
           .select("*, profiles:author_id(display_name, email)", { count: "exact" })
           .gt("report_count", 0).order("created_at", { ascending: false })
-          .range(reportedPage * PAGE_SIZE, (reportedPage + 1) * PAGE_SIZE - 1),
+          .range(reportedPage * PAGE_SIZE, (reportedPage + 1) * PAGE_SIZE - 1).returns<HousingModerationItem[]>(),
       ]);
       if (allResult.error) throw allResult.error;
       if (pendingResult.error) throw pendingResult.error;
@@ -141,7 +142,7 @@ export default function AdminModerationPage() {
     return () => { active = false; };
   }, [selected]);
 
-  function openPost(post: any) {
+  function openPost(post: HousingModerationItem) {
     setSelected(post);
     setIntent(null);
     setReason("");
@@ -185,7 +186,7 @@ export default function AdminModerationPage() {
 
   const visible = tab === "pending" ? pendingPosts : tab === "open" ? openPosts : tab === "reported" ? reportedPosts : posts;
   const p = selected;
-  const mapDestination = p && (isReferencePoint(p.latitude, p.longitude) ? p.address_label : p.latitude || p.longitude ? `${p.latitude},${p.longitude}` : p.address_label);
+  const mapDestination = p ? (isReferencePoint(p.latitude, p.longitude) ? p.address_label : p.latitude || p.longitude ? `${p.latitude},${p.longitude}` : p.address_label) : "";
   const selectedImages = p ? getSafeHttpsImages(p.images) : [];
   const activeSelectedImage = selectedImages[imageIndex] ?? selectedImages[0] ?? null;
   const safeSelectedZaloUrl = p

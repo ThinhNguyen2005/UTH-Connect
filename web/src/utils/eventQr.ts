@@ -60,7 +60,7 @@ export interface RpcCapableClient {
   rpc: (
     fn: string,
     args: Record<string, unknown>
-  ) => PromiseLike<{ data: any; error: any }> | Promise<{ data: any; error: any }>;
+  ) => PromiseLike<{ data: unknown; error: unknown }>;
 }
 
 const MAX_TOKEN_LENGTH = 350;
@@ -285,11 +285,18 @@ export async function executeTwoWayQrScan(
       };
     }
 
-    const status = data?.status;
+    const payload = data !== null && typeof data === "object" && !Array.isArray(data)
+      ? data
+      : {};
+    const status = "status" in payload ? payload.status : undefined;
     const checkedInAt =
-      typeof data?.checked_in_at === "string" ? data.checked_in_at : "";
+      "checked_in_at" in payload && typeof payload.checked_in_at === "string"
+        ? payload.checked_in_at
+        : "";
     const eventTitle =
-      typeof data?.event_title === "string" ? data.event_title : undefined;
+      "event_title" in payload && typeof payload.event_title === "string"
+        ? payload.event_title
+        : undefined;
 
     if (status === "CHECKED_IN") {
       return {

@@ -108,6 +108,53 @@ class ScheduleViewModelTest {
         }
     }
 
+    @Test fun `manual retry reloads both streams before the automatic retry`() {
+        var eventRequests = 0
+        var registrationRequests = 0
+        val event = Event(
+            id = "retry-event",
+            title = "Event",
+            description = "",
+            orgId = "org",
+            location = "Hall",
+            campus = "UTH",
+            startAt = clock.millis() + 60_000,
+            endAt = clock.millis() + 120_000,
+            capacity = 15,
+        )
+        val repository = object : EventRepository by EmptyEventRepository {
+            override fun getEvents(campus: String?): Flow<List<Event>> = flow {
+                if (++eventRequests == 1) error("offline")
+                emit(listOf(event))
+            }
+
+            override fun currentUserRegistrations(): Flow<Set<String>> = flow {
+                if (++registrationRequests == 1) error("offline")
+                emit(setOf(event.id))
+            }
+        }
+        val vm = ScheduleViewModel(
+            TimetableUseCase(InMemoryTimetableRepository(clock)),
+            repository,
+            EmptyTicketRepository,
+            EmptySessionRepository,
+            clock,
+        )
+        try {
+            assertTrue(vm.uiState.value.eventsLoadFailed)
+            assertTrue(vm.uiState.value.registrationsLoadFailed)
+            vm.onAction(ScheduleAction.RetrySchedule)
+            val result = vm.uiState.value
+            assertEquals(2, eventRequests)
+            assertEquals(2, registrationRequests)
+            assertFalse(result.eventsLoadFailed)
+            assertFalse(result.registrationsLoadFailed)
+            assertEquals(EventRegistration.REGISTERED, result.events.single().registration)
+        } finally {
+            vm.viewModelScope.cancel()
+        }
+    }
+
     /** Prevents registration requests when an event has already started. */
     @Test fun `registration is rejected at event start time`() {
         val event = Event(

@@ -16,10 +16,7 @@ sealed interface HomeAction {
     /** Bấm chuông thông báo ở header. */
     data object OpenNotifications : HomeAction
 
-    /** Bấm "Bộ lọc" cạnh tiêu đề bảng tin (bộ lọc nâng cao, chưa có màn hình). */
-    data object OpenFilter : HomeAction
-
-    /** Bấm "Xem thêm lưu trữ" ở cuối bảng tin. */
+    /** Mở danh sách đầy đủ thông báo chung. */
     data object OpenArchive : HomeAction
 
     /**

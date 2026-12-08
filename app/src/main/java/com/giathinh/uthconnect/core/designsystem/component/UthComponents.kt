@@ -35,7 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -179,6 +178,7 @@ fun UthEmptyState(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     actionLabel: String? = null,
+    actionIcon: ImageVector = Icons.Filled.Refresh,
     onAction: (() -> Unit)? = null,
 ) {
     val extended = UthTheme.extendedColors
@@ -213,7 +213,7 @@ fun UthEmptyState(
             UthPrimaryButton(
                 text = actionLabel,
                 onClick = onAction,
-                leadingIcon = Icons.Filled.Refresh,
+                leadingIcon = actionIcon,
             )
         }
     }
@@ -289,21 +289,7 @@ fun UthBrandTopBar(
             )
         }
         Spacer(Modifier.width(UthDimens.Spacing.Sm))
-        Box(
-            modifier = Modifier
-                .size(UthDimens.Size.Avatar)
-                .clip(MaterialTheme.shapes.small)
-                .background(colors.onPrimary)
-                .clearAndSetSemantics { },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stringResource(R.string.home_logo_abbr),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = colors.primary,
-            )
-        }
+        UthBrandMark()
         Spacer(Modifier.width(UthDimens.Spacing.Md))
         Column(modifier = Modifier.weight(1f)) {
             Text(

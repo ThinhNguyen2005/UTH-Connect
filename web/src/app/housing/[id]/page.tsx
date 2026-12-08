@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import type { HousingDetail } from "@/types/housing";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { isReferencePoint } from "@/utils/campusReference";
@@ -37,7 +38,7 @@ function SafeGalleryImage({ src, alt, className }: { src: string; alt: string; c
 }
 
 export default function HousingDetailPage({ params }: { params: { id: string } }) {
-  const [post, setPost] = useState<any>(null);
+  const [post, setPost] = useState<HousingDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [imageIndex, setImageIndex] = useState(0);
@@ -54,7 +55,7 @@ export default function HousingDetailPage({ params }: { params: { id: string } }
     setPost(null);
     setError("");
     setImageIndex(0);
-    supabaseBrowserClient.from("housing_posts").select("*").eq("id", params.id).eq("status", "OPEN").maybeSingle()
+    supabaseBrowserClient.from("housing_posts").select("*").eq("id", params.id).eq("status", "OPEN").maybeSingle<HousingDetail>()
       .then(({ data, error }) => {
         if (!active) return;
         setPost(error ? null : data);
@@ -86,6 +87,7 @@ export default function HousingDetailPage({ params }: { params: { id: string } }
   }, []);
 
   async function copyPhone() {
+    if (!post) return;
     try {
       await navigator.clipboard.writeText(post.contact_phone);
       setNotice("Đã sao chép số điện thoại.");
@@ -202,7 +204,7 @@ export default function HousingDetailPage({ params }: { params: { id: string } }
               <p className="text-sm text-slate-500">{types[post.type] || post.type}{campusLabel ? ` · ${campusLabel}` : ""}</p>
               <h1 className="text-2xl font-bold tracking-tight text-slate-900 mt-2 break-words">{post.title}</h1>
               <p className="text-slate-600 mt-3 break-words">{post.address_label}</p>
-              <a className="inline-block text-sm underline mt-2" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(mapDestination)}`}>Xem đường đi trên bản đồ</a>
+              <a className="inline-block text-sm underline mt-2" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(mapDestination ?? "")}`}>Xem đường đi trên bản đồ</a>
             </header>
             <section className="bg-white p-6 rounded-xl space-y-4 shadow-subtle">
               <h2 className="font-semibold text-lg tracking-tight text-slate-900">Thông tin phòng</h2>

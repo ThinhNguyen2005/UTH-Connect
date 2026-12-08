@@ -1,5 +1,6 @@
 "use client";
 
+import { getErrorMessage } from "@/utils/errorMessage";
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -41,8 +42,8 @@ export default function RegisterPage() {
         setErrorMessage(res?.error?.message || "Đăng nhập Google thất bại.");
         setIsLoading(false);
       }
-    } catch (err: any) {
-      setErrorMessage(err?.message || "Đăng nhập Google thất bại.");
+    } catch (err: unknown) {
+      setErrorMessage(getErrorMessage(err, "Đăng nhập Google thất bại."));
       setIsLoading(false);
     }
   };
@@ -101,8 +102,8 @@ export default function RegisterPage() {
         setErrorMessage(res?.error?.message || "Đăng ký không thành công. Vui lòng thử lại.");
         setIsLoading(false);
       }
-    } catch (err: any) {
-      setErrorMessage(err?.message || "Đã xảy ra lỗi khi tạo tài khoản.");
+    } catch (err: unknown) {
+      setErrorMessage(getErrorMessage(err, "Đã xảy ra lỗi khi tạo tài khoản."));
       setIsLoading(false);
     }
   };
