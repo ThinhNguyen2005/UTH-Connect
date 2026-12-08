@@ -60,7 +60,7 @@ test("housing server page uses each request's client and normalizes the URL filt
   assert.deepEqual(b.props.initialPosts, [{ id: "user-2" }]);
 });
 
-test("housing hides old session rows until refreshed server props arrive, without an initial duplicate refresh", () => {
+test("housing public SSR rows render immediately and remain available across auth changes", () => {
   const effects = [];
   let cursor = 0;
   let currentUserId;
@@ -84,7 +84,7 @@ test("housing hides old session rows until refreshed server props arrive, withou
   });
   const props = { initialPosts: [{ id: "1", title: "Account A listing", type: "ROOM_FOR_RENT" }], initialError: null, initialUserId: "A", selectedCampus: "ALL" };
   const render = p => { cursor = 0; return renderToStaticMarkup(component.default(p)); };
-  assert.ok(!render(props).includes("Account A listing"));
+  assert.ok(render(props).includes("Account A listing"));
   const cleanup = effects[0]();
   callback("INITIAL_SESSION", { user: { id: "A" } });
   assert.ok(render(props).includes("Account A listing"));
