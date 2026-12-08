@@ -1,5 +1,6 @@
 "use client";
 
+import { getErrorMessage } from "@/utils/errorMessage";
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -136,8 +137,8 @@ export default function LoginPage() {
           setErrorMessage(res?.error?.message || "Đăng ký không thành công. Vui lòng thử lại.");
           setIsLoading(false);
         }
-      } catch (err: any) {
-        setErrorMessage(err?.message || "Đăng ký thất bại.");
+      } catch (err: unknown) {
+        setErrorMessage(getErrorMessage(err, "Đăng ký thất bại."));
         setIsLoading(false);
       }
       return;
@@ -165,8 +166,8 @@ export default function LoginPage() {
         setErrorMessage(res?.error?.message || "Tài khoản hoặc mật khẩu không chính xác.");
         setIsLoading(false);
       }
-    } catch (err: any) {
-      setErrorMessage(err?.message || "Đăng nhập thất bại. Vui lòng thử lại.");
+    } catch (err: unknown) {
+      setErrorMessage(getErrorMessage(err, "Đăng nhập thất bại. Vui lòng thử lại."));
       setIsLoading(false);
     }
   };
@@ -188,8 +189,8 @@ export default function LoginPage() {
         setIsLoading(false);
         setSuccessMessage(null);
       }
-    } catch (err: any) {
-      setErrorMessage(err?.message || "Đăng nhập Google thất bại.");
+    } catch (err: unknown) {
+      setErrorMessage(getErrorMessage(err, "Đăng nhập Google thất bại."));
       setIsLoading(false);
       setSuccessMessage(null);
     }

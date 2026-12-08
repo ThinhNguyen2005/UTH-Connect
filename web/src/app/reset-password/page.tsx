@@ -1,5 +1,6 @@
 "use client";
 
+import { getErrorMessage } from "@/utils/errorMessage";
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -97,8 +98,8 @@ export default function ResetPasswordPage() {
       setHasSession(false);
       setSuccessMessage("Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.");
       router.replace("/login?message=password_reset");
-    } catch (err: any) {
-      setErrorMessage(err.message || "Đã xảy ra lỗi không xác định. Vui lòng thử lại.");
+    } catch (err: unknown) {
+      setErrorMessage(getErrorMessage(err, "Đã xảy ra lỗi không xác định. Vui lòng thử lại."));
     } finally {
       setIsLoading(false);
     }

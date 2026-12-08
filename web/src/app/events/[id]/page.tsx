@@ -22,6 +22,7 @@ import {
   MapPin,
   Users,
 } from "lucide-react";
+import type { EventDetail } from "@/types/events";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 
 function formatDateTime(iso: string | null | undefined): string {
@@ -59,7 +60,7 @@ export default function EventDetailPage() {
   const router = useRouter();
   const { data: user } = useGetIdentity<AppUserIdentity>();
 
-  const [event, setEvent] = useState<any | null>(null);
+  const [event, setEvent] = useState<EventDetail | null>(null);
   const [registered, setRegistered] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -75,7 +76,7 @@ export default function EventDetailPage() {
       .from("events")
       .select("*")
       .eq("id", eventId)
-      .maybeSingle();
+      .maybeSingle<EventDetail>();
     setEvent(data ?? null);
 
     if (user?.id) {
@@ -115,7 +116,7 @@ export default function EventDetailPage() {
       return;
     }
     setRegistered(true);
-    setEvent((prev: any) =>
+    setEvent((prev) =>
       prev
         ? { ...prev, current_registered: (prev.current_registered || 0) + 1 }
         : prev

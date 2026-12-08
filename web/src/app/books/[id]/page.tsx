@@ -1,5 +1,6 @@
 "use client";
 
+import { getErrorMessage } from "@/utils/errorMessage";
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -9,7 +10,7 @@ import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { getBookImageUrl, deleteBookImage } from "@/utils/bookImages";
 import { extractPhoneForTel, resolveBookZaloUrl } from "@/utils/zaloUrl";
 import type { AppUserIdentity } from "@/providers/auth-provider";
-import type { BookListingItem } from "../page";
+import type { BookListingItem } from "@/types/books";
 import {
   ArrowLeft,
   BookOpen,
@@ -97,8 +98,8 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
       setEditPriceVnd(item.price_vnd ? String(item.price_vnd) : "");
       setEditDescription(item.description || "");
       setEditContact(item.contact);
-    } catch (err: any) {
-      setError(err.message || "Lỗi khi tải thông tin sách giáo trình.");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Lỗi khi tải thông tin sách giáo trình."));
     } finally {
       setLoading(false);
     }
@@ -152,8 +153,8 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
       if (updateErr) throw updateErr;
 
       setBook((prev) => (prev ? { ...prev, status: nextStatus } : null));
-    } catch (err: any) {
-      alert("Lỗi cập nhật: " + (err.message || "Thao tác thất bại"));
+    } catch (err: unknown) {
+      alert("Lỗi cập nhật: " + (getErrorMessage(err, "Thao tác thất bại")));
     } finally {
       setActionBusy(false);
     }
@@ -181,8 +182,8 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
       if (delErr) throw delErr;
 
       router.push("/books");
-    } catch (err: any) {
-      alert("Không thể xóa: " + (err.message || "Đã xảy ra lỗi"));
+    } catch (err: unknown) {
+      alert("Không thể xóa: " + (getErrorMessage(err, "Đã xảy ra lỗi")));
       setActionBusy(false);
     }
   };
@@ -253,8 +254,8 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
           : null
       );
       setIsEditOpen(false);
-    } catch (err: any) {
-      setEditError(err.message || "Lỗi khi cập nhật thông tin sách.");
+    } catch (err: unknown) {
+      setEditError(getErrorMessage(err, "Lỗi khi cập nhật thông tin sách."));
     } finally {
       setEditSaving(false);
     }
@@ -610,7 +611,10 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
                     </label>
                     <select
                       value={editDealType}
-                      onChange={(e) => setEditDealType(e.target.value as any)}
+                      onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === "SALE" || value === "EXCHANGE") setEditDealType(value);
+                  }}
                       className="w-full px-3 py-2 bg-[#F1F5F9] rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F5FC2]"
                     >
                       <option value="SALE">Bán lại</option>
@@ -624,7 +628,10 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
                     </label>
                     <select
                       value={editCondition}
-                      onChange={(e) => setEditCondition(e.target.value as any)}
+                      onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === "NEW" || value === "GOOD" || value === "USED") setEditCondition(value);
+                  }}
                       className="w-full px-3 py-2 bg-[#F1F5F9] rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F5FC2]"
                     >
                       <option value="GOOD">Còn tốt</option>

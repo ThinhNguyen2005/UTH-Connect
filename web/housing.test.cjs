@@ -28,6 +28,7 @@ async function renderPage(file, rows = [post], states = {}) {
     eq(...args) { filters.push(args); return this; },
     gt(...args) { filters.push(args); return this; },
     range() { return this; },
+    returns() { return this; },
     then(resolve) { return Promise.resolve({ data: [post], error: null }).then(resolve); },
   };
   const mockReact = { ...React,

@@ -1,3 +1,5 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 const BUCKET = "housing-images";
 const PUBLIC_URL = /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/housing-images\//;
 
@@ -16,8 +18,8 @@ export function housingImagePaths(
         if (parsed.origin !== expected.origin) {
           throw new Error(`HOUSING_IMAGE_ORIGIN_MISMATCH: ${url}`);
         }
-      } catch (err: any) {
-        if (err.message?.startsWith("HOUSING_IMAGE_ORIGIN_MISMATCH")) {
+      } catch (err: unknown) {
+        if (err instanceof Error && err.message.startsWith("HOUSING_IMAGE_ORIGIN_MISMATCH")) {
           throw err;
         }
         throw new Error(`HOUSING_IMAGE_ORIGIN_MISMATCH: ${url}`);
@@ -35,11 +37,13 @@ export function housingImagePaths(
 
 // Ảnh phải xóa trước bản ghi: nếu xóa ảnh lỗi thì dừng, tin còn nguyên (không tạo ảnh mồ côi công khai).
 export async function deleteListingWithImages(
-  client: any,
+  client: Pick<SupabaseClient, "storage" | "rpc">,
   listingId: string,
   images: string[] | null | undefined
 ): Promise<void> {
-  const expectedOrigin = client?.supabaseUrl;
+  const expectedOrigin = "supabaseUrl" in client && typeof client.supabaseUrl === "string"
+    ? client.supabaseUrl
+    : undefined;
   const paths = housingImagePaths(images, expectedOrigin);
   if (paths.length) {
     const storageApi = client.storage.from(BUCKET);
