@@ -6,14 +6,10 @@ import { AdminLayout } from "@/components/layout/AdminLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import {
   Users,
-  ShieldCheck,
-  Calendar,
   Home,
   BookOpen,
   Bell,
   ArrowRight,
-  UserCheck,
-  AlertCircle,
   FileSpreadsheet,
 } from "lucide-react";
 
@@ -84,7 +80,7 @@ export default function AdminDashboardPage() {
 
   return (
     <AdminLayout>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">
             Bảng Điều Khiển Quản Trị Hệ Thống
@@ -94,7 +90,7 @@ export default function AdminDashboardPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Link
             href="/admin/reports"
             className="inline-flex items-center gap-1.5 px-3 py-2 bg-white text-slate-700 rounded-lg text-xs font-semibold shadow-subtle hover:bg-slate-50 transition active:scale-[0.98]"
