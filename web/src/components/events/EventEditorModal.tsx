@@ -8,6 +8,7 @@ import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { uploadEventBanner } from "@/utils/eventImages";
 import {
   persistEvent,
+  resolveInitialEventCampus,
   validateEventForm,
   type EventFormValues,
 } from "@/utils/eventAdmin";
@@ -56,7 +57,21 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
   const [title, setTitle] = useState(event?.title ?? "");
   const [description, setDescription] = useState(event?.description ?? "");
   const [location, setLocation] = useState(event?.location ?? "");
-  const [campus, setCampus] = useState(event?.campus ?? "CS1");
+  const initialCampus = useMemo(
+    () => resolveInitialEventCampus(mode, event?.campus),
+    [mode, event?.campus]
+  );
+  const [campus, setCampus] = useState<string>(() =>
+    resolveInitialEventCampus(mode, event?.campus)
+  );
+  const preservedCampus =
+    mode === "edit" &&
+    initialCampus.length > 0 &&
+    initialCampus !== "CS1" &&
+    initialCampus !== "CS2" &&
+    initialCampus !== "CS3"
+      ? initialCampus
+      : null;
   const [startAt, setStartAt] = useState(
     event ? toDateTimeLocal(event.start_at) : ""
   );
@@ -169,8 +184,8 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
       aria-modal="true"
       aria-labelledby="event-editor-title"
     >
-      <div className="w-full max-w-xl bg-white rounded-2xl shadow-ambient p-6 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-start justify-between gap-3 mb-4">
+      <div className="w-full max-w-xl bg-white rounded-xl shadow-ambient max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="shrink-0 px-5 sm:px-6 pt-5 pb-4 bg-white flex items-start justify-between gap-3">
           <div>
             <h2
               id="event-editor-title"
@@ -195,26 +210,27 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
           </button>
         </div>
 
-        {errorMsg && (
-          <div className="p-3 mb-4 rounded-lg bg-red-50 text-red-700 text-xs flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 pb-5">
+          {errorMsg && (
+            <div className="p-3 mb-4 rounded-lg bg-red-50 text-red-700 text-xs flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
 
-        {mode === "edit" && event?.organizer_name && (
-          <div className="mb-4 text-[11px] text-slate-500">
-            Người tổ chức:{" "}
-            <span className="font-semibold text-slate-700">
-              {event.organizer_name}
-            </span>
-          </div>
-        )}
+          {mode === "edit" && event?.organizer_name && (
+            <div className="mb-4 text-[11px] text-slate-500">
+              Người tổ chức:{" "}
+              <span className="font-semibold text-slate-700">
+                {event.organizer_name}
+              </span>
+            </div>
+          )}
 
-        <fieldset
-          disabled={saving}
-          className="space-y-4 min-w-0 border-0 p-0 m-0"
-        >
+          <fieldset
+            disabled={saving}
+            className="space-y-4 min-w-0 border-0 p-0 m-0"
+          >
           <div>
             <label
               htmlFor="event-banner"
@@ -277,6 +293,16 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
                 onChange={(e) => setCampus(e.target.value)}
                 className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition"
               >
+                {mode === "edit" && initialCampus === "" && (
+                  <option value="" disabled>
+                    Chọn cơ sở tổ chức...
+                  </option>
+                )}
+                {preservedCampus && (
+                  <option value={preservedCampus}>
+                    {preservedCampus} (giữ nguyên)
+                  </option>
+                )}
                 <option value="CS1">Cơ sở 1 (Bình Thạnh)</option>
                 <option value="CS2">Cơ sở 2 (An Khánh)</option>
                 <option value="CS3">Cơ sở 3 (Quận 12)</option>
@@ -388,8 +414,9 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
             />
           </div>
         </fieldset>
+        </div>
 
-        <div className="mt-5 pt-2 flex flex-wrap items-center justify-end gap-2.5">
+        <div className="shrink-0 px-5 sm:px-6 py-4 bg-[#F8FAFC] flex flex-wrap items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onClose}

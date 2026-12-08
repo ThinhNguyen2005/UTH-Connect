@@ -142,7 +142,7 @@ export default function AdminBookManagementPage() {
 
   return (
     <AdminLayout>
-      <div className="p-6 max-w-7xl mx-auto space-y-6">
+      <div className="space-y-6">
         {/* Top Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
@@ -233,12 +233,12 @@ export default function AdminBookManagementPage() {
             />
           </div>
 
-          <div className="flex items-center gap-2 w-full md:w-auto">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:flex items-center gap-2 w-full md:w-auto">
             <select
               aria-label="Lọc theo trạng thái bài đăng"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-slate-900"
+              className="w-full md:w-auto min-w-0 px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-slate-900"
             >
               <option value="ALL">Mọi trạng thái</option>
               <option value="AVAILABLE">Còn sách (AVAILABLE)</option>
@@ -249,7 +249,7 @@ export default function AdminBookManagementPage() {
               aria-label="Lọc theo hình thức giao dịch"
               value={dealFilter}
               onChange={(e) => setDealFilter(e.target.value as any)}
-              className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-slate-900"
+              className="w-full md:w-auto min-w-0 px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-slate-900"
             >
               <option value="ALL">Mọi hình thức</option>
               <option value="SALE">Bán lại (SALE)</option>
@@ -265,194 +265,341 @@ export default function AdminBookManagementPage() {
           </div>
         )}
 
-        {/* Data-Dense Table (Pure White Card, No heavy borders, Subtle Rows) */}
-        <div className="bg-white rounded-xl shadow-subtle overflow-hidden">
-          {loading ? (
-            <div role="status" className="p-12 text-center text-slate-400 space-y-2">
-              <Loader2 className="w-6 h-6 animate-spin mx-auto text-slate-400 stroke-[1.5]" aria-hidden="true" />
-              <p className="text-xs">Đang tải dữ liệu chợ sách...</p>
-            </div>
-          ) : filteredListings.length === 0 ? (
-            <div className="p-12 text-center text-slate-400 space-y-1">
-              <BookOpen className="w-8 h-8 stroke-[1.5] mx-auto text-slate-300" aria-hidden="true" />
-              <p className="text-xs font-semibold text-slate-700">Không có bài đăng nào</p>
-              <p className="text-[11px]">Thử điều chỉnh bộ lọc hoặc từ khóa tìm kiếm.</p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="bg-[#F8FAFC] text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
-                    <th className="py-3 px-4">Ảnh</th>
-                    <th className="py-3 px-4">Tên sách & Môn học</th>
-                    <th className="py-3 px-4">Người đăng</th>
-                    <th className="py-3 px-4">Hình thức / Tình trạng</th>
-                    <th className="py-3 px-4">Giá bán</th>
-                    <th className="py-3 px-4">Trạng thái</th>
-                    <th className="py-3 px-4">Ngày đăng</th>
-                    <th className="py-3 px-4 text-right">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredListings.map((item) => {
-                    const imageUrl = getBookImageUrl(item.image_path);
-                    const isSold = item.status === "SOLD";
+        {loading ? (
+          <div role="status" className="bg-white rounded-xl shadow-subtle p-12 text-center text-slate-400 space-y-2">
+            <Loader2 className="w-6 h-6 animate-spin mx-auto text-slate-400 stroke-[1.5]" aria-hidden="true" />
+            <p className="text-xs">Đang tải dữ liệu chợ sách...</p>
+          </div>
+        ) : filteredListings.length === 0 ? (
+          <div className="bg-white rounded-xl shadow-subtle p-12 text-center text-slate-400 space-y-1">
+            <BookOpen className="w-8 h-8 stroke-[1.5] mx-auto text-slate-300" aria-hidden="true" />
+            <p className="text-xs font-semibold text-slate-700">Không có bài đăng nào</p>
+            <p className="text-[11px]">Thử điều chỉnh bộ lọc hoặc từ khóa tìm kiếm.</p>
+          </div>
+        ) : (
+          <>
+            {/* Mobile & Tablet Card List */}
+            <div className="lg:hidden space-y-3">
+              {filteredListings.map((item) => {
+                const imageUrl = getBookImageUrl(item.image_path);
+                const isSold = item.status === "SOLD";
 
-                    return (
-                      <tr
-                        key={item.id}
-                        className={`transition-colors ${
+                return (
+                  <div
+                    key={item.id}
+                    className={`${
+                      isSold ? "bg-slate-50/70" : "bg-white"
+                    } rounded-xl p-4 shadow-subtle space-y-3`}
+                  >
+                    <div className="flex gap-3 min-w-0">
+                      <div className="w-14 h-14 rounded-lg bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">
+                        {imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={imageUrl}
+                            alt=""
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <BookOpen className="w-5 h-5 text-slate-400 stroke-[1.5]" aria-hidden="true" />
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                              isSold
+                                ? "bg-slate-100 text-slate-600"
+                                : "bg-emerald-50 text-emerald-800"
+                            }`}
+                          >
+                            {isSold ? "Đã bán" : "Đang rao"}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                              item.deal_type === "SALE"
+                                ? "bg-amber-50 text-amber-800"
+                                : "bg-purple-50 text-purple-700"
+                            }`}
+                          >
+                            {item.deal_type === "SALE" ? "Bán lại" : "Trao đổi"}
+                          </span>
+                        </div>
+
+                        <Link
+                          href={`/books/${item.id}`}
+                          className="block text-sm font-bold text-slate-900 hover:text-blue-600 break-words leading-snug"
+                        >
+                          {item.title}
+                        </Link>
+                        <div className="text-xs text-slate-500 truncate">{item.subject}</div>
+                      </div>
+                    </div>
+
+                    <div className="bg-[#F8FAFC] rounded-lg p-3 grid grid-cols-2 gap-2.5 text-xs">
+                      <div className="min-w-0">
+                        <div className="text-[10px] text-slate-400 uppercase font-semibold">Giá bán</div>
+                        <div className="mt-0.5 font-bold text-slate-900 tabular-nums">
+                          {item.deal_type === "SALE" && item.price_vnd
+                            ? `${new Intl.NumberFormat("vi-VN").format(item.price_vnd)} đ`
+                            : "Trao đổi"}
+                        </div>
+                      </div>
+
+                      <div className="min-w-0">
+                        <div className="text-[10px] text-slate-400 uppercase font-semibold">Tình trạng</div>
+                        <div className="mt-0.5 text-slate-700">
+                          {CONDITION_LABEL[item.condition] || item.condition}
+                        </div>
+                      </div>
+
+                      <div className="min-w-0">
+                        <div className="text-[10px] text-slate-400 uppercase font-semibold">Người đăng</div>
+                        <div className="mt-0.5 font-medium text-slate-900 break-words">
+                          {item.seller_name}
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-mono tabular-nums break-all">
+                          {item.contact}
+                        </div>
+                      </div>
+
+                      <div className="min-w-0">
+                        <div className="text-[10px] text-slate-400 uppercase font-semibold">Ngày đăng</div>
+                        <div className="mt-0.5 text-slate-600 tabular-nums">
+                          {new Date(item.created_at).toLocaleDateString("vi-VN")}
+                        </div>
+                        {item.profiles?.student_id && (
+                          <div className="text-[10px] text-blue-700 font-medium tabular-nums mt-0.5">
+                            MSSV: {item.profiles.student_id}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <Link
+                        href={`/books/${item.id}`}
+                        target="_blank"
+                        aria-label={`Xem chi tiết ${item.title}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-xs font-semibold transition active:scale-[0.98]"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
+                        <span>Xem</span>
+                      </Link>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleStatus(item)}
+                        disabled={busyId === item.id}
+                        aria-label={isSold ? `Đổi ${item.title} sang Còn sách` : `Đổi ${item.title} sang Đã bán`}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition active:scale-[0.98] ${
                           isSold
-                            ? "bg-[#F8FAFC]/80 hover:bg-[#F1F5F9]/70"
-                            : "even:bg-[#F8FAFC]/60 hover:bg-[#F1F5F9]/70"
+                            ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                            : "bg-[#F1F5F9] text-slate-700 hover:bg-[#E2E8F0]"
                         }`}
                       >
-                        {/* Ảnh thu nhỏ */}
-                        <td className="py-3 px-4">
-                          <div className="w-11 h-11 rounded-lg bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">
-                            {imageUrl ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={imageUrl}
-                                alt=""
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <BookOpen className="w-4 h-4 text-slate-400 stroke-[1.5]" aria-hidden="true" />
-                            )}
-                          </div>
-                        </td>
+                        {isSold ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
+                        ) : (
+                          <XCircle className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
+                        )}
+                        <span>{isSold ? "Mở bán lại" : "Đánh dấu đã bán"}</span>
+                      </button>
 
-                        {/* Tên sách & Môn học */}
-                        <td className="py-3 px-4 max-w-xs">
-                          <Link
-                            href={`/books/${item.id}`}
-                            className="font-bold text-slate-900 hover:text-blue-600 line-clamp-1 block"
-                            title={item.title}
-                          >
-                            {item.title}
-                          </Link>
-                          <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                            {item.subject}
-                          </div>
-                        </td>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteListing(item)}
+                        disabled={busyId === item.id}
+                        aria-label={`Xóa bài đăng ${item.title}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold transition active:scale-[0.98]"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
+                        <span>Xóa</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
 
-                        {/* Người đăng */}
-                        <td className="py-3 px-4">
-                          <div className="font-semibold text-slate-900">
-                            {item.seller_name}
-                          </div>
-                          <div className="text-[11px] text-slate-500 font-mono tabular-nums">
-                            {item.contact}
-                          </div>
-                          {item.profiles?.student_id && (
-                            <div className="text-[10px] text-blue-700 font-medium tabular-nums">
-                              MSSV: {item.profiles.student_id}
+            {/* Data-Dense Table (Pure White Card, No heavy borders, Subtle Rows) */}
+            <div className="hidden lg:block bg-white rounded-xl shadow-subtle overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-[#F8FAFC] text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
+                      <th className="py-3 px-4">Ảnh</th>
+                      <th className="py-3 px-4">Tên sách & Môn học</th>
+                      <th className="py-3 px-4">Người đăng</th>
+                      <th className="py-3 px-4">Hình thức / Tình trạng</th>
+                      <th className="py-3 px-4">Giá bán</th>
+                      <th className="py-3 px-4">Trạng thái</th>
+                      <th className="py-3 px-4">Ngày đăng</th>
+                      <th className="py-3 px-4 text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredListings.map((item) => {
+                      const imageUrl = getBookImageUrl(item.image_path);
+                      const isSold = item.status === "SOLD";
+
+                      return (
+                        <tr
+                          key={item.id}
+                          className={`transition-colors ${
+                            isSold
+                              ? "bg-[#F8FAFC]/80 hover:bg-[#F1F5F9]/70"
+                              : "even:bg-[#F8FAFC]/60 hover:bg-[#F1F5F9]/70"
+                          }`}
+                        >
+                          {/* Ảnh thu nhỏ */}
+                          <td className="py-3 px-4">
+                            <div className="w-11 h-11 rounded-lg bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">
+                              {imageUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={imageUrl}
+                                  alt=""
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <BookOpen className="w-4 h-4 text-slate-400 stroke-[1.5]" aria-hidden="true" />
+                              )}
                             </div>
-                          )}
-                        </td>
+                          </td>
 
-                        {/* Hình thức & Tình trạng */}
-                        <td className="py-3 px-4">
-                          <div className="flex flex-col gap-1 items-start">
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                                item.deal_type === "SALE"
-                                  ? "bg-amber-50 text-amber-800"
-                                  : "bg-purple-50 text-purple-700"
-                              }`}
-                            >
-                              {item.deal_type === "SALE" ? "Bán lại" : "Trao đổi"}
-                            </span>
-                            <span className="text-[11px] text-slate-600">
-                              {CONDITION_LABEL[item.condition] || item.condition}
-                            </span>
-                          </div>
-                        </td>
-
-                        {/* Giá bán */}
-                        <td className="py-3 px-4">
-                          {item.deal_type === "SALE" && item.price_vnd ? (
-                            <span className="font-bold text-slate-900 tabular-nums">
-                              {new Intl.NumberFormat("vi-VN").format(item.price_vnd)} đ
-                            </span>
-                          ) : (
-                            <span className="text-purple-700 font-medium text-[11px]">
-                              Trao đổi
-                            </span>
-                          )}
-                        </td>
-
-                        {/* Trạng thái */}
-                        <td className="py-3 px-4">
-                          {isSold ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 uppercase">
-                              Đã bán
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 uppercase">
-                              Đang rao
-                            </span>
-                          )}
-                        </td>
-
-                        {/* Ngày đăng */}
-                        <td className="py-3 px-4 text-slate-400 tabular-nums text-[11px]">
-                          {new Date(item.created_at).toLocaleDateString("vi-VN")}
-                        </td>
-
-                        {/* Thao tác Admin */}
-                        <td className="py-3 px-4 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
+                          {/* Tên sách & Môn học */}
+                          <td className="py-3 px-4 max-w-xs">
                             <Link
                               href={`/books/${item.id}`}
-                              target="_blank"
-                              aria-label={`Xem chi tiết ${item.title}`}
-                              title="Xem chi tiết trên Web"
-                              className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-[#F1F5F9] rounded-lg transition active:scale-[0.98]"
+                              className="font-bold text-slate-900 hover:text-blue-600 line-clamp-1 block"
+                              title={item.title}
                             >
-                              <ExternalLink className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
+                              {item.title}
                             </Link>
+                            <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                              {item.subject}
+                            </div>
+                          </td>
 
-                            <button
-                              type="button"
-                              onClick={() => handleToggleStatus(item)}
-                              disabled={busyId === item.id}
-                              aria-label={isSold ? `Đổi ${item.title} sang Còn sách` : `Đổi ${item.title} sang Đã bán`}
-                              title={isSold ? "Đổi sang Còn sách" : "Đổi sang Đã bán"}
-                              className={`p-1.5 rounded-lg transition active:scale-[0.98] ${
-                                isSold
-                                  ? "text-emerald-700 hover:bg-emerald-50"
-                                  : "text-slate-500 hover:bg-[#F1F5F9]"
-                              }`}
-                            >
-                              {isSold ? (
-                                <CheckCircle2 className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
-                              ) : (
-                                <XCircle className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
-                              )}
-                            </button>
+                          {/* Người đăng */}
+                          <td className="py-3 px-4">
+                            <div className="font-semibold text-slate-900">
+                              {item.seller_name}
+                            </div>
+                            <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                              {item.contact}
+                            </div>
+                            {item.profiles?.student_id && (
+                              <div className="text-[10px] text-blue-700 font-medium tabular-nums">
+                                MSSV: {item.profiles.student_id}
+                              </div>
+                            )}
+                          </td>
 
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteListing(item)}
-                              disabled={busyId === item.id}
-                              aria-label={`Xóa bài đăng ${item.title}`}
-                              title="Xóa bài đăng vi phạm"
-                              className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition active:scale-[0.98]"
-                            >
-                              <Trash2 className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          {/* Hình thức & Tình trạng */}
+                          <td className="py-3 px-4">
+                            <div className="flex flex-col gap-1 items-start">
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                  item.deal_type === "SALE"
+                                    ? "bg-amber-50 text-amber-800"
+                                    : "bg-purple-50 text-purple-700"
+                                }`}
+                              >
+                                {item.deal_type === "SALE" ? "Bán lại" : "Trao đổi"}
+                              </span>
+                              <span className="text-[11px] text-slate-600">
+                                {CONDITION_LABEL[item.condition] || item.condition}
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* Giá bán */}
+                          <td className="py-3 px-4">
+                            {item.deal_type === "SALE" && item.price_vnd ? (
+                              <span className="font-bold text-slate-900 tabular-nums">
+                                {new Intl.NumberFormat("vi-VN").format(item.price_vnd)} đ
+                              </span>
+                            ) : (
+                              <span className="text-purple-700 font-medium text-[11px]">
+                                Trao đổi
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Trạng thái */}
+                          <td className="py-3 px-4">
+                            {isSold ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 uppercase">
+                                Đã bán
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 uppercase">
+                                Đang rao
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Ngày đăng */}
+                          <td className="py-3 px-4 text-slate-400 tabular-nums text-[11px]">
+                            {new Date(item.created_at).toLocaleDateString("vi-VN")}
+                          </td>
+
+                          {/* Thao tác Admin */}
+                          <td className="py-3 px-4 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <Link
+                                href={`/books/${item.id}`}
+                                target="_blank"
+                                aria-label={`Xem chi tiết ${item.title}`}
+                                title="Xem chi tiết trên Web"
+                                className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-[#F1F5F9] rounded-lg transition active:scale-[0.98]"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
+                              </Link>
+
+                              <button
+                                type="button"
+                                onClick={() => handleToggleStatus(item)}
+                                disabled={busyId === item.id}
+                                aria-label={isSold ? `Đổi ${item.title} sang Còn sách` : `Đổi ${item.title} sang Đã bán`}
+                                title={isSold ? "Đổi sang Còn sách" : "Đổi sang Đã bán"}
+                                className={`p-1.5 rounded-lg transition active:scale-[0.98] ${
+                                  isSold
+                                    ? "text-emerald-700 hover:bg-emerald-50"
+                                    : "text-slate-500 hover:bg-[#F1F5F9]"
+                                }`}
+                              >
+                                {isSold ? (
+                                  <CheckCircle2 className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
+                                ) : (
+                                  <XCircle className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteListing(item)}
+                                disabled={busyId === item.id}
+                                aria-label={`Xóa bài đăng ${item.title}`}
+                                title="Xóa bài đăng vi phạm"
+                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition active:scale-[0.98]"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          )}
-        </div>
+          </>
+        )}
       </div>
     </AdminLayout>
   );
