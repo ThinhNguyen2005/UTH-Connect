@@ -95,7 +95,7 @@ function homeHarness(browser) {
     "next/link": ({ children, ...props }) => React.createElement("a", props, children),
     "next/image": () => null,
     "next/navigation": { useRouter: () => router },
-    "@refinedev/core": { useGetIdentity: () => ({ data: { id: "A", name: "QA lecturer", role: "lecturer" } }) },
+    "@refinedev/core": { useGetIdentity: () => ({ data: { id: "A", name: "QA lecturer", role: "lecturer" }, refetch: async () => ({ data: { id: "A", name: "QA lecturer", role: "lecturer" } }) }) },
     "lucide-react": new Proxy({}, { get: () => () => null }),
     "@/utils/homeData": helper,
     "@/utils/roles": roles,
@@ -121,7 +121,8 @@ function homeHarness(browser) {
 test("home renders initial data without duplicate fetching and hides old session data and role actions", () => {
   const h = homeHarness();
   const initial = h.render();
-  assert.ok(!initial.includes("Account A notice"));
+  assert.ok(initial.includes("Account A notice"));
+  assert.ok(!initial.includes("Đăng thông báo"));
   h.effects[0]();
   const cleanup = h.effects[1]();
   h.auth("INITIAL_SESSION", { user: { id: "A" } });
