@@ -404,7 +404,7 @@ class CreateHousingPostViewModel @Inject constructor(
 
         state.address.isBlank() -> CreateHousingPostError.EMPTY_ADDRESS
 
-        state.contactPhone.filter(Char::isDigit).isEmpty() -> CreateHousingPostError.EMPTY_PHONE
+        ZaloLink.forPhone(state.contactPhone).isEmpty() -> CreateHousingPostError.EMPTY_PHONE
 
         else -> null
     }

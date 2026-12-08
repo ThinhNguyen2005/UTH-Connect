@@ -8,12 +8,15 @@ package com.giathinh.uthconnect.domain.model
  */
 object ZaloLink {
 
+    private const val MIN_PHONE_DIGITS = 8
+    private const val MAX_PHONE_DIGITS = 15
+
     private val pattern = Regex("^https://zalo\\.me(/.*)?$", RegexOption.IGNORE_CASE)
 
     fun isValid(url: String): Boolean = pattern.matches(url.trim())
 
     fun forPhone(phone: String): String {
         val digits = phone.filter(Char::isDigit)
-        return if (digits.isNotEmpty()) "https://zalo.me/$digits" else ""
+        return if (digits.length in MIN_PHONE_DIGITS..MAX_PHONE_DIGITS) "https://zalo.me/$digits" else ""
     }
 }

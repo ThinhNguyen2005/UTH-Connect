@@ -46,8 +46,18 @@ export const EventAttendanceModal: React.FC<EventAttendanceModalProps> = ({
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
+  const requestIdRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const load = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
     setErrorMsg(null);
     const [regResult, attResult] = await Promise.all([
@@ -56,6 +66,7 @@ export const EventAttendanceModal: React.FC<EventAttendanceModalProps> = ({
           .from("registrations")
           .select("user_id, student_id, display_name, email, registered_at")
           .eq("event_id", event.id)
+          .eq("status", "REGISTERED")
           .order("user_id", { ascending: true })
           .range(from, to);
         return { data, error };
@@ -70,6 +81,8 @@ export const EventAttendanceModal: React.FC<EventAttendanceModalProps> = ({
         return { data, error };
       }),
     ]);
+
+    if (!mountedRef.current || requestIdRef.current !== requestId) return;
 
     if (regResult.error || attResult.error) {
       setErrorMsg("Không tải được danh sách. Vui lòng thử lại.");
@@ -91,10 +104,13 @@ export const EventAttendanceModal: React.FC<EventAttendanceModalProps> = ({
         .from("profiles")
         .select("id, display_name")
         .in("id", checkerIds);
+      if (!mountedRef.current || requestIdRef.current !== requestId) return;
       (profiles || []).forEach((profile: { id: string; display_name?: string | null }) => {
         if (profile.display_name) names[profile.id] = profile.display_name;
       });
     }
+
+    if (!mountedRef.current || requestIdRef.current !== requestId) return;
 
     setRegistrations(regResult.data);
     setAttendance(attResult.data);

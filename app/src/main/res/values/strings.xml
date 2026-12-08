@@ -972,7 +972,7 @@
     <string name="housing_create_error_area">Diện tích phải là số lớn hơn 0</string>
     <string name="housing_create_error_rent">Vui lòng nhập giá thuê hợp lệ</string>
     <string name="housing_create_error_deposit">Vui lòng nhập tiền cọc hợp lệ</string>
-    <string name="housing_create_error_phone">Vui lòng nhập số điện thoại liên hệ</string>
+    <string name="housing_create_error_phone">Vui lòng nhập số điện thoại liên hệ hợp lệ (8–15 chữ số)</string>
     <string name="housing_create_error_zalo">Link Zalo phải là HTTPS thuộc zalo.me, hoặc nhập SĐT Zalo</string>
     <string name="housing_create_sign_in_required">Vui lòng đăng nhập để đăng tin bằng hồ sơ sinh viên của bạn</string>
     <string name="housing_create_error_address">Vui lòng nhập địa chỉ phòng</string>

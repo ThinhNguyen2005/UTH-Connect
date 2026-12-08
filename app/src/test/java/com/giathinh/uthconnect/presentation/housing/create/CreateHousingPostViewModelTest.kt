@@ -287,6 +287,23 @@ class CreateHousingPostViewModelTest {
     }
 
     @Test
+    fun `validate - sdt ngan hon 8 hoac dai hon 15 chu so bao loi EMPTY_PHONE`() {
+        val repo = FakeCreateHousingRepository()
+        val viewModel = viewModel(repo)
+        fillValidForm(viewModel)
+
+        viewModel.onAction(CreateHousingPostAction.ChangeContactPhone("123"))
+        viewModel.onAction(CreateHousingPostAction.Submit)
+        assertEquals(CreateHousingPostError.EMPTY_PHONE, viewModel.uiState.value.validationError)
+        assertNull(repo.createdListing)
+
+        viewModel.onAction(CreateHousingPostAction.ChangeContactPhone("0123456789012345"))
+        viewModel.onAction(CreateHousingPostAction.Submit)
+        assertEquals(CreateHousingPostError.EMPTY_PHONE, viewModel.uiState.value.validationError)
+        assertNull(repo.createdListing)
+    }
+
+    @Test
     fun `SaveDraft - phat DraftSaved giu nguyen form va khong dang tin`() = runTest {
         val repo = FakeCreateHousingRepository()
         val viewModel = viewModel(repo)
