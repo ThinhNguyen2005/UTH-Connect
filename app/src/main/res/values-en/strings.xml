@@ -1290,4 +1290,32 @@
     <string name="timetable_title_required">Please enter a title.</string>
     <string name="timetable_date_invalid">Invalid date. Please select a valid date.</string>
     <string name="timetable_time_invalid">Invalid time. Please select a valid time.</string>
+
+    <!-- Redesign v1.0.0 Teal & Simplified Layout -->
+    <string name="home_greeting_user">Hi, %1$s</string>
+    <string name="home_role_student">Student</string>
+    <string name="home_role_student_verified">Student · Verified ID</string>
+    <string name="home_role_organizer">Organizer · Event host</string>
+    <string name="home_role_lecturer">UTH Lecturer</string>
+    <string name="home_role_admin">Administrator</string>
+    <string name="home_hero_eyebrow_today">Upcoming today</string>
+    <string name="home_hero_eyebrow_organizer">Check-in session</string>
+    <string name="home_hero_eyebrow_lecturer">Class announcements</string>
+    <string name="home_hero_eyebrow_admin">System moderation</string>
+    <string name="home_hero_empty_title">Explore UTH campus events</string>
+    <string name="home_hero_empty_subtitle">Track schedules and earn activity points</string>
+    <string name="home_hero_lecturer_title">Send announcements to students</string>
+    <string name="home_hero_admin_title">Manage events and moderate posts</string>
+    <string name="home_hero_cta_ticket">View QR Ticket</string>
+    <string name="home_hero_cta_event_detail">View event details</string>
+    <string name="home_hero_cta_explore_events">Explore UTH events</string>
+    <string name="home_hero_cta_scanner">Open attendance scanner</string>
+    <string name="home_hero_cta_publish">Compose announcement</string>
+    <string name="home_quick_actions_title">Quick actions</string>
+    <string name="home_quick_actions_all">See all</string>
+    <string name="home_quick_events">Events</string>
+    <string name="home_quick_housing">Housing</string>
+    <string name="home_quick_books">Books</string>
+    <string name="home_quick_lost_found">Lost &amp; Found</string>
+    <string name="utilities_grid_tickets_desc">Dynamic QR &amp; backup code</string>
 </resources>

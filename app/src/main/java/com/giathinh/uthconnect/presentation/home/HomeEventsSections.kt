@@ -14,8 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +28,7 @@ import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthEventCard
+import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.Event
@@ -111,30 +110,16 @@ internal fun HomeEventsSection(
         ) {
             items(CAMPUS_OPTIONS, key = { it ?: "all_campus" }) { campus ->
                 val isSelected = (campus == null && selectedCampus == null) || (campus == selectedCampus)
-                FilterChip(
+                UthPillTab(
+                    label = when (campus) {
+                        null -> stringResource(R.string.home_campus_all)
+                        "Cơ sở 1" -> stringResource(R.string.home_campus_1)
+                        "Cơ sở 2" -> stringResource(R.string.home_campus_2)
+                        "Cơ sở 3" -> stringResource(R.string.home_campus_3)
+                        else -> campus
+                    },
                     selected = isSelected,
                     onClick = { onSelectCampus(campus) },
-                    label = {
-                        Text(
-                            text = when (campus) {
-                                null -> stringResource(R.string.home_campus_all)
-                                "Cơ sở 1" -> stringResource(R.string.home_campus_1)
-                                "Cơ sở 2" -> stringResource(R.string.home_campus_2)
-                                "Cơ sở 3" -> stringResource(R.string.home_campus_3)
-                                else -> campus
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = isSelected,
-                        borderColor = MaterialTheme.colorScheme.outlineVariant,
-                    ),
                 )
             }
         }

@@ -48,11 +48,16 @@ data class UthExtendedColors(
     val accentContainer: Color,
     val onAccentContainer: Color,
     /**
-     * Header gradient của tab Thời khóa biểu. Không lấy `colorScheme.primary`/`tertiary`
-     * làm nền gradient: ở dark scheme `primary` là xanh **sáng** (#7FB2E5) nên ghép
-     * `onPrimary` tối vào sẽ cho chữ tối trên nền tối. Cặp dưới đây đã đo:
-     * light White/UthNavy 12.6:1 và White/UthNavyLight 8.5:1 (AAA);
-     * dark `headerOnGradient`/`headerGradientStart` 8.9:1 (AAA).
+     * Màu thương hiệu tươi #15BEC3 dùng cho nút Quét QR nổi, Hero CTA, ngày chọn Lịch và sọc
+     * timeline; luôn đi kèm [brandInk] (#062426 / #042F2E) để đạt AAA (7.13:1).
+     */
+    val brandVibrant: Color,
+    val brandInk: Color,
+    /**
+     * Header/Hero gradient của Trang chủ & Thời khóa biểu. Không lấy `colorScheme.primary`
+     * làm nền gradient: ở dark scheme `primary` là xanh sáng (#4DD8DC). Cặp dưới đây đã đo:
+     * light White/#086F73 (5.95:1 AA) → White/#0C7D82 (4.92:1 AA);
+     * dark `#B2F0F2`/`#0D383B` (10.11:1 AAA) → `#0E4E52` (7.46:1 AAA).
      */
     val headerGradientStart: Color,
     val headerGradientEnd: Color,
@@ -78,6 +83,8 @@ private val LightExtended = UthExtendedColors(
     onInfoContainer = InfoOnContainerLight,
     accentContainer = UthGoldContainer,
     onAccentContainer = UthGoldText,
+    brandVibrant = UthTealBrand,
+    brandInk = UthBrandInk,
     headerGradientStart = UthNavy,
     headerGradientEnd = UthNavyLight,
     headerOnGradient = White,
@@ -102,8 +109,10 @@ private val DarkExtended = UthExtendedColors(
     onInfoContainer = InfoOnContainerDark,
     accentContainer = UthNavyContainerDark,
     onAccentContainer = UthOnNavyContainerDark,
+    brandVibrant = UthTealBrand,
+    brandInk = UthOnNavyDark,
     headerGradientStart = UthNavyContainerDark,
-    headerGradientEnd = UthOnNavyDark,
+    headerGradientEnd = UthHeaderGradientEndDark,
     headerOnGradient = UthOnNavyContainerDark,
     isLight = false,
 )

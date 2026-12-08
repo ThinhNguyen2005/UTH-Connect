@@ -21,17 +21,22 @@ import com.giathinh.uthconnect.domain.model.HousingListingType
 import com.giathinh.uthconnect.domain.model.ItemCategory
 import com.giathinh.uthconnect.domain.model.ListingKind
 import com.giathinh.uthconnect.domain.model.LostFoundListing
+import com.giathinh.uthconnect.domain.model.StudentProfile
+import com.giathinh.uthconnect.domain.model.UserRole
 import com.giathinh.uthconnect.domain.model.UthCampus
 import com.giathinh.uthconnect.domain.repository.AnnouncementRepository
 import com.giathinh.uthconnect.domain.repository.BookListingRepository
 import com.giathinh.uthconnect.domain.repository.EventRepository
 import com.giathinh.uthconnect.domain.repository.HousingRepository
 import com.giathinh.uthconnect.domain.repository.LostFoundRepository
+import com.giathinh.uthconnect.domain.repository.SessionRepository
+import com.giathinh.uthconnect.domain.repository.StudentSession
 import com.giathinh.uthconnect.domain.usecase.GetHomeFeedUseCase
 import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -246,6 +251,50 @@ class HomeViewModelTest {
         assertEquals(listOf("l1"), viewModel.uiState.value.visibleLostFoundListings.map { it.id })
     }
 
+    @Test
+    fun `priorityEvent ưu tiên sự kiện đã đăng ký trước sự kiện sắp tới`() {
+        val emptyState = HomeUiState(isLoading = false)
+        assertNull(emptyState.priorityEvent)
+
+        val unregisteredFirst = HomeUiState(
+            isLoading = false,
+            events = sampleEvents,
+            registeredEventIds = emptySet(),
+        )
+        assertEquals("e2", unregisteredFirst.priorityEvent?.id)
+
+        val registeredSecond = HomeUiState(
+            isLoading = false,
+            events = sampleEvents,
+            registeredEventIds = setOf("e1"),
+        )
+        assertEquals("e1", registeredSecond.priorityEvent?.id)
+    }
+
+    @Test
+    fun `sessionRepository cập nhật tên, vai trò và trạng thái xác thực lên UiState`() {
+        val profile = StudentProfile(
+            studentId = "091205018684",
+            email = "thinh@ut.edu.vn",
+            displayName = "Gia Thịnh",
+            className = "CNTT23",
+            major = "CNTT",
+            faculty = "CNTT",
+            role = UserRole.ORGANIZER,
+            uthVerified = true,
+        )
+        val viewModel = HomeViewModel(
+            getHomeFeed = GetHomeFeedUseCase(FakeRepository(feed)),
+            eventRepository = FakeEventRepository(),
+            sessionRepository = FakeSessionRepository(profile),
+        )
+
+        val state = viewModel.uiState.value
+        assertEquals("Gia Thịnh", state.userDisplayName)
+        assertEquals(UserRole.ORGANIZER, state.userRole)
+        assertTrue(state.isVerified)
+    }
+
     private fun sampleHousing(id: String, status: HousingListingStatus) = HousingListing(
         id = id,
         type = HousingListingType.ROOM_FOR_RENT,
@@ -415,5 +464,17 @@ class HomeViewModelTest {
         override fun currentUserId(): String? = "test_user"
         override suspend fun saveEvent(eventId: String?, draft: EventDraft): Result<Unit> = Result.success(Unit)
         override suspend fun setStatus(eventId: String, status: EventStatus): Result<Unit> = Result.success(Unit)
+    }
+
+    private class FakeSessionRepository(profile: StudentProfile?) : SessionRepository {
+        override val session: StateFlow<StudentSession> = MutableStateFlow(
+            StudentSession(isRestoring = false, profile = profile),
+        )
+        override suspend fun restore() = Unit
+        override suspend fun start(profile: StudentProfile, remember: Boolean) = Unit
+        override suspend fun updateProfile(profile: StudentProfile) = Unit
+        override suspend fun enableBiometric(studentId: String) = Unit
+        override suspend fun disableBiometric() = Unit
+        override suspend fun signOut() = Unit
     }
 }

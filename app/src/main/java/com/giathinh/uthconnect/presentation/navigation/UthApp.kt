@@ -197,6 +197,7 @@ private fun SignedInUthApp(
                     navController = navController,
                     unreadNotificationCount = unreadNotificationCount,
                     onHomeResumed = badgeViewModel::refresh,
+                    onNavigateToTab = navigateToTab,
                     modifier = Modifier.padding(innerPadding),
                 )
             }
@@ -235,6 +236,7 @@ private fun SignedInUthApp(
                         navController = navController,
                         unreadNotificationCount = unreadNotificationCount,
                         onHomeResumed = badgeViewModel::refresh,
+                        onNavigateToTab = navigateToTab,
                         modifier = contentModifier,
                     )
                 }
@@ -259,6 +261,7 @@ private fun UthNavHost(
     navController: NavHostController,
     unreadNotificationCount: Int,
     onHomeResumed: () -> Unit,
+    onNavigateToTab: (UthDestination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     NavHost(
@@ -307,6 +310,18 @@ private fun UthNavHost(
                 onOpenAllLostFound = {
                     navController.navigate(LostFoundDestination)
                 },
+                onOpenAllUtilities = {
+                    onNavigateToTab(UthDestination.UTILITIES)
+                },
+                onOpenTickets = {
+                    navController.navigate(TicketsDestination)
+                },
+                onOpenScanner = {
+                    navController.navigate(ScannerDestination) { launchSingleTop = true }
+                },
+                onOpenPublishAnnouncement = {
+                    navController.navigate(PublishAnnouncementDestination)
+                },
             )
         }
         composable<ScheduleDestination> {
@@ -316,6 +331,7 @@ private fun UthNavHost(
         }
         composable<UtilitiesDestination> {
             UtilitiesRoute(
+                onNavigateToTickets = { navController.navigate(TicketsDestination) },
                 onOpenModule = { module ->
                     when (module) {
                         UtilityModuleId.LOST_FOUND -> navController.navigate(LostFoundDestination)

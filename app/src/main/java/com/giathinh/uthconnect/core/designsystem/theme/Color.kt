@@ -2,102 +2,115 @@ package com.giathinh.uthconnect.core.designsystem.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Bảng màu UTH Connect — Modern Cobalt & Warm Amber (Hiện đại & Tinh tế).
-// Bản sao lưu màu cổ điển được lưu tại `docs/backups/Color_classic.kt`.
+// Bảng màu UTH Connect v1.0.0 — UTH Teal (#15BEC3 / #086F73) & Cool Mist.
+// Tài liệu chuẩn: `docs/Design-system.md` mục 1.
 //
 // KHÔNG dùng màu này trực tiếp trong Composable. Hãy lấy qua
 // `MaterialTheme.colorScheme.*` hoặc `UthTheme.extendedColors` (xem `Theme.kt`).
 //
 // Tỷ số tương phản đã đo theo WCAG 2.2 trên các nền Surface/Background.
 
-// ───────────────────────── Brand (Nhận diện UTH hiện đại hóa) ─────────────────────────
+// ───────────────────────── Brand (Nhận diện UTH Teal v1.0.0) ─────────────────────────
 
 /**
- * Xanh Cobalt Tech Blue #0F5FC2 — tươi sáng, sắc nét trên màn hình số, chuẩn công nghệ.
- * Chữ trắng đạt ~6.1:1 (chuẩn WCAG AA cho văn bản thông thường).
+ * Xanh Teal thương hiệu #15BEC3 — dùng cho nút nổi Quét QR, Hero CTA, ngày chọn trên Lịch
+ * và sọc nhấn timeline. BẮT BUỘC đi với chữ/icon tối [UthBrandInk] (#062426 = 7.13:1 AAA).
+ * CẤM đặt chữ trắng trực tiếp trên #15BEC3 (chỉ 2.29:1 — fail WCAG AA).
  */
-val UthNavy = Color(0xFF0F5FC2)
+val UthTealBrand = Color(0xFF15BEC3)
 
-/** Cobalt sáng dùng cho tương tác phụ hoặc gradient. */
-val UthNavyLight = Color(0xFF2575D6)
+/** Chữ/icon tối trên nền [UthTealBrand] (#15BEC3) — đạt 7.13:1 (AAA). */
+val UthBrandInk = Color(0xFF062426)
 
-/** Vàng Amber hoàng hôn #F59E0B — màu nhấn ấm áp, sang trọng, không gắt mắt. */
+/**
+ * Deep Teal #086F73 — Primary trên Light Mode cho nút nền đậm chữ trắng (5.95:1 AA),
+ * tab đang chọn, liên kết và viền focus Input. Giữ alias `UthNavy` cho tương thích caller.
+ */
+val UthNavy = Color(0xFF086F73)
+
+/** Deep Teal nhạt dùng làm điểm cuối gradient Hero/Header trên Light (4.92:1 AA với White). */
+val UthNavyLight = Color(0xFF0C7D82)
+
+/** Điểm cuối gradient Hero/Header trên Dark Mode (#B2F0F2 đạt 7.46:1 AAA). */
+val UthHeaderGradientEndDark = Color(0xFF0E4E52)
+
+/** Vàng Amber #F59E0B — điểm nhấn phụ (MVP / nhắc deadline), dùng tiết chế với chữ tối. */
 val UthGold = Color(0xFFF59E0B)
 
 /** Nền badge/tooltip amber nhạt, êm mắt. */
 val UthGoldContainer = Color(0xFFFEF3C7)
 
-/** Chữ amber đậm trên nền [UthGoldContainer] đạt 7.0:1 (AAA). */
+/** Chữ amber đậm trên nền [UthGoldContainer] đạt 6.37:1 (AA). */
 val UthGoldText = Color(0xFF92400E)
 
 val White = Color(0xFFFFFFFF)
 val Black = Color(0xFF000000)
 
-// ───────────────────────── Neutral (light - Slate Minimalist) ─────────────────────────
+// ───────────────────────── Neutral (light - Cool Mist) ─────────────────────────
 
-/** Nền màn hình Slate siêu nhẹ, triệt tiêu sắc ngà cũ, tạo cảm giác thoáng đãng. */
-val UthBackgroundLight = Color(0xFFF8FAFC)
+/** Nền màn hình Cool Mist siêu nhẹ, đồng tông Teal, tạo cảm giác thoáng đãng. */
+val UthBackgroundLight = Color(0xFFF7FAFA)
 
-/** Card / BottomSheet / Dialog — trắng tinh khiết nổi bật trên nền Slate. */
+/** Card / BottomSheet / Dialog — trắng tinh khiết nổi bật trên nền Cool Mist. */
 val UthSurfaceLight = Color(0xFFFFFFFF)
 
-/** List item xen kẽ, vùng inactive, skeleton — Slate 100. */
-val UthSurfaceSubtleLight = Color(0xFFF1F5F9)
+/** List item xen kẽ, vùng inactive, skeleton — Cool Mist nhạt. */
+val UthSurfaceSubtleLight = Color(0xFFEDF4F5)
 
-/** Viền component light: Slate 300 thanh mảnh, tinh tế, không đóng hộp thô. */
-val UthOutlineLight = Color(0xFFCBD5E1)
+/** Viền control tương tác (TextField, Chip, Checkbox): đạt 4.81:1 non-text AA trên Surface. */
+val UthOutlineLight = Color(0xFF5F767B)
 
-/** Viền phân tách nhẹ (divider, outlineVariant) — Slate 200. */
-val UthOutlineVariantLight = Color(0xFFE2E8F0)
+/** Viền hairline mảnh của Card và divider phân tách nhẹ. */
+val UthOutlineVariantLight = Color(0xFFDCE8EA)
 
-/** Nền `primaryContainer` — xanh băng thanh mờ cho chip/button đã chọn. */
-val UthNavyContainerLight = Color(0xFFEBF3FD)
+/** Nền `primaryContainer` — xanh Teal băng thanh mờ cho pill vai trò, ô Tiện ích, chip chọn. */
+val UthNavyContainerLight = Color(0xFFE0F7F8)
 
-/** Chữ/icon trên [UthNavyContainerLight] đạt 8.5:1 (AAA). */
-val UthOnNavyContainerLight = Color(0xFF083A7A)
+/** Chữ/icon trên [UthNavyContainerLight] đạt 8.50:1 (AAA). */
+val UthOnNavyContainerLight = Color(0xFF064E51)
 
-/** Nền `tertiaryContainer` — xanh pastel trong trẻo. */
-val UthTertiaryContainerLight = Color(0xFFDCEBFC)
+/** Nền `tertiaryContainer` — Teal pastel trong trẻo. */
+val UthTertiaryContainerLight = Color(0xFFCCF2F4)
 
-/** Chữ chính Slate 900 — 16.1:1 trên Surface (AAA), sắc nét cho Typography. */
+/** Chữ chính Slate 900 — 17.85:1 trên Surface (AAA). */
 val UthTextPrimaryLight = Color(0xFF0F172A)
 
-/** Chữ phụ, mô tả, timestamp — Slate 600, 5.9:1 (AA). */
+/** Chữ phụ, mô tả — Slate 600, 7.58:1 trên Surface (AAA). */
 val UthTextSecondaryLight = Color(0xFF475569)
 
-/** Chữ disabled/trang trí — Slate 400. */
-val UthTextTertiaryLight = Color(0xFF94A3B8)
+/** Timestamp, caption phụ, trạng thái disabled — Slate 500, 4.76:1 trên Surface (AA). */
+val UthTextTertiaryLight = Color(0xFF64748B)
 
-// ───────────────────────── Neutral (dark - Slate Deep Night) ─────────────────────────
+// ───────────────────────── Neutral (dark - Deep Teal Night) ─────────────────────────
 
-val UthBackgroundDark = Color(0xFF0F172A)
-val UthSurfaceDark = Color(0xFF1E293B)
-val UthSurfaceSubtleDark = Color(0xFF334155)
+val UthBackgroundDark = Color(0xFF0B1618)
+val UthSurfaceDark = Color(0xFF122225)
+val UthSurfaceSubtleDark = Color(0xFF1A2F33)
 
-/** Viền component dark: Slate 600. */
-val UthOutlineDark = Color(0xFF475569)
-val UthTextPrimaryDark = Color(0xFFF8FAFC)
-val UthTextSecondaryDark = Color(0xFF94A3B8)
-val UthTextTertiaryDark = Color(0xFF64748B)
+/** Viền control tương tác dark: đạt 4.60:1 trên Surface. */
+val UthOutlineDark = Color(0xFF6E8D93)
+val UthTextPrimaryDark = Color(0xFFF1F8F9)
+val UthTextSecondaryDark = Color(0xFF9BB4B8)
+val UthTextTertiaryDark = Color(0xFF739096)
 
-/** Viền phân tách nhẹ trong dark — Slate 700. */
-val UthOutlineVariantDark = Color(0xFF334155)
+/** Viền hairline và divider nhẹ trong dark mode. */
+val UthOutlineVariantDark = Color(0xFF264147)
 
-/** Chữ trên `primary` sáng của dark-mode. */
-val UthOnNavyDark = Color(0xFF0B1E3B)
+/** Chữ trên `primary` sáng của dark-mode (8.39:1 AAA). */
+val UthOnNavyDark = Color(0xFF042F2E)
 
-/** Chữ Navy trên nền Gold sáng [UthGoldOnDark]. */
-val UthOnGoldDark = Color(0xFF0F172A)
+/** Chữ tối trên nền Gold sáng [UthGoldOnDark]. */
+val UthOnGoldDark = Color(0xFF0B1618)
 val UthGoldContainerDark = Color(0xFF451A03)
 val UthOnGoldContainerDark = Color(0xFFFDE68A)
 
 /** Chữ trên `error` đỏ sáng trong dark. */
 val UthOnErrorDark = Color(0xFF2A1414)
 
-/** Primary trên dark mode — xanh sáng tươi tắn, không bị chìm. */
-val UthNavyOnDark = Color(0xFF60A5FA)
-val UthNavyContainerDark = Color(0xFF1E3A8A)
-val UthOnNavyContainerDark = Color(0xFFDBEAFE)
+/** Primary trên dark mode — Teal sáng 10.66:1 AAA trên #0B1618. */
+val UthNavyOnDark = Color(0xFF4DD8DC)
+val UthNavyContainerDark = Color(0xFF0D383B)
+val UthOnNavyContainerDark = Color(0xFFB2F0F2)
 val UthGoldOnDark = Color(0xFFFBBF24)
 
 // ───────────────────────── Semantic (light) ─────────────────────────
@@ -117,9 +130,9 @@ val ErrorMainLight = Color(0xFFEF4444)
 val ErrorContainerLight = Color(0xFFFEF2F2)
 val ErrorOnContainerLight = Color(0xFFB91C1C) // 5.9:1 (AA)
 
-val InfoMainLight = Color(0xFF0EA5E9)
-val InfoContainerLight = Color(0xFFF0F9FF)
-val InfoOnContainerLight = Color(0xFF075985)
+val InfoMainLight = Color(0xFF086F73)
+val InfoContainerLight = Color(0xFFE0F7F8)
+val InfoOnContainerLight = Color(0xFF064E51)
 
 // ───────────────────────── Semantic (dark) ─────────────────────────
 
@@ -135,6 +148,6 @@ val ErrorMainDark = Color(0xFFF87171)
 val ErrorContainerDark = Color(0xFF2A1414)
 val ErrorOnContainerDark = Color(0xFFFCA5A5)
 
-val InfoMainDark = Color(0xFF38BDF8)
-val InfoContainerDark = Color(0xFF0D2436)
-val InfoOnContainerDark = Color(0xFF7DD3FC)
+val InfoMainDark = Color(0xFF4DD8DC)
+val InfoContainerDark = Color(0xFF0D383B)
+val InfoOnContainerDark = Color(0xFFB2F0F2)

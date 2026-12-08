@@ -81,7 +81,7 @@ app/src/main/java/com/giathinh/uthconnect/
 ├── UTHConnectApplication.kt            @HiltAndroidApp — gốc SingletonComponent      [chủ repo]
 ├── core/
 │   └── designsystem/
-│       ├── component/  UthComponents.kt · UthStatusBadge.kt                          [chủ repo]
+│       ├── component/  UthBrandMark.kt · UthComponents.kt · UthEventCard.kt · UthFeatureHeader.kt · UthFormBottomSheet.kt · UthPillTab.kt · UthSkeleton.kt · UthStatusBadge.kt  [chủ repo]
 │       └── theme/      Color.kt · Dimens.kt · Theme.kt · Type.kt                     [chủ repo]
 ├── data/
 │   ├── di/            UtilitiesDataModule.kt · TicketDataModule.kt                   [utilities · checkin]
