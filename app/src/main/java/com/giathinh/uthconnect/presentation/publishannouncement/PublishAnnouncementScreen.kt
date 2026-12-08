@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -43,11 +44,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
@@ -65,6 +69,7 @@ fun PublishAnnouncementScreen(
     onAction: (PublishAnnouncementAction) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onPickCover: () -> Unit = {},
 ) {
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
         UthFeatureHeader(
@@ -81,7 +86,7 @@ fun PublishAnnouncementScreen(
                 onAction = onBack,
             )
 
-            PublishAnnouncementAccess.ALLOWED -> PublishAnnouncementForm(state, onAction)
+            PublishAnnouncementAccess.ALLOWED -> PublishAnnouncementForm(state, onAction, onPickCover)
         }
     }
     if (state.showConfirmation) PublishAnnouncementConfirmation(state, onAction)
@@ -91,20 +96,16 @@ fun PublishAnnouncementScreen(
 private fun ColumnScope.PublishAnnouncementForm(
     state: PublishAnnouncementUiState,
     onAction: (PublishAnnouncementAction) -> Unit,
+    onPickCover: () -> Unit,
 ) {
     val enabled = !state.isPublishing
     SecondaryTabRow(selectedTabIndex = state.scope.ordinal) {
         PublishAnnouncementScope.entries.forEach { scope ->
-            val label = if (scope == PublishAnnouncementScope.GENERAL) {
-                R.string.notification_tab_general
-            } else {
-                R.string.notification_tab_personal
-            }
             Tab(
                 selected = scope == state.scope,
                 enabled = enabled,
                 onClick = { onAction(PublishAnnouncementAction.SelectScope(scope)) },
-                text = { Text(stringResource(label)) },
+                text = { Text(stringResource(scope.labelRes())) },
             )
         }
     }
@@ -123,7 +124,7 @@ private fun ColumnScope.PublishAnnouncementForm(
             }
         }
         UthCard(modifier = Modifier.fillMaxWidth()) {
-            AnnouncementContentFields(state, onAction)
+            AnnouncementContentFields(state, onAction, onPickCover)
         }
     }
     Surface(color = MaterialTheme.colorScheme.surface) {
@@ -144,6 +145,7 @@ private fun ColumnScope.PublishAnnouncementForm(
 private fun AnnouncementContentFields(
     state: PublishAnnouncementUiState,
     onAction: (PublishAnnouncementAction) -> Unit,
+    onPickCover: () -> Unit,
 ) {
     val enabled = !state.isPublishing
     Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg)) {
@@ -166,6 +168,64 @@ private fun AnnouncementContentFields(
             minLines = 5,
             label = { Text(stringResource(R.string.publish_announcement_content)) },
         )
+        if (state.scope == PublishAnnouncementScope.GENERAL) {
+            AnnouncementCoverField(state, onPickCover) { onAction(PublishAnnouncementAction.RemoveCover) }
+        }
+    }
+}
+
+@Composable
+private fun AnnouncementCoverField(
+    state: PublishAnnouncementUiState,
+    onPick: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val image = state.coverImage
+    Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
+        Text(
+            text = stringResource(R.string.publish_announcement_cover),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        if (image != null) {
+            AsyncImage(
+                model = image.bytes,
+                contentDescription = stringResource(R.string.publish_announcement_cover_preview),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(UthDimens.Layout.CoverAspectRatio)
+                    .clip(MaterialTheme.shapes.medium),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
+            OutlinedButton(onClick = onPick, enabled = !state.isPublishing && !state.isPreparingCover) {
+                val label = if (image == null) {
+                    R.string.publish_announcement_cover_choose
+                } else {
+                    R.string.publish_announcement_cover_change
+                }
+                Text(stringResource(label))
+            }
+            if (image != null) {
+                TextButton(onClick = onRemove, enabled = !state.isPublishing) {
+                    Text(stringResource(R.string.publish_announcement_cover_remove))
+                }
+            }
+        }
+        if (state.isPreparingCover) {
+            Text(
+                text = stringResource(R.string.publish_announcement_cover_preparing),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        if (state.coverImageFailed) {
+            Text(
+                text = stringResource(R.string.publish_announcement_cover_error),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
     }
 }
 
@@ -291,6 +351,12 @@ private fun categoryLabel(category: NotificationCategory): Int = when (category)
     NotificationCategory.ALL, NotificationCategory.GENERAL -> R.string.publish_announcement_category_general
 }
 
+@StringRes
+private fun PublishAnnouncementScope.labelRes(): Int = when (this) {
+    PublishAnnouncementScope.GENERAL -> R.string.notification_tab_general
+    PublishAnnouncementScope.PERSONAL -> R.string.notification_tab_personal
+}
+
 @Composable
 private fun PublishAnnouncementConfirmation(
     state: PublishAnnouncementUiState,
@@ -301,12 +367,15 @@ private fun PublishAnnouncementConfirmation(
         onDismissRequest = dismiss,
         title = { Text(stringResource(R.string.publish_announcement_confirm_title)) },
         text = {
-            val message = if (state.scope == PublishAnnouncementScope.GENERAL) {
-                stringResource(R.string.publish_announcement_confirm_general)
-            } else {
-                stringResource(R.string.publish_announcement_confirm_personal, state.recipientLabel)
+            val recipient = when (state.scope) {
+                PublishAnnouncementScope.GENERAL -> stringResource(R.string.publish_announcement_confirm_campus)
+                PublishAnnouncementScope.PERSONAL -> state.recipientLabel
             }
-            Text(message)
+            val scope = stringResource(state.scope.labelRes())
+            Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
+                Text(stringResource(R.string.publish_announcement_confirm_scope, scope))
+                Text(stringResource(R.string.publish_announcement_recipient_selected, recipient))
+            }
         },
         confirmButton = {
             TextButton(onClick = { onAction(PublishAnnouncementAction.Confirm) }) {

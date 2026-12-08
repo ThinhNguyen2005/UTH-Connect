@@ -4,12 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
@@ -18,8 +21,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.giathinh.uthconnect.R
@@ -28,6 +35,7 @@ import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthFeatureHeader
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.Announcement
+import kotlinx.coroutines.flow.first
 
 @Composable
 internal fun CampusAnnouncementsScreen(
@@ -41,7 +49,21 @@ internal fun CampusAnnouncementsScreen(
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
         UthFeatureHeader(title = stringResource(R.string.home_archive_title), onNavigateBack = onBack)
         ArchiveSearch(state.query, onQueryChange)
+        val isEmpty = state.items.isEmpty()
+        // Start with a fresh position when the first page replaces the initial status.
+        val listState = key(isEmpty) { rememberLazyListState() }
+        // A new page gets a new footer key, so a previous layout cannot trigger the next request.
+        val footerKey = state.nextCursor?.let { "archive_page_after_${it.id}" }
+        val requestNextPage by rememberUpdatedState(onLoadMore)
+        if (footerKey != null && !state.isLoading && !state.failed) {
+            LaunchedEffect(listState, footerKey) {
+                snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.key == footerKey } }.first { it }
+                requestNextPage()
+            }
+        }
+
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(UthDimens.Spacing.Lg),
             verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
@@ -51,8 +73,10 @@ internal fun CampusAnnouncementsScreen(
                     AnnouncementRow(announcement, onClick = { onOpen(announcement.id) })
                 }
             }
-            item(key = "archive_status") {
-                ArchiveStatus(state, onRetry, onLoadMore, onClearQuery = { onQueryChange("") })
+            if (isEmpty || footerKey != null) {
+                item(key = footerKey ?: "archive_initial_status") {
+                    ArchiveStatus(state, onRetry, onClearQuery = { onQueryChange("") })
+                }
             }
         }
     }
@@ -84,7 +108,6 @@ private fun ArchiveSearch(query: String, onQueryChange: (String) -> Unit) {
 private fun ArchiveStatus(
     state: CampusAnnouncementsUiState,
     onRetry: () -> Unit,
-    onLoadMore: () -> Unit,
     onClearQuery: () -> Unit,
 ) {
     when {
@@ -105,8 +128,6 @@ private fun ArchiveStatus(
             )
         }
 
-        state.nextCursor != null -> TextButton(onClick = onLoadMore, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.home_archive_load_more))
-        }
+        else -> Spacer(Modifier.height(UthDimens.Spacing.Sm))
     }
 }

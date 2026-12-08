@@ -15,7 +15,7 @@ class CampusAnnouncementQueryTest {
         assertTrue("user_id=is.null" in query)
         assertTrue("recipient_id=is.null" in query)
         assertTrue("order=published_at.desc,id.desc" in query)
-        assertTrue("limit=21" in query)
+        assertTrue("limit=6" in query)
     }
 
     @Test

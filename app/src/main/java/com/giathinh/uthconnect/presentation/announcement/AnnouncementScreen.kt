@@ -363,7 +363,7 @@ private fun AnnouncementCover(
             AsyncImage(
                 model = detail.imageUrl,
                 contentDescription = detail.title,
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
         }

@@ -1,5 +1,7 @@
 package com.giathinh.uthconnect.domain.model
 
+import java.util.UUID
+
 data class AnnouncementRecipient(
     val id: String,
     val displayName: String,
@@ -16,4 +18,9 @@ data class AnnouncementDraft(
     val content: String,
     val category: NotificationCategory,
     val audience: AnnouncementAudience,
+    val coverImage: AnnouncementCoverImage? = null,
 )
+
+class AnnouncementCoverImage(val bytes: ByteArray) {
+    val id: UUID = UUID.randomUUID()
+}

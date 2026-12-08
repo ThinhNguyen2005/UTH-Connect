@@ -50,7 +50,7 @@ class CampusAnnouncementsViewModel @Inject constructor(
     }
 
     fun loadMore() {
-        if (loadJob?.isActive == true) return
+        if (state.value.failed || loadJob?.isActive == true) return
         state.value.nextCursor?.let { loadPage(it) }
     }
 

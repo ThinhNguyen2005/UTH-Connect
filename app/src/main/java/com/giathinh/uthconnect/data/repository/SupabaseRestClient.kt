@@ -382,8 +382,14 @@ class SupabaseRestClient @Inject constructor() {
     )
 
     /** Upload nhị phân lên Storage; path phải thuộc thư mục `auth.uid()` để qua RLS. */
-    suspend fun uploadStorageObject(bucket: String, path: String, bytes: ByteArray, contentType: String) {
-        storageRequest("/object/$bucket/$path", "POST", bytes, contentType)
+    suspend fun uploadStorageObject(
+        bucket: String,
+        path: String,
+        bytes: ByteArray,
+        contentType: String,
+        expectedUserId: String? = null,
+    ) {
+        storageRequest("/object/$bucket/$path", "POST", bytes, contentType, expectedUserId)
     }
 
     suspend fun deleteStorageObject(bucket: String, path: String) {
@@ -524,9 +530,10 @@ class SupabaseRestClient @Inject constructor() {
         method: String,
         body: ByteArray?,
         contentType: String?,
+        expectedUserId: String? = null,
     ) = withContext(Dispatchers.IO) {
         require(BuildConfig.USE_SUPABASE) { "Supabase is disabled" }
-        val accessToken = freshToken()
+        val accessToken = freshToken(expectedUserId = expectedUserId)
         val connection = (URL(BuildConfig.SUPABASE_URL + "/storage/v1" + path).openConnection() as HttpURLConnection)
         try {
             connection.requestMethod = method
