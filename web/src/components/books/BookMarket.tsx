@@ -43,7 +43,7 @@ export default function BookMarket({ initialListings, initialError, initialUserI
   const { data: identity, refetch: refetchIdentity } = useGetIdentity<AppUserIdentity>();
 
   const [listings, setListings] = useState<BookListItem[]>(initialListings);
-  const [loading, setLoading] = useState(initialUserId !== null);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
   const requestId = useRef(0);
   const sessionUserId = useRef(initialUserId);
@@ -123,6 +123,7 @@ export default function BookMarket({ initialListings, initialError, initialUserI
       setListings((prev) =>
         prev.map((l) => (l.id === item.id ? { ...l, status: nextStatus } : l))
       );
+      router.refresh();
     } catch (err: unknown) {
       alert("Không thể cập nhật trạng thái: " + (getErrorMessage(err, "Đã xảy ra lỗi")));
     } finally {
@@ -154,6 +155,7 @@ export default function BookMarket({ initialListings, initialError, initialUserI
       if (delErr) throw delErr;
 
       setListings((prev) => prev.filter((l) => l.id !== item.id));
+      router.refresh();
     } catch (err: unknown) {
       alert("Không thể xóa tin sách: " + (getErrorMessage(err, "Đã xảy ra lỗi")));
     } finally {
