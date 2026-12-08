@@ -66,7 +66,7 @@ interface Props {
   selectedCampus: HousingCampus;
 }
 
-export default function HousingListings({ initialPosts, initialError, initialUserId, selectedCampus }: Props) {
+export default function HousingListings({ initialPosts, initialError, selectedCampus }: Props) {
   const router = useRouter();
   const posts = initialPosts;
   const error = initialError;
