@@ -336,3 +336,339 @@ test("books create refreshes router cache before navigating back to /books", asy
   await form.props.onSubmit({ preventDefault() {} });
   assert.deepEqual(calls, ["refresh", "push:/books"]);
 });
+
+test("books client integration with real Refine and QueryClientProvider updates identity B on refetchIdentity and ignores late A response", async () => {
+  const { createRoot } = require("react-dom/client");
+  const act = React.act ?? require("react-dom/test-utils").act;
+  const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
+  const { Refine } = require("@refinedev/core");
+
+  class MiniNode {
+    constructor(nodeType, nodeName) {
+      this.nodeType = nodeType;
+      this.nodeName = nodeName;
+      this.childNodes = [];
+      this.parentNode = null;
+      this.ownerDocument = null;
+      this._listeners = new Map();
+    }
+    get firstChild() { return this.childNodes[0] ?? null; }
+    get lastChild() { return this.childNodes[this.childNodes.length - 1] ?? null; }
+    get nextSibling() {
+      if (!this.parentNode) return null;
+      const idx = this.parentNode.childNodes.indexOf(this);
+      return idx >= 0 ? this.parentNode.childNodes[idx + 1] ?? null : null;
+    }
+    get previousSibling() {
+      if (!this.parentNode) return null;
+      const idx = this.parentNode.childNodes.indexOf(this);
+      return idx > 0 ? this.parentNode.childNodes[idx - 1] ?? null : null;
+    }
+    appendChild(child) { return this.insertBefore(child, null); }
+    insertBefore(child, ref) {
+      if (child.parentNode) child.parentNode.removeChild(child);
+      child.parentNode = this;
+      child.ownerDocument = this.ownerDocument;
+      if (!ref) this.childNodes.push(child);
+      else {
+        const idx = this.childNodes.indexOf(ref);
+        if (idx >= 0) this.childNodes.splice(idx, 0, child);
+        else this.childNodes.push(child);
+      }
+      return child;
+    }
+    removeChild(child) {
+      const idx = this.childNodes.indexOf(child);
+      if (idx >= 0) {
+        this.childNodes.splice(idx, 1);
+        child.parentNode = null;
+      }
+      return child;
+    }
+    addEventListener(type, fn) {
+      if (!this._listeners.has(type)) this._listeners.set(type, new Set());
+      this._listeners.get(type).add(fn);
+    }
+    removeEventListener(type, fn) { this._listeners.get(type)?.delete(fn); }
+    dispatchEvent(event) {
+      event.target = event.target ?? this;
+      let cur = this;
+      while (cur) {
+        event.currentTarget = cur;
+        const set = cur._listeners.get(event.type);
+        if (set) for (const fn of [...set]) fn.call(cur, event);
+        cur = event.bubbles ? cur.parentNode : null;
+      }
+      return !event.defaultPrevented;
+    }
+  }
+  class MiniText extends MiniNode {
+    constructor(text) { super(3, "#text"); this._data = String(text); }
+    get nodeValue() { return this._data; }
+    set nodeValue(v) { this._data = String(v); }
+    get textContent() { return this._data; }
+    set textContent(v) { this._data = String(v); }
+  }
+  class MiniElement extends MiniNode {
+    constructor(tagName) {
+      super(1, tagName.toUpperCase());
+      this.tagName = tagName.toUpperCase();
+      this.attributes = new Map();
+      this.style = {};
+      this.namespaceURI = "http://www.w3.org/1999/xhtml";
+    }
+    get options() {
+      const out = [];
+      const walk = n => {
+        for (const c of n.childNodes || []) {
+          if (c.tagName === "OPTION") out.push(c);
+          walk(c);
+        }
+      };
+      walk(this);
+      return out;
+    }
+    setAttribute(k, v) {
+      this.attributes.set(k, String(v));
+      if (k === "value") this.value = String(v);
+    }
+    getAttribute(k) { return this.attributes.get(k) ?? null; }
+    removeAttribute(k) { this.attributes.delete(k); }
+    hasAttribute(k) { return this.attributes.has(k); }
+    get textContent() { return this.childNodes.map(c => c.textContent).join(""); }
+    set textContent(v) {
+      this.childNodes = [];
+      if (v !== "" && v != null) {
+        const t = new MiniText(v);
+        t.ownerDocument = this.ownerDocument;
+        this.appendChild(t);
+      }
+    }
+    get innerHTML() {
+      return this.childNodes.map(c => c.nodeType === 3 ? c.textContent : c.outerHTML).join("");
+    }
+    set innerHTML(_v) { this.childNodes = []; }
+    get outerHTML() {
+      const attrs = [...this.attributes.entries()].map(([k, v]) => ` ${k}="${v}"`).join("");
+      return `<${this.tagName.toLowerCase()}${attrs}>${this.innerHTML}</${this.tagName.toLowerCase()}>`;
+    }
+    click() {
+      this.dispatchEvent({ type: "click", bubbles: true, cancelable: true, preventDefault() { this.defaultPrevented = true; } });
+    }
+  }
+  const doc = new MiniNode(9, "#document");
+  doc.ownerDocument = doc;
+  doc.documentElement = new MiniElement("html");
+  doc.documentElement.ownerDocument = doc;
+  doc.body = new MiniElement("body");
+  doc.body.ownerDocument = doc;
+  doc.activeElement = doc.body;
+  doc.documentElement.appendChild(doc.body);
+  doc.createElement = tag => { const el = new MiniElement(tag); el.ownerDocument = doc; return el; };
+  doc.createElementNS = (_ns, tag) => doc.createElement(tag);
+  doc.createTextNode = text => { const t = new MiniText(text); t.ownerDocument = doc; return t; };
+  doc.createComment = text => { const n = new MiniNode(8, "#comment"); n.nodeValue = text; n.textContent = ""; n.ownerDocument = doc; return n; };
+  doc.createEvent = () => ({ initEvent(type, bubbles, cancelable) { this.type = type; this.bubbles = bubbles; this.cancelable = cancelable; }, preventDefault() { this.defaultPrevented = true; } });
+  class HTMLIFrameElement extends MiniElement {}
+  const win = {
+    document: doc,
+    location: { origin: "http://localhost:3000", href: "http://localhost:3000/books", search: "" },
+    navigator: { userAgent: "node" },
+    addEventListener() {},
+    removeEventListener() {},
+    setTimeout, clearTimeout,
+    IS_REACT_ACT_ENVIRONMENT: true,
+    HTMLElement: MiniElement,
+    HTMLIFrameElement,
+    Element: MiniElement,
+    Node: MiniNode,
+    Text: MiniText,
+  };
+  doc.defaultView = win;
+
+  const prevGlobals = {
+    window: globalThis.window,
+    document: globalThis.document,
+    IS_REACT_ACT_ENVIRONMENT: globalThis.IS_REACT_ACT_ENVIRONMENT,
+    HTMLElement: globalThis.HTMLElement,
+    Element: globalThis.Element,
+    Node: globalThis.Node,
+  };
+  Object.assign(globalThis, {
+    window: win,
+    document: doc,
+    IS_REACT_ACT_ENVIRONMENT: true,
+    HTMLElement: MiniElement,
+    Element: MiniElement,
+    Node: MiniNode,
+  });
+
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { refetchOnWindowFocus: false, retry: false, cacheTime: 0 } },
+  });
+  const container = doc.createElement("div");
+  doc.body.appendChild(container);
+  const root = createRoot(container);
+
+  try {
+    let activeSession = {
+      id: "A", email: "a@ut.edu.vn", display_name: "Sinh viên A",
+      role: "student", student_id: "111", student_id_verified: true,
+    };
+    let authCallback = null;
+    let deferredIdentityResolve = null;
+    let holdIdentity = false;
+    const pendingListings = [];
+    const makeBook = (id, title, ownerId) => ({
+      id, title, subject: "Math", condition: "GOOD", deal_type: "SALE",
+      price_vnd: 50000, status: "AVAILABLE", seller_name: ownerId,
+      owner_user_id: ownerId, created_at: "2026-12-06T18:00:00Z",
+    });
+
+    const supabaseMock = {
+      auth: {
+        getUser: async () => {
+          if (holdIdentity) {
+            await new Promise(resolve => { deferredIdentityResolve = resolve; });
+          }
+          return {
+            data: { user: activeSession ? { id: activeSession.id, email: activeSession.email, user_metadata: {} } : null },
+            error: null,
+          };
+        },
+        onAuthStateChange: fn => {
+          authCallback = fn;
+          return { data: { subscription: { unsubscribe: () => {} } } };
+        },
+      },
+      from: table => {
+        let eqId = null;
+        return {
+          select() { return this; },
+          eq(_k, v) { eqId = v; return this; },
+          maybeSingle: async () => {
+            if (table === "profiles" && activeSession && eqId === activeSession.id) {
+              return { data: activeSession, error: null };
+            }
+            return { data: null, error: null };
+          },
+        };
+      },
+    };
+
+    const roles = load("src/utils/roles.ts", {});
+    const uthAuth = load("src/utils/uth-auth.ts", { "./roles": roles });
+    const errorMessage = load("src/utils/errorMessage.ts", {});
+    const registrationInput = load("src/utils/registrationInput.ts", {});
+    const { authProvider } = load("src/providers/auth-provider.ts", {
+      "@/utils/errorMessage": errorMessage,
+      "@/utils/registrationInput": registrationInput,
+      "@/utils/supabase-client": { supabaseBrowserClient: supabaseMock },
+      "@/utils/uth-auth": uthAuth,
+      "@/utils/roles": roles,
+    });
+    const cardMod = load("src/components/books/BookListingCard.tsx", {
+      "next/link": ({ children, ...props }) => React.createElement("a", props, children),
+      "next/image": () => null,
+      "lucide-react": new Proxy({}, { get: () => () => null }),
+      "@/utils/bookImages": { getBookImageUrl: () => null },
+    });
+    const BookMarket = load("src/components/books/BookMarket.tsx", {
+      "next/link": ({ children, ...props }) => React.createElement("a", props, children),
+      "@/components/layout/PortalLayout": { PortalLayout: ({ children }) => React.createElement("div", null, children) },
+      "./BookListingCard": cardMod,
+      "@/utils/bookImages": { deleteBookImage: async () => {} },
+      "@/utils/errorMessage": errorMessage,
+      "@/utils/bookListings": { fetchBookListings: () => new Promise(resolve => pendingListings.push(resolve)) },
+      "@/utils/supabase-client": { supabaseBrowserClient: supabaseMock },
+      "lucide-react": new Proxy({}, { get: () => () => null }),
+    }).default;
+
+    await act(async () => {
+      root.render(
+        React.createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          React.createElement(
+            Refine,
+            { authProvider, options: { disableTelemetry: true } },
+            React.createElement(BookMarket, {
+              initialListings: [makeBook("a1", "Book of A", "A")],
+              initialError: null,
+              initialUserId: "A",
+            })
+          )
+        )
+      );
+    });
+    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+
+    await act(async () => {
+      authCallback("INITIAL_SESSION", { user: { id: "A" } });
+      await new Promise(r => setTimeout(r, 20));
+    });
+    assert.ok(container.innerHTML.includes("Book of A"));
+    assert.ok(container.innerHTML.includes('Sách của tôi (<span class="tabular-nums">1</span>)'));
+    assert.ok(container.innerHTML.includes("Xóa bài đăng"));
+
+    await act(async () => {
+      authCallback("SIGNED_IN", { user: { id: "A-slow" } });
+      await new Promise(r => setTimeout(r, 20));
+    });
+    assert.equal(pendingListings.length, 1);
+
+    holdIdentity = true;
+    activeSession = {
+      id: "B", email: "b@ut.edu.vn", display_name: "Sinh viên B",
+      role: "student", student_id: "222", student_id_verified: true,
+    };
+    await act(async () => {
+      authCallback("SIGNED_IN", { user: { id: "B" } });
+      await new Promise(r => setTimeout(r, 20));
+    });
+    assert.ok(!container.innerHTML.includes("Book of A"));
+    assert.ok(!container.innerHTML.includes("Sách của tôi"));
+    assert.ok(!container.innerHTML.includes("Xóa bài đăng"));
+    assert.equal(pendingListings.length, 2);
+
+    await act(async () => {
+      pendingListings[1]([makeBook("b1", "Book of B", "B"), makeBook("c1", "Book of C", "C")]);
+      holdIdentity = false;
+      if (deferredIdentityResolve) deferredIdentityResolve();
+      await new Promise(r => setTimeout(r, 30));
+    });
+
+    await act(async () => {
+      pendingListings[0]([makeBook("a-late", "Late Book of A", "A")]);
+      await new Promise(r => setTimeout(r, 20));
+    });
+
+    assert.ok(!container.innerHTML.includes("Book of A"));
+    assert.ok(!container.innerHTML.includes("Late Book of A"));
+    assert.ok(container.innerHTML.includes("Book of B"));
+    assert.ok(container.innerHTML.includes("Book of C"));
+    assert.ok(container.innerHTML.includes('Sách của tôi (<span class="tabular-nums">1</span>)'));
+    assert.equal((container.innerHTML.match(/Tin của bạn/g) ?? []).length, 1);
+    assert.equal((container.innerHTML.match(/Xóa bài đăng/g) ?? []).length, 1);
+
+    function findBtn(el, text) {
+      if (!el) return null;
+      if (el.tagName === "BUTTON" && el.textContent.includes(text)) return el;
+      for (const c of el.childNodes || []) {
+        const f = findBtn(c, text);
+        if (f) return f;
+      }
+      return null;
+    }
+    const myBtn = findBtn(container, "Sách của tôi");
+    assert.ok(myBtn);
+    await act(async () => { myBtn.click(); });
+    assert.ok(container.innerHTML.includes("Đang lọc các tin sách do bạn đăng (1 tin)"));
+    assert.ok(container.innerHTML.includes("Book of B"));
+    assert.ok(!container.innerHTML.includes("Book of C"));
+  } finally {
+    await act(async () => { root.unmount(); });
+    queryClient.clear();
+    Object.assign(globalThis, prevGlobals);
+  }
+});
