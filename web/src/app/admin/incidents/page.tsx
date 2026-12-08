@@ -9,22 +9,26 @@ import {
   RefreshCw,
   Search,
   Wrench,
+  X,
 } from "lucide-react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { normalizeEventCampus } from "@/utils/eventAdmin";
+import { fetchAllRows } from "@/utils/supabasePaged";
 import {
   INCIDENT_SELECT_COLUMNS,
   INCIDENT_SEVERITY_ORDER,
   buildIncidentsCsv,
   describeIncidentAdminError,
   filterAndSortIncidents,
+  formatIncidentDateTime,
   getIncidentCategoryLabel,
   getIncidentSeverityMeta,
   getIncidentStatusMeta,
   getQuickIncidentAction,
-  isSafeIncidentImagePath,
+  isIncidentConflictError,
   matchesStatusGroup,
+  resolveIncidentImageUrls,
   type IncidentRecord,
   type IncidentSeverity,
   type IncidentStatusGroup,
@@ -46,29 +50,25 @@ const STATIC_CAMPUSES = [
   { value: "CS3", label: "CS3" },
 ] as const;
 
-function resolveIncidentThumbUrl(paths: string[] | null | undefined): string | null {
-  if (!Array.isArray(paths)) return null;
-  const firstValid = paths.find((p) => isSafeIncidentImagePath(p));
-  if (!firstValid) return null;
-  return (
-    supabaseBrowserClient.storage.from("media_uploads").getPublicUrl(firstValid)
-      .data.publicUrl || null
-  );
-}
-
 function IncidentThumbnail({ paths }: { paths: string[] }) {
-  const [failed, setFailed] = useState(false);
-  const src = resolveIncidentThumbUrl(paths);
-  const extraCount = Math.max(0, (paths?.length || 0) - 1);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const urls = useMemo(
+    () => resolveIncidentImageUrls(supabaseBrowserClient.storage, paths),
+    [paths]
+  );
+  const src = urls[0] ?? null;
+  const extraCount = Math.max(0, urls.length - 1);
+  const failed = Boolean(src && failedSrc === src);
 
   return (
     <div className="relative w-12 h-12 rounded-lg bg-[#F1F5F9] overflow-hidden shrink-0 flex items-center justify-center">
       {src && !failed ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
+          key={src}
           src={src}
           alt=""
-          onError={() => setFailed(true)}
+          onError={() => setFailedSrc(src)}
           className="w-full h-full object-cover"
         />
       ) : (
@@ -81,18 +81,6 @@ function IncidentThumbnail({ paths }: { paths: string[] }) {
       )}
     </div>
   );
-}
-
-function formatShortDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString("vi-VN", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 function IncidentsContent() {
@@ -109,30 +97,55 @@ function IncidentsContent() {
   const [campusFilter, setCampusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const running = useRef(false);
+  const loadSeq = useRef(0);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     try {
-      const { data, error: loadError } = await supabaseBrowserClient
-        .from("incident_reports")
-        .select(INCIDENT_SELECT_COLUMNS)
-        .order("created_at", { ascending: false })
-        .limit(200);
+      const { data, error: loadError } = await fetchAllRows<IncidentRecord>(
+        async (from, to) => {
+          const { data: rows, error } = await supabaseBrowserClient
+            .from("incident_reports")
+            .select(INCIDENT_SELECT_COLUMNS)
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: true })
+            .range(from, to);
+          return { data: (rows as IncidentRecord[] | null) ?? null, error };
+        }
+      );
+      if (seq !== loadSeq.current) return;
       if (loadError) throw loadError;
-      setItems((data || []) as IncidentRecord[]);
+      setItems(data);
     } catch {
+      if (seq !== loadSeq.current) return;
       setNotice({
         kind: "error",
         text: "Không tải được báo cáo sự cố. Vui lòng thử làm mới.",
       });
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const hasActiveFilter =
+    severityFilter !== "ALL" ||
+    statusGroup !== "ALL" ||
+    campusFilter !== "ALL" ||
+    search.trim().length > 0;
+
+  function resetFilters() {
+    setSeverityFilter("ALL");
+    setStatusGroup("ALL");
+    setCampusFilter("ALL");
+    setSearch("");
+  }
 
   const extraCampuses = useMemo(
     () =>
@@ -146,6 +159,18 @@ function IncidentsContent() {
     [items]
   );
 
+  // Faceted severity counts respect active status/campus/search filters.
+  const severityScopeItems = useMemo(
+    () =>
+      filterAndSortIncidents(items, {
+        severity: "ALL",
+        statusGroup,
+        campus: campusFilter,
+        search,
+      }),
+    [items, statusGroup, campusFilter, search]
+  );
+
   const severityCounts = useMemo(() => {
     const counts: Record<IncidentSeverity, number> = {
       CRITICAL: 0,
@@ -153,24 +178,36 @@ function IncidentsContent() {
       MEDIUM: 0,
       LOW: 0,
     };
-    for (const item of items) {
+    for (const item of severityScopeItems) {
       if (item.severity in counts) {
         counts[item.severity as IncidentSeverity] += 1;
       }
     }
     return counts;
-  }, [items]);
+  }, [severityScopeItems]);
+
+  // Faceted status counts respect active severity/campus/search filters.
+  const statusScopeItems = useMemo(
+    () =>
+      filterAndSortIncidents(items, {
+        severity: severityFilter,
+        statusGroup: "ALL",
+        campus: campusFilter,
+        search,
+      }),
+    [items, severityFilter, campusFilter, search]
+  );
 
   const statusCounts = useMemo(() => {
     const counts: Record<IncidentStatusGroup, number> = {
-      ALL: items.length,
+      ALL: statusScopeItems.length,
       OPEN: 0,
       SUBMITTED: 0,
       PROCESSING: 0,
       RESOLVED: 0,
       CLOSED_OTHER: 0,
     };
-    for (const item of items) {
+    for (const item of statusScopeItems) {
       if (matchesStatusGroup(item.status, "OPEN")) counts.OPEN += 1;
       if (matchesStatusGroup(item.status, "SUBMITTED")) counts.SUBMITTED += 1;
       if (matchesStatusGroup(item.status, "PROCESSING")) counts.PROCESSING += 1;
@@ -178,7 +215,7 @@ function IncidentsContent() {
       if (matchesStatusGroup(item.status, "CLOSED_OTHER")) counts.CLOSED_OTHER += 1;
     }
     return counts;
-  }, [items]);
+  }, [statusScopeItems]);
 
   const filtered = useMemo(
     () =>
@@ -195,6 +232,7 @@ function IncidentsContent() {
     const action = getQuickIncidentAction(item.status);
     if (!action || running.current) return;
     running.current = true;
+    loadSeq.current += 1;
     setBusyId(item.id);
     setNotice(null);
     try {
@@ -209,7 +247,7 @@ function IncidentsContent() {
         }
       );
       if (error) {
-        if (error.message.includes("INCIDENT_CONFLICT")) {
+        if (isIncidentConflictError(error)) {
           await load();
         }
         setNotice({ kind: "error", text: describeIncidentAdminError(error) });
@@ -245,13 +283,18 @@ function IncidentsContent() {
     if (!filtered.length) return;
     const content = buildIncidentsCsv(filtered);
     const url = URL.createObjectURL(
-      new Blob([content], { type: "text/csv;charset=utf-8" })
+      new Blob([content], { type: "text/csv;charset=utf-8;" })
     );
     const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "bao-cao-su-co.csv";
-    anchor.click();
-    URL.revokeObjectURL(url);
+    try {
+      anchor.href = url;
+      anchor.download = "bao-cao-su-co.csv";
+      document.body.appendChild(anchor);
+      anchor.click();
+    } finally {
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
   }
 
   return (
@@ -271,7 +314,7 @@ function IncidentsContent() {
           <button
             type="button"
             onClick={() => void load()}
-            disabled={loading}
+            disabled={loading || busyId !== null}
             aria-label="Làm mới danh sách"
             title="Làm mới danh sách"
             className="inline-flex items-center gap-1.5 rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 text-xs font-semibold text-slate-700 shadow-subtle transition active:scale-[0.98] disabled:opacity-50"
@@ -299,22 +342,22 @@ function IncidentsContent() {
       {notice && (
         <div
           role={notice.kind === "error" ? "alert" : "status"}
-          className={`rounded-xl p-3.5 flex items-start gap-2.5 text-xs ${
+          className={`rounded-xl p-3.5 flex items-center gap-2.5 text-xs ${
             notice.kind === "success"
               ? "bg-emerald-50 text-emerald-900"
               : "bg-red-50 text-red-800"
           }`}
         >
           {notice.kind === "success" ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-700 stroke-[1.75] shrink-0 mt-0.5" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-700 stroke-[1.75] shrink-0" aria-hidden="true" />
           ) : (
-            <AlertCircle className="w-4 h-4 text-red-600 stroke-[1.75] shrink-0 mt-0.5" />
+            <AlertCircle className="w-4 h-4 text-red-600 stroke-[1.75] shrink-0" aria-hidden="true" />
           )}
           <span className="leading-relaxed flex-1">{notice.text}</span>
           <button
             type="button"
             onClick={() => setNotice(null)}
-            className="text-[11px] font-semibold opacity-75 hover:opacity-100"
+            className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold hover:bg-black/5 transition"
           >
             Đóng
           </button>
@@ -326,49 +369,87 @@ function IncidentsContent() {
         aria-label="Phân loại và lọc báo cáo sự cố"
         className="bg-white rounded-xl p-4 shadow-subtle space-y-3"
       >
-        {/* Row 1: Severity Classification */}
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Phân loại mức độ sự cố">
-          <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mr-1">
-            Mức độ:
-          </span>
-          <button
-            type="button"
-            aria-pressed={severityFilter === "ALL"}
-            onClick={() => setSeverityFilter("ALL")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition active:scale-[0.98] ${
-              severityFilter === "ALL"
-                ? "bg-slate-900 text-white"
-                : "bg-[#F1F5F9] text-slate-600 hover:bg-[#E2E8F0]"
-            }`}
+        {/* Row 1: Severity Classification + Search */}
+        <div className="flex flex-col md:flex-row md:items-center gap-2.5">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Phân loại mức độ sự cố"
           >
-            Tất cả ({items.length})
-          </button>
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mr-1">
+              Mức độ:
+            </span>
+            <button
+              type="button"
+              aria-pressed={severityFilter === "ALL"}
+              onClick={() => setSeverityFilter("ALL")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition active:scale-[0.98] ${
+                severityFilter === "ALL"
+                  ? "bg-slate-900 text-white"
+                  : "bg-[#F1F5F9] text-slate-700 hover:bg-[#E2E8F0]"
+              }`}
+            >
+              Tất cả ({severityScopeItems.length})
+            </button>
 
-          {INCIDENT_SEVERITY_ORDER.map((sev) => {
-            const meta = getIncidentSeverityMeta(sev);
-            const active = severityFilter === sev;
-            const count = severityCounts[sev];
-            return (
+            {INCIDENT_SEVERITY_ORDER.map((sev) => {
+              const meta = getIncidentSeverityMeta(sev);
+              const active = severityFilter === sev;
+              const count = severityCounts[sev];
+              return (
+                <button
+                  key={sev}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSeverityFilter(active ? "ALL" : sev)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition active:scale-[0.98] ${
+                    active
+                      ? "bg-slate-900 text-white"
+                      : `${meta.badgeClass} hover:opacity-90`
+                  }`}
+                >
+                  {meta.label} ({count})
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 md:ml-auto">
+            {hasActiveFilter && (
               <button
-                key={sev}
                 type="button"
-                aria-pressed={active}
-                onClick={() => setSeverityFilter(active ? "ALL" : sev)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition active:scale-[0.98] ${
-                  active
-                    ? "bg-slate-900 text-white"
-                    : `${meta.badgeClass} hover:opacity-90`
-                }`}
+                onClick={resetFilters}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-xs font-semibold text-slate-700 whitespace-nowrap transition active:scale-[0.98]"
               >
-                {meta.label} ({count})
+                <X className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
+                <span>Xóa bộ lọc</span>
               </button>
-            );
-          })}
+            )}
+
+            <div className="relative w-full md:w-64">
+              <Search
+                className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                aria-label="Tìm mã phiếu, phòng, hạng mục hoặc tiêu đề"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Tìm mã, phòng, hạng mục..."
+                className="w-full pl-8 pr-3 py-1.5 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
+              />
+            </div>
+          </div>
         </div>
 
-        {/* Row 2: Status Group + Campus + Search */}
-        <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc trạng thái xử lý">
+        {/* Row 2: Status Group + Campus */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Lọc trạng thái xử lý"
+          >
             {STATUS_TABS.map((tab) => {
               const active = statusGroup === tab.value;
               return (
@@ -377,7 +458,7 @@ function IncidentsContent() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setStatusGroup(tab.value)}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums transition active:scale-[0.98] ${
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums whitespace-nowrap transition active:scale-[0.98] ${
                     active
                       ? "bg-[#086F73] text-white"
                       : "bg-[#F8FAFC] text-slate-600 hover:bg-[#F1F5F9]"
@@ -389,78 +470,75 @@ function IncidentsContent() {
             })}
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 lg:ml-auto">
-            <div className="flex flex-wrap gap-1" role="group" aria-label="Lọc cơ sở">
-              {STATIC_CAMPUSES.map((c) => (
-                <button
-                  key={c.value}
-                  type="button"
-                  aria-pressed={campusFilter === c.value}
-                  onClick={() => setCampusFilter(c.value)}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition active:scale-[0.98] ${
-                    campusFilter === c.value
-                      ? "bg-slate-900 text-white"
-                      : "bg-[#F1F5F9] text-slate-600 hover:bg-[#E2E8F0]"
-                  }`}
-                >
-                  {c.label}
-                </button>
-              ))}
-              {extraCampuses.map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={campusFilter === value}
-                  onClick={() => setCampusFilter(value)}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition active:scale-[0.98] ${
-                    campusFilter === value
-                      ? "bg-slate-900 text-white"
-                      : "bg-[#F1F5F9] text-slate-600 hover:bg-[#E2E8F0]"
-                  }`}
-                >
-                  {value}
-                </button>
-              ))}
-            </div>
-
-            <div className="relative w-full sm:w-64">
-              <Search
-                className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                aria-label="Tìm mã phiếu, phòng, hạng mục hoặc tiêu đề"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm mã, phòng, hạng mục..."
-                className="w-full pl-8 pr-3 py-1.5 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
-              />
-            </div>
+          <div className="flex flex-wrap items-center gap-1 shrink-0" role="group" aria-label="Lọc cơ sở">
+            {STATIC_CAMPUSES.map((c) => (
+              <button
+                key={c.value}
+                type="button"
+                aria-pressed={campusFilter === c.value}
+                onClick={() => setCampusFilter(c.value)}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition active:scale-[0.98] ${
+                  campusFilter === c.value
+                    ? "bg-slate-900 text-white"
+                    : "bg-[#F1F5F9] text-slate-700 hover:bg-[#E2E8F0]"
+                }`}
+              >
+                {c.label}
+              </button>
+            ))}
+            {extraCampuses.map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={campusFilter === value}
+                onClick={() => setCampusFilter(value)}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition active:scale-[0.98] ${
+                  campusFilter === value
+                    ? "bg-slate-900 text-white"
+                    : "bg-[#F1F5F9] text-slate-700 hover:bg-[#E2E8F0]"
+                }`}
+              >
+                {value}
+              </button>
+            ))}
           </div>
         </div>
       </section>
 
       {/* Incident List */}
-      {loading ? (
+      {loading && items.length === 0 ? (
         <div
           role="status"
-          className="bg-white rounded-xl p-12 text-center text-xs text-slate-400 shadow-subtle"
+          className="bg-white rounded-xl p-12 text-center text-xs text-slate-500 shadow-subtle"
         >
           Đang tải danh sách sự cố…
         </div>
       ) : filtered.length === 0 ? (
-        <div className="bg-white rounded-xl p-12 text-center shadow-subtle space-y-1.5">
+        <div className="bg-white rounded-xl p-12 text-center shadow-subtle space-y-2">
           <Wrench
-            className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto"
+            className="w-8 h-8 text-slate-400 stroke-[1.5] mx-auto"
             aria-hidden="true"
           />
           <p className="text-sm font-semibold text-slate-800">
             Không có báo cáo sự cố phù hợp
           </p>
-          <p className="text-xs text-slate-400">
-            Thử chọn mức độ hoặc trạng thái khác trên thanh phân loại.
+          <p className="text-xs text-slate-500">
+            {hasActiveFilter
+              ? "Không tìm thấy phiếu nào khớp với tổ hợp bộ lọc hiện tại."
+              : "Hiện chưa có báo cáo sự cố nào được gửi lên hệ thống."}
           </p>
+          {hasActiveFilter && (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white transition active:scale-[0.98]"
+              >
+                <X className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
+                <span>Xóa bộ lọc</span>
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <>
@@ -497,7 +575,7 @@ function IncidentsContent() {
                         >
                           {statusMeta.label}
                         </span>
-                        <span className="px-2 py-0.5 rounded bg-[#F1F5F9] text-slate-600 text-[10px] font-medium">
+                        <span className="px-2 py-0.5 rounded bg-[#F1F5F9] text-slate-700 text-[10px] font-medium">
                           {getIncidentCategoryLabel(item.category)}
                         </span>
                       </div>
@@ -509,15 +587,15 @@ function IncidentsContent() {
                         {item.title}
                       </Link>
 
-                      <div className="text-[11px] text-slate-500 tabular-nums">
+                      <div className="text-[11px] text-slate-600 tabular-nums">
                         {item.code} · {item.campus} · Phòng {item.room_code}
                       </div>
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <span className="text-[11px] text-slate-400 tabular-nums">
-                      {formatShortDateTime(item.created_at)}
+                    <span className="text-[11px] text-slate-500 tabular-nums">
+                      {formatIncidentDateTime(item.created_at)}
                     </span>
 
                     <div className="flex items-center gap-1.5">
@@ -533,7 +611,11 @@ function IncidentsContent() {
                       )}
                       <Link
                         href={`/admin/incidents/${item.id}`}
-                        className="rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] px-3 py-1.5 text-xs font-semibold text-slate-800 transition active:scale-[0.98]"
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${
+                          item.status === "IN_PROGRESS"
+                            ? "bg-slate-900 hover:bg-slate-800 text-white"
+                            : "bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-800"
+                        }`}
                       >
                         {item.status === "IN_PROGRESS" ? "Khắc phục" : "Xem"}
                       </Link>
@@ -548,14 +630,26 @@ function IncidentsContent() {
           <div className="hidden md:block bg-white rounded-xl shadow-subtle overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#F8FAFC] text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                <thead className="bg-[#F8FAFC] text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                   <tr>
-                    <th className="py-3 px-4">Ảnh</th>
-                    <th className="py-3 px-4">Mã &amp; Vị trí</th>
-                    <th className="py-3 px-4">Sự cố &amp; Hạng mục</th>
-                    <th className="py-3 px-4">Mức độ</th>
-                    <th className="py-3 px-4">Trạng thái</th>
-                    <th className="py-3 px-4 text-right">Thao tác</th>
+                    <th scope="col" className="py-3 px-4">
+                      Ảnh
+                    </th>
+                    <th scope="col" className="py-3 px-4">
+                      Mã &amp; Vị trí
+                    </th>
+                    <th scope="col" className="py-3 px-4">
+                      Sự cố &amp; Hạng mục
+                    </th>
+                    <th scope="col" className="py-3 px-4">
+                      Mức độ
+                    </th>
+                    <th scope="col" className="py-3 px-4">
+                      Trạng thái
+                    </th>
+                    <th scope="col" className="py-3 px-4 text-right">
+                      Thao tác
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -592,7 +686,7 @@ function IncidentsContent() {
                           </div>
                         </td>
 
-                        <td className="py-3 px-4 max-w-md">
+                        <td className="py-3 px-4 min-w-[220px] max-w-md">
                           <Link
                             href={`/admin/incidents/${item.id}`}
                             className="font-semibold text-slate-900 hover:text-[#086F73] line-clamp-1 transition"
@@ -608,8 +702,8 @@ function IncidentsContent() {
                                 {item.location_detail}
                               </span>
                             )}
-                            <span className="text-slate-400 tabular-nums">
-                              {formatShortDateTime(item.created_at)}
+                            <span className="tabular-nums">
+                              {formatIncidentDateTime(item.created_at)}
                             </span>
                           </div>
                         </td>

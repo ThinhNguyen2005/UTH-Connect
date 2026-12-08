@@ -34,7 +34,7 @@ function loadIncidentAdmin() {
 
 function makeIncident(overrides = {}) {
   return {
-    id: "inc-1",
+    id: "11111111-2222-3333-4444-555555555555",
     code: "INC-2026-000001",
     campus: "CS1",
     room_code: "H001",
@@ -43,7 +43,9 @@ function makeIncident(overrides = {}) {
     severity: "HIGH",
     title: "TV hỏng rồi, ai tới fix giúp mình với",
     description: "Màn hình không lên nguồn",
-    image_paths: ["89b9e317-e8bf-4ada-a600-6c1780e2151f/aabbccdd-1111-2222-3333-444455556666.webp"],
+    image_paths: [
+      "89b9e317-e8bf-4ada-a600-6c1780e2151f/aabbccdd-1111-2222-3333-444455556666.webp",
+    ],
     status: "SUBMITTED",
     row_version: 1,
     reporter_id: "89b9e317-e8bf-4ada-a600-6c1780e2151f",
@@ -52,7 +54,7 @@ function makeIncident(overrides = {}) {
   };
 }
 
-test("filterAndSortIncidents ưu tiên phiếu đang mở theo mức độ Khẩn cấp -> Cao -> Trung bình -> Thấp", () => {
+test("filterAndSortIncidents ưu tiên phiếu đang mở theo mức độ Khẩn cấp -> Cao -> Trung bình -> Thấp và an toàn với created_at rỗng", () => {
   const { filterAndSortIncidents } = loadIncidentAdmin();
   const items = [
     makeIncident({
@@ -61,6 +63,13 @@ test("filterAndSortIncidents ưu tiên phiếu đang mở theo mức độ Khẩ
       severity: "CRITICAL",
       status: "CLOSED",
       created_at: "2026-12-08T05:00:00Z",
+    }),
+    makeIncident({
+      id: "open-low-bad-date",
+      code: "INC-2026-000005",
+      severity: "LOW",
+      status: "SUBMITTED",
+      created_at: "not-a-date",
     }),
     makeIncident({
       id: "open-low",
@@ -94,7 +103,13 @@ test("filterAndSortIncidents ưu tiên phiếu đang mở theo mức độ Khẩ
 
   assert.deepEqual(
     sorted.map((i) => i.id),
-    ["open-critical", "open-high", "open-low", "closed-critical"]
+    [
+      "open-critical",
+      "open-high",
+      "open-low",
+      "open-low-bad-date",
+      "closed-critical",
+    ]
   );
 });
 
@@ -156,21 +171,53 @@ test("getQuickIncidentAction trả đúng thao tác 1-click không cần nhập 
   assert.equal(getQuickIncidentAction("RESOLVED"), null);
 });
 
-test("isSafeIncidentImagePath chặn path traversal và URL ngoài", () => {
-  const { isSafeIncidentImagePath } = loadIncidentAdmin();
+test("isValidIncidentUuid, isSafeIncidentImagePath & resolveIncidentImageUrls chặn UUID sai, khoảng trắng thừa, path traversal và URL ngoài", () => {
+  const {
+    isValidIncidentUuid,
+    isSafeIncidentImagePath,
+    resolveIncidentImageUrls,
+  } = loadIncidentAdmin();
+
   assert.equal(
-    isSafeIncidentImagePath(
-      "89b9e317-e8bf-4ada-a600-6c1780e2151f/aabbccdd-1111-2222-3333-444455556666.webp"
-    ),
+    isValidIncidentUuid("11111111-2222-3333-4444-555555555555"),
     true
   );
+  assert.equal(isValidIncidentUuid("INC-2026-000001"), false);
+  assert.equal(isValidIncidentUuid(""), false);
+
+  const validKey =
+    "89b9e317-e8bf-4ada-a600-6c1780e2151f/aabbccdd-1111-2222-3333-444455556666.webp";
+  assert.equal(isSafeIncidentImagePath(validKey), true);
+  assert.equal(isSafeIncidentImagePath(` ${validKey} `), false);
   assert.equal(isSafeIncidentImagePath("../secret.webp"), false);
   assert.equal(isSafeIncidentImagePath("https://evil.example/a.webp"), false);
   assert.equal(isSafeIncidentImagePath(""), false);
+
+  const storage = {
+    from: (bucket) => ({
+      getPublicUrl: (p) => ({
+        data: { publicUrl: `https://test.supabase.co/${bucket}/${p}` },
+      }),
+    }),
+  };
+  assert.deepEqual(
+    resolveIncidentImageUrls(storage, ["../bad.webp", validKey, ` ${validKey}`]),
+    [`https://test.supabase.co/media_uploads/${validKey}`]
+  );
 });
 
-test("buildIncidentsCsv Việt hóa mức độ/hạng mục và chống CSV formula injection", () => {
-  const { buildIncidentsCsv } = loadIncidentAdmin();
+test("buildIncidentsCsv, csvCell & describeIncidentAdminError xử lý null, chống formula injection và dịch đủ mã lỗi RPC", () => {
+  const {
+    buildIncidentsCsv,
+    csvCell,
+    describeIncidentAdminError,
+    isIncidentConflictError,
+    INCIDENT_STATUS_META,
+  } = loadIncidentAdmin();
+
+  assert.equal(csvCell(null), '""');
+  assert.equal(csvCell(undefined), '""');
+
   const csv = buildIncidentsCsv([
     makeIncident({
       title: "=CMD|' /C calc'!A0",
@@ -184,37 +231,86 @@ test("buildIncidentsCsv Việt hóa mức độ/hạng mục và chống CSV for
   assert.match(csv, /"Cao"/);
   assert.match(csv, /"Đã tiếp nhận"/);
   assert.doesNotMatch(csv, /Đơn vị xử lý/);
+
+  assert.equal(
+    isIncidentConflictError({ message: "P0001: incident_conflict" }),
+    true
+  );
+  assert.match(
+    describeIncidentAdminError(new Error("INCIDENT_NOTE_TOO_LONG")),
+    /1000 ký tự/
+  );
+  assert.equal(
+    INCIDENT_STATUS_META.CANCELLED.badgeClass,
+    "bg-slate-100 text-slate-600"
+  );
 });
 
-test("AdminIncidentsPage & AdminIncidentDetailPage: tách sang trang riêng, hiển thị ảnh trực tiếp, bỏ Đơn vị xử lý và dropdown chuyển trạng thái", () => {
+test("AdminIncidentsPage & AdminIncidentDetailPage: tách sang trang riêng, đếm bộ lọc động, hiển thị ảnh trực tiếp, bỏ Đơn vị xử lý và xử lý ID không phải UUID", () => {
   const eventAdmin = loadTsModule("src/utils/eventAdmin.ts");
+  const supabasePaged = loadTsModule("src/utils/supabasePaged.ts");
   const incidentAdmin = loadTsModule("src/utils/incidentAdmin.ts", {
     "./eventAdmin": eventAdmin,
   });
 
-  const sample = makeIncident();
+  const sample = makeIncident({
+    image_paths: [
+      "../invalid.webp",
+      "89b9e317-e8bf-4ada-a600-6c1780e2151f/aabbccdd-1111-2222-3333-444455556666.webp",
+    ],
+  });
+  const cs2Critical = makeIncident({
+    id: "22222222-3333-4444-5555-666666666666",
+    code: "INC-2026-000002",
+    campus: "CS2",
+    room_code: "B202",
+    severity: "CRITICAL",
+    status: "IN_PROGRESS",
+  });
+
+  let dbCalled = 0;
   const mockSupabase = {
     storage: {
       from: () => ({
         getPublicUrl: (p) => ({
-          data: { publicUrl: `https://bvxilfcctwmgmrwrncvd.supabase.co/storage/v1/object/public/media_uploads/${p}` },
+          data: {
+            publicUrl: `https://bvxilfcctwmgmrwrncvd.supabase.co/storage/v1/object/public/media_uploads/${p}`,
+          },
         }),
       }),
     },
-    from: () => ({
-      select: () => ({
-        order: () => ({ limit: () => Promise.resolve({ data: [sample], error: null }) }),
-        eq: () => ({
-          maybeSingle: () => Promise.resolve({ data: sample, error: null }),
-          order: () => Promise.resolve({ data: [], error: null }),
+    from: () => {
+      dbCalled += 1;
+      return {
+        select: () => ({
+          order: () => ({
+            order: () => ({
+              range: () => Promise.resolve({ data: [sample, cs2Critical], error: null }),
+            }),
+          }),
+          eq: () => ({
+            maybeSingle: () => Promise.resolve({ data: sample, error: null }),
+            order: () => Promise.resolve({ data: [], error: null }),
+          }),
         }),
-      }),
-    }),
+      };
+    },
   };
 
-  // 1. Render List Page (/admin/incidents) với sẵn 1 phiếu SUBMITTED có ảnh
+  // 1. Render List Page (/admin/incidents) khi đang lọc campusFilter = "CS1":
+  // Bộ đếm mức độ phải đếm động theo CS1 (Khẩn cấp = 0, Cao = 1) và có nút "Xóa bộ lọc",
+  // đồng thời thumbnail lọc bỏ "../invalid.webp" nên chỉ còn 1 ảnh hợp lệ (không hiện +1 sai).
   let listStateCall = 0;
-  const listStates = [[sample], false, null, null, "ALL", "ALL", "ALL", ""];
+  const listStates = [
+    [sample, cs2Critical],
+    false,
+    null,
+    null,
+    "ALL",
+    "ALL",
+    "CS1",
+    "",
+  ];
   const mockReactForList = {
     ...React,
     useState(init) {
@@ -231,37 +327,54 @@ test("AdminIncidentsPage & AdminIncidentDetailPage: tách sang trang riêng, hi�
     "@/components/layout/AdminLayout": { AdminLayout: ({ children }) => children },
     "@/utils/supabase-client": { supabaseBrowserClient: mockSupabase },
     "@/utils/eventAdmin": eventAdmin,
+    "@/utils/supabasePaged": supabasePaged,
     "@/utils/incidentAdmin": incidentAdmin,
   }).default;
 
   const listHtml = renderToStaticMarkup(React.createElement(ListPage));
-  // Có thanh phân loại mức độ tiếng Việt & ảnh thumbnail trực tiếp
+  assert.match(listHtml, /Tất cả \(1\)/);
   assert.match(listHtml, /Khẩn cấp \(0\)/);
   assert.match(listHtml, /Cao \(1\)/);
-  assert.match(listHtml, /Trung bình \(0\)/);
-  assert.match(listHtml, /Thấp \(0\)/);
+  assert.match(listHtml, /Xóa bộ lọc/);
+  assert.doesNotMatch(listHtml, /\+1/);
   assert.match(listHtml, /Máy chiếu &amp; CNTT/);
   assert.match(listHtml, /media_uploads\/89b9e317-e8bf-4ada-a600-6c1780e2151f/);
-  // Link sang trang riêng /admin/incidents/inc-1 và thao tác 1-click Tiếp nhận
-  assert.match(listHtml, /href="\/admin\/incidents\/inc-1"/);
+  assert.match(
+    listHtml,
+    /href="\/admin\/incidents\/11111111-2222-3333-4444-555555555555"/
+  );
   assert.match(listHtml, /Tiếp nhận/);
-  // Không còn khung chi tiết chung 1 trang hay Đơn vị xử lý
   assert.doesNotMatch(listHtml, /Đóng chi tiết/);
   assert.doesNotMatch(listHtml, /Đơn vị xử lý/);
 
-  // 2. Render Detail Page (/admin/incidents/[id]) với sẵn dữ liệu phiếu & ảnh
+  // 2. Render Detail Page (/admin/incidents/[id]) ở chế độ DUPLICATE:
+  // Hiển thị thẳng thẻ <img>, lịch sử from_status -> to_status, nhãn trạng thái trong option gộp trùng,
+  // tuyệt đối không có Đơn vị xử lý, Phân công, Xem ảnh hiện trạng hay Chuyển trạng thái.
   let detailStateCall = 0;
   const detailStates = [
     sample,
-    { id: sample.reporter_id, display_name: "Nguyễn Văn A", email: "2251120001@ut.edu.vn", student_id: "2251120001" },
-    [{ id: "log-1", from_status: null, to_status: "SUBMITTED", note: null, created_at: "2026-12-08T01:00:00Z" }],
-    [],
+    {
+      id: sample.reporter_id,
+      display_name: "Nguyễn Văn A",
+      email: "2251120001@ut.edu.vn",
+      student_id: "2251120001",
+    },
+    [
+      {
+        id: "log-2",
+        from_status: "SUBMITTED",
+        to_status: "ACKNOWLEDGED",
+        note: null,
+        created_at: "2026-12-08T02:00:00Z",
+      },
+    ],
+    [cs2Critical],
     null,
     false,
     false,
     false,
     null,
-    "NONE",
+    "DUPLICATE",
     "",
     "",
   ];
@@ -277,24 +390,71 @@ test("AdminIncidentsPage & AdminIncidentDetailPage: tách sang trang riêng, hi�
   const DetailPage = loadTsModule("src/app/admin/incidents/[id]/page.tsx", {
     react: mockReactForDetail,
     "next/link": ({ children, ...props }) => React.createElement("a", props, children),
-    "next/navigation": { useParams: () => ({ id: "inc-1" }) },
+    "next/navigation": {
+      useParams: () => ({ id: "11111111-2222-3333-4444-555555555555" }),
+    },
     "lucide-react": new Proxy({}, { get: () => () => null }),
     "@/components/layout/AdminLayout": { AdminLayout: ({ children }) => children },
     "@/utils/supabase-client": { supabaseBrowserClient: mockSupabase },
+    "@/utils/supabasePaged": supabasePaged,
     "@/utils/incidentAdmin": incidentAdmin,
   }).default;
 
   const detailHtml = renderToStaticMarkup(React.createElement(DetailPage));
-  // Có link quay lại danh sách, hiển thị thẳng thẻ <img> ảnh hiện trạng & tên/MSSV người gửi
   assert.match(detailHtml, /href="\/admin\/incidents"/);
-  assert.match(detailHtml, /<img[^>]+src="https:\/\/bvxilfcctwmgmrwrncvd\.supabase\.co\/storage\/v1\/object\/public\/media_uploads\//);
+  assert.match(detailHtml, /Ảnh hiện trạng \(1\)/);
+  assert.match(
+    detailHtml,
+    /<img[^>]+src="https:\/\/bvxilfcctwmgmrwrncvd\.supabase\.co\/storage\/v1\/object\/public\/media_uploads\//
+  );
   assert.match(detailHtml, /Nguyễn Văn A · 2251120001/);
-  assert.match(detailHtml, /Tiếp nhận xử lý ngay/);
-  // Tuyệt đối không còn Đơn vị xử lý, Phân công, link Xem ảnh hiện trạng hay dropdown Chuyển trạng thái
+  assert.match(detailHtml, /Mới gửi/);
+  assert.match(detailHtml, /→/);
+  assert.match(detailHtml, /\[Đang xử lý\]/);
   assert.doesNotMatch(detailHtml, /Đơn vị xử lý/);
   assert.doesNotMatch(detailHtml, /Phân công/);
   assert.doesNotMatch(detailHtml, /Xem ảnh hiện trạng/);
   assert.doesNotMatch(detailHtml, /Chuyển trạng thái/);
   assert.doesNotMatch(detailHtml, /Phiên bản:/);
-});
 
+  // 3. Khi URL id không phải UUID (VD: /admin/incidents/INC-2026-000001):
+  // loadDetail dừng ngay mà không gọi Supabase và hiển thị "Không tìm thấy báo cáo sự cố" (không phải lỗi mạng).
+  dbCalled = 0;
+  const effects = [];
+  let badIdStateCall = 0;
+  const badIdStates = [null, null, [], [], null, true, false, false, null, "NONE", "", ""];
+  const DetailInvalidUuid = loadTsModule("src/app/admin/incidents/[id]/page.tsx", {
+    react: {
+      ...React,
+      useState(init) {
+        const idx = badIdStateCall++;
+        if (!(idx in badIdStates)) badIdStates[idx] = init;
+        return [
+          badIdStates[idx],
+          (next) => {
+            badIdStates[idx] =
+              typeof next === "function" ? next(badIdStates[idx]) : next;
+          },
+        ];
+      },
+      useEffect(fn) {
+        effects.push(fn);
+      },
+    },
+    "next/link": ({ children, ...props }) => React.createElement("a", props, children),
+    "next/navigation": { useParams: () => ({ id: "INC-2026-000001" }) },
+    "lucide-react": new Proxy({}, { get: () => () => null }),
+    "@/components/layout/AdminLayout": { AdminLayout: ({ children }) => children },
+    "@/utils/supabase-client": { supabaseBrowserClient: mockSupabase },
+    "@/utils/supabasePaged": supabasePaged,
+    "@/utils/incidentAdmin": incidentAdmin,
+  }).default;
+
+  renderToStaticMarkup(React.createElement(DetailInvalidUuid));
+  for (const runEffect of effects) runEffect();
+  assert.equal(dbCalled, 0);
+  badIdStateCall = 0;
+  const notFoundHtml = renderToStaticMarkup(React.createElement(DetailInvalidUuid));
+  assert.match(notFoundHtml, /Không tìm thấy báo cáo sự cố/);
+  assert.doesNotMatch(notFoundHtml, /Không tải được chi tiết sự cố/);
+});

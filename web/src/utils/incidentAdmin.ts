@@ -45,6 +45,19 @@ export interface IncidentRecord {
   resolved_at?: string | null;
 }
 
+export interface PublicUrlStorageLike {
+  from: (bucket: string) => {
+    getPublicUrl: (path: string) => { data: { publicUrl: string } };
+  };
+}
+
+export const INCIDENT_OPEN_STATUSES: IncidentStatus[] = [
+  "SUBMITTED",
+  "ACKNOWLEDGED",
+  "IN_PROGRESS",
+  "REOPENED",
+];
+
 export const INCIDENT_SELECT_COLUMNS =
   "id,code,campus,room_code,location_detail,category,severity,title,description,image_paths,resolution_image_paths,is_anonymous_public,status,row_version,reporter_id,resolution_note,rejection_reason,duplicate_of_id,created_at,updated_at,resolved_at";
 
@@ -94,7 +107,7 @@ export const INCIDENT_STATUS_META: Record<
   },
   CANCELLED: {
     label: "Đã hủy",
-    badgeClass: "bg-slate-100 text-slate-500",
+    badgeClass: "bg-slate-100 text-slate-600",
     isOpen: false,
   },
 };
@@ -156,6 +169,13 @@ export const INCIDENT_REJECTION_PRESETS = [
   "Đã kiểm tra thực tế, thiết bị hoạt động bình thường.",
 ] as const;
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isValidIncidentUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID_PATTERN.test(value);
+}
+
 export function getIncidentStatusMeta(status: string) {
   return (
     INCIDENT_STATUS_META[status] ?? {
@@ -199,8 +219,34 @@ export function isSafeIncidentImagePath(path: unknown): path is string {
   return (
     typeof path === "string" &&
     !path.includes("..") &&
-    SAFE_OBJECT_KEY.test(path.trim())
+    SAFE_OBJECT_KEY.test(path)
   );
+}
+
+export function resolveIncidentImageUrls(
+  storage: PublicUrlStorageLike,
+  paths: unknown
+): string[] {
+  if (!Array.isArray(paths)) return [];
+  const bucket = storage.from("media_uploads");
+  return paths
+    .filter((path): path is string => isSafeIncidentImagePath(path))
+    .map((path) => bucket.getPublicUrl(path).data.publicUrl)
+    .filter(Boolean);
+}
+
+export function formatIncidentDateTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 export function matchesStatusGroup(
@@ -236,6 +282,12 @@ export interface IncidentFilterCriteria {
   statusGroup: IncidentStatusGroup;
   campus: string;
   search: string;
+}
+
+function toTimestampMs(iso: string | null | undefined): number {
+  if (!iso) return 0;
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 export function filterAndSortIncidents(
@@ -286,13 +338,14 @@ export function filterAndSortIncidents(
       if (rankDiff !== 0) return rankDiff;
     }
 
-    return Date.parse(b.created_at) - Date.parse(a.created_at);
+    return toTimestampMs(b.created_at) - toTimestampMs(a.created_at);
   });
 }
 
 // Excel treats fields beginning with formula characters as executable formulas.
-export function csvCell(value: string): string {
-  const safe = /^[\s\u0000-\u001f]*[=+@-]/.test(value) ? `'${value}` : value;
+export function csvCell(value: unknown): string {
+  const str = value == null ? "" : String(value);
+  const safe = /^[\s\u0000-\u001f]*[=+@-]/.test(str) ? `'${str}` : str;
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
@@ -322,17 +375,28 @@ export function buildIncidentsCsv(items: IncidentRecord[]): string {
   return "\ufeff" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
 }
 
-export function describeIncidentAdminError(rawError: unknown): string {
+function extractErrorUpper(rawError: unknown): string {
   const text =
     rawError instanceof Error
       ? rawError.message
       : typeof rawError === "object" && rawError !== null && "message" in rawError
       ? String((rawError as { message: unknown }).message)
       : String(rawError ?? "");
-  const upper = text.toUpperCase();
+  return text.toUpperCase();
+}
+
+export function isIncidentConflictError(rawError: unknown): boolean {
+  return extractErrorUpper(rawError).includes("INCIDENT_CONFLICT");
+}
+
+export function describeIncidentAdminError(rawError: unknown): string {
+  const upper = extractErrorUpper(rawError);
 
   if (upper.includes("INCIDENT_CONFLICT")) {
     return "Phiếu vừa được cập nhật bởi quản trị viên hoặc người gửi khác. Đã tải lại dữ liệu mới nhất.";
+  }
+  if (upper.includes("INCIDENT_NOTE_TOO_LONG")) {
+    return "Ghi chú xử lý không được vượt quá 1000 ký tự.";
   }
   if (upper.includes("INCIDENT_NOTE_REQUIRED")) {
     return "Vui lòng chọn hoặc nhập ghi chú xử lý.";
@@ -343,7 +407,10 @@ export function describeIncidentAdminError(rawError: unknown): string {
   if (upper.includes("INCIDENT_INVALID_TRANSITION")) {
     return "Trạng thái phiếu đã thay đổi nên không thể thực hiện thao tác này.";
   }
-  if (upper.includes("INCIDENT_FORBIDDEN") || upper.includes("INCIDENT_UNAUTHENTICATED")) {
+  if (
+    upper.includes("INCIDENT_FORBIDDEN") ||
+    upper.includes("INCIDENT_UNAUTHENTICATED")
+  ) {
     return "Bạn không có quyền thực hiện thao tác này.";
   }
   if (upper.includes("INCIDENT_NOT_FOUND")) {
