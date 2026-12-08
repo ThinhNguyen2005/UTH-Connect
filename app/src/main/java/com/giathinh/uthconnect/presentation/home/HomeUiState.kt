@@ -11,6 +11,7 @@ import com.giathinh.uthconnect.domain.model.HomeBanner
 import com.giathinh.uthconnect.domain.model.HousingListing
 import com.giathinh.uthconnect.domain.model.HousingListingStatus
 import com.giathinh.uthconnect.domain.model.LostFoundListing
+import com.giathinh.uthconnect.domain.model.UserRole
 
 /**
  * Trạng thái hiển thị của tab Trang chủ — `data class` bất biến, mọi tham số có giá trị
@@ -37,15 +38,19 @@ data class HomeUiState(
     val housingListings: List<HousingListing> = emptyList(),
     val bookListings: List<BookListing> = emptyList(),
     val lostFoundListings: List<LostFoundListing> = emptyList(),
+    val userDisplayName: String? = null,
+    val userRole: UserRole = UserRole.STUDENT,
+    val isVerified: Boolean = false,
     val failure: HomeFailure? = null,
 ) {
 
-    /** Danh sách sự kiện đã lọc theo SQL status, thời gian và bộ lọc cơ sở/danh mục. */
+    /** Sự kiện ưu tiên trên Priority Hero Card: ưu tiên sự kiện đã đăng ký gần nhất. */
+    val priorityEvent: Event?
+        get() = visibleEvents.firstOrNull { it.id in registeredEventIds } ?: visibleEvents.firstOrNull()
+
+    /** Danh sách sự kiện theo trạng thái, thời gian và bộ lọc cơ sở. */
     val visibleEvents: List<Event>
         get() {
-            if (selectedCategory != null && selectedCategory != AnnouncementCategory.YOUTH_UNION) {
-                return emptyList()
-            }
             val now = System.currentTimeMillis()
             return events
                 .filter { it.status == EventStatus.PUBLISHED || it.status == EventStatus.HAPPENING }
@@ -57,7 +62,6 @@ data class HomeUiState(
     /** Danh sách tin ghép trọ đang mở hiển thị trên trang chủ. */
     val visibleHousingListings: List<HousingListing>
         get() {
-            if (selectedCategory != null) return emptyList()
             return housingListings
                 .filter { it.status == HousingListingStatus.OPEN }
                 .take(5)
@@ -66,7 +70,6 @@ data class HomeUiState(
     /** Danh sách sách giáo trình còn bán / trao đổi hiển thị trên trang chủ. */
     val visibleBookListings: List<BookListing>
         get() {
-            if (selectedCategory != null) return emptyList()
             return bookListings
                 .filter { it.status == BookListingStatus.AVAILABLE }
                 .take(5)
@@ -75,7 +78,6 @@ data class HomeUiState(
     /** Danh sách đồ thất lạc chưa giải quyết hiển thị trên trang chủ. */
     val visibleLostFoundListings: List<LostFoundListing>
         get() {
-            if (selectedCategory != null) return emptyList()
             return lostFoundListings
                 .filter { !it.isResolved }
                 .take(5)
@@ -87,10 +89,13 @@ data class HomeUiState(
             ?.let { selected -> announcements.filter { it.category == selected } }
             ?: announcements
 
+    val visibleBanners: List<HomeBanner>
+        get() = selectedCategory?.let { category -> banners.filter { it.announcement.category == category } } ?: banners
+
     /** Rỗng = đã tải xong, không lỗi và toàn bộ nội dung đều không có. */
     val isEmpty: Boolean
         get() = !isLoading && failure == null &&
-            visibleAnnouncements.isEmpty() &&
+            visibleAnnouncements.isEmpty() && visibleBanners.isEmpty() &&
             visibleEvents.isEmpty() &&
             visibleHousingListings.isEmpty() &&
             visibleBookListings.isEmpty() &&
@@ -99,13 +104,6 @@ data class HomeUiState(
     /** Số thông báo chưa đọc — nuôi dot trên chuông và badge "Mới". */
     val unreadCount: Int
         get() = announcements.count { it.isUnread }
-
-    /**
-     * Số thông báo theo từng nhóm cho dải chip lọc (mục 4.4). Tính một lần lúc dựng state
-     * thay vì mỗi lần recomposition: state bất biến nên kết quả không bao giờ cũ.
-     */
-    val categoryCounts: Map<AnnouncementCategory, Int> =
-        announcements.groupingBy { it.category }.eachCount()
 }
 
 /** Lý do thất bại, đủ để UI chọn thông điệp và CTA. */

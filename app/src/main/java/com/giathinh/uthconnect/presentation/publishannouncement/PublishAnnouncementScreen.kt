@@ -7,39 +7,41 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -47,14 +49,16 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
+import com.giathinh.uthconnect.core.designsystem.component.UthFeatureHeader
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
+import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.NotificationCategory
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PublishAnnouncementScreen(
     state: PublishAnnouncementUiState,
@@ -63,18 +67,9 @@ fun PublishAnnouncementScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
-        TopAppBar(
-            title = { Text(stringResource(R.string.module_publish_announcement_title)) },
-            navigationIcon = {
-                IconButton(onClick = onBack, modifier = Modifier.size(UthDimens.Size.MinTouchTarget)) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.notification_back),
-                    )
-                }
-            },
-            windowInsets = WindowInsets(0, 0, 0, 0),
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+        UthFeatureHeader(
+            title = stringResource(R.string.module_publish_announcement_title),
+            onNavigateBack = onBack,
         )
         when (state.access) {
             PublishAnnouncementAccess.LOADING -> UthContentSkeleton()
@@ -93,7 +88,7 @@ fun PublishAnnouncementScreen(
 }
 
 @Composable
-private fun PublishAnnouncementForm(
+private fun ColumnScope.PublishAnnouncementForm(
     state: PublishAnnouncementUiState,
     onAction: (PublishAnnouncementAction) -> Unit,
 ) {
@@ -116,20 +111,49 @@ private fun PublishAnnouncementForm(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .weight(1f)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = UthDimens.Spacing.Xl, vertical = UthDimens.Spacing.Lg),
+            .padding(UthDimens.Spacing.Lg),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg),
     ) {
         PublishAnnouncementFeedback(state)
         if (state.scope == PublishAnnouncementScope.PERSONAL) {
-            RecipientLookup(state, onAction)
+            UthCard(modifier = Modifier.fillMaxWidth()) {
+                RecipientLookup(state, onAction)
+            }
         }
+        UthCard(modifier = Modifier.fillMaxWidth()) {
+            AnnouncementContentFields(state, onAction)
+        }
+    }
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            UthPrimaryButton(
+                text = stringResource(R.string.publish_announcement_submit),
+                onClick = { onAction(PublishAnnouncementAction.RequestConfirmation) },
+                modifier = Modifier.fillMaxWidth().padding(UthDimens.Spacing.Lg),
+                enabled = state.canPublish,
+                loading = state.isPublishing,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AnnouncementContentFields(
+    state: PublishAnnouncementUiState,
+    onAction: (PublishAnnouncementAction) -> Unit,
+) {
+    val enabled = !state.isPublishing
+    Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg)) {
         AnnouncementCategoryPicker(state.category, enabled) { onAction(PublishAnnouncementAction.SelectCategory(it)) }
         OutlinedTextField(
             value = state.title,
             onValueChange = { onAction(PublishAnnouncementAction.EditTitle(it)) },
             modifier = Modifier.fillMaxWidth(),
             enabled = enabled,
+            shape = UthDimens.Radius.MdShape,
             singleLine = true,
             label = { Text(stringResource(R.string.publish_announcement_title)) },
         )
@@ -138,15 +162,9 @@ private fun PublishAnnouncementForm(
             onValueChange = { onAction(PublishAnnouncementAction.EditContent(it)) },
             modifier = Modifier.fillMaxWidth(),
             enabled = enabled,
+            shape = UthDimens.Radius.MdShape,
             minLines = 5,
             label = { Text(stringResource(R.string.publish_announcement_content)) },
-        )
-        UthPrimaryButton(
-            text = stringResource(R.string.publish_announcement_submit),
-            onClick = { onAction(PublishAnnouncementAction.RequestConfirmation) },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = state.canPublish,
-            loading = state.isPublishing,
         )
     }
 }
@@ -158,12 +176,26 @@ private fun PublishAnnouncementFeedback(state: PublishAnnouncementUiState) {
         state.publishFailed -> R.string.publish_announcement_failure
         else -> return
     }
-    Text(
-        text = stringResource(message),
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        style = MaterialTheme.typography.bodyMedium,
-        color = if (state.publishFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-    )
+    val colors = MaterialTheme.colorScheme
+    val extended = UthTheme.extendedColors
+    Surface(
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        shape = MaterialTheme.shapes.small,
+        color = if (state.publishFailed) colors.errorContainer else extended.successContainer,
+        contentColor = if (state.publishFailed) colors.onErrorContainer else extended.onSuccessContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(UthDimens.Spacing.Md),
+            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = if (state.publishFailed) Icons.Filled.Warning else Icons.Filled.CheckCircle,
+                contentDescription = null,
+            )
+            Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
 }
 
 @Composable
@@ -186,9 +218,15 @@ private fun RecipientLookup(
             onValueChange = { onAction(PublishAnnouncementAction.EditRecipient(it)) },
             modifier = Modifier.fillMaxWidth(),
             enabled = !state.isPublishing,
+            shape = UthDimens.Radius.MdShape,
             singleLine = true,
             label = { Text(stringResource(R.string.publish_announcement_recipient)) },
             isError = state.lookupFailure != null,
+            trailingIcon = if (state.lookupFailure != null) {
+                { Icon(Icons.Filled.Warning, contentDescription = null) }
+            } else {
+                null
+            },
             supportingText = supportingText?.let { message ->
                 { Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             },
@@ -198,6 +236,7 @@ private fun RecipientLookup(
             onClick = { onAction(PublishAnnouncementAction.FindRecipient) },
             modifier = Modifier.heightIn(min = UthDimens.Size.ButtonHeight),
             enabled = lookupReady && !state.isPublishing,
+            shape = UthDimens.Radius.MdShape,
         ) {
             val label = if (state.isLookingUp) R.string.common_loading else R.string.publish_announcement_find_recipient
             Text(stringResource(label))
@@ -205,6 +244,7 @@ private fun RecipientLookup(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AnnouncementCategoryPicker(
     category: NotificationCategory,
@@ -212,26 +252,31 @@ private fun AnnouncementCategoryPicker(
     onSelect: (NotificationCategory) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs)) {
-        Text(stringResource(R.string.publish_announcement_category), style = MaterialTheme.typography.labelLarge)
-        Box {
-            OutlinedButton(
-                onClick = { expanded = true },
-                modifier = Modifier.fillMaxWidth().heightIn(min = UthDimens.Size.ButtonHeight),
-                enabled = enabled,
-            ) {
-                Text(stringResource(categoryLabel(category)))
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                NotificationCategory.entries.filterNot { it == NotificationCategory.ALL }.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(categoryLabel(option))) },
-                        onClick = {
-                            expanded = false
-                            onSelect(option)
-                        },
-                    )
-                }
+    val menuOpen = expanded && enabled
+    ExposedDropdownMenuBox(
+        expanded = menuOpen,
+        onExpandedChange = { expanded = it },
+    ) {
+        OutlinedTextField(
+            value = stringResource(categoryLabel(category)),
+            onValueChange = {},
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled),
+            enabled = enabled,
+            readOnly = true,
+            singleLine = true,
+            shape = UthDimens.Radius.MdShape,
+            label = { Text(stringResource(R.string.publish_announcement_category)) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuOpen) },
+        )
+        ExposedDropdownMenu(expanded = menuOpen, onDismissRequest = { expanded = false }) {
+            NotificationCategory.entries.filterNot { it == NotificationCategory.ALL }.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(categoryLabel(option))) },
+                    onClick = {
+                        expanded = false
+                        onSelect(option)
+                    },
+                )
             }
         }
     }

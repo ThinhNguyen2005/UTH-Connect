@@ -16,6 +16,7 @@ import {
   ScanLine,
   Users,
 } from "lucide-react";
+import type { EventListItem } from "@/types/events";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { canManageEvents, normalizeRole } from "@/utils/roles";
 
@@ -28,7 +29,7 @@ const CAMPUSES = [
 
 export default function EventsListPage() {
   const { data: user } = useGetIdentity<AppUserIdentity>();
-  const [events, setEvents] = useState<any[]>([]);
+  const [events, setEvents] = useState<EventListItem[]>([]);
   const [registeredEventIds, setRegisteredEventIds] = useState<Set<string>>(
     new Set()
   );
@@ -54,7 +55,7 @@ export default function EventsListPage() {
       query = query.eq("campus", selectedCampus);
     }
 
-    const { data, error } = await query;
+    const { data, error } = await query.returns<EventListItem[]>();
     if (!error && data) {
       setEvents(data);
     }

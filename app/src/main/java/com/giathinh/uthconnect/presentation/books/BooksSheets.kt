@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,7 +30,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
+import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
+import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.BookCondition
@@ -73,157 +73,118 @@ import java.text.NumberFormat
 import java.util.Locale
 import java.util.UUID
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BooksFilterBottomSheet(
     uiState: BooksUiState,
     onAction: (BooksAction) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = MaterialTheme.shapes.large,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = UthDimens.Spacing.Xl)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.books_filter_sheet_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.semantics { heading() },
-                )
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
-                ) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.books_close))
-                }
-            }
-
-            Text(
-                text = stringResource(R.string.books_condition),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.semantics { heading() },
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-            ) {
-                FilterChip(
-                    selected = uiState.condition == null,
-                    onClick = { onAction(BooksAction.SetCondition(null)) },
-                    label = { Text(stringResource(R.string.books_condition_all)) },
-                )
-                BookCondition.entries.forEach { condition ->
-                    FilterChip(
-                        selected = uiState.condition == condition,
-                        onClick = { onAction(BooksAction.SetCondition(condition)) },
-                        label = { Text(stringResource(condition.labelRes())) },
-                    )
-                }
-            }
-
-            Text(
-                text = stringResource(R.string.books_price_range),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.semantics { heading() },
-            )
-            if (largeText) {
-                Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
-                    PriceRangeFields(
-                        uiState = uiState,
-                        onAction = onAction,
-                        firstModifier = Modifier.fillMaxWidth(),
-                        secondModifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
-                    PriceRangeFields(
-                        uiState = uiState,
-                        onAction = onAction,
-                        firstModifier = Modifier.weight(1f),
-                        secondModifier = Modifier.weight(1f),
-                    )
-                }
-            }
-
-            Text(
-                text = stringResource(R.string.books_filter_sort_label),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.semantics { heading() },
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-            ) {
-                BooksSort.entries.forEach { sort ->
-                    FilterChip(
-                        selected = uiState.sort == sort,
-                        onClick = { onAction(BooksAction.SetSort(sort)) },
-                        label = {
-                            Text(
-                                stringResource(
-                                    when (sort) {
-                                        BooksSort.NEWEST -> R.string.books_sort_newest
-                                        BooksSort.PRICE_LOW -> R.string.books_sort_price_low
-                                        BooksSort.PRICE_HIGH -> R.string.books_sort_price_high
-                                    },
-                                ),
-                            )
-                        },
-                    )
-                }
-            }
-
-            FilterChip(
-                selected = uiState.includeSold,
-                onClick = { onAction(BooksAction.IncludeSold(!uiState.includeSold)) },
-                label = { Text(stringResource(R.string.books_show_sold)) },
-            )
-
-            Row(
+    UthFormBottomSheet(
+        title = stringResource(R.string.books_filter_sheet_title),
+        onDismiss = onDismiss,
+        closeContentDescription = stringResource(R.string.books_close),
+        footer = {
+            OutlinedButton(
+                onClick = { onAction(BooksAction.ResetFilters) },
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = UthDimens.Spacing.Xl),
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+                    .weight(1f)
+                    .heightIn(min = UthDimens.Size.ButtonHeight),
             ) {
-                OutlinedButton(
-                    onClick = { onAction(BooksAction.ResetFilters) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = UthDimens.Size.ButtonHeight),
-                ) {
-                    Text(stringResource(R.string.books_clear_filters))
-                }
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = UthDimens.Size.ButtonHeight),
-                ) {
-                    Text(stringResource(R.string.books_filter_apply))
-                }
+                Text(stringResource(R.string.books_clear_filters))
+            }
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = UthDimens.Size.ButtonHeight),
+            ) {
+                Text(stringResource(R.string.books_filter_apply))
+            }
+        },
+    ) {
+        Text(
+            text = stringResource(R.string.books_condition),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics { heading() },
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+        ) {
+            UthPillTab(
+                label = stringResource(R.string.books_condition_all),
+                selected = uiState.condition == null,
+                onClick = { onAction(BooksAction.SetCondition(null)) },
+            )
+            BookCondition.entries.forEach { condition ->
+                UthPillTab(
+                    label = stringResource(condition.labelRes()),
+                    selected = uiState.condition == condition,
+                    onClick = { onAction(BooksAction.SetCondition(condition)) },
+                )
             }
         }
+
+        Text(
+            text = stringResource(R.string.books_price_range),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics { heading() },
+        )
+        if (largeText) {
+            Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
+                PriceRangeFields(
+                    uiState = uiState,
+                    onAction = onAction,
+                    firstModifier = Modifier.fillMaxWidth(),
+                    secondModifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
+                PriceRangeFields(
+                    uiState = uiState,
+                    onAction = onAction,
+                    firstModifier = Modifier.weight(1f),
+                    secondModifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        Text(
+            text = stringResource(R.string.books_filter_sort_label),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics { heading() },
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+        ) {
+            BooksSort.entries.forEach { sort ->
+                UthPillTab(
+                    label = stringResource(
+                        when (sort) {
+                            BooksSort.NEWEST -> R.string.books_sort_newest
+                            BooksSort.PRICE_LOW -> R.string.books_sort_price_low
+                            BooksSort.PRICE_HIGH -> R.string.books_sort_price_high
+                        },
+                    ),
+                    selected = uiState.sort == sort,
+                    onClick = { onAction(BooksAction.SetSort(sort)) },
+                )
+            }
+        }
+
+        UthPillTab(
+            label = stringResource(R.string.books_show_sold),
+            selected = uiState.includeSold,
+            onClick = { onAction(BooksAction.IncludeSold(!uiState.includeSold)) },
+        )
     }
 }
 
@@ -512,251 +473,211 @@ private fun ListingFormBottomSheet(
         (dealType != BookDealType.SALE || (priceValue != null && priceValue > 0))
 
     val displayedPhoto: Any? = photoUri ?: initial?.photoUrl?.takeIf { !removeExistingPhoto }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
-        onDismissRequest = { if (!saving) onDismiss() },
-        sheetState = sheetState,
-        shape = MaterialTheme.shapes.large,
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = UthDimens.Spacing.Xl)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(if (initial == null) R.string.books_create else R.string.books_edit),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.semantics { heading() },
-                )
-                IconButton(
-                    enabled = !saving,
-                    onClick = onDismiss,
-                    modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
-                ) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.books_close))
-                }
-            }
-
-            FormField(
-                value = title,
-                onValueChange = { title = it },
-                label = R.string.books_book_title,
-                isError = titleError,
-                errorMessage = if (titleError) stringResource(R.string.books_error_title_invalid) else null,
-                imeAction = ImeAction.Next,
-            )
-            FormField(
-                value = subject,
-                onValueChange = { subject = it },
-                label = R.string.books_subject,
-                isError = subjectError,
-                errorMessage = if (subjectError) stringResource(R.string.books_error_subject_invalid) else null,
-                imeAction = ImeAction.Next,
-            )
-            Text(
-                text = stringResource(R.string.books_condition),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.semantics { heading() },
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-            ) {
-                BookCondition.entries.forEach { value ->
-                    FilterChip(
-                        selected = condition == value,
-                        onClick = { condition = value },
-                        label = { Text(stringResource(value.labelRes())) },
-                    )
-                }
-            }
-            Text(
-                text = stringResource(R.string.books_deal_type),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.semantics { heading() },
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-            ) {
-                BookDealType.entries.forEach { value ->
-                    FilterChip(
-                        selected = dealType == value,
-                        onClick = { dealType = value },
-                        label = {
-                            Text(
-                                stringResource(
-                                    if (value == BookDealType.SALE) {
-                                        R.string.books_filter_sale
-                                    } else {
-                                        R.string.books_filter_exchange
-                                    },
-                                ),
-                            )
-                        },
-                    )
-                }
-            }
-            if (dealType == BookDealType.SALE) {
-                FormField(
-                    value = price,
-                    onValueChange = { price = it },
-                    label = R.string.books_price,
-                    numeric = true,
-                    isError = priceError,
-                    errorMessage = if (priceError) stringResource(R.string.books_error_price_invalid) else null,
-                    imeAction = ImeAction.Next,
-                )
-            }
-            FormField(
-                value = description,
-                onValueChange = { description = it },
-                label = R.string.books_description,
-                singleLine = false,
-                isError = descriptionError,
-                errorMessage = if (descriptionError) stringResource(R.string.books_error_description_invalid) else null,
-                imeAction = ImeAction.Default,
-            )
-            Surface(
+    UthFormBottomSheet(
+        title = stringResource(if (initial == null) R.string.books_create else R.string.books_edit),
+        onDismiss = onDismiss,
+        dismissEnabled = !saving,
+        closeContentDescription = stringResource(R.string.books_close),
+        footer = {
+            OutlinedButton(
+                enabled = !saving,
+                onClick = onDismiss,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(UthDimens.Size.BookFormImageHeight),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = MaterialTheme.shapes.medium,
+                    .weight(1f)
+                    .heightIn(min = UthDimens.Size.ButtonHeight),
             ) {
-                if (displayedPhoto != null) {
-                    AsyncImage(
-                        model = displayedPhoto,
-                        contentDescription = stringResource(R.string.books_photo),
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                } else {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = stringResource(R.string.books_photo_placeholder),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text(stringResource(R.string.books_cancel))
+            }
+            Button(
+                enabled = !saving,
+                onClick = {
+                    attemptedSubmit = true
+                    if (valid) {
+                        onSave(
+                            BookListing(
+                                id = initial?.id ?: formListingId,
+                                title = titleTrim,
+                                subject = subjectTrim,
+                                condition = condition,
+                                dealType = dealType,
+                                priceVnd = if (dealType == BookDealType.SALE) priceValue else null,
+                                description = descriptionTrim,
+                                sellerName = sellerTrim,
+                                contact = contactTrim,
+                                photoUrl = if (removeExistingPhoto) null else initial?.photoUrl,
+                                photoUri = photoUri,
+                                status = initial?.status ?: BookListingStatus.AVAILABLE,
+                                createdAt = initial?.createdAt ?: System.currentTimeMillis(),
+                                imagePath = if (removeExistingPhoto) null else initial?.imagePath,
+                            ),
                         )
                     }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = UthDimens.Size.ButtonHeight),
+            ) {
+                if (saving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(UthDimens.Size.ProgressInline),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = UthDimens.Size.ProgressInlineStroke,
+                    )
+                } else {
+                    Text(stringResource(R.string.books_save))
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
-                FilledTonalButton(
+        },
+    ) {
+        FormField(
+            value = title,
+            onValueChange = { title = it },
+            label = R.string.books_book_title,
+            isError = titleError,
+            errorMessage = if (titleError) stringResource(R.string.books_error_title_invalid) else null,
+            imeAction = ImeAction.Next,
+        )
+        FormField(
+            value = subject,
+            onValueChange = { subject = it },
+            label = R.string.books_subject,
+            isError = subjectError,
+            errorMessage = if (subjectError) stringResource(R.string.books_error_subject_invalid) else null,
+            imeAction = ImeAction.Next,
+        )
+        Text(
+            text = stringResource(R.string.books_condition),
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.semantics { heading() },
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+        ) {
+            BookCondition.entries.forEach { value ->
+                UthPillTab(
+                    label = stringResource(value.labelRes()),
+                    selected = condition == value,
+                    onClick = { condition = value },
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.books_deal_type),
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.semantics { heading() },
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+        ) {
+            BookDealType.entries.forEach { value ->
+                UthPillTab(
+                    label = stringResource(
+                        if (value == BookDealType.SALE) {
+                            R.string.books_filter_sale
+                        } else {
+                            R.string.books_filter_exchange
+                        },
+                    ),
+                    selected = dealType == value,
+                    onClick = { dealType = value },
+                )
+            }
+        }
+        if (dealType == BookDealType.SALE) {
+            FormField(
+                value = price,
+                onValueChange = { price = it },
+                label = R.string.books_price,
+                numeric = true,
+                isError = priceError,
+                errorMessage = if (priceError) stringResource(R.string.books_error_price_invalid) else null,
+                imeAction = ImeAction.Next,
+            )
+        }
+        FormField(
+            value = description,
+            onValueChange = { description = it },
+            label = R.string.books_description,
+            singleLine = false,
+            isError = descriptionError,
+            errorMessage = if (descriptionError) stringResource(R.string.books_error_description_invalid) else null,
+            imeAction = ImeAction.Default,
+        )
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(UthDimens.Size.BookFormImageHeight),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            if (displayedPhoto != null) {
+                AsyncImage(
+                    model = displayedPhoto,
+                    contentDescription = stringResource(R.string.books_photo),
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = stringResource(R.string.books_photo_placeholder),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
+            FilledTonalButton(
+                enabled = !saving,
+                onClick = {
+                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                modifier = Modifier.heightIn(min = UthDimens.Size.ButtonHeight),
+            ) {
+                Text(stringResource(R.string.books_pick_photo))
+            }
+            if (displayedPhoto != null) {
+                OutlinedButton(
                     enabled = !saving,
                     onClick = {
-                        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        photoUri = null
+                        removeExistingPhoto = true
+                        photoTooLarge = false
                     },
                     modifier = Modifier.heightIn(min = UthDimens.Size.ButtonHeight),
                 ) {
-                    Text(stringResource(R.string.books_pick_photo))
-                }
-                if (displayedPhoto != null) {
-                    OutlinedButton(
-                        enabled = !saving,
-                        onClick = {
-                            photoUri = null
-                            removeExistingPhoto = true
-                            photoTooLarge = false
-                        },
-                        modifier = Modifier.heightIn(min = UthDimens.Size.ButtonHeight),
-                    ) {
-                        Text(stringResource(R.string.books_remove_photo))
-                    }
+                    Text(stringResource(R.string.books_remove_photo))
                 }
             }
-            if (photoTooLarge) {
-                Text(stringResource(R.string.books_photo_too_large), color = MaterialTheme.colorScheme.error)
-            }
-            FormField(
-                value = seller,
-                onValueChange = { seller = it },
-                label = R.string.books_seller,
-                isError = sellerError,
-                errorMessage = if (sellerError) stringResource(R.string.books_error_seller_invalid) else null,
-                imeAction = ImeAction.Next,
-            )
-            FormField(
-                value = contact,
-                onValueChange = { contact = it },
-                label = R.string.books_contact,
-                isError = contactError,
-                errorMessage = if (contactError) stringResource(R.string.books_error_contact_invalid) else null,
-                imeAction = ImeAction.Done,
-            )
-            if (saveFailed) {
-                Text(stringResource(R.string.books_save_error), color = MaterialTheme.colorScheme.error)
-            }
-            if (attemptedSubmit && !valid) {
-                Text(stringResource(R.string.books_form_invalid), color = MaterialTheme.colorScheme.error)
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = UthDimens.Spacing.Sm, bottom = UthDimens.Spacing.Xl),
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
-            ) {
-                OutlinedButton(
-                    enabled = !saving,
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = UthDimens.Size.ButtonHeight),
-                ) {
-                    Text(stringResource(R.string.books_cancel))
-                }
-                Button(
-                    enabled = !saving,
-                    onClick = {
-                        attemptedSubmit = true
-                        if (valid) {
-                            onSave(
-                                BookListing(
-                                    id = initial?.id ?: formListingId,
-                                    title = titleTrim,
-                                    subject = subjectTrim,
-                                    condition = condition,
-                                    dealType = dealType,
-                                    priceVnd = if (dealType == BookDealType.SALE) priceValue else null,
-                                    description = descriptionTrim,
-                                    sellerName = sellerTrim,
-                                    contact = contactTrim,
-                                    photoUrl = if (removeExistingPhoto) null else initial?.photoUrl,
-                                    photoUri = photoUri,
-                                    status = initial?.status ?: BookListingStatus.AVAILABLE,
-                                    createdAt = initial?.createdAt ?: System.currentTimeMillis(),
-                                    imagePath = if (removeExistingPhoto) null else initial?.imagePath,
-                                ),
-                            )
-                        }
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = UthDimens.Size.ButtonHeight),
-                ) {
-                    if (saving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(UthDimens.Size.ProgressInline),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            strokeWidth = UthDimens.Size.ProgressInlineStroke,
-                        )
-                    } else {
-                        Text(stringResource(R.string.books_save))
-                    }
-                }
-            }
+        }
+        if (photoTooLarge) {
+            Text(stringResource(R.string.books_photo_too_large), color = MaterialTheme.colorScheme.error)
+        }
+        FormField(
+            value = seller,
+            onValueChange = { seller = it },
+            label = R.string.books_seller,
+            isError = sellerError,
+            errorMessage = if (sellerError) stringResource(R.string.books_error_seller_invalid) else null,
+            imeAction = ImeAction.Next,
+        )
+        FormField(
+            value = contact,
+            onValueChange = { contact = it },
+            label = R.string.books_contact,
+            isError = contactError,
+            errorMessage = if (contactError) stringResource(R.string.books_error_contact_invalid) else null,
+            imeAction = ImeAction.Done,
+        )
+        if (saveFailed) {
+            Text(stringResource(R.string.books_save_error), color = MaterialTheme.colorScheme.error)
+        }
+        if (attemptedSubmit && !valid) {
+            Text(stringResource(R.string.books_form_invalid), color = MaterialTheme.colorScheme.error)
         }
     }
 }

@@ -6,19 +6,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,6 +26,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.Dp
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
-import com.giathinh.uthconnect.core.designsystem.component.UthSectionHeader
 import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
@@ -70,6 +69,7 @@ fun UtilitiesScreen(
     onNavigateToTrainingPoint: () -> Unit = {},
     onNavigateToCampuses: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
+    onNavigateToTickets: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val openedModules = uiState.modules.filter { it.enabled }
@@ -81,57 +81,67 @@ fun UtilitiesScreen(
             UtilityTileTarget.TrainingPoint -> onNavigateToTrainingPoint()
             UtilityTileTarget.Campuses -> onNavigateToCampuses()
             UtilityTileTarget.Settings -> onNavigateToSettings()
+            UtilityTileTarget.Tickets -> onNavigateToTickets()
             is UtilityTileTarget.Module -> onAction(UtilitiesAction.OpenModule(target.moduleId))
         }
     }
 
-    // Một hàng đợi duy nhất cho "thứ sinh viên mở được ngay": 4 tiện ích tra cứu
-    // và module đã bật, để hai khu vực không cùng tranh sự chú ý.
-    val myUtilities = listOf(
-//        UtilityTile(
-//            icon = R.drawable.ic_utilities_tuition,
-//            title = stringResource(R.string.utilities_grid_tuition),
-//            subtitle = stringResource(R.string.utilities_grid_tuition_desc),
-//            target = UtilityTileTarget.Tuition,
-//        ),
-//        UtilityTile(
-//            icon = R.drawable.ic_utilities_training_point,
-//            title = stringResource(R.string.utilities_grid_training_point),
-//            subtitle = stringResource(R.string.utilities_grid_training_point_desc),
-//            target = UtilityTileTarget.TrainingPoint,
-//        ),
-        UtilityTile(
-            icon = R.drawable.ic_utilities_campuses,
-            title = stringResource(R.string.utilities_grid_campuses),
-            subtitle = stringResource(R.string.utilities_grid_campuses_desc),
-            target = UtilityTileTarget.Campuses,
-        ),
-        UtilityTile(
-            icon = R.drawable.ic_utilities_settings,
-            title = stringResource(R.string.utilities_grid_settings),
-            subtitle = stringResource(R.string.utilities_grid_settings_desc),
-            target = UtilityTileTarget.Settings,
-        ),
-    ) + openedModules.map { module ->
-        UtilityTile(
-            icon = module.id.iconRes(),
-            title = stringResource(module.id.titleRes()),
-            subtitle = stringResource(module.id.descRes()),
-            target = UtilityTileTarget.Module(module.id),
+    val myUtilities = buildList {
+        add(
+            UtilityTile(
+                icon = R.drawable.ic_profile_tickets,
+                title = stringResource(R.string.tab_tickets),
+                subtitle = stringResource(R.string.utilities_grid_tickets_desc),
+                target = UtilityTileTarget.Tickets,
+            ),
         )
+        openedModules.forEach { module ->
+            add(
+                UtilityTile(
+                    icon = module.id.iconRes(),
+                    title = stringResource(module.id.titleRes()),
+                    subtitle = stringResource(module.id.descRes()),
+                    target = UtilityTileTarget.Module(module.id),
+                ),
+            )
+        }
+        add(
+            UtilityTile(
+                icon = R.drawable.ic_utilities_campuses,
+                title = stringResource(R.string.utilities_grid_campuses),
+                subtitle = stringResource(R.string.utilities_grid_campuses_desc),
+                target = UtilityTileTarget.Campuses,
+            ),
+        )
+        add(
+            UtilityTile(
+                icon = R.drawable.ic_utilities_settings,
+                title = stringResource(R.string.utilities_grid_settings),
+                subtitle = stringResource(R.string.utilities_grid_settings_desc),
+                target = UtilityTileTarget.Settings,
+            ),
+        )
+    }
+
+    val columns = if (LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale) {
+        1
+    } else {
+        UthDimens.Layout.FeatureGridColumns
     }
 
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = UthDimens.Spacing.Xl),
     ) {
-        Spacer(Modifier.height(UthDimens.Spacing.Xl))
+        Spacer(Modifier.height(UthDimens.Spacing.Lg))
         Text(
             text = stringResource(R.string.utilities_title),
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
         )
         Spacer(Modifier.height(UthDimens.Spacing.Xs))
         Text(
@@ -139,16 +149,32 @@ fun UtilitiesScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = UthTheme.extendedColors.textSecondary,
         )
-        UthSectionHeader(title = stringResource(R.string.utilities_section_mine))
+        Spacer(Modifier.height(UthDimens.Spacing.Lg))
+
         Column(
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            myUtilities.forEach { tile ->
-                UtilityListItem(
-                    tile = tile,
-                    onClick = { onTileTarget(tile.target) },
-                )
+            myUtilities.chunked(columns).forEach { rowTiles ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+                ) {
+                    rowTiles.forEach { tile ->
+                        UtilityGridCard(
+                            tile = tile,
+                            onClick = { onTileTarget(tile.target) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        )
+                    }
+                    if (rowTiles.size < columns) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
             }
         }
 
@@ -159,66 +185,45 @@ fun UtilitiesScreen(
 }
 
 /**
- * Mục tiện ích hiển thị dạng hàng danh sách (List Item): icon khối vuông bo tròn bên trái,
- * tiêu đề và mô tả ở giữa, mũi tên điều hướng bên phải.
+ * Thẻ tiện ích dạng lưới 2 cột: khung icon Teal dịu ở trên, tiêu đề 2 dòng tối đa và mô tả 1 dòng.
  */
 @Composable
-private fun UtilityListItem(
+private fun UtilityGridCard(
     tile: UtilityTile,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     UthCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = UthDimens.Size.MinTouchTarget),
+        modifier = modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
         onClick = onClick,
-        contentPadding = false,
+        contentPadding = true,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            UtilityIconFrame(
-                iconRes = tile.icon,
-                container = UthDimens.Size.UtilityIconContainer,
-                icon = UthDimens.Size.Icon,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
+        UtilityIconFrame(
+            iconRes = tile.icon,
+            container = UthDimens.Size.UtilityIconContainer,
+            icon = UthDimens.Size.Icon,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
 
-            Spacer(Modifier.width(UthDimens.Spacing.Md))
+        Spacer(Modifier.height(UthDimens.Spacing.Md))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = tile.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (tile.subtitle.isNotBlank()) {
-                    Spacer(Modifier.height(UthDimens.Spacing.Xxs))
-                    Text(
-                        text = tile.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = UthTheme.extendedColors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            Spacer(Modifier.width(UthDimens.Spacing.Sm))
-
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(UthDimens.Size.IconCompact),
+        Text(
+            text = tile.title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (tile.subtitle.isNotBlank()) {
+            Spacer(Modifier.height(UthDimens.Spacing.Xs))
+            Text(
+                text = tile.subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = UthTheme.extendedColors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -241,7 +246,7 @@ private fun UtilityIconFrame(
             .size(container)
             .background(
                 color = containerColor,
-                shape = MaterialTheme.shapes.small,
+                shape = UthDimens.Radius.UtilityIconShape,
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -273,6 +278,7 @@ private sealed interface UtilityTileTarget {
     data object TrainingPoint : UtilityTileTarget
     data object Campuses : UtilityTileTarget
     data object Settings : UtilityTileTarget
+    data object Tickets : UtilityTileTarget
     data class Module(val moduleId: UtilityModuleId) : UtilityTileTarget
 }
 

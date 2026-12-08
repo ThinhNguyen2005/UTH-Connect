@@ -28,7 +28,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -270,12 +269,8 @@ internal fun AddPhotoTile(onClick: () -> Unit, modifier: Modifier = Modifier) {
 internal fun DescriptionContactCard(
     description: String,
     phone: String,
-    zalo: String,
-    allowZalo: Boolean,
     onDescriptionChange: (String) -> Unit,
     onPhoneChange: (String) -> Unit,
-    onZaloChange: (String) -> Unit,
-    onAllowZaloChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -305,7 +300,9 @@ internal fun DescriptionContactCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .bringIntoViewOnFocus(),
             shape = MaterialTheme.shapes.small,
             minLines = 3,
             maxLines = 6,
@@ -335,47 +332,18 @@ internal fun DescriptionContactCard(
                     tint = MaterialTheme.colorScheme.primary,
                 )
             },
+            supportingText = {
+                Text(
+                    text = stringResource(R.string.housing_create_phone_zalo_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .bringIntoViewOnFocus(),
             shape = MaterialTheme.shapes.small,
             singleLine = true,
         )
-        Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.housing_create_zalo_toggle),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.housing_create_zalo_toggle_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = UthTheme.extendedColors.textSecondary,
-                )
-            }
-            Switch(checked = allowZalo, onCheckedChange = onAllowZaloChange)
-        }
-        if (allowZalo) {
-            Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
-            OutlinedTextField(
-                value = zalo,
-                onValueChange = onZaloChange,
-                label = {
-                    Text(
-                        text = stringResource(R.string.housing_create_zalo_label),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.small,
-                singleLine = true,
-            )
-        }
     }
 }

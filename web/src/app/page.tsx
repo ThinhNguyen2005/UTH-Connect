@@ -16,6 +16,7 @@ import {
   MapPin,
   Building2,
 } from "lucide-react";
+import type { HomeData } from "@/types/home";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { announcementsPath, canComposeAnnouncements } from "@/utils/announcement-access";
 import { canManageEvents, normalizeRole, ROLE_META } from "@/utils/roles";
@@ -28,9 +29,9 @@ export default function PortalHomePage() {
     notificationsCount: 0,
     housingCount: 0,
   });
-  const [notifications, setNotifications] = useState<any[]>([]);
-  const [events, setEvents] = useState<any[]>([]);
-  const [housing, setHousing] = useState<any[]>([]);
+  const [notifications, setNotifications] = useState<HomeData["notifications"]>([]);
+  const [events, setEvents] = useState<HomeData["events"]>([]);
+  const [housing, setHousing] = useState<HomeData["housing"]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {

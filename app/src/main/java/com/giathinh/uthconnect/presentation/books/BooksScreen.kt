@@ -35,7 +35,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,10 +69,12 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
+import com.giathinh.uthconnect.core.designsystem.component.UthBrandMark
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
+import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
@@ -409,28 +410,24 @@ private fun BooksSearchAndQuickFilters(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items(BooksFilter.entries) { filter ->
-                FilterChip(
+                UthPillTab(
+                    label = stringResource(
+                        when (filter) {
+                            BooksFilter.ALL -> R.string.books_filter_all
+                            BooksFilter.SALE -> R.string.books_filter_sale
+                            BooksFilter.EXCHANGE -> R.string.books_filter_exchange
+                        },
+                    ),
                     selected = uiState.filter == filter,
                     onClick = { onAction(BooksAction.SetFilter(filter)) },
-                    label = {
-                        Text(
-                            stringResource(
-                                when (filter) {
-                                    BooksFilter.ALL -> R.string.books_filter_all
-                                    BooksFilter.SALE -> R.string.books_filter_sale
-                                    BooksFilter.EXCHANGE -> R.string.books_filter_exchange
-                                },
-                            ),
-                        )
-                    },
                 )
             }
             if (uiState.currentUserUid != null) {
                 item {
-                    FilterChip(
+                    UthPillTab(
+                        label = stringResource(R.string.books_filter_only_mine),
                         selected = uiState.onlyMine,
                         onClick = { onAction(BooksAction.SetOnlyMine(!uiState.onlyMine)) },
-                        label = { Text(stringResource(R.string.books_filter_only_mine)) },
                     )
                 }
             }
@@ -529,11 +526,7 @@ private fun ListingCard(
                     shape = MaterialTheme.shapes.small,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = stringResource(R.string.home_logo_abbr),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        UthBrandMark(modifier = Modifier.size(UthDimens.Size.BrandLogoMonogram))
                     }
                 }
             }

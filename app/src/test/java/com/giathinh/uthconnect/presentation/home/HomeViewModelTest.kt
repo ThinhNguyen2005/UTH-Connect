@@ -2,7 +2,9 @@ package com.giathinh.uthconnect.presentation.home
 
 import com.giathinh.uthconnect.domain.model.Announcement
 import com.giathinh.uthconnect.domain.model.AnnouncementCategory
+import com.giathinh.uthconnect.domain.model.AnnouncementCursor
 import com.giathinh.uthconnect.domain.model.AnnouncementDetail
+import com.giathinh.uthconnect.domain.model.AnnouncementPage
 import com.giathinh.uthconnect.domain.model.BookCondition
 import com.giathinh.uthconnect.domain.model.BookDealType
 import com.giathinh.uthconnect.domain.model.BookListing
@@ -19,17 +21,22 @@ import com.giathinh.uthconnect.domain.model.HousingListingType
 import com.giathinh.uthconnect.domain.model.ItemCategory
 import com.giathinh.uthconnect.domain.model.ListingKind
 import com.giathinh.uthconnect.domain.model.LostFoundListing
+import com.giathinh.uthconnect.domain.model.StudentProfile
+import com.giathinh.uthconnect.domain.model.UserRole
 import com.giathinh.uthconnect.domain.model.UthCampus
 import com.giathinh.uthconnect.domain.repository.AnnouncementRepository
 import com.giathinh.uthconnect.domain.repository.BookListingRepository
 import com.giathinh.uthconnect.domain.repository.EventRepository
 import com.giathinh.uthconnect.domain.repository.HousingRepository
 import com.giathinh.uthconnect.domain.repository.LostFoundRepository
+import com.giathinh.uthconnect.domain.repository.SessionRepository
+import com.giathinh.uthconnect.domain.repository.StudentSession
 import com.giathinh.uthconnect.domain.usecase.GetHomeFeedUseCase
 import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -187,19 +194,40 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `lọc category khác YOUTH_UNION ẩn sự kiện để nhường cho bảng tin chuyên mục`() {
+    fun `announcement filters do not change events`() {
         val viewModel = HomeViewModel(
             getHomeFeed = GetHomeFeedUseCase(FakeRepository(feed)),
             eventRepository = FakeEventRepository(initialEvents = sampleEvents),
         )
 
-        // Khi chọn TUITION (học phí): visibleEvents rỗng
         viewModel.onAction(HomeAction.SelectCategory(AnnouncementCategory.TUITION))
-        assertTrue(viewModel.uiState.value.visibleEvents.isEmpty())
 
-        // Khi chọn YOUTH_UNION (Đoàn - Hội): visibleEvents xuất hiện
-        viewModel.onAction(HomeAction.SelectCategory(AnnouncementCategory.YOUTH_UNION))
-        assertFalse(viewModel.uiState.value.visibleEvents.isEmpty())
+        assertEquals(listOf("e2", "e1"), viewModel.uiState.value.visibleEvents.map { it.id })
+        assertTrue(viewModel.uiState.value.visibleBanners.isEmpty())
+    }
+
+    @Test
+    fun `refresh retains the previous feed on failure and then accepts new data`() {
+        val repository = FakeRepository(feed)
+        val viewModel = HomeViewModel(
+            getHomeFeed = GetHomeFeedUseCase(repository),
+            eventRepository = FakeEventRepository(initialEvents = sampleEvents),
+        )
+        repository.failed = true
+
+        viewModel.refreshFeed()
+
+        assertEquals(HomeFailure.LoadFailed, viewModel.uiState.value.failure)
+        assertEquals(feed.latest, viewModel.uiState.value.announcements)
+        assertEquals(feed.banners, viewModel.uiState.value.banners)
+        assertEquals(listOf("e2", "e1"), viewModel.uiState.value.visibleEvents.map { it.id })
+
+        repository.feed = feed.copy(latest = listOf(announcements.last()), banners = emptyList())
+        repository.failed = false
+        viewModel.onAction(HomeAction.Retry)
+
+        assertEquals(listOf(announcements.last()), viewModel.uiState.value.announcements)
+        assertNull(viewModel.uiState.value.failure)
     }
 
     @Test
@@ -216,9 +244,55 @@ class HomeViewModelTest {
             lostFoundRepository = FakeLostFoundRepository(listOf(lost)),
         )
 
+        viewModel.onAction(HomeAction.SelectCategory(AnnouncementCategory.TUITION))
+
         assertEquals(listOf("h1"), viewModel.uiState.value.visibleHousingListings.map { it.id })
         assertEquals(listOf("b1"), viewModel.uiState.value.visibleBookListings.map { it.id })
         assertEquals(listOf("l1"), viewModel.uiState.value.visibleLostFoundListings.map { it.id })
+    }
+
+    @Test
+    fun `priorityEvent ưu tiên sự kiện đã đăng ký trước sự kiện sắp tới`() {
+        val emptyState = HomeUiState(isLoading = false)
+        assertNull(emptyState.priorityEvent)
+
+        val unregisteredFirst = HomeUiState(
+            isLoading = false,
+            events = sampleEvents,
+            registeredEventIds = emptySet(),
+        )
+        assertEquals("e2", unregisteredFirst.priorityEvent?.id)
+
+        val registeredSecond = HomeUiState(
+            isLoading = false,
+            events = sampleEvents,
+            registeredEventIds = setOf("e1"),
+        )
+        assertEquals("e1", registeredSecond.priorityEvent?.id)
+    }
+
+    @Test
+    fun `sessionRepository cập nhật tên, vai trò và trạng thái xác thực lên UiState`() {
+        val profile = StudentProfile(
+            studentId = "091205018684",
+            email = "thinh@ut.edu.vn",
+            displayName = "Gia Thịnh",
+            className = "CNTT23",
+            major = "CNTT",
+            faculty = "CNTT",
+            role = UserRole.ORGANIZER,
+            uthVerified = true,
+        )
+        val viewModel = HomeViewModel(
+            getHomeFeed = GetHomeFeedUseCase(FakeRepository(feed)),
+            eventRepository = FakeEventRepository(),
+            sessionRepository = FakeSessionRepository(profile),
+        )
+
+        val state = viewModel.uiState.value
+        assertEquals("Gia Thịnh", state.userDisplayName)
+        assertEquals(UserRole.ORGANIZER, state.userRole)
+        assertTrue(state.isVerified)
     }
 
     private fun sampleHousing(id: String, status: HousingListingStatus) = HousingListing(
@@ -352,9 +426,14 @@ class HomeViewModelTest {
     }
 
     private class FakeRepository(
-        private val feed: HomeFeed,
+        var feed: HomeFeed,
         var failed: Boolean = false,
     ) : AnnouncementRepository {
+        override suspend fun campusAnnouncements(
+            query: String,
+            after: AnnouncementCursor?,
+        ): Result<AnnouncementPage> = error("Archive is outside the scope of this test")
+
         override suspend fun homeFeed(): Result<HomeFeed> = if (failed) Result.failure(IllegalStateException("mất mạng")) else Result.success(feed)
 
         // Tab Trang chủ không mở chi tiết — hành vi của màn Chi tiết có test riêng.
@@ -385,5 +464,17 @@ class HomeViewModelTest {
         override fun currentUserId(): String? = "test_user"
         override suspend fun saveEvent(eventId: String?, draft: EventDraft): Result<Unit> = Result.success(Unit)
         override suspend fun setStatus(eventId: String, status: EventStatus): Result<Unit> = Result.success(Unit)
+    }
+
+    private class FakeSessionRepository(profile: StudentProfile?) : SessionRepository {
+        override val session: StateFlow<StudentSession> = MutableStateFlow(
+            StudentSession(isRestoring = false, profile = profile),
+        )
+        override suspend fun restore() = Unit
+        override suspend fun start(profile: StudentProfile, remember: Boolean) = Unit
+        override suspend fun updateProfile(profile: StudentProfile) = Unit
+        override suspend fun enableBiometric(studentId: String) = Unit
+        override suspend fun disableBiometric() = Unit
+        override suspend fun signOut() = Unit
     }
 }

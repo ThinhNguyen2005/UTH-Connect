@@ -7,6 +7,13 @@ import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { uploadEventBanner } from "@/utils/eventImages";
+import { EventDateTimeField } from "@/components/events/EventDateTimeField";
+import {
+  addMinutesToLocalDateTime,
+  getDefaultEventDateRange,
+  shiftEndAfterStart,
+  toLocalDateTimeValue,
+} from "@/utils/eventDateTime";
 import {
   persistEvent,
   validateEventForm,
@@ -21,13 +28,52 @@ export default function CreateEventPage() {
   const { data: user, isLoading: identityLoading } =
     useGetIdentity<AppUserIdentity>();
 
+  const defaultRange = useMemo(() => getDefaultEventDateRange(), []);
+  const minStartAt = useMemo(
+    () => toLocalDateTimeValue(new Date(Date.now() + 60_000)),
+    []
+  );
+
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
   const [campus, setCampus] = useState("CS1");
-  const [startAt, setStartAt] = useState("");
-  const [endAt, setEndAt] = useState("");
+  const [startAt, setStartAt] = useState(defaultRange.startAt);
+  const [endAt, setEndAt] = useState(defaultRange.endAt);
   const [registrationDeadline, setRegistrationDeadline] = useState("");
+
+  const handleStartAtChange = (nextStart: string) => {
+    setStartAt(nextStart);
+    setEndAt((prevEnd) => shiftEndAfterStart(nextStart, startAt, prevEnd));
+    setRegistrationDeadline((prevDeadline) =>
+      prevDeadline && nextStart && prevDeadline >= nextStart ? "" : prevDeadline
+    );
+  };
+
+  const minEndAt = startAt ? addMinutesToLocalDateTime(startAt, 5) : minStartAt;
+  const maxDeadlineAt = startAt
+    ? addMinutesToLocalDateTime(startAt, -1)
+    : undefined;
+
+  const endQuickActions = useMemo(() => {
+    if (!startAt) return [];
+    return [
+      { label: "+1 giờ", value: addMinutesToLocalDateTime(startAt, 60) },
+      { label: "+2 giờ", value: addMinutesToLocalDateTime(startAt, 120) },
+      { label: "+3 giờ", value: addMinutesToLocalDateTime(startAt, 180) },
+    ];
+  }, [startAt]);
+
+  const deadlineQuickActions = useMemo(() => {
+    if (!startAt) return [];
+    return [
+      { label: "Trước 1 giờ", value: addMinutesToLocalDateTime(startAt, -60) },
+      {
+        label: "Trước 1 ngày",
+        value: addMinutesToLocalDateTime(startAt, -24 * 60),
+      },
+    ].filter((item) => item.value >= minStartAt);
+  }, [startAt, minStartAt]);
   const [maxParticipants, setMaxParticipants] = useState<number>(100);
   const [bannerUrl, setBannerUrl] = useState("");
   const [bannerFile, setBannerFile] = useState<File | null>(null);
@@ -306,47 +352,41 @@ export default function CreateEventPage() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Thời gian bắt đầu *
-                </label>
-                <input
-                  type="datetime-local"
-                  required
-                  value={startAt}
-                  onChange={(e) => setStartAt(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition tabular-nums"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Thời gian kết thúc *
-                </label>
-                <input
-                  type="datetime-local"
-                  required
-                  value={endAt}
-                  onChange={(e) => setEndAt(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition tabular-nums"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                Hạn đăng ký (để trống = đăng ký đến khi sự kiện bắt đầu)
-              </label>
-              <input
-                type="datetime-local"
-                value={registrationDeadline}
-                onChange={(e) => setRegistrationDeadline(e.target.value)}
-                className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition tabular-nums"
+              <EventDateTimeField
+                id="create-event-start"
+                label="Thời gian bắt đầu *"
+                value={startAt}
+                onChange={handleStartAtChange}
+                min={minStartAt}
+                disabled={loading}
+                align="left"
               />
-              <p className="mt-1 text-[11px] text-slate-400">
-                Sinh viên chỉ đăng ký được trước mốc này; phải sớm hơn giờ bắt đầu.
-              </p>
+
+              <EventDateTimeField
+                id="create-event-end"
+                label="Thời gian kết thúc *"
+                value={endAt}
+                onChange={setEndAt}
+                min={minEndAt}
+                disabled={loading}
+                align="right"
+                quickActions={endQuickActions}
+              />
             </div>
+
+            <EventDateTimeField
+              id="create-event-deadline"
+              label="Hạn đăng ký (để trống = đăng ký đến khi sự kiện bắt đầu)"
+              value={registrationDeadline}
+              onChange={setRegistrationDeadline}
+              min={minStartAt}
+              max={maxDeadlineAt}
+              allowClear
+              disabled={loading}
+              placeholder="Không giới hạn (đến lúc bắt đầu)"
+              quickActions={deadlineQuickActions}
+              helperText="Sinh viên chỉ đăng ký được trước mốc này; phải sớm hơn giờ bắt đầu."
+            />
 
             <div>
               <label className="block text-[11px] font-semibold text-slate-700 mb-1">

@@ -16,10 +16,7 @@ sealed interface HomeAction {
     /** Bấm chuông thông báo ở header. */
     data object OpenNotifications : HomeAction
 
-    /** Bấm "Bộ lọc" cạnh tiêu đề bảng tin (bộ lọc nâng cao, chưa có màn hình). */
-    data object OpenFilter : HomeAction
-
-    /** Bấm "Xem thêm lưu trữ" ở cuối bảng tin. */
+    /** Mở danh sách đầy đủ thông báo chung. */
     data object OpenArchive : HomeAction
 
     /**
@@ -58,4 +55,16 @@ sealed interface HomeAction {
 
     /** Bấm "Xem tất cả" mở màn hình đồ thất lạc. */
     data object OpenAllLostFound : HomeAction
+
+    /** Mở tab Tiện ích đầy đủ từ mục "Tất cả" của Truy cập nhanh. */
+    data object OpenAllUtilities : HomeAction
+
+    /** Mở màn hình Vé QR của tôi từ Priority Hero Card. */
+    data object OpenTickets : HomeAction
+
+    /** Mở máy quét điểm danh QR từ Priority Hero Card (Organizer / Admin). */
+    data object OpenScanner : HomeAction
+
+    /** Mở màn hình soạn thông báo từ Priority Hero Card (Lecturer / Admin). */
+    data object OpenPublishAnnouncement : HomeAction
 }

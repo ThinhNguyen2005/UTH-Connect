@@ -4,8 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.domain.model.Event
-import com.giathinh.uthconnect.domain.model.EventStatus
 import com.giathinh.uthconnect.domain.model.ServerErrorCode
+import com.giathinh.uthconnect.domain.model.registrationEndsAt
 import com.giathinh.uthconnect.domain.repository.EventRepository
 import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.TicketRepository
@@ -40,6 +40,9 @@ class ScheduleViewModel @Inject constructor(
     private var loadedEvents: List<Event> = emptyList()
     private var registeredEventIds: Set<String> = emptySet()
     private var ticketQrJob: Job? = null
+    private var eventLoadJob: Job? = null
+    private var registrationLoadJob: Job? = null
+    private val pendingRegistrationIds = mutableSetOf<String>()
 
     private val initialNow = LocalDateTime.now(clock)
     private val initialDate = initialNow.toLocalDate()
@@ -91,7 +94,30 @@ class ScheduleViewModel @Inject constructor(
                 state.update { it.copy(timetable = value, isLoading = false) }
             }
         }
+        loadSchedule()
         viewModelScope.launch {
+            while (true) {
+                delay(60_000)
+                val currentNow = LocalDateTime.now(clock)
+                state.update { it.copy(now = currentNow) }
+                syncDisplayedEvents()
+                eventRepository.refresh()
+            }
+        }
+    }
+
+    private fun loadSchedule() {
+        eventLoadJob?.cancel()
+        registrationLoadJob?.cancel()
+        state.update {
+            it.copy(
+                isEventsLoading = true,
+                isRegistrationsLoading = true,
+                eventsLoadFailed = false,
+                registrationsLoadFailed = false,
+            )
+        }
+        eventLoadJob = viewModelScope.launch {
             eventRepository.getEvents().retryWhen { cause, _ ->
                 if (cause is CancellationException) throw cause
                 state.update { it.copy(isEventsLoading = false, eventsLoadFailed = true) }
@@ -108,7 +134,7 @@ class ScheduleViewModel @Inject constructor(
                 syncDisplayedEvents()
             }
         }
-        viewModelScope.launch {
+        registrationLoadJob = viewModelScope.launch {
             eventRepository.currentUserRegistrations().retryWhen { cause, _ ->
                 if (cause is CancellationException) throw cause
                 state.update {
@@ -131,15 +157,6 @@ class ScheduleViewModel @Inject constructor(
                     syncDisplayedEvents()
                 }
         }
-        viewModelScope.launch {
-            while (true) {
-                delay(60_000)
-                val currentNow = LocalDateTime.now(clock)
-                state.update { it.copy(now = currentNow) }
-                syncDisplayedEvents()
-                eventRepository.refresh()
-            }
-        }
     }
 
     /** Applies a user action to the schedule and coordinates related repository operations. */
@@ -150,11 +167,15 @@ class ScheduleViewModel @Inject constructor(
             }
 
             ScheduleAction.JumpToToday -> {
-                val today = state.value.now.toLocalDate()
+                val today = LocalDate.now(clock)
                 state.update {
                     it.copy(selectedDate = today)
                 }
             }
+
+            is ScheduleAction.FilterCategory -> state.update { it.copy(selectedCategory = action.value) }
+
+            ScheduleAction.RetrySchedule -> loadSchedule()
 
             is ScheduleAction.SelectPeriod -> state.update { it.copy(period = action.value) }
 
@@ -164,8 +185,8 @@ class ScheduleViewModel @Inject constructor(
                 val event = state.value.events.firstOrNull { it.id == action.id } ?: return
                 val now = LocalDateTime.now(clock)
                 if (
-                    state.value.isRegistrationsLoading || state.value.registrationsLoadFailed ||
-                    event.status != EventStatus.PUBLISHED || now >= event.startAt || now >= event.endAt
+                    !state.value.registrationStatusAvailable ||
+                    !event.canRegisterAt(now) || !pendingRegistrationIds.add(action.id)
                 ) {
                     return
                 }
@@ -196,11 +217,13 @@ class ScheduleViewModel @Inject constructor(
                                 registrationErrorCode = ServerErrorCode.of(error),
                             )
                         }
+                    } finally {
+                        pendingRegistrationIds.remove(action.id)
                     }
                 }
             }
 
-            is ScheduleAction.OpenEventDetails -> {
+            is ScheduleAction.OpenTicket -> {
                 val event = state.value.events.firstOrNull { it.id == action.id } ?: return
                 if (event.id !in registeredEventIds || !event.canOpenTicketAt(LocalDateTime.now(clock))) return
                 ticketQrJob?.cancel()
@@ -235,7 +258,7 @@ class ScheduleViewModel @Inject constructor(
                 }
             }
 
-            ScheduleAction.CloseEventDetails -> {
+            ScheduleAction.CloseTicket -> {
                 ticketQrJob?.cancel()
                 state.update {
                     it.copy(selectedEvent = null, ticketQrToken = null, ticketQrFailed = false)
@@ -290,6 +313,10 @@ class ScheduleViewModel @Inject constructor(
             accent = if (event.id in registeredEventIds) EventAccent.PRIMARY else EventAccent.WARNING,
             status = event.status,
             session = SchedulePeriod.fromHour(startAt.hour),
+            campus = event.campus,
+            category = event.category,
+            registrationEndsAt = Instant.ofEpochMilli(event.registrationEndsAt()).atZone(clock.zone).toLocalDateTime(),
+            remainingSeats = event.capacity.takeIf { it > 0 }?.let { (it - event.registeredCount).coerceAtLeast(0) },
         )
     }.getOrNull()
 }

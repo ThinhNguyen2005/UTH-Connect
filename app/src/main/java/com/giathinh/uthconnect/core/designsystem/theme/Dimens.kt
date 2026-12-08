@@ -58,6 +58,14 @@ object UthDimens {
         val LgShape = RoundedCornerShape(Lg)
         val XlShape = RoundedCornerShape(topStart = Xl, topEnd = Xl, bottomStart = 0.dp, bottomEnd = 0.dp)
 
+        /** Bo góc nút CTA trong Hero Card (10.dp). */
+        val HeroCta: Dp = 10.dp
+        val HeroCtaShape = RoundedCornerShape(HeroCta)
+
+        /** Bo góc khung icon ô Tiện ích (12.dp). */
+        val UtilityIcon: Dp = 12.dp
+        val UtilityIconShape = RoundedCornerShape(UtilityIcon)
+
         /**
          * Bo góc bán nguyệt theo tỉ lệ (50%) — hình viên thuốc cho filter chip
          * (`docs/Design-system.md` mục 4.4). Dùng percent thay vì `Shapes.full` vì
@@ -67,9 +75,7 @@ object UthDimens {
 
         /** Thanh điều hướng kính mờ nổi (Frosted Glass Dock). */
         val BottomBarGlass: Dp = 28.dp
-        val BottomBarActivePill: Dp = 22.dp
         val BottomBarGlassShape = RoundedCornerShape(BottomBarGlass)
-        val BottomBarActivePillShape = RoundedCornerShape(BottomBarActivePill)
     }
 
     object Size {
@@ -100,6 +106,15 @@ object UthDimens {
 
         /** Dải màu nhấn dọc bên trái thẻ sự kiện/tuần trong tab Thời khóa biểu. */
         val AccentStripe: Dp = 6.dp
+
+        /** Sọc timeline thanh mảnh trên thẻ Lịch (4.dp). */
+        val TimelineStripe: Dp = 4.dp
+
+        /** Khung nút Chuông thông báo bo góc trên Trang chủ (bọc trong hitbox 48.dp). */
+        val NotificationButton: Dp = 44.dp
+
+        /** Khung icon Quick Actions 4 ô trên Trang chủ (52.dp). */
+        val QuickActionIconContainer: Dp = 52.dp
 
         /** Viền chuẩn của card / text field. */
         val Stroke: Dp = 1.dp
@@ -199,6 +214,9 @@ object UthDimens {
          */
         val ChipHeight: Dp = 32.dp
 
+        /** Chiều cao hiển thị chuẩn của Pill Tab hiện đại (36.dp; hitbox 48.dp qua minimumInteractiveComponentSize). */
+        val PillTabHeight: Dp = 36.dp
+
         /** Chấm trạng thái 8.dp — dot "chưa đọc", chấm trang trí cạnh lời chào. */
         val IndicatorDot: Dp = 8.dp
 
@@ -245,7 +263,13 @@ object UthDimens {
         val BottomBarGlassBorder: Dp = 1.25.dp
         val BottomBarGlassBottomMargin: Dp = 8.dp
         val BottomBarGlassClearance: Dp = 110.dp
+
+        /** Đệm đỉnh căn khối Active Indicator 32dp + gap 2dp + nhãn thẳng hàng nút QR giữa. */
         val BottomBarActivePillInset: Dp = 6.dp
+
+        /** Kích thước Active Indicator chuẩn Material 3 Navigation Bar (56×32dp, hình viên thuốc). */
+        val NavIndicatorWidth: Dp = 56.dp
+        val NavIndicatorHeight: Dp = 32.dp
     }
 
     /**
@@ -256,8 +280,12 @@ object UthDimens {
         /** Surface phẳng: ô ngày chưa chọn, chip chưa chọn — không đổ bóng. */
         val None: Dp = 0.dp
 
-        /** Card 1.dp — phân tách bằng viền nhiều hơn bằng bóng (mục 4.1). */
+        /** Card 1.dp — dùng cho component cũ cần elevation nhẹ. */
         val Card: Dp = 1.dp
+
+        /** Bóng đổ mềm khuếch tán cho Card hiện đại không viền (Elevated Card). */
+        val CardShadow: Dp = 6.dp
+        val CardShadowDark: Dp = 4.dp
 
         /** Bottom navigation 2.dp. */
         val BottomBar: Dp = 2.dp
@@ -279,6 +307,13 @@ object UthDimens {
 
         /** Một lượt quét vạch sáng đi hết khung ngắm trên màn máy quét QR. */
         const val ScannerSweepMillis = 1600
+
+        /** Chuyển màu trạng thái chọn Pill Tab hiện đại (180 ms). */
+        const val PillSelectMillis = 180
+
+        /** Chuyển độ mờ Active Indicator và màu tab Navigation Bar chuẩn Material 3. */
+        const val NavIndicatorAlphaMillis = 150
+        const val NavContentColorMillis = 200
     }
 
     /** Độ trong suốt của lớp trang trí; màu chữ quan trọng vẫn dùng semantic color. */
@@ -338,12 +373,14 @@ object UthDimens {
         const val GlassLightRimBottom = 0.55f
         const val GlassDarkRimTop = 0.30f
         const val GlassDarkRimBottom = 0.08f
-        const val GlassActivePillLight = 0.12f
+        const val NavIndicatorFillLight = 0.88f
         const val GlassActivePillDark = 0.22f
         const val GlassActivePillRimLight = 0.70f
         const val GlassActivePillRimDark = 0.20f
         const val GlassShadowLight = 0.18f
         const val GlassShadowDark = 0.50f
+        const val CardShadowLight = 0.12f
+        const val CardShadowDark = 0.35f
     }
 
     /** Tỷ lệ bố cục và hình trang trí của các màn hiện có; không thay thế quy tắc đo của M3. */

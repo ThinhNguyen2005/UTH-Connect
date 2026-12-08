@@ -69,8 +69,8 @@ export const AdminGuard: React.FC<{
     return (
       <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
         <div className="w-full max-w-md bg-white rounded-xl p-8 shadow-subtle text-center">
-          <div className="w-12 h-12 rounded-lg bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-4">
-            <ShieldAlert className="w-6 h-6 stroke-[1.5]" />
+          <div className="mb-4 flex justify-center text-slate-500">
+            <ShieldAlert className="h-6 w-6 stroke-[1.5]" />
           </div>
           <h2 className="text-lg font-bold text-slate-900 tracking-tight">
             Khu Vực Không Thuộc Quyền Hạn
@@ -79,7 +79,7 @@ export const AdminGuard: React.FC<{
             Tài khoản <span className="font-semibold text-slate-800">{user?.email || "của bạn"}</span> đang ở vai trò{" "}
             <span className="font-semibold text-slate-800">{ROLE_META[role].shortLabel}</span> nên không được phép mở trang quản trị này.
           </p>
-          <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-center gap-3">
+          <div className="mt-6 flex items-center justify-center gap-3">
             <Link
               href="/"
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800 transition active:scale-[0.98]"

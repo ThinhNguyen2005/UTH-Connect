@@ -2,10 +2,10 @@ package com.giathinh.uthconnect.presentation.schedule
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -25,11 +27,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -39,15 +43,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -57,20 +60,24 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
-import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
+import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
+import com.giathinh.uthconnect.core.designsystem.component.uthCardShadow
 import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
+import com.giathinh.uthconnect.core.designsystem.theme.tabularFigures
+import com.giathinh.uthconnect.domain.model.EventCategory
 import com.giathinh.uthconnect.domain.model.EventStatus
 import com.giathinh.uthconnect.domain.model.Ticket
 import com.giathinh.uthconnect.domain.model.TicketStatus
 import com.giathinh.uthconnect.presentation.common.messageText
 import com.giathinh.uthconnect.presentation.tickets.TicketQrScreen
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -89,10 +96,8 @@ fun ScheduleScreen(
     uiState: ScheduleUiState,
     onAction: (ScheduleAction) -> Unit,
     modifier: Modifier = Modifier,
-    unreadNotificationCount: Int = 0,
-    onOpenNotifications: () -> Unit = {},
+    onOpenEventDetail: (String) -> Unit = {},
 ) {
-    var selectedCategory by remember { mutableIntStateOf(0) }
     val selectedTicket = uiState.selectedEvent?.toTicket(uiState.studentId.orEmpty())
     val bottomBarPadding = LocalUthBottomBarPadding.current
 
@@ -107,122 +112,20 @@ fun ScheduleScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = UthDimens.Spacing.Xxl + bottomBarPadding),
         ) {
-            ScheduleHeader(
-                onAction = onAction,
-                unreadNotificationCount = unreadNotificationCount,
-                onOpenNotifications = onOpenNotifications,
-            )
+            ScheduleHeader(onToday = { onAction(ScheduleAction.JumpToToday) })
             WeekPicker(uiState, onAction)
-            CategoryFilterRow(
-                selectedCategory = selectedCategory,
-                onSelectCategory = { selectedCategory = it },
-                eventsCount = uiState.events.count { it.startAt.toLocalDate() == uiState.selectedDate },
+            ScheduleCategoryPills(
+                selectedCategory = uiState.selectedCategory,
+                onSelect = { onAction(ScheduleAction.FilterCategory(it)) },
+                modifier = Modifier.padding(vertical = UthDimens.Spacing.Sm),
             )
-
-            Column(modifier = Modifier.padding(horizontal = UthDimens.Spacing.Lg)) {
-                uiState.registrationErrorCode?.let { errorCode ->
-                    UthCard {
-                        Text(
-                            text = errorCode.messageText(uiState.registrationError),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                    Spacer(Modifier.height(UthDimens.Spacing.Lg))
-                }
-                if (uiState.registrationsLoadFailed) {
-                    UthCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs)) {
-                            Text(
-                                text = stringResource(R.string.schedule_registrations_load_failed),
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            Text(
-                                text = stringResource(R.string.schedule_registrations_load_failed_body),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(UthDimens.Spacing.Lg))
-                }
-                if (uiState.isEventsLoading && uiState.events.isEmpty()) {
-                    UthContentSkeleton()
-                } else {
-                    val rawEvents = uiState.events.filter { it.startAt.toLocalDate() == uiState.selectedDate }
-                    val filteredEvents = when (selectedCategory) {
-                        1 -> rawEvents.filter { it.title.contains("Workshop", ignoreCase = true) || it.title.contains("Hội thảo", ignoreCase = true) || it.title.contains("Seminar", ignoreCase = true) || it.title.contains("AI", ignoreCase = true) }
-                        2 -> rawEvents.filter { it.title.contains("Hội thao", ignoreCase = true) || it.title.contains("Thể thao", ignoreCase = true) || it.title.contains("Sports", ignoreCase = true) || it.title.contains("Festival", ignoreCase = true) }
-                        3 -> rawEvents.filter { it.title.contains("Doanh nghiệp", ignoreCase = true) || it.title.contains("Logistics", ignoreCase = true) || it.title.contains("Career", ignoreCase = true) || it.title.contains("Đoàn", ignoreCase = true) }
-                        else -> rawEvents
-                    }
-
-                    if (filteredEvents.isEmpty()) {
-                        Spacer(Modifier.height(UthDimens.Spacing.Lg))
-                        UthCard {
-                            UthEmptyState(
-                                title = stringResource(
-                                    if (uiState.eventsLoadFailed) {
-                                        R.string.schedule_events_load_failed
-                                    } else {
-                                        R.string.no_events_for_date
-                                    },
-                                ),
-                                body = stringResource(
-                                    if (uiState.eventsLoadFailed) {
-                                        R.string.schedule_events_load_failed_body
-                                    } else {
-                                        R.string.timetable_memory
-                                    },
-                                ),
-                                icon = Icons.Filled.DateRange,
-                            )
-                        }
-                    } else {
-                        if (uiState.eventsLoadFailed) {
-                            UthCard {
-                                UthEmptyState(
-                                    title = stringResource(R.string.schedule_events_load_failed),
-                                    body = stringResource(R.string.schedule_events_load_failed_body),
-                                    icon = Icons.Filled.DateRange,
-                                )
-                            }
-                            Spacer(Modifier.height(UthDimens.Spacing.Lg))
-                        }
-                        // Nhóm sự kiện theo ca (Sáng, Chiều, Tối).
-                        val grouped = filteredEvents.groupBy { it.session }
-                        grouped.forEach { (session, sessionEvents) ->
-                            val sessionName = when (session) {
-                                SchedulePeriod.MORNING -> stringResource(R.string.event_session_morning)
-                                SchedulePeriod.AFTERNOON -> stringResource(R.string.event_session_afternoon)
-                                SchedulePeriod.EVENING -> stringResource(R.string.event_session_evening)
-                                SchedulePeriod.ALL -> stringResource(R.string.schedule_session_default)
-                            }
-                            SessionHeader(sessionName)
-                            Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md)) {
-                                sessionEvents.forEach { event ->
-                                    CampusEventCard(
-                                        event = event,
-                                        now = uiState.now,
-                                        registrationStatusAvailable =
-                                        !uiState.registrationsLoadFailed && !uiState.isRegistrationsLoading,
-                                        onAction = onAction,
-                                        onViewDetails = { onAction(ScheduleAction.OpenEventDetails(it.id)) },
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(UthDimens.Spacing.Sm))
-                        }
-                    }
-                }
-            }
+            ScheduleEventList(uiState, onAction, onOpenEventDetail)
         }
     }
 
     selectedTicket?.let { ticket ->
         Dialog(
-            onDismissRequest = { onAction(ScheduleAction.CloseEventDetails) },
+            onDismissRequest = { onAction(ScheduleAction.CloseTicket) },
             properties = DialogProperties(
                 usePlatformDefaultWidth = false,
                 decorFitsSystemWindows = false,
@@ -234,159 +137,157 @@ fun ScheduleScreen(
                 secondsRemaining = 60,
                 qrToken = uiState.ticketQrToken,
                 qrError = if (uiState.ticketQrFailed) stringResource(R.string.tickets_qr_issue_failed) else null,
-                onBack = { onAction(ScheduleAction.CloseEventDetails) },
+                onBack = { onAction(ScheduleAction.CloseTicket) },
                 onCopy = {},
             )
         }
     }
 }
 
-/**
- * Header thương hiệu: gradient Navy hai điểm dừng (token `headerGradient*`), monogram "SV",
- * nhãn eyebrow và hai nút hành động mờ như kính — cùng công thức nền/viền với header
- * trang Chủ (`HomeScreen`), chỉ khác nền ở đây là gradient.
- */
 @Composable
-private fun ScheduleHeader(
+private fun ScheduleEventList(
+    state: ScheduleUiState,
     onAction: (ScheduleAction) -> Unit,
-    unreadNotificationCount: Int = 0,
-    onOpenNotifications: () -> Unit = {},
+    onOpenEventDetail: (String) -> Unit,
 ) {
-    val ext = UthTheme.extendedColors
-    val colors = MaterialTheme.colorScheme
-    val onHeader = ext.headerOnGradient
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        ext.headerGradientStart,
-                        ext.headerGradientEnd,
-                    ),
-                ),
-            )
-            .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Md),
+    val events = state.filteredEvents
+    val retry = { onAction(ScheduleAction.RetrySchedule) }
+    Column(
+        modifier = Modifier.padding(horizontal = UthDimens.Spacing.Lg),
+        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier.weight(1f, fill = false),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
-            ) {
-                Surface(
-                    modifier = Modifier.size(UthDimens.Size.Avatar),
-                    shape = MaterialTheme.shapes.small,
-                    color = onHeader.copy(alpha = UthDimens.Opacity.HeaderActionFill),
-                    border = BorderStroke(
-                        UthDimens.Size.Stroke,
-                        onHeader.copy(alpha = UthDimens.Opacity.HeaderActionBorder),
-                    ),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = stringResource(R.string.schedule_avatar_initials),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = onHeader,
+        state.registrationErrorCode?.let { errorCode ->
+            Text(errorCode.messageText(state.registrationError), color = MaterialTheme.colorScheme.error)
+        }
+        if (state.eventsLoadFailed || state.registrationsLoadFailed) {
+            val failureTitle = if (state.eventsLoadFailed) {
+                R.string.schedule_events_load_failed
+            } else {
+                R.string.schedule_registrations_load_failed
+            }
+            UthEmptyState(
+                title = stringResource(failureTitle),
+                body = stringResource(R.string.schedule_load_retry_body),
+                actionLabel = stringResource(R.string.common_retry),
+                onAction = retry,
+            )
+        }
+        when {
+            state.isEventsLoading && state.events.isEmpty() -> UthContentSkeleton()
+
+            events.isEmpty() && !state.eventsLoadFailed -> ScheduleEmpty(state, onAction)
+
+            else -> {
+                val groups = events.sortedBy { it.startAt }.groupBy { event ->
+                    if (event.startAt.toLocalDate() < state.selectedDate) SchedulePeriod.MORNING else event.session
+                }
+                groups.forEach { (period, items) ->
+                    SessionHeader(stringResource(period.eventLabel()))
+                    items.forEach { event ->
+                        CampusEventCard(
+                            event = event,
+                            now = state.now,
+                            registrationStatusAvailable = state.registrationStatusAvailable,
+                            onAction = onAction,
+                            onOpenDetails = { onOpenEventDetail(event.id) },
                         )
                     }
-                }
-
-                Column {
-                    Text(
-                        text = stringResource(R.string.timetable_memory),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = onHeader.copy(alpha = UthDimens.Opacity.HeaderMetadata),
-                    )
-                    Text(
-                        text = stringResource(R.string.timetable_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = onHeader,
-                    )
                 }
             }
+        }
+    }
+}
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+@Composable
+private fun ScheduleEmpty(state: ScheduleUiState, onAction: (ScheduleAction) -> Unit) {
+    val categoryEmpty = state.eventsForDate.isNotEmpty()
+    val hint = if (categoryEmpty) R.string.schedule_clear_category_hint else R.string.schedule_empty_date_hint
+    UthEmptyState(
+        title = stringResource(if (categoryEmpty) R.string.schedule_category_empty else R.string.no_events_for_date),
+        body = stringResource(hint),
+        icon = Icons.Filled.DateRange,
+        actionLabel = if (categoryEmpty) stringResource(R.string.notification_clear_filter) else null,
+        actionIcon = Icons.Filled.Close,
+        onAction = if (categoryEmpty) ({ onAction(ScheduleAction.FilterCategory(null)) }) else null,
+    )
+}
+
+private fun SchedulePeriod.eventLabel(): Int = when (this) {
+    SchedulePeriod.MORNING -> R.string.event_session_morning
+    SchedulePeriod.AFTERNOON -> R.string.event_session_afternoon
+    SchedulePeriod.EVENING -> R.string.event_session_evening
+    SchedulePeriod.ALL -> R.string.schedule_session_default
+}
+
+@Composable
+private fun ScheduleCategoryPills(
+    selectedCategory: EventCategory?,
+    onSelect: (EventCategory?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val categories: List<EventCategory?> = listOf(null) + EventCategory.entries
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = UthDimens.Spacing.Lg),
+        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+    ) {
+        items(items = categories, key = { it?.name ?: "all" }) { category ->
+            val labelRes = when (category) {
+                null -> R.string.schedule_category_all_label
+                EventCategory.WORKSHOP -> R.string.schedule_category_workshops
+                EventCategory.CULTURE_SPORTS -> R.string.schedule_category_culture
+                EventCategory.CAREER -> R.string.schedule_category_career
+                EventCategory.OTHER -> R.string.schedule_category_other
+            }
+            UthPillTab(
+                label = stringResource(labelRes),
+                selected = selectedCategory == category,
+                onClick = { onSelect(category) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScheduleHeader(onToday: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = UthDimens.Spacing.Xl,
+                end = UthDimens.Spacing.Xl,
+                top = UthDimens.Spacing.Lg,
+                bottom = UthDimens.Spacing.Sm,
+            ),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.timetable_title),
+            modifier = Modifier.weight(1f),
+            color = colors.onBackground,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        Surface(
+            onClick = onToday,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .height(UthDimens.Size.PillTabHeight),
+            shape = UthDimens.Radius.PillShape,
+            color = colors.primaryContainer,
+            contentColor = colors.onPrimaryContainer,
+        ) {
+            Box(
+                modifier = Modifier.padding(horizontal = UthDimens.Spacing.Lg),
+                contentAlignment = Alignment.Center,
             ) {
-                // Nút HÔM NAY để nhảy về ngày hiện tại.
-                Surface(
-                    onClick = { onAction(ScheduleAction.JumpToToday) },
-                    modifier = Modifier.height(UthDimens.Size.HeaderAction),
-                    shape = MaterialTheme.shapes.small,
-                    color = onHeader.copy(alpha = UthDimens.Opacity.HeaderActionFill),
-                    border = BorderStroke(
-                        UthDimens.Size.Stroke,
-                        onHeader.copy(alpha = UthDimens.Opacity.HeaderActionBorder),
-                    ),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = UthDimens.Spacing.Md),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.DateRange,
-                            contentDescription = null,
-                            tint = onHeader.copy(alpha = UthDimens.Opacity.HeaderMetadata),
-                            modifier = Modifier.size(UthDimens.Size.IconBadge),
-                        )
-                        Text(
-                            text = stringResource(R.string.timetable_jump_today),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = onHeader,
-                        )
-                    }
-                }
-
-                // Chuông thông báo: vùng chạm 48dp (WCAG AA), chấm chỉ hiện khi có thông báo chưa đọc.
-                val notificationsLabel = if (unreadNotificationCount > 0) {
-                    stringResource(R.string.home_notifications_unread, unreadNotificationCount)
-                } else {
-                    stringResource(R.string.schedule_notifications)
-                }
-                IconButton(
-                    onClick = onOpenNotifications,
-                    modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
-                ) {
-                    Surface(
-                        modifier = Modifier.size(UthDimens.Size.HeaderAction),
-                        shape = MaterialTheme.shapes.small,
-                        color = onHeader.copy(alpha = UthDimens.Opacity.HeaderActionFill),
-                        border = BorderStroke(
-                            UthDimens.Size.Stroke,
-                            onHeader.copy(alpha = UthDimens.Opacity.HeaderActionBorder),
-                        ),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.Notifications,
-                                contentDescription = notificationsLabel,
-                                tint = onHeader,
-                                modifier = Modifier.size(UthDimens.Size.IconInline),
-                            )
-                            if (unreadNotificationCount > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(UthDimens.Spacing.Xxs)
-                                        .size(UthDimens.Size.IndicatorDot)
-                                        .background(colors.secondary, CircleShape),
-                                )
-                            }
-                        }
-                    }
-                }
+                Text(
+                    text = stringResource(R.string.timetable_jump_today),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }
@@ -404,22 +305,21 @@ private fun WeekPicker(
 ) {
     val colors = MaterialTheme.colorScheme
     val ext = UthTheme.extendedColors
-    val baseMonday = remember(state.now) { state.now.toLocalDate().with(DayOfWeek.MONDAY) }
+    val baseEpochDay = rememberSaveable { state.selectedDate.with(DayOfWeek.MONDAY).toEpochDay() }
+    val baseMonday = LocalDate.ofEpochDay(baseEpochDay)
     val basePage = 1000
     val pageCount = 2000
 
     val selectedMonday = state.selectedDate.with(DayOfWeek.MONDAY)
-    val initialWeekOffset = remember(baseMonday) {
-        ChronoUnit.WEEKS.between(baseMonday, selectedMonday).toInt()
-    }
+    val initialWeekOffset = ChronoUnit.WEEKS.between(baseMonday, selectedMonday).toInt()
     val pagerState = rememberPagerState(
         initialPage = basePage + initialWeekOffset,
         pageCount = { pageCount },
     )
 
     // Khi người dùng vuốt sang trái/phải, đồng bộ ngày chọn sang tuần mới
-    LaunchedEffect(pagerState.currentPage) {
-        val pageMonday = baseMonday.plusWeeks((pagerState.currentPage - basePage).toLong())
+    LaunchedEffect(pagerState.settledPage) {
+        val pageMonday = baseMonday.plusWeeks((pagerState.settledPage - basePage).toLong())
         val pageSunday = pageMonday.plusDays(6)
         if (state.selectedDate.isBefore(pageMonday) || state.selectedDate.isAfter(pageSunday)) {
             val currentDayOfWeek = state.selectedDate.dayOfWeek
@@ -432,15 +332,26 @@ private fun WeekPicker(
     LaunchedEffect(state.selectedDate) {
         val curMonday = state.selectedDate.with(DayOfWeek.MONDAY)
         val expectedOffset = ChronoUnit.WEEKS.between(baseMonday, curMonday).toInt()
-        val targetPage = basePage + expectedOffset
+        val targetPage = (basePage + expectedOffset).coerceIn(0, pageCount - 1)
         if (pagerState.currentPage != targetPage) {
-            pagerState.animateScrollToPage(targetPage)
+            pagerState.scrollToPage(targetPage)
         }
     }
 
+    WeekControls(
+        selectedMonday = selectedMonday,
+        onPrevious = { onAction(ScheduleAction.SelectDate(state.selectedDate.minusWeeks(1))) },
+        onNext = { onAction(ScheduleAction.SelectDate(state.selectedDate.plusWeeks(1))) },
+        canGoPrevious = initialWeekOffset > -basePage,
+        canGoNext = initialWeekOffset < pageCount - basePage - 1,
+    )
+    val stripShape = MaterialTheme.shapes.medium
     Surface(
+        modifier = Modifier
+            .padding(horizontal = UthDimens.Spacing.Lg)
+            .uthCardShadow(stripShape),
+        shape = stripShape,
         color = colors.surface,
-        border = BorderStroke(UthDimens.Size.Stroke, colors.outlineVariant),
     ) {
         HorizontalPager(
             state = pagerState,
@@ -450,28 +361,22 @@ private fun WeekPicker(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = UthDimens.Spacing.Xs, vertical = UthDimens.Spacing.Md),
+                    .padding(horizontal = UthDimens.Spacing.Sm, vertical = UthDimens.Spacing.Sm),
                 horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
             ) {
                 repeat(7) { offset ->
                     val day = weekMonday.plusDays(offset.toLong())
                     val selected = day == state.selectedDate
-                    val hasClassOrEvent = state.timetable.sessions.any { it.startsAt.toLocalDate() == day } ||
-                        state.events.any { it.startAt.toLocalDate() == day }
+                    val hasEvent = state.events.any { it.takesPlaceOn(day) }
 
                     Surface(
+                        selected = selected,
                         onClick = { onAction(ScheduleAction.SelectDate(day)) },
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = UthDimens.Size.MinTouchTarget),
                         shape = MaterialTheme.shapes.small,
-                        color = if (selected) colors.primary else ext.surfaceSubtle,
-                        border = if (selected) {
-                            BorderStroke(UthDimens.Size.StrokeFocused, colors.primary)
-                        } else {
-                            BorderStroke(UthDimens.Size.Stroke, colors.outlineVariant)
-                        },
-                        shadowElevation = if (selected) UthDimens.Elevation.Card else UthDimens.Elevation.None,
+                        color = if (selected) ext.brandVibrant else Color.Transparent,
                     ) {
                         Column(
                             modifier = Modifier
@@ -484,18 +389,14 @@ private fun WeekPicker(
                                 text = dayOfWeekLabel(day.dayOfWeek),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (selected) {
-                                    colors.onPrimary.copy(alpha = UthDimens.Opacity.HeaderMetadata)
-                                } else {
-                                    ext.textSecondary
-                                },
+                                color = if (selected) ext.brandInk else ext.textSecondary,
                                 maxLines = 1,
                             )
                             Text(
                                 text = day.format(DateTimeFormatter.ofPattern("dd/MM")),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.tabularFigures,
                                 fontWeight = FontWeight.Bold,
-                                color = if (selected) colors.onPrimary else colors.onSurface,
+                                color = if (selected) ext.brandInk else colors.onSurface,
                                 maxLines = 1,
                             )
                             // Chấm "ngày này có lịch": chỉ là gợi ý, ngày đã là nhãn đọc được.
@@ -504,8 +405,8 @@ private fun WeekPicker(
                                     .size(UthDimens.Size.IndicatorDot)
                                     .background(
                                         when {
-                                            selected -> colors.onPrimary
-                                            hasClassOrEvent -> colors.primary
+                                            selected && hasEvent -> ext.brandInk
+                                            hasEvent -> ext.brandVibrant
                                             else -> Color.Transparent
                                         },
                                         CircleShape,
@@ -519,47 +420,35 @@ private fun WeekPicker(
     }
 }
 
-/** Chips lọc nhóm sự kiện: chip đang chọn = `primary`/`onPrimary`, chip thường = `surface` + viền `outlineVariant`. */
 @Composable
-private fun CategoryFilterRow(
-    selectedCategory: Int,
-    onSelectCategory: (Int) -> Unit,
-    eventsCount: Int,
+private fun WeekControls(
+    selectedMonday: LocalDate,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    canGoPrevious: Boolean,
+    canGoNext: Boolean,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val categories = listOf(
-        stringResource(R.string.schedule_category_all, eventsCount),
-        stringResource(R.string.schedule_category_workshops),
-        stringResource(R.string.schedule_category_culture),
-        stringResource(R.string.schedule_category_career),
-    )
+    val date = DateTimeFormatter.ofPattern("dd/MM")
+    val lastDay = selectedMonday.plusDays(6)
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Md),
-        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = UthDimens.Spacing.Sm),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        categories.forEachIndexed { index, category ->
-            val isSelected = index == selectedCategory
-            Surface(
-                onClick = { onSelectCategory(index) },
-                shape = UthDimens.Radius.PillShape,
-                color = if (isSelected) colors.primary else colors.surface,
-                border = if (isSelected) null else BorderStroke(UthDimens.Size.Stroke, colors.outlineVariant),
-                shadowElevation = if (isSelected) UthDimens.Elevation.Card else UthDimens.Elevation.None,
-            ) {
-                Text(
-                    text = category,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) colors.onPrimary else colors.onSurfaceVariant,
-                    modifier = Modifier.padding(
-                        horizontal = UthDimens.Spacing.Md,
-                        vertical = UthDimens.Spacing.Xs,
-                    ),
-                )
-            }
+        IconButton(onClick = onPrevious, enabled = canGoPrevious) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.timetable_previous_week))
+        }
+        Text(
+            text = stringResource(
+                R.string.timetable_time_range,
+                selectedMonday.format(date),
+                lastDay.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")),
+            ),
+            modifier = Modifier.weight(1f),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            style = MaterialTheme.typography.labelLarge,
+        )
+        IconButton(onClick = onNext, enabled = canGoNext) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.timetable_next_week))
         }
     }
 }
@@ -607,46 +496,35 @@ private fun CampusEventCard(
     now: LocalDateTime,
     registrationStatusAvailable: Boolean,
     onAction: (ScheduleAction) -> Unit,
-    onViewDetails: (ScheduleEvent) -> Unit,
+    onOpenDetails: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val ext = UthTheme.extendedColors
 
-    val isCancelled = event.status == EventStatus.CANCELLED
-    val isEnded = now >= event.endAt
+    val status = event.statusAt(now)
+    val isCancelled = status == EventStatus.CANCELLED
+    val isEnded = status == EventStatus.COMPLETED
     val isInactive = isCancelled || isEnded
-    val canOpenTicket = event.canOpenTicketAt(now)
-    val isOngoing = !isCancelled && now >= event.startAt && now < event.endAt
+    val isOngoing = status == EventStatus.HAPPENING
     val isRegistered = event.registration != EventRegistration.NOT_REGISTERED
-    val isCheckedIn = event.registration == EventRegistration.CHECKED_IN
     val isPrimaryAccent = isRegistered || event.accent == EventAccent.PRIMARY
     val isWarningAccent = event.accent == EventAccent.WARNING
-    val isNeutral = !isOngoing && !isPrimaryAccent && !isWarningAccent
 
-    val borderColor = when {
-        isInactive -> colors.outlineVariant
-        isOngoing -> ext.success
-        isPrimaryAccent -> colors.primary
-        isWarningAccent -> ext.warning
-        else -> colors.outlineVariant
-    }
-    // Dải màu: Gold chỉ làm NỀN (chữ Navy trên Gold 6.2:1); trạng thái trung tính giữ Navy.
     val stripeColor = when {
         isInactive -> colors.outlineVariant
         isOngoing -> ext.success
-        isWarningAccent -> colors.secondary
-        else -> colors.primary
+        isWarningAccent -> ext.warning
+        else -> ext.brandVibrant
     }
 
+    val cardShape = MaterialTheme.shapes.medium
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (isInactive) Modifier else Modifier.uthCardShadow(cardShape)),
+        shape = cardShape,
         color = if (isInactive) colors.surfaceVariant else colors.surface,
-        border = BorderStroke(
-            width = if (isNeutral) UthDimens.Size.Stroke else UthDimens.Size.StrokeFocused,
-            color = borderColor,
-        ),
-        shadowElevation = UthDimens.Elevation.Card,
+        shadowElevation = UthDimens.Elevation.None,
     ) {
         Row(
             modifier = Modifier
@@ -655,8 +533,10 @@ private fun CampusEventCard(
         ) {
             Box(
                 Modifier
-                    .width(UthDimens.Size.AccentStripe)
+                    .padding(vertical = UthDimens.Spacing.Md)
+                    .width(UthDimens.Size.TimelineStripe)
                     .fillMaxHeight()
+                    .clip(UthDimens.Radius.SmShape)
                     .background(stripeColor),
             )
 
@@ -666,41 +546,24 @@ private fun CampusEventCard(
                     .padding(UthDimens.Spacing.Lg),
                 verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
             ) {
-                // Hàng trên: khung giờ + nhãn trạng thái
+                // Hàng trên: khung giờ tabular + 1 badge trạng thái gọn gàng
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    // Nền vàng Gold luôn đi chữ Navy (`onSecondary`); chữ trắng trên Gold chỉ 2.0:1.
-                    val timeOnGold = isWarningAccent && !isOngoing && !isRegistered
-                    Surface(
-                        color = when {
-                            isInactive -> colors.surface
-                            timeOnGold -> colors.secondary
-                            else -> colors.primary
-                        },
-                        contentColor = when {
-                            isInactive -> colors.onSurfaceVariant
-                            timeOnGold -> colors.onSecondary
-                            else -> colors.onPrimary
-                        },
-                        shape = MaterialTheme.shapes.extraSmall,
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.timetable_time_range,
-                                event.startAt.format(timeFormatter()),
-                                event.endAt.format(timeFormatter()),
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(
-                                horizontal = UthDimens.Spacing.Sm,
-                                vertical = UthDimens.Spacing.Xxs,
-                            ),
-                        )
-                    }
+                    Text(
+                        text = stringResource(
+                            R.string.timetable_time_range,
+                            event.startAt.format(eventTimeFormatter(event)),
+                            event.endAt.format(eventTimeFormatter(event)),
+                        ),
+                        style = MaterialTheme.typography.tabularFigures,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isInactive) colors.onSurfaceVariant else colors.primary,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(UthDimens.Spacing.Sm))
 
                     when {
                         isCancelled -> UthStatusBadge(
@@ -765,7 +628,7 @@ private fun CampusEventCard(
                         )
                         Spacer(Modifier.width(UthDimens.Spacing.Xs))
                         Text(
-                            text = event.location,
+                            text = listOf(event.campus, event.location).filter(String::isNotBlank).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
                             color = colors.onSurfaceVariant,
@@ -788,77 +651,65 @@ private fun CampusEventCard(
                     }
                 }
 
-                // Hàng trạng thái đăng ký + hành động (không lặp nhãn Đã hủy / Đã kết thúc đã có ở badge trên).
-                val showInactiveTicketRow = (isCancelled || isEnded) && canOpenTicket && !isCancelled
-                if (!isInactive || showInactiveTicketRow) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        when {
-                            showInactiveTicketRow -> {
-                                RegistrationHint(
-                                    icon = Icons.Filled.DateRange,
-                                    label = stringResource(R.string.event_ended),
-                                    tint = colors.onSurfaceVariant,
-                                )
-                                EventDetailsButton(onClick = { onViewDetails(event) })
-                            }
-
-                            isOngoing && !isRegistered -> RegistrationHint(
-                                icon = Icons.Filled.DateRange,
-                                label = stringResource(R.string.event_registration_closed),
-                                tint = colors.onSurfaceVariant,
-                            )
-
-                            isCheckedIn -> {
-                                RegistrationHint(
-                                    icon = Icons.Filled.Check,
-                                    label = stringResource(R.string.event_checked_in),
-                                    tint = ext.onSuccessContainer,
-                                )
-                                if (canOpenTicket) EventDetailsButton(onClick = { onViewDetails(event) })
-                            }
-
-                            isRegistered -> {
-                                RegistrationHint(
-                                    icon = Icons.Filled.CheckCircle,
-                                    label = stringResource(R.string.event_registered),
-                                    tint = ext.onInfoContainer,
-                                )
-                                if (canOpenTicket) EventDetailsButton(onClick = { onViewDetails(event) })
-                            }
-
-                            else -> {
-                                RegistrationHint(
-                                    icon = Icons.Filled.DateRange,
-                                    label = stringResource(R.string.event_not_registered),
-                                    tint = ext.textSecondary,
-                                )
-                                Button(
-                                    onClick = { onAction(ScheduleAction.RegisterEvent(event.id)) },
-                                    enabled = event.status == EventStatus.PUBLISHED && registrationStatusAvailable,
-                                    shape = MaterialTheme.shapes.small,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = colors.secondary,
-                                        contentColor = colors.onSecondary,
-                                    ),
-                                    contentPadding = PaddingValues(
-                                        horizontal = UthDimens.Spacing.Lg,
-                                        vertical = UthDimens.Spacing.Xs,
-                                    ),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.event_register),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                if (!isInactive) {
+                    EventRegistrationMetadata(event)
                 }
+                ScheduleCardActions(event, now, registrationStatusAvailable, onAction, onOpenDetails)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventRegistrationMetadata(event: ScheduleEvent) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        text = stringResource(
+            R.string.schedule_registration_deadline,
+            event.registrationEndsAt.format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")),
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = colors.onSurfaceVariant,
+    )
+    event.remainingSeats?.let { seats ->
+        Text(stringResource(R.string.schedule_remaining_seats, seats), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun ScheduleCardActions(
+    event: ScheduleEvent,
+    now: LocalDateTime,
+    registrationStatusAvailable: Boolean,
+    onAction: (ScheduleAction) -> Unit,
+    onOpenDetails: () -> Unit,
+) {
+    val status = event.statusAt(now)
+    val label = when {
+        event.registration == EventRegistration.CHECKED_IN -> R.string.event_checked_in
+        event.registration == EventRegistration.REGISTERED -> R.string.event_registered
+        !registrationStatusAvailable -> null
+        status != EventStatus.PUBLISHED || now >= event.registrationEndsAt -> R.string.event_registration_closed
+        event.remainingSeats == 0 -> R.string.schedule_event_full
+        else -> R.string.event_not_registered
+    }
+    if (label != null) {
+        val icon = when (event.registration) {
+            EventRegistration.CHECKED_IN -> Icons.Filled.Check
+            EventRegistration.REGISTERED -> Icons.Filled.CheckCircle
+            EventRegistration.NOT_REGISTERED -> Icons.Filled.DateRange
+        }
+        RegistrationHint(icon, stringResource(label), MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
+        EventDetailsButton(onClick = onOpenDetails)
+        if (event.canOpenTicketAt(now)) {
+            Button(onClick = { onAction(ScheduleAction.OpenTicket(event.id)) }) {
+                Text(stringResource(R.string.schedule_open_ticket))
+            }
+        } else if (registrationStatusAvailable && event.canRegisterAt(now)) {
+            Button(onClick = { onAction(ScheduleAction.RegisterEvent(event.id)) }) {
+                Text(stringResource(R.string.event_register))
             }
         }
     }
@@ -929,7 +780,10 @@ private fun dayOfWeekLabel(day: DayOfWeek): String = when (day) {
 }
 
 /** Creates the 24-hour time formatter used for event cards. */
-private fun timeFormatter(): DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private fun eventTimeFormatter(event: ScheduleEvent): DateTimeFormatter {
+    val format = if (event.startAt.toLocalDate() == event.endAt.toLocalDate()) "HH:mm" else "dd/MM HH:mm"
+    return DateTimeFormatter.ofPattern(format)
+}
 
 /** Renders an empty schedule in the light preview theme. */
 @Preview(showBackground = true)

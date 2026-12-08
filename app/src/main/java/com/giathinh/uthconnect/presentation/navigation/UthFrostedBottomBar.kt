@@ -1,13 +1,18 @@
 package com.giathinh.uthconnect.presentation.navigation
 
 import android.os.Build
+import androidx.compose.animation.animateColor
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +37,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,10 +74,9 @@ import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 
-private const val TAB_SELECTED_SCALE = 1.08f
 private const val TAB_DEFAULT_SCALE = 1.0f
-private const val TAB_PRESSED_SCALE = 0.92f
-private const val INDICATOR_TRANSITION_MS = 220
+private const val TAB_PRESSED_SCALE = 0.94f
+private const val INDICATOR_EXIT_SCALE_X = 0.4f
 private const val SHEEN_STOP = 0.45f
 
 /**
@@ -121,55 +126,70 @@ private fun FrostedGlassDock(
 ) {
     val isLight = UthTheme.extendedColors.isLight
     val isInspection = LocalInspectionMode.current
+    val colors = MaterialTheme.colorScheme
     val glassShape = UthDimens.Radius.BottomBarGlassShape
     val shadowColor = if (isLight) {
-        MaterialTheme.colorScheme.primary.copy(alpha = UthDimens.Opacity.GlassShadowLight)
+        colors.primary.copy(alpha = UthDimens.Opacity.GlassShadowLight)
     } else {
         Color.Black.copy(alpha = UthDimens.Opacity.GlassShadowDark)
     }
-    val frostBrush = if (isLight) {
-        Brush.verticalGradient(
-            colors = listOf(
-                MaterialTheme.colorScheme.surface.copy(alpha = UthDimens.Opacity.GlassLightTop),
-                MaterialTheme.colorScheme.surface.copy(alpha = UthDimens.Opacity.GlassLightBottom),
-            ),
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                MaterialTheme.colorScheme.surface.copy(alpha = UthDimens.Opacity.GlassDarkTop),
-                MaterialTheme.colorScheme.background.copy(alpha = UthDimens.Opacity.GlassDarkBottom),
-            ),
-        )
+    val frostBrush = remember(isLight, colors.surface, colors.background) {
+        if (isLight) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    colors.surface.copy(alpha = UthDimens.Opacity.GlassLightTop),
+                    colors.surface.copy(alpha = UthDimens.Opacity.GlassLightBottom),
+                ),
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    colors.surface.copy(alpha = UthDimens.Opacity.GlassDarkTop),
+                    colors.background.copy(alpha = UthDimens.Opacity.GlassDarkBottom),
+                ),
+            )
+        }
     }
     val tintColor = if (isLight) {
-        MaterialTheme.colorScheme.primary.copy(alpha = UthDimens.Opacity.GlassLightTint)
+        colors.primary.copy(alpha = UthDimens.Opacity.GlassLightTint)
     } else {
         Color.Transparent
     }
-    val sheenTopColor = if (isLight) {
-        Color.White.copy(alpha = UthDimens.Opacity.GlassLightSheenTop)
-    } else {
-        Color.White.copy(alpha = UthDimens.Opacity.GlassDarkSheenTop)
+    val sheenBrush = remember(isLight) {
+        val sheenTopColor = if (isLight) {
+            Color.White.copy(alpha = UthDimens.Opacity.GlassLightSheenTop)
+        } else {
+            Color.White.copy(alpha = UthDimens.Opacity.GlassDarkSheenTop)
+        }
+        Brush.verticalGradient(
+            0f to sheenTopColor,
+            SHEEN_STOP to Color.Transparent,
+        )
     }
-    val sheenBrush = Brush.verticalGradient(
-        0f to sheenTopColor,
-        SHEEN_STOP to Color.Transparent,
-    )
-    val rimBrush = if (isLight) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = UthDimens.Opacity.GlassLightRimTop),
-                MaterialTheme.colorScheme.outline.copy(alpha = UthDimens.Opacity.GlassLightRimBottom),
-            ),
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = UthDimens.Opacity.GlassDarkRimTop),
-                Color.White.copy(alpha = UthDimens.Opacity.GlassDarkRimBottom),
-            ),
-        )
+    val rimBrush = remember(isLight, colors.outline) {
+        if (isLight) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = UthDimens.Opacity.GlassLightRimTop),
+                    colors.outline.copy(alpha = UthDimens.Opacity.GlassLightRimBottom),
+                ),
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = UthDimens.Opacity.GlassDarkRimTop),
+                    Color.White.copy(alpha = UthDimens.Opacity.GlassDarkRimBottom),
+                ),
+            )
+        }
+    }
+    val blurRadiusPx = with(LocalDensity.current) { UthDimens.Size.BottomBarGlassBlurRadius.toPx() }
+    val blurEffect = remember(blurRadiusPx, isInspection) {
+        if (!isInspection && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            BlurEffect(blurRadiusPx, blurRadiusPx, TileMode.Clamp)
+        } else {
+            null
+        }
     }
 
     var glassOffsetInRoot by remember { mutableStateOf(Offset.Zero) }
@@ -207,14 +227,8 @@ private fun FrostedGlassDock(
                     .matchParentSize()
                     .drawBehind {
                         if (isBackdropReady && backdropLayer.size.width > 0 && backdropLayer.size.height > 0) {
-                            val blurPx = UthDimens.Size.BottomBarGlassBlurRadius.toPx()
                             blurredGlassLayer.clip = true
-                            blurredGlassLayer.renderEffect =
-                                if (!isInspection && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    BlurEffect(blurPx, blurPx, TileMode.Clamp)
-                                } else {
-                                    null
-                                }
+                            blurredGlassLayer.renderEffect = blurEffect
                             blurredGlassLayer.record {
                                 translate(
                                     left = -glassOffsetInRoot.x,
@@ -284,49 +298,85 @@ private fun FrostedNavTabItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val haptic = LocalHapticFeedback.current
+    val transition = updateTransition(targetState = selected, label = "FrostedNavTabTransition")
 
-    val iconScale by animateFloatAsState(
-        targetValue = when {
-            isPressed -> TAB_PRESSED_SCALE
-            selected -> TAB_SELECTED_SCALE
-            else -> TAB_DEFAULT_SCALE
+    // Active Indicator chuẩn M3 chỉ mở rộng theo 1 trục ngang (X) từ tâm icon, không rung nảy thừa.
+    val indicatorScaleX by transition.animateFloat(
+        transitionSpec = {
+            spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMedium,
+            )
         },
+        label = "NavIndicatorScaleX",
+    ) { isSelected ->
+        if (isSelected) 1f else INDICATOR_EXIT_SCALE_X
+    }
+
+    val indicatorAlpha by transition.animateFloat(
+        transitionSpec = {
+            tween(
+                durationMillis = UthDimens.Motion.NavIndicatorAlphaMillis,
+                easing = FastOutSlowInEasing,
+            )
+        },
+        label = "NavIndicatorAlpha",
+    ) { isSelected ->
+        if (isSelected) 1f else 0f
+    }
+
+    val iconColor by transition.animateColor(
+        transitionSpec = {
+            tween(
+                durationMillis = UthDimens.Motion.NavContentColorMillis,
+                easing = FastOutSlowInEasing,
+            )
+        },
+        label = "NavIconColor",
+    ) { isSelected ->
+        if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant
+    }
+
+    val labelColor by transition.animateColor(
+        transitionSpec = {
+            tween(
+                durationMillis = UthDimens.Motion.NavContentColorMillis,
+                easing = FastOutSlowInEasing,
+            )
+        },
+        label = "NavLabelColor",
+    ) { isSelected ->
+        if (isSelected) colors.primary else colors.onSurfaceVariant
+    }
+
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) TAB_PRESSED_SCALE else TAB_DEFAULT_SCALE,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessHigh,
         ),
-        label = "FrostedNavIconScale",
+        label = "NavIconPressScale",
     )
 
-    val activeFraction by animateFloatAsState(
-        targetValue = if (selected) 1f else 0f,
-        animationSpec = tween(durationMillis = INDICATOR_TRANSITION_MS),
-        label = "FrostedNavActiveFraction",
+    val indicatorFillColor = if (isLight) {
+        colors.primaryContainer.copy(alpha = UthDimens.Opacity.NavIndicatorFillLight)
+    } else {
+        colors.primary.copy(alpha = UthDimens.Opacity.GlassActivePillDark)
+    }
+    val indicatorRimColor = Color.White.copy(
+        alpha = if (isLight) {
+            UthDimens.Opacity.GlassActivePillRimLight
+        } else {
+            UthDimens.Opacity.GlassActivePillRimDark
+        },
     )
-
-    val activePillAlpha = if (isLight) {
-        UthDimens.Opacity.GlassActivePillLight
-    } else {
-        UthDimens.Opacity.GlassActivePillDark
-    }
-    val activePillRimAlpha = if (isLight) {
-        UthDimens.Opacity.GlassActivePillRimLight
-    } else {
-        UthDimens.Opacity.GlassActivePillRimDark
-    }
-    val pillColor = MaterialTheme.colorScheme.primary.copy(alpha = activePillAlpha * activeFraction)
-    val pillBorderColor = Color.White.copy(alpha = activePillRimAlpha * activeFraction)
-    val contentColor = if (selected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
     val iconRes = if (selected) destination.filledIconRes else destination.outlinedIconRes
 
-    Box(
+    Column(
         modifier = modifier
             .selectable(
                 selected = selected,
@@ -337,49 +387,64 @@ private fun FrostedNavTabItem(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onClick()
                 },
-            ),
-        contentAlignment = Alignment.Center,
+            )
+            .padding(top = UthDimens.Size.BottomBarActivePillInset),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Top,
     ) {
-        // Thấu kính thủy tinh đồng tâm (28dp - 6dp = 22dp) bao gọn tab đang chọn.
+        // Active Indicator 56×32dp chuẩn M3 đặt sau icon; ripple bị giới hạn gọn trong hình viên thuốc.
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(UthDimens.Size.BottomBarActivePillInset)
-                .clip(UthDimens.Radius.BottomBarActivePillShape)
-                .background(pillColor)
-                .border(
-                    width = UthDimens.Size.Stroke,
-                    color = pillBorderColor,
-                    shape = UthDimens.Radius.BottomBarActivePillShape,
+                .size(width = UthDimens.Size.NavIndicatorWidth, height = UthDimens.Size.NavIndicatorHeight)
+                .clip(UthDimens.Radius.PillShape)
+                .indication(
+                    interactionSource = interactionSource,
+                    indication = ripple(bounded = true, color = colors.primary),
                 ),
-        )
-
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            contentAlignment = Alignment.Center,
         ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        scaleX = indicatorScaleX
+                        alpha = indicatorAlpha
+                    }
+                    .background(
+                        color = indicatorFillColor,
+                        shape = UthDimens.Radius.PillShape,
+                    )
+                    .border(
+                        width = UthDimens.Size.Stroke,
+                        color = indicatorRimColor,
+                        shape = UthDimens.Radius.PillShape,
+                    ),
+            )
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null, // Hàng tab đã cung cấp nhãn văn bản và Role.Tab cho TalkBack.
-                tint = contentColor,
+                tint = iconColor,
                 modifier = Modifier
                     .size(UthDimens.Size.Icon)
                     .graphicsLayer {
-                        scaleX = iconScale
-                        scaleY = iconScale
+                        scaleX = pressScale
+                        scaleY = pressScale
                     },
             )
-            Spacer(modifier = Modifier.height(UthDimens.Spacing.Xs))
-            Text(
-                text = stringResource(destination.labelRes),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
+
+        Spacer(modifier = Modifier.height(UthDimens.Spacing.Xxs))
+
+        Text(
+            text = stringResource(destination.labelRes),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = labelColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = UthDimens.Spacing.Xxs),
+        )
     }
 }
 
@@ -391,9 +456,11 @@ private fun LargeTextBottomBar(
 ) {
     val destinations = UthDestination.entries
     val itemColors = NavigationBarItemDefaults.colors(
-        selectedIconColor = MaterialTheme.colorScheme.primary,
+        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
         selectedTextColor = MaterialTheme.colorScheme.primary,
         indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     val scrollState = rememberScrollState()
 
@@ -424,7 +491,14 @@ private fun LargeTextBottomBar(
                         )
                     }
                 },
-                label = { Text(stringResource(destination.labelRes)) },
+                label = {
+                    Text(
+                        text = stringResource(destination.labelRes),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 colors = itemColors,
             )
         }

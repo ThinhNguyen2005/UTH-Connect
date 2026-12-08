@@ -6,23 +6,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
+import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.Event
@@ -65,68 +67,71 @@ fun EventDetailScreen(
     onCancelRegistration: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = UthDimens.Spacing.Sm, vertical = UthDimens.Spacing.Xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.event_close))
-            }
-            Text(
-                text = stringResource(R.string.event_details),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets(0),
+        topBar = {
+            UthBrandTopBar(
+                title = stringResource(R.string.event_details),
+                onNavigateBack = onBack,
             )
-        }
+        },
+    ) { innerPadding ->
         val event = state.event
-        when {
-            state.loading && event == null -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(UthDimens.Size.Progress))
-            }
-
-            event == null -> Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(UthDimens.Spacing.Xl),
-                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
-            ) {
-                Text(
-                    text = state.errorCode?.messageText(state.error)
-                        ?: state.error
-                        ?: stringResource(R.string.event_detail_load_failed),
-                    color = MaterialTheme.colorScheme.error,
-                )
-                OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.event_detail_retry)) }
-            }
-
-            else -> {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = UthDimens.Spacing.Xl),
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            when {
+                state.loading && event == null -> Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .navigationBarsPadding(),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    item { EventBanner(event) }
-                    item { EventArticleBody(event) }
+                    CircularProgressIndicator(modifier = Modifier.size(UthDimens.Size.Progress))
                 }
-                state.errorCode?.messageText(state.error)?.let { message ->
+
+                event == null -> Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .navigationBarsPadding()
+                        .padding(UthDimens.Spacing.Xl),
+                    verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+                ) {
                     Text(
-                        text = message,
+                        text = state.errorCode?.messageText(state.error)
+                            ?: state.error
+                            ?: stringResource(R.string.event_detail_load_failed),
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = UthDimens.Spacing.Xl),
+                    )
+                    OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.event_detail_retry)) }
+                }
+
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(bottom = UthDimens.Spacing.Xl),
+                    ) {
+                        item { EventBanner(event) }
+                        item { EventArticleBody(event) }
+                    }
+                    state.errorCode?.messageText(state.error)?.let { message ->
+                        Text(
+                            text = message,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = UthDimens.Spacing.Xl),
+                        )
+                    }
+                    JoinBar(
+                        event = event,
+                        registered = state.registered,
+                        submitting = state.submitting,
+                        onRegister = onRegister,
+                        onCancelRegistration = onCancelRegistration,
                     )
                 }
-                JoinBar(
-                    event = event,
-                    registered = state.registered,
-                    submitting = state.submitting,
-                    onRegister = onRegister,
-                    onCancelRegistration = onCancelRegistration,
-                )
             }
         }
     }
@@ -323,6 +328,7 @@ private fun JoinBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(UthDimens.Spacing.Lg),
         ) {
             when {

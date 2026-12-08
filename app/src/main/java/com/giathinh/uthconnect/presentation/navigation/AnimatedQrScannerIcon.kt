@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -31,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -58,15 +60,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.UthBrandMark
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -137,12 +138,6 @@ private const val LASER_MARGIN_RATIO = 0.10f
 private const val LASER_CURTAIN_RATIO = 0.24f
 private const val LASER_CURTAIN_ALPHA = 0.34f
 private const val LASER_STROKE_RATIO = 0.068f
-
-private const val UTH_WORDMARK_SP = 14
-private const val UTH_WORDMARK_LINE_SP = 16
-private const val UTH_WORDMARK_TRACKING_SP = 0.5f
-private const val UTH_ACCENT_WIDTH_DP = 22
-private const val UTH_ACCENT_HEIGHT_DP = 2.5f
 
 private const val SHEEN_BAND_WIDTH_RATIO = 0.55f
 private const val SHEEN_MAX_ALPHA = 0.45f
@@ -299,7 +294,8 @@ fun FloatingQrScannerButton(
         }
     }
 
-    val haloColor = MaterialTheme.colorScheme.primary
+    val extended = UthTheme.extendedColors
+    val haloColor = extended.brandVibrant
     val surfaceRingColor = MaterialTheme.colorScheme.surface
     val outerShape = remember { RoundedCornerShape(UthDimens.Size.QrFabOuterRadius) }
     val innerShape = remember { RoundedCornerShape(UthDimens.Size.QrFabInnerRadius) }
@@ -358,7 +354,11 @@ fun FloatingQrScannerButton(
                     .clip(outerShape)
                     .background(surfaceRingColor)
                     .padding(UthDimens.Size.QrFabRingBorder)
-                    .clip(innerShape),
+                    .clip(innerShape)
+                    .indication(
+                        interactionSource = interactionSource,
+                        indication = ripple(bounded = true, color = extended.brandInk),
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 if (showUthFace) {
@@ -367,23 +367,12 @@ fun FloatingQrScannerButton(
                         sheenProgress = { anims.sheenProgress.value },
                     )
                 } else {
-                    val extended = UthTheme.extendedColors
-                    val glyphColor = extended.headerOnGradient
-                    val rimTopColor = if (extended.isLight) {
-                        glyphColor.copy(alpha = LIGHT_SPECULAR_ALPHA)
-                    } else {
-                        MaterialTheme.colorScheme.primary.copy(alpha = DARK_RIM_ALPHA)
-                    }
+                    val glyphColor = extended.brandInk
+                    val rimTopColor = Color.White.copy(alpha = LIGHT_SPECULAR_ALPHA)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(extended.headerGradientStart, extended.headerGradientEnd),
-                                    start = Offset.Zero,
-                                    end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
-                                ),
-                            )
+                            .background(extended.brandVibrant)
                             .border(
                                 width = UthDimens.Size.Stroke,
                                 brush = Brush.verticalGradient(colors = listOf(rimTopColor, Color.Transparent)),
@@ -448,11 +437,6 @@ private fun UthEmblemFace(
     } else {
         MaterialTheme.colorScheme.primary.copy(alpha = DARK_RIM_ALPHA)
     }
-    val uthTextColor = if (extended.isLight) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        extended.headerOnGradient
-    }
     val sheenColor = extended.headerOnGradient
 
     Box(
@@ -463,30 +447,7 @@ private fun UthEmblemFace(
             .border(width = UthDimens.Size.Stroke, color = borderColor, shape = innerShape),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = stringResource(R.string.tickets_logo_abbr),
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Black,
-                fontSize = UTH_WORDMARK_SP.sp,
-                lineHeight = UTH_WORDMARK_LINE_SP.sp,
-                letterSpacing = UTH_WORDMARK_TRACKING_SP.sp,
-                color = uthTextColor,
-                maxLines = 1,
-                softWrap = false,
-            )
-            Spacer(modifier = Modifier.height(UthDimens.Spacing.Xxs))
-            Box(
-                modifier = Modifier
-                    .width(UTH_ACCENT_WIDTH_DP.dp)
-                    .height(UTH_ACCENT_HEIGHT_DP.dp)
-                    .clip(UthDimens.Radius.PillShape)
-                    .background(MaterialTheme.colorScheme.secondary),
-            )
-        }
+        UthBrandMark(showBackground = false)
 
         Canvas(modifier = Modifier.fillMaxSize()) {
             val progress = sheenProgress()

@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useGetIdentity } from "@refinedev/core";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { normalizeRole } from "@/utils/roles";
 import { EventCheckInQrModal } from "@/components/events/EventCheckInQrModal";
+import { EventAttendanceModal } from "@/components/events/EventAttendanceModal";
 import {
   EventEditorModal,
   type AdminEventLike,
@@ -20,6 +22,7 @@ import {
   describeEventAdminError,
   getEventStatusActions,
   isEventEditable,
+  normalizeEventCampus,
 } from "@/utils/eventAdmin";
 import { fetchAllRows } from "@/utils/supabasePaged";
 import {
@@ -27,10 +30,12 @@ import {
   Calendar,
   CheckCircle2,
   Download,
+  ExternalLink,
   Pencil,
   Plus,
   QrCode,
   Search,
+  Users,
 } from "lucide-react";
 
 type AdminEvent = AdminEventLike;
@@ -96,6 +101,10 @@ export default function AdminEventsPage() {
   const [qrEvent, setQrEvent] = useState<{ id: string; title: string } | null>(
     null
   );
+  const [rosterEvent, setRosterEvent] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
 
@@ -142,7 +151,12 @@ export default function AdminEventsPage() {
     const term = search.trim().toLowerCase();
     return events.filter((event) => {
       if (statusFilter !== "ALL" && event.status !== statusFilter) return false;
-      if (campusFilter !== "ALL" && event.campus !== campusFilter) return false;
+      if (
+        campusFilter !== "ALL" &&
+        normalizeEventCampus(event.campus) !== campusFilter
+      ) {
+        return false;
+      }
       if (term && !event.title.toLowerCase().includes(term)) return false;
       return true;
     });
@@ -175,6 +189,7 @@ export default function AdminEventsPage() {
           .from("registrations")
           .select("user_id, student_id, display_name, email")
           .eq("event_id", event.id)
+          .eq("status", "REGISTERED")
           .order("user_id", { ascending: true })
           .range(from, to);
         return { data, error };
@@ -312,7 +327,7 @@ export default function AdminEventsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Tìm theo tên sự kiện..."
-              className="w-full rounded-lg border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-xs outline-none transition focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+              className="w-full rounded-lg bg-white shadow-subtle pl-8 pr-3 py-1.5 text-xs outline-none transition focus:ring-1 focus:ring-slate-900"
             />
           </div>
         </div>
@@ -333,10 +348,164 @@ export default function AdminEventsPage() {
           </p>
         </div>
       ) : (
-        <div className="bg-white rounded-xl shadow-subtle overflow-hidden">
+        <>
+          <div className="lg:hidden space-y-3">
+            {filteredEvents.map((event) => {
+              const badge = STATUS_BADGE[event.status] || {
+                label: event.status,
+                className: "bg-slate-100 text-slate-600",
+              };
+              const statusActions = getEventStatusActions(event.status);
+              const canEdit = isEventEditable(event.status);
+              const canOpenQr =
+                event.status === "PUBLISHED" ||
+                event.status === "HAPPENING";
+              const canExport = canOpenQr || event.status === "COMPLETED";
+              const canViewRoster = event.status !== "DRAFT";
+              const busy = processingId === event.id;
+              const campusLabel =
+                normalizeEventCampus(event.campus) || event.campus?.trim() || "CS1";
+
+              return (
+                <div
+                  key={event.id}
+                  className="bg-white rounded-xl p-4 shadow-subtle space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded ${badge.className}`}
+                      >
+                        {badge.label}
+                      </span>
+                      <span className="inline-block text-[10px] font-semibold px-2 py-0.5 rounded bg-[#F1F5F9] text-slate-700">
+                        {campusLabel}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-medium text-slate-600 bg-[#F8FAFC] px-2 py-0.5 rounded tabular-nums">
+                      {event.current_registered || 0}
+                      {event.max_participants > 0
+                        ? ` / ${event.max_participants}`
+                        : " đăng ký"}
+                    </span>
+                  </div>
+
+                  <div>
+                    <Link
+                      href={`/events/${event.id}`}
+                      className="block text-sm font-bold text-slate-900 hover:text-uth-navy leading-snug break-words transition"
+                    >
+                      {event.title}
+                    </Link>
+                    <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-400">
+                        {event.organizer_name || "Ban tổ chức"}
+                      </span>
+                      <Link
+                        href={`/events/${event.id}`}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-uth-navy hover:underline"
+                      >
+                        <span>Xem chi tiết</span>
+                        <ExternalLink className="w-3 h-3 stroke-[1.75]" />
+                      </Link>
+                    </div>
+                  </div>
+
+                  <div className="bg-[#F8FAFC] rounded-lg px-3 py-2 text-[11px] text-slate-600 tabular-nums space-y-0.5">
+                    <div>Bắt đầu: {formatDateTime(event.start_at)}</div>
+                    <div className="text-slate-400">
+                      Kết thúc: {formatDateTime(event.end_at)}
+                    </div>
+                  </div>
+
+                  {(canEdit || statusActions.length > 0 || canOpenQr || canExport || canViewRoster) && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {canViewRoster && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRosterEvent({ id: event.id, title: event.title })
+                          }
+                          disabled={busy}
+                          className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+                        >
+                          <Users className="w-3 h-3 stroke-[1.75]" />
+                          <span>Danh sách</span>
+                        </button>
+                      )}
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => setEditor({ mode: "edit", event })}
+                          disabled={busy}
+                          className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+                        >
+                          <Pencil className="w-3 h-3 stroke-[1.75]" />
+                          <span>Sửa</span>
+                        </button>
+                      )}
+
+                      {statusActions.map((action) => (
+                        <button
+                          key={action.status}
+                          type="button"
+                          onClick={() => {
+                            if (
+                              action.tone === "danger" &&
+                              confirmCancelId !== event.id
+                            ) {
+                              setConfirmCancelId(event.id);
+                              return;
+                            }
+                            setConfirmCancelId(null);
+                            handleStatusChange(event.id, action.status);
+                          }}
+                          disabled={busy}
+                          className={`inline-flex items-center justify-center px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50 ${TONE_CLASS[action.tone]}`}
+                        >
+                          {action.tone === "danger" &&
+                          confirmCancelId === event.id
+                            ? "Xác nhận?"
+                            : action.label}
+                        </button>
+                      ))}
+
+                      {canOpenQr && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setQrEvent({ id: event.id, title: event.title })
+                          }
+                          disabled={busy}
+                          className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-uth-navy hover:bg-uth-navy-dark text-white text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+                        >
+                          <QrCode className="w-3 h-3 stroke-[1.75]" />
+                          <span>QR</span>
+                        </button>
+                      )}
+
+                      {canExport && (
+                        <button
+                          type="button"
+                          onClick={() => handleExport(event)}
+                          disabled={busy}
+                          className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+                        >
+                          <Download className="w-3 h-3 stroke-[1.75]" />
+                          <span>CSV</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden lg:block bg-white rounded-xl shadow-subtle overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
-              <thead className="text-left text-[10px] uppercase tracking-wider text-slate-400 border-b border-slate-100">
+              <thead className="bg-[#F8FAFC] text-left text-[10px] uppercase tracking-wider text-slate-400">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Sự kiện</th>
                   <th className="px-4 py-3 font-semibold">Cơ sở</th>
@@ -346,7 +515,7 @@ export default function AdminEventsPage() {
                   <th className="px-4 py-3 font-semibold text-right">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {filteredEvents.map((event) => {
                   const badge = STATUS_BADGE[event.status] || {
                     label: event.status,
@@ -359,20 +528,36 @@ export default function AdminEventsPage() {
                     event.status === "HAPPENING";
                   const canExport =
                     canOpenQr || event.status === "COMPLETED";
+                  const canViewRoster = event.status !== "DRAFT";
                   const busy = processingId === event.id;
 
                   return (
-                    <tr key={event.id} className="hover:bg-[#F8FAFC]/60">
+                    <tr
+                      key={event.id}
+                      className="odd:bg-white even:bg-[#F8FAFC]/60 hover:bg-[#F1F5F9]/70 transition"
+                    >
                       <td className="px-4 py-3 align-top">
-                        <div className="font-semibold text-slate-900 line-clamp-2">
+                        <Link
+                          href={`/events/${event.id}`}
+                          className="font-semibold text-slate-900 hover:text-uth-navy transition line-clamp-2"
+                        >
                           {event.title}
-                        </div>
+                        </Link>
                         <div className="text-[10px] text-slate-400 mt-0.5">
                           {event.organizer_name || "Ban tổ chức"}
                         </div>
+                        <Link
+                          href={`/events/${event.id}`}
+                          className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-uth-navy hover:underline"
+                        >
+                          <span>Xem chi tiết</span>
+                          <ExternalLink className="w-3 h-3 stroke-[1.75]" />
+                        </Link>
                       </td>
-                      <td className="px-4 py-3 align-top text-slate-600">
-                        {event.campus || "CS1"}
+                      <td className="px-4 py-3 align-top text-slate-600 whitespace-nowrap">
+                        {normalizeEventCampus(event.campus) ||
+                          event.campus?.trim() ||
+                          "CS1"}
                       </td>
                       <td className="px-4 py-3 align-top">
                         <div className="text-slate-700 tabular-nums">
@@ -396,83 +581,84 @@ export default function AdminEventsPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 align-top">
-                        <div className="ml-auto grid w-[400px] grid-cols-5 gap-1.5">
-                          <div>
-                            {canEdit && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setEditor({ mode: "edit", event })
+                        <div className="ml-auto flex max-w-[320px] flex-wrap items-center justify-end gap-1.5">
+                          {canViewRoster && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRosterEvent({ id: event.id, title: event.title })
+                              }
+                              disabled={busy}
+                              className="inline-flex items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+                            >
+                              <Users className="w-3 h-3 stroke-[1.75]" />
+                              <span>Danh sách</span>
+                            </button>
+                          )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditor({ mode: "edit", event })
+                              }
+                              disabled={busy}
+                              className="inline-flex items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+                            >
+                              <Pencil className="w-3 h-3 stroke-[1.75]" />
+                              <span>Sửa</span>
+                            </button>
+                          )}
+
+                          {statusActions.map((action) => (
+                            <button
+                              key={action.status}
+                              type="button"
+                              onClick={() => {
+                                if (
+                                  action.tone === "danger" &&
+                                  confirmCancelId !== event.id
+                                ) {
+                                  setConfirmCancelId(event.id);
+                                  return;
                                 }
-                                disabled={busy}
-                                className="inline-flex w-full items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-                              >
-                                <Pencil className="w-3 h-3 stroke-[1.75]" />
-                                <span>Sửa</span>
-                              </button>
-                            )}
-                          </div>
+                                setConfirmCancelId(null);
+                                handleStatusChange(event.id, action.status);
+                              }}
+                              disabled={busy}
+                              className={`inline-flex items-center justify-center whitespace-nowrap px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50 ${TONE_CLASS[action.tone]}`}
+                            >
+                              {action.tone === "danger" &&
+                              confirmCancelId === event.id
+                                ? "Xác nhận?"
+                                : action.label}
+                            </button>
+                          ))}
 
-                          {[0, 1].map((slot) => {
-                            const action = statusActions[slot];
-                            return (
-                              <div key={slot}>
-                                {action && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (
-                                        action.tone === "danger" &&
-                                        confirmCancelId !== event.id
-                                      ) {
-                                        setConfirmCancelId(event.id);
-                                        return;
-                                      }
-                                      setConfirmCancelId(null);
-                                      handleStatusChange(event.id, action.status);
-                                    }}
-                                    disabled={busy}
-                                    className={`inline-flex w-full items-center justify-center px-1.5 py-1.5 rounded-lg text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50 ${TONE_CLASS[action.tone]}`}
-                                  >
-                                    {action.tone === "danger" &&
-                                    confirmCancelId === event.id
-                                      ? "Xác nhận?"
-                                      : action.label}
-                                  </button>
-                                )}
-                              </div>
-                            );
-                          })}
+                          {canOpenQr && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setQrEvent({ id: event.id, title: event.title })
+                              }
+                              disabled={busy}
+                              className="inline-flex items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-uth-navy hover:bg-uth-navy-dark text-white text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+                            >
+                              <QrCode className="w-3 h-3 stroke-[1.75]" />
+                              <span>QR</span>
+                            </button>
+                          )}
 
-                          <div>
-                            {canOpenQr && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setQrEvent({ id: event.id, title: event.title })
-                                }
-                                disabled={busy}
-                                className="inline-flex w-full items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-uth-navy hover:bg-uth-navy-dark text-white text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-                              >
-                                <QrCode className="w-3 h-3 stroke-[1.75]" />
-                                <span>QR</span>
-                              </button>
-                            )}
-                          </div>
-
-                          <div>
-                            {canExport && (
-                              <button
-                                type="button"
-                                onClick={() => handleExport(event)}
-                                disabled={busy}
-                                className="inline-flex w-full items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-                              >
-                                <Download className="w-3 h-3 stroke-[1.75]" />
-                                <span>CSV</span>
-                              </button>
-                            )}
-                          </div>
+                          {canExport && (
+                            <button
+                              type="button"
+                              onClick={() => handleExport(event)}
+                              disabled={busy}
+                              className="inline-flex items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+                            >
+                              <Download className="w-3 h-3 stroke-[1.75]" />
+                              <span>CSV</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -482,6 +668,7 @@ export default function AdminEventsPage() {
             </table>
           </div>
         </div>
+        </>
       )}
 
       {editor && (
@@ -491,6 +678,13 @@ export default function AdminEventsPage() {
           event={editor.mode === "edit" ? editor.event : undefined}
           onSaved={loadEvents}
           onClose={() => setEditor(null)}
+        />
+      )}
+
+      {rosterEvent && (
+        <EventAttendanceModal
+          event={rosterEvent}
+          onClose={() => setRosterEvent(null)}
         />
       )}
 

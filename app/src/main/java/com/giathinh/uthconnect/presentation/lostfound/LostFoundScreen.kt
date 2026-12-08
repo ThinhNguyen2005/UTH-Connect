@@ -52,8 +52,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -93,6 +91,7 @@ import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
+import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
@@ -262,7 +261,7 @@ private fun LostFoundTopControls(
         ) {
             if (uiState.currentUserId != null) {
                 item(key = FILTER_KEY_ONLY_MINE) {
-                    LostFoundFilterChip(
+                    UthPillTab(
                         label = stringResource(R.string.lostfound_filter_only_mine),
                         selected = uiState.onlyMine,
                         onClick = { onAction(LostFoundAction.SetOnlyMine(!uiState.onlyMine)) },
@@ -271,7 +270,7 @@ private fun LostFoundTopControls(
             }
 
             item(key = FILTER_KEY_HIDE_RESOLVED) {
-                LostFoundFilterChip(
+                UthPillTab(
                     label = stringResource(R.string.lostfound_filter_hide_resolved),
                     selected = !uiState.showResolved,
                     onClick = { onAction(LostFoundAction.SetShowResolved(!uiState.showResolved)) },
@@ -290,7 +289,7 @@ private fun LostFoundTopControls(
                 items = ItemCategory.entries,
                 key = { it.name },
             ) { category ->
-                LostFoundFilterChip(
+                UthPillTab(
                     label = stringResource(category.labelRes()),
                     selected = uiState.selectedCategory == category,
                     onClick = { onAction(LostFoundAction.SelectCategory(category)) },
@@ -298,59 +297,6 @@ private fun LostFoundTopControls(
             }
         }
     }
-}
-
-@Composable
-private fun LostFoundFilterChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    // Giữ tương phản WCAG AA trên cả Light (5.46:1) và Dark (8.49:1 với onPrimaryContainer).
-    val selectedContentColor = if (UthTheme.extendedColors.isLight) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    }
-
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        modifier = modifier,
-        shape = MaterialTheme.shapes.small,
-        leadingIcon = if (selected) {
-            {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(UthDimens.Size.IconCompact),
-                )
-            }
-        } else {
-            null
-        },
-        label = {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-            selectedLabelColor = selectedContentColor,
-            selectedLeadingIconColor = selectedContentColor,
-            labelColor = UthTheme.extendedColors.textSecondary,
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = MaterialTheme.colorScheme.outline,
-            borderWidth = UthDimens.Size.Stroke,
-        ),
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

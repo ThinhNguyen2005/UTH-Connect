@@ -2,7 +2,9 @@ package com.giathinh.uthconnect.presentation.announcement
 
 import androidx.lifecycle.SavedStateHandle
 import com.giathinh.uthconnect.domain.model.AnnouncementCategory
+import com.giathinh.uthconnect.domain.model.AnnouncementCursor
 import com.giathinh.uthconnect.domain.model.AnnouncementDetail
+import com.giathinh.uthconnect.domain.model.AnnouncementPage
 import com.giathinh.uthconnect.domain.model.HomeFeed
 import com.giathinh.uthconnect.domain.repository.AnnouncementRepository
 import com.giathinh.uthconnect.domain.usecase.GetAnnouncementDetailUseCase
@@ -114,6 +116,10 @@ class AnnouncementViewModelTest {
     private class FakeRepository(
         var result: Result<AnnouncementDetail?>,
     ) : AnnouncementRepository {
+        override suspend fun campusAnnouncements(
+            query: String,
+            after: AnnouncementCursor?,
+        ): Result<AnnouncementPage> = error("Archive is outside the scope of this test")
 
         override suspend fun homeFeed(): Result<HomeFeed> = Result.failure(UnsupportedOperationException("màn hình Chi tiết không dùng bảng tin"))
 

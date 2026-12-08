@@ -22,7 +22,6 @@ export default function CreateHousingPostPage() {
   const [campus, setCampus] = useState("CS1");
   const [roomType, setRoomType] = useState("roommate");
   const [contactPhone, setContactPhone] = useState("");
-  const [contactZalo, setContactZalo] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -47,11 +46,9 @@ export default function CreateHousingPostPage() {
       return;
     }
 
-    const normalizedZalo = buildZaloUrlFromInput(contactZalo);
-    if (normalizedZalo === null) {
-      setErrorMsg(
-        "Link hoặc số điện thoại Zalo không hợp lệ. Vui lòng nhập SĐT (8-15 chữ số) hoặc link https://zalo.me/..."
-      );
+    const derivedZaloUrl = buildZaloUrlFromInput(contactPhone);
+    if (!derivedZaloUrl) {
+      setErrorMsg("Vui lòng nhập số điện thoại liên hệ hợp lệ (8-15 chữ số).");
       return;
     }
 
@@ -73,7 +70,7 @@ export default function CreateHousingPostPage() {
         ? "ROOM_FOR_RENT"
         : "ROOM_FOR_RENT";
 
-    const hostEmail = (user as any)?.email || "";
+    const hostEmail = user.email || "";
     const studentId = user.studentId || hostEmail.split("@")[0] || "UTH";
 
     const { error } = await supabaseBrowserClient.from("housing_posts").insert({
@@ -86,9 +83,9 @@ export default function CreateHousingPostPage() {
       address_label: location.trim() || "Gần cơ sở UTH",
       host_name: user.name || "Sinh viên UTH",
       host_student_id: studentId,
-      contact_phone: contactPhone.trim() || "0000000000",
-      contact_zalo_enabled: Boolean(normalizedZalo),
-      contact_zalo_url: normalizedZalo,
+      contact_phone: contactPhone.trim(),
+      contact_zalo_enabled: true,
+      contact_zalo_url: derivedZaloUrl,
       status: "PENDING",
     });
 
@@ -222,33 +219,21 @@ export default function CreateHousingPostPage() {
               />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Số điện thoại liên hệ
-                </label>
-                <input
-                  type="tel"
-                  value={contactPhone}
-                  onChange={(e) => setContactPhone(e.target.value)}
-                  placeholder="09xx xxx xxx"
-                  className="w-full px-3 py-2.5 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F5FC2] transition tabular-nums"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Số điện thoại / Link Zalo
-                </label>
-                <input
-                  type="text"
-                  inputMode="url"
-                  value={contactZalo}
-                  onChange={(e) => setContactZalo(e.target.value)}
-                  placeholder="09xx xxx xxx hoặc https://zalo.me/..."
-                  className="w-full px-3 py-2.5 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F5FC2] transition tabular-nums"
-                />
-              </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                Số điện thoại liên hệ *
+              </label>
+              <input
+                type="tel"
+                required
+                value={contactPhone}
+                onChange={(e) => setContactPhone(e.target.value)}
+                placeholder="09xx xxx xxx"
+                className="w-full px-3 py-2.5 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F5FC2] transition tabular-nums"
+              />
+              <p className="text-[11px] text-slate-500 mt-1">
+                Người tìm trọ có thể gọi hoặc nhắn Zalo trực tiếp qua số điện thoại này.
+              </p>
             </div>
 
             <div>

@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.presentation.attendance
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,10 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -25,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
+import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.domain.model.AttendanceEntry
@@ -84,22 +86,23 @@ fun AttendanceScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                        ) {
                             AttendanceFilter.entries.forEach { filter ->
-                                FilterChip(
+                                UthPillTab(
+                                    label = stringResource(
+                                        when (filter) {
+                                            AttendanceFilter.ALL -> R.string.attendance_all
+                                            AttendanceFilter.PRESENT -> R.string.attendance_present
+                                            AttendanceFilter.MISSING -> R.string.attendance_missing
+                                        },
+                                    ),
                                     selected = state.filter == filter,
                                     onClick = { onAction(AttendanceAction.Filter(filter)) },
-                                    label = {
-                                        Text(
-                                            stringResource(
-                                                when (filter) {
-                                                    AttendanceFilter.ALL -> R.string.attendance_all
-                                                    AttendanceFilter.PRESENT -> R.string.attendance_present
-                                                    AttendanceFilter.MISSING -> R.string.attendance_missing
-                                                },
-                                            ),
-                                        )
-                                    },
                                 )
                             }
                         }

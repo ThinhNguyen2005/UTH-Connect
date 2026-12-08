@@ -1,5 +1,6 @@
 "use client";
 
+import { getErrorMessage } from "@/utils/errorMessage";
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -57,8 +58,8 @@ export default function ForgotPasswordPage() {
         setSuccessEmail(normalizedEmail);
         setCooldown(60);
       }
-    } catch (err: any) {
-      setErrorMessage(err.message || "Đã xảy ra lỗi kết nối. Vui lòng thử lại.");
+    } catch (err: unknown) {
+      setErrorMessage(getErrorMessage(err, "Đã xảy ra lỗi kết nối. Vui lòng thử lại."));
     } finally {
       setIsLoading(false);
     }
