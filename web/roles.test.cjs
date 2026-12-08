@@ -208,3 +208,44 @@ test("auth-provider, verify-otp, callback và trang create client bảo vệ đ�
     "notifications/create must guard with explicit access-denied return before rendering <form>"
   );
 });
+
+test("guest UI tách biệt guest/loading/authenticated và giữ nguyên guard phân quyền", () => {
+  const sidebarSrc = fs.readFileSync(
+    path.join(__dirname, "src/components/layout/AppSidebar.tsx"),
+    "utf8"
+  );
+  const portalSrc = fs.readFileSync(
+    path.join(__dirname, "src/components/layout/PortalLayout.tsx"),
+    "utf8"
+  );
+  const guardSrc = fs.readFileSync(
+    path.join(__dirname, "src/components/auth/AdminGuard.tsx"),
+    "utf8"
+  );
+  const securitySrc = fs.readFileSync(
+    path.join(__dirname, "src/app/settings/security/page.tsx"),
+    "utf8"
+  );
+  const authPathSrc = fs.readFileSync(
+    path.join(__dirname, "src/utils/uth-auth.ts"),
+    "utf8"
+  );
+  const adminLayoutSrc = fs.readFileSync(
+    path.join(__dirname, "src/app/admin/layout.tsx"),
+    "utf8"
+  );
+
+  assert.match(sidebarSrc, /isLoading \? \(/);
+  assert.match(sidebarSrc, /Khách/);
+  assert.match(sidebarSrc, /Chưa đăng nhập/);
+  assert.match(sidebarSrc, /\.\.\.\(user\s*\?/);
+  assert.match(portalSrc, /!mounted \|\| isLoading/);
+  assert.match(portalSrc, /user \? normalizeRole\(user\.role\) : null/);
+  assert.match(guardSrc, /canAccessAdminRoute\(role, cleanPath\)/);
+  assert.match(guardSrc, /isLoading \|\| !mounted/);
+  assert.match(authPathSrc, /inSection\(path, "\/settings"\)/);
+  assert.doesNotMatch(guardSrc, /bg-red-50|border-t border-slate-100/);
+  assert.match(adminLayoutSrc, /export const metadata/);
+  assert.match(securitySrc, /rounded-md bg-emerald-100/);
+  assert.doesNotMatch(securitySrc, /rounded-full bg-emerald-100/);
+});
