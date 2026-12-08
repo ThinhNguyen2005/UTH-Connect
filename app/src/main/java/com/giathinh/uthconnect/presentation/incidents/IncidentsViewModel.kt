@@ -26,6 +26,7 @@ class IncidentsViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow(IncidentsUiState())
+    private val pendingImageUploads = ArrayDeque<ByteArray>()
     val uiState: StateFlow<IncidentsUiState> = mutableState.asStateFlow()
 
     init {
@@ -98,16 +99,25 @@ class IncidentsViewModel @Inject constructor(
 
     private fun uploadImage(bytes: ByteArray) {
         val currentForm = mutableState.value.form
-        if (currentForm.isUploadingImage || currentForm.isSubmitting) return
-        if (currentForm.imagePaths.size >= MAX_INCIDENT_IMAGES) {
+        if (currentForm.isSubmitting) return
+        val activeUploads = if (currentForm.isUploadingImage) 1 else 0
+        if (currentForm.imagePaths.size + pendingImageUploads.size + activeUploads >= MAX_INCIDENT_IMAGES) {
             mutableState.update {
                 it.copy(form = currentForm.copy(imageError = IncidentFieldError.INVALID_IMAGE_COUNT))
             }
             return
         }
-        mutableState.update {
-            it.copy(form = currentForm.copy(isUploadingImage = true, imageError = null))
+        pendingImageUploads.addLast(bytes)
+        if (!currentForm.isUploadingImage) uploadNextImage()
+    }
+
+    private fun uploadNextImage() {
+        val bytes = pendingImageUploads.removeFirstOrNull()
+        if (bytes == null) {
+            mutableState.update { state -> state.copy(form = state.form.copy(isUploadingImage = false)) }
+            return
         }
+        mutableState.update { state -> state.copy(form = state.form.copy(isUploadingImage = true, imageError = null)) }
         viewModelScope.launch {
             repository.uploadIncidentImage(bytes)
                 .onSuccess { key ->
@@ -124,6 +134,7 @@ class IncidentsViewModel @Inject constructor(
                         )
                     }
                 }
+            uploadNextImage()
         }
     }
 
@@ -339,6 +350,7 @@ private fun IncidentFormState.nextFormFor(action: IncidentsAction): IncidentForm
     is IncidentsAction.TitleChanged -> copy(title = action.title, titleError = null)
     is IncidentsAction.DescriptionChanged -> copy(description = action.description, descriptionError = null)
     is IncidentsAction.AnonymousChanged -> copy(isAnonymousPublic = action.anonymous)
+    is IncidentsAction.ImagePreparationChanged -> copy(isPreparingImage = action.isPreparing)
     is IncidentsAction.RemoveImage -> copy(imagePaths = imagePaths - action.path, imageError = null)
     else -> null
 }

@@ -331,7 +331,8 @@ private fun CampusOpenFeedList(
                 )
                 Spacer(Modifier.height(UthDimens.Spacing.Xs))
                 Text(
-                    text = "${stringResource(item.category.labelRes())} \u00b7 ${stringResource(item.severity.labelRes())}",
+                    text = "${stringResource(item.category.labelRes())} \u00b7 " +
+                        stringResource(item.severity.labelRes()),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

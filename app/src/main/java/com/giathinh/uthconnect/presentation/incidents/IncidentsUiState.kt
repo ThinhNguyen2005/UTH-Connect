@@ -40,6 +40,7 @@ data class IncidentFormState(
     val description: String = "",
     val imagePaths: List<String> = emptyList(),
     val isAnonymousPublic: Boolean = false,
+    val isPreparingImage: Boolean = false,
     val isUploadingImage: Boolean = false,
     val isSubmitting: Boolean = false,
     val campusError: IncidentFieldError? = null,
@@ -47,7 +48,10 @@ data class IncidentFormState(
     val titleError: IncidentFieldError? = null,
     val descriptionError: IncidentFieldError? = null,
     val imageError: IncidentFieldError? = null,
-)
+) {
+    val hasFieldErrors: Boolean
+        get() = listOf(roomError, titleError, descriptionError, imageError).any { it != null }
+}
 
 data class IncidentsUiState(
     val selectedTab: IncidentTab = IncidentTab.MY_REPORTS,
@@ -82,6 +86,7 @@ sealed interface IncidentsAction {
     data class TitleChanged(val title: String) : IncidentsAction
     data class DescriptionChanged(val description: String) : IncidentsAction
     data class AnonymousChanged(val anonymous: Boolean) : IncidentsAction
+    data class ImagePreparationChanged(val isPreparing: Boolean) : IncidentsAction
     data class UploadCompressedImage(val bytes: ByteArray) : IncidentsAction
     data class ImageCompressionFailed(
         val error: IncidentErrorCode = IncidentErrorCode.INVALID_IMAGE,

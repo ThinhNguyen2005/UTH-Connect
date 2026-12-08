@@ -63,14 +63,20 @@ internal fun IncidentCreateDialog(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                if (form.hasFieldErrors()) {
+                if (form.hasFieldErrors) {
                     Text(
                         stringResource(R.string.incident_check_fields),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                error?.let { Text(stringResource(it.messageRes()), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                error?.let {
+                    Text(
+                        stringResource(it.messageRes()),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         },
         text = {
@@ -367,8 +373,13 @@ private fun IncidentDetailBody(
         Text(text = report.description, style = MaterialTheme.typography.bodyMedium)
         if (report.imagePaths.isNotEmpty()) {
             Text(stringResource(R.string.incident_photos_title), style = MaterialTheme.typography.titleSmall)
-            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
-                report.imagePaths.forEachIndexed { index, path -> IncidentImage(path = path, index = index) }
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+            ) {
+                report.imagePaths.forEachIndexed { index, path ->
+                    IncidentImage(path = path, index = index)
+                }
             }
             Text(stringResource(R.string.incident_photo_hint), style = MaterialTheme.typography.bodySmall)
         }
@@ -463,7 +474,13 @@ internal fun IncidentImage(path: String, index: Int) {
             .clickable { expanded = true },
         contentScale = ContentScale.Crop,
         loading = { Text(stringResource(R.string.incident_photo_loading), style = MaterialTheme.typography.bodySmall) },
-        error = { Text(stringResource(R.string.incident_photo_error), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) },
+        error = {
+            Text(
+                stringResource(R.string.incident_photo_error),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        },
     )
     if (expanded) {
         AlertDialog(
@@ -479,10 +496,11 @@ internal fun IncidentImage(path: String, index: Int) {
                     error = { Text(stringResource(R.string.incident_photo_error)) },
                 )
             },
-            confirmButton = { TextButton(onClick = { expanded = false }) { Text(stringResource(R.string.common_close)) } },
+            confirmButton = {
+                TextButton(onClick = { expanded = false }) {
+                    Text(stringResource(R.string.common_close))
+                }
+            },
         )
     }
 }
-
-private fun IncidentFormState.hasFieldErrors(): Boolean =
-    listOf(roomError, titleError, descriptionError, imageError).any { it != null }
