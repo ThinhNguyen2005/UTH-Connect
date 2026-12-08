@@ -7,8 +7,8 @@ import { AlertCircle, Save, Send, X } from "lucide-react";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { uploadEventBanner } from "@/utils/eventImages";
 import {
-  normalizeEventCampus,
   persistEvent,
+  resolveInitialEventCampus,
   validateEventForm,
   type EventFormValues,
 } from "@/utils/eventAdmin";
@@ -57,9 +57,21 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
   const [title, setTitle] = useState(event?.title ?? "");
   const [description, setDescription] = useState(event?.description ?? "");
   const [location, setLocation] = useState(event?.location ?? "");
-  const [campus, setCampus] = useState<string>(
-    normalizeEventCampus(event?.campus) ?? "CS1"
+  const initialCampus = useMemo(
+    () => resolveInitialEventCampus(mode, event?.campus),
+    [mode, event?.campus]
   );
+  const [campus, setCampus] = useState<string>(() =>
+    resolveInitialEventCampus(mode, event?.campus)
+  );
+  const preservedCampus =
+    mode === "edit" &&
+    initialCampus.length > 0 &&
+    initialCampus !== "CS1" &&
+    initialCampus !== "CS2" &&
+    initialCampus !== "CS3"
+      ? initialCampus
+      : null;
   const [startAt, setStartAt] = useState(
     event ? toDateTimeLocal(event.start_at) : ""
   );
@@ -281,6 +293,16 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
                 onChange={(e) => setCampus(e.target.value)}
                 className="w-full px-3 py-2 bg-[#F8FAFC] rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition"
               >
+                {mode === "edit" && initialCampus === "" && (
+                  <option value="" disabled>
+                    Chọn cơ sở tổ chức...
+                  </option>
+                )}
+                {preservedCampus && (
+                  <option value={preservedCampus}>
+                    {preservedCampus} (giữ nguyên)
+                  </option>
+                )}
                 <option value="CS1">Cơ sở 1 (Bình Thạnh)</option>
                 <option value="CS2">Cơ sở 2 (An Khánh)</option>
                 <option value="CS3">Cơ sở 3 (Quận 12)</option>

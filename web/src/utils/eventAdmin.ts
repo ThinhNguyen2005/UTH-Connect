@@ -17,6 +17,16 @@ export function normalizeEventCampus(
   return `CS${match[1]}` as CanonicalCampus;
 }
 
+export function resolveInitialEventCampus(
+  mode: "create" | "edit",
+  rawCampus: string | null | undefined
+): string {
+  if (mode === "create") {
+    return "CS1";
+  }
+  return (rawCampus ?? "").trim();
+}
+
 export type AdminEventStatus =
   | "DRAFT"
   | "PUBLISHED"

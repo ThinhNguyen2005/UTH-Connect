@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useGetIdentity, useLogout } from "@refinedev/core";
@@ -23,6 +23,11 @@ import type { AppUserIdentity } from "@/providers/auth-provider";
 import { AdminGuard } from "@/components/auth/AdminGuard";
 import { announcementsPath } from "@/utils/announcement-access";
 import { normalizeRole, ROLE_META } from "@/utils/roles";
+import {
+  focusInitialModalElement,
+  restoreFocus,
+  trapModalFocusKeyDown,
+} from "@/utils/modalFocus";
 
 export const AdminLayout: React.FC<{
   children: React.ReactNode;
@@ -38,6 +43,9 @@ export const AdminLayout: React.FC<{
   const { data: user } = useGetIdentity<AppUserIdentity>();
   const { mutate: logout } = useLogout();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLDialogElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   const role = normalizeRole(user?.role);
   const isAdmin = role === "admin";
@@ -60,20 +68,45 @@ export const AdminLayout: React.FC<{
     ? "Ban tổ chức"
     : "Giảng viên";
 
-  useEffect(() => {
+  const closeMobileMenu = useCallback((shouldRestoreFocus: boolean) => {
+    const dialog = drawerRef.current;
+    if (dialog?.open && typeof dialog.close === "function") {
+      dialog.close();
+    }
     setMobileMenuOpen(false);
-  }, [cleanPath]);
+    if (shouldRestoreFocus) {
+      restoreFocus(menuButtonRef.current);
+    }
+  }, []);
+
+  useEffect(() => {
+    closeMobileMenu(false);
+  }, [cleanPath, closeMobileMenu]);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setMobileMenuOpen(false);
+    const dialog = drawerRef.current;
+    if (!dialog) return;
+
+    if (!dialog.open && typeof dialog.showModal === "function") {
+      dialog.showModal();
+    }
+    focusInitialModalElement(dialog, closeButtonRef.current);
+
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const desktopQuery = window.matchMedia("(min-width: 1024px)");
+    const handleViewportChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        closeMobileMenu(false);
       }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [mobileMenuOpen]);
+    desktopQuery.addEventListener("change", handleViewportChange);
+    return () => {
+      desktopQuery.removeEventListener("change", handleViewportChange);
+    };
+  }, [mobileMenuOpen, closeMobileMenu]);
 
   const navItems = [
     {
@@ -180,9 +213,12 @@ export const AdminLayout: React.FC<{
         <header className="sticky top-0 z-30 h-14 bg-white px-3 sm:px-6 flex items-center justify-between gap-2 shadow-subtle">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
+              ref={menuButtonRef}
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Mở menu điều hướng"
+              aria-haspopup="dialog"
+              aria-controls="admin-mobile-drawer"
               aria-expanded={mobileMenuOpen}
               className="lg:hidden flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 transition"
             >
@@ -232,17 +268,31 @@ export const AdminLayout: React.FC<{
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="fixed inset-0 z-50 flex lg:hidden">
-            <div
-              className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm"
-              onClick={() => setMobileMenuOpen(false)}
-            />
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Menu quản trị"
-              className="relative z-50 flex flex-col w-[272px] max-w-[85vw] bg-white shadow-ambient"
-            >
+          <dialog
+            ref={drawerRef}
+            id="admin-mobile-drawer"
+            aria-modal="true"
+            aria-label="Menu quản trị"
+            onCancel={(event) => {
+              event.preventDefault();
+              closeMobileMenu(true);
+            }}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) {
+                closeMobileMenu(true);
+              }
+            }}
+            onKeyDown={(event) => {
+              trapModalFocusKeyDown(
+                event,
+                drawerRef.current,
+                typeof document !== "undefined" ? document.activeElement : null,
+                () => closeMobileMenu(true)
+              );
+            }}
+            className="fixed inset-y-0 left-0 right-auto m-0 h-dvh max-h-none w-[272px] max-w-[85vw] p-0 bg-white shadow-ambient backdrop:bg-slate-900/40 backdrop:backdrop-blur-sm lg:hidden"
+          >
+            <div className="flex flex-col h-full w-full">
               <div className="flex items-center justify-between gap-2 px-4 py-3.5 bg-[#F8FAFC]">
                 <div className="min-w-0">
                   <div className="text-xs font-bold tracking-wider uppercase text-slate-900 truncate">
@@ -253,8 +303,9 @@ export const AdminLayout: React.FC<{
                   </div>
                 </div>
                 <button
+                  ref={closeButtonRef}
                   type="button"
-                  onClick={() => setMobileMenuOpen(false)}
+                  onClick={() => closeMobileMenu(true)}
                   aria-label="Đóng menu điều hướng"
                   className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 transition shrink-0"
                 >
@@ -263,7 +314,7 @@ export const AdminLayout: React.FC<{
               </div>
 
               <div className="flex-1 overflow-y-auto p-4 flex flex-col justify-between gap-4">
-                {renderNav(() => setMobileMenuOpen(false))}
+                {renderNav(() => closeMobileMenu(false))}
 
                 <div className="space-y-3">
                   <div className="p-3 bg-[#F8FAFC] rounded-lg space-y-1.5">
@@ -277,7 +328,7 @@ export const AdminLayout: React.FC<{
                     </div>
                     <Link
                       href="/"
-                      onClick={() => setMobileMenuOpen(false)}
+                      onClick={() => closeMobileMenu(false)}
                       className="inline-flex items-center gap-1.5 text-xs text-slate-600 hover:text-slate-900 font-medium pt-1 transition"
                     >
                       <span>Xem Cổng Sinh viên</span>
@@ -289,7 +340,7 @@ export const AdminLayout: React.FC<{
                 </div>
               </div>
             </div>
-          </div>
+          </dialog>
         )}
 
         {/* Body Layout */}
