@@ -119,18 +119,22 @@ class NotificationUiStateTest {
 
     @Test
     fun `incident notification can open source without target id while event and housing require target id`() {
-        assertTrue(system.copy(targetType = "INCIDENT", targetId = null).canOpenSource())
-        assertTrue(event.copy(targetType = "EVENT", targetId = "evt-1").canOpenSource())
-        assertTrue(system.copy(targetType = "HOUSING", targetId = "house-1").canOpenSource())
-        assertFalse(event.copy(targetType = "EVENT", targetId = " ").canOpenSource())
-        assertFalse(system.copy(targetType = "HOUSING", targetId = null).canOpenSource())
-        assertFalse(system.copy(targetType = "SYSTEM", targetId = "sys-1").canOpenSource())
-        assertFalse(system.copy(targetType = null, targetId = "any-1").canOpenSource())
-        assertEquals(null, system.copy(targetType = "INCIDENT").sourceOnTap())
+        assertEquals(
+            NotificationNavigationEvent.OpenSource("INCIDENT", ""),
+            system.copy(targetType = "INCIDENT", targetId = null).sourceOnTap(),
+        )
         assertEquals(
             NotificationNavigationEvent.OpenSource("EVENT", "evt-1"),
             event.copy(targetType = "EVENT", targetId = "evt-1").sourceOnTap(),
         )
+        assertEquals(
+            NotificationNavigationEvent.OpenSource("HOUSING", "house-1"),
+            system.copy(targetType = "HOUSING", targetId = "house-1").sourceOnTap(),
+        )
+        assertEquals(null, event.copy(targetType = "EVENT", targetId = " ").sourceOnTap())
+        assertEquals(null, system.copy(targetType = "HOUSING", targetId = null).sourceOnTap())
+        assertEquals(null, system.copy(targetType = "SYSTEM", targetId = "sys-1").sourceOnTap())
+        assertEquals(null, system.copy(targetType = null, targetId = "any-1").sourceOnTap())
     }
 
     private fun notification(id: String, category: NotificationCategory) = PostNotification(

@@ -24,10 +24,10 @@ sealed interface NotificationAction {
 
     data object RetryInbox : NotificationAction
 
-    /** Loads a notification opened directly from an FCM tap. */
+    /** Loads a notification inline or handles a tap from FCM. */
     data class LoadDetail(
         val notificationId: String,
-        val selectTab: Boolean = false,
+        val fromPush: Boolean = false,
         val markRead: Boolean = true,
     ) : NotificationAction
 

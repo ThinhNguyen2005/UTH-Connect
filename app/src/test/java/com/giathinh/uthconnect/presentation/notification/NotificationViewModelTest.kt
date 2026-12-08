@@ -159,6 +159,41 @@ class NotificationViewModelTest {
     }
 
     @Test
+    fun `incident inbox tap opens reports and marks the notification read without a target id`() = runTest {
+        val item = notification("incident-inbox").copy(targetType = "INCIDENT")
+        val repository = FakeNotificationRepository()
+        val viewModel = createViewModel(repository)
+        val events = mutableListOf<NotificationNavigationEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.collect { events += it } }
+        advanceUntilIdle()
+        repository.emit(listOf(item))
+        advanceUntilIdle()
+
+        viewModel.onAction(NotificationAction.ClickNotification(item.id))
+        advanceUntilIdle()
+
+        assertEquals(listOf(NotificationNavigationEvent.OpenSource("INCIDENT", "")), events)
+        assertEquals(listOf(item.id), repository.markedIds)
+    }
+
+    @Test
+    fun `incident push tap opens reports and marks read without opening the inline detail`() = runTest {
+        val item = notification("incident-push").copy(targetType = "INCIDENT")
+        val repository = FakeNotificationRepository(detail = item)
+        val viewModel = createViewModel(repository)
+        val events = mutableListOf<NotificationNavigationEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.collect { events += it } }
+        advanceUntilIdle()
+
+        viewModel.onAction(NotificationAction.LoadDetail(item.id, fromPush = true))
+        advanceUntilIdle()
+
+        assertEquals(listOf(NotificationNavigationEvent.OpenSource("INCIDENT", "", fromPush = true)), events)
+        assertEquals(listOf(item.id), repository.markedIds)
+        assertEquals(null, viewModel.uiState.value.detailId)
+    }
+
+    @Test
     fun `failed individual read restores the badge and a missing target still opens the notice`() = runTest {
         val item = notification("housing-notice").copy(targetType = "HOUSING")
         val writeGate = CompletableDeferred<Unit>()
@@ -314,12 +349,13 @@ class NotificationViewModelTest {
         advanceUntilIdle()
 
         assertEquals(null, viewModel.uiState.value.detail)
-        assertTrue(viewModel.uiState.value.errorMessage != null)
+        assertTrue(viewModel.uiState.value.detailUnavailable)
 
         viewModel.onAction(NotificationAction.RefreshDetail(notification.id))
         advanceUntilIdle()
 
         assertEquals("Fetched again", viewModel.uiState.value.detail?.title)
+        assertEquals(false, viewModel.uiState.value.detailUnavailable)
         assertEquals(2, repository.refreshDetailCallCount)
     }
 

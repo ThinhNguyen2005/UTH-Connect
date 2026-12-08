@@ -1133,6 +1133,7 @@
     <string name="notification_category_empty_desc">Clear the filter to see other notifications in this tab.</string>
     <string name="notification_clear_filter">Clear filter</string>
     <string name="notification_detail_unavailable">This notification could not be found.</string>
+    <string name="notification_detail_unavailable_on_server">This notification is no longer available on the server.</string>
     <string name="notification_open_source">Open related content</string>
     <string name="notification_expand">Expand notification</string>
     <string name="notification_collapse">Collapse notification</string>
