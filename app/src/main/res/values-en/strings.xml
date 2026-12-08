@@ -11,6 +11,7 @@
     <string name="common_meta_separator">•</string>
     <string name="tab_home">Home</string>
     <string name="tab_schedule">Events</string>
+    <string name="tab_reels">Shorts</string>
     <string name="tab_scanner">Scan QR</string>
     <string name="tab_utilities">Utilities</string>
     <string name="tab_profile">Me</string>
@@ -1328,4 +1329,5 @@
     <string name="home_quick_books">Books</string>
     <string name="home_quick_lost_found">Lost &amp; Found</string>
     <string name="utilities_grid_tickets_desc">Dynamic QR &amp; backup code</string>
+    <string name="utilities_grid_schedule_desc">Browse weekly campus events and schedules.</string>
 </resources>

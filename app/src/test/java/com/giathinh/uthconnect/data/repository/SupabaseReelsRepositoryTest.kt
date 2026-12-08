@@ -111,10 +111,32 @@ class SupabaseReelsRepositoryTest {
         }
         assertEquals(2, cancellations)
     }
+
+    @Test fun `warm feed cache respects ttl, session switch, and like reconciliation`() = runTest {
+        val fake = Gateway(feed)
+        assertEquals(null, fake.repository.peekCached())
+
+        fake.repository.loadPublished().getOrThrow()
+        assertEquals(1, fake.repository.peekCached()?.size)
+        assertTrue(fake.repository.peekCached()?.single()?.isLiked == true)
+
+        fake.rpcResult = """{"is_liked":false,"like_count":7}"""
+        fake.repository.toggleLike(id).getOrThrow()
+        assertFalse(fake.repository.peekCached()?.single()?.isLiked ?: true)
+        assertEquals(7L, fake.repository.peekCached()?.single()?.likeCount)
+
+        fake.nowMs += 61_000L
+        assertEquals(null, fake.repository.peekCached())
+
+        fake.repository.loadPublished().getOrThrow()
+        fake.user = "another-user"
+        assertEquals(null, fake.repository.peekCached())
+    }
 }
 
 private class Gateway(private val feed: String) {
     var user: String? = "me"
+    var nowMs: Long = 1_000_000L
     var failure: Exception? = null
     var changeSession = false
     var rpcResult = """{"is_liked":true,"like_count":8}"""
@@ -136,6 +158,7 @@ private class Gateway(private val feed: String) {
             params = body
             response(rpcResult)
         },
+        clockMs = { nowMs },
     )
     private fun response(value: String): JsonElement {
         failure?.let { throw it }

@@ -131,6 +131,11 @@ object UthDimens {
         /** Reels player sizing and caption scroll bounds. */
         val ReelPlayerMinimum: Dp = 200.dp
         val ReelDescriptionMaxHeight: Dp = 150.dp
+        val ReelPauseBadge: Dp = 64.dp
+        val ReelAuthorAvatar: Dp = 32.dp
+        val ReelActionRailWidth: Dp = 68.dp
+        val ReelMetadataEndPadding: Dp = 84.dp
+        val ReelBottomScrimExtraPadding: Dp = 16.dp
 
         /** Icon inline: 18.dp trong nút, 14.dp trong badge. */
         val IconInline: Dp = 18.dp
@@ -303,6 +308,7 @@ object UthDimens {
     @Suppress("ktlint:standard:property-naming")
     object Motion {
         const val RouteFadeMillis = 200
+        const val RouteSlideMillis = 280
         const val ShimmerMillis = 1200
 
         /** Một lượt quét vạch sáng đi hết khung ngắm trên màn máy quét QR. */
@@ -314,6 +320,10 @@ object UthDimens {
         /** Chuyển độ mờ Active Indicator và màu tab Navigation Bar chuẩn Material 3. */
         const val NavIndicatorAlphaMillis = 150
         const val NavContentColorMillis = 200
+
+        /** Chuyển màu tim và bộ đếm Like bất đồng bộ trên Shorts. */
+        const val LikeColorMillis = 180
+        const val LikeCounterMillis = 200
     }
 
     /** Độ trong suốt của lớp trang trí; màu chữ quan trọng vẫn dùng semantic color. */
@@ -381,6 +391,11 @@ object UthDimens {
         const val GlassShadowDark = 0.50f
         const val CardShadowLight = 0.12f
         const val CardShadowDark = 0.35f
+        const val ReelScrimBottom = 0.82f
+        const val ReelOverlayChip = 0.55f
+        const val ReelScrimMid = 0.36f
+        const val ReelGlassButtonBg = 0.62f
+        const val ReelGlassButtonBorder = 0.18f
     }
 
     /** Tỷ lệ bố cục và hình trang trí của các màn hiện có; không thay thế quy tắc đo của M3. */

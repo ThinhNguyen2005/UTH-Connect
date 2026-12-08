@@ -17,6 +17,7 @@
     <string name="reels_copy">Sao chép</string>
     <string name="reels_share">Chia sẻ</string>
     <string name="reels_open">Mở YouTube</string>
+    <string name="reels_open_short">YouTube</string>
     <string name="reels_player_error">Không phát được video</string>
     <string name="reels_player_error_body">Video có thể bị giới hạn nhúng. Mở YouTube hoặc vuốt sang video khác.</string>
     <string name="reels_copied">Đã sao chép liên kết</string>
@@ -24,4 +25,6 @@
     <string name="reels_sign_in">Đăng nhập</string>
     <string name="reels_more">Xem thêm</string>
     <string name="reels_less">Thu gọn</string>
+    <string name="reels_play">Phát video</string>
+    <string name="reels_pause">Tạm dừng video</string>
 </resources>

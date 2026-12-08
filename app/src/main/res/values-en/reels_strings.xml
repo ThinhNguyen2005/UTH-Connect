@@ -17,6 +17,7 @@
     <string name="reels_copy">Copy link</string>
     <string name="reels_share">Share</string>
     <string name="reels_open">Open YouTube</string>
+    <string name="reels_open_short">YouTube</string>
     <string name="reels_player_error">Video unavailable</string>
     <string name="reels_player_error_body">Embedding may be restricted. Open YouTube or swipe to another video.</string>
     <string name="reels_copied">Link copied</string>
@@ -24,4 +25,6 @@
     <string name="reels_sign_in">Sign in</string>
     <string name="reels_more">Show more</string>
     <string name="reels_less">Show less</string>
+    <string name="reels_play">Play video</string>
+    <string name="reels_pause">Pause video</string>
 </resources>

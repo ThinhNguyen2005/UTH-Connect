@@ -70,15 +70,18 @@ grant execute on function public.is_admin() to authenticated;
 for role, uid in USERS.items():
     sql(f"insert into public.profiles values ('{uid}', '{'student' if role == 'other' else role}');")
 migration = (ROOT / "supabase/migrations/20261206000000_reels_demo.sql").read_text(encoding="utf-8")
+optional_metadata_migration = (ROOT / "supabase/migrations/20261208230000_reels_optional_metadata.sql").read_text(
+    encoding="utf-8",
+)
 seed = (ROOT / "supabase/seeds/reels_demo.sql").read_text(encoding="utf-8")
-check("01 fresh migration", lambda: sql(migration))
-check("02 migration replay", lambda: sql(migration))
+check("01 fresh migration", lambda: (sql(migration), sql(optional_metadata_migration)))
+check("02 migration replay", lambda: (sql(migration), sql(optional_metadata_migration)))
 check("03 invalid YouTube ID", lambda: sql("insert into reels_videos(youtube_video_id,title) values ('javascript:1','bad');", ok=False))
 def seed_twice():
     sql(seed); sql(seed)
-    equal(sql("select count(*) from reels_videos;"), "3")
+    equal(sql("select count(*) from reels_videos;"), "4")
 check("04 idempotent seed", seed_twice)
-sql(f"update reels_videos set is_published=true where id='{REEL}';")
+sql(f"update reels_videos set is_published = (id = '{REEL}');")
 check("05 published visible", lambda: equal(as_user("student", "select count(*) from reels_videos;"), "1"))
 check("06 draft hidden", lambda: equal(as_user("student", f"select count(*) from reels_videos where id='{DRAFT}';"), "0"))
 for role in ["student", "lecturer", "organizer"]:

@@ -9,7 +9,7 @@ import java.time.Instant
 internal data class ReelVideoDto(
     val id: String,
     @SerialName("youtube_video_id") val youtubeVideoId: String,
-    val title: String,
+    val title: String = "",
     val description: String? = null,
     @SerialName("author_name") val authorName: String? = null,
     @SerialName("author_label") val authorLabel: String? = null,
@@ -18,6 +18,7 @@ internal data class ReelVideoDto(
     @SerialName("sort_order") val sortOrder: Int = 0,
     @SerialName("created_at") val createdAt: String,
     @SerialName("like_count") val likeCount: Long = 0,
+    @SerialName("direct_video_url") val directVideoUrl: String? = null,
     @SerialName("reels_likes") val likes: List<ReelLikeDto> = emptyList(),
 ) {
     fun toDomain(userId: String?) = ReelVideo(
@@ -32,6 +33,7 @@ internal data class ReelVideoDto(
         createdAt = Instant.parse(createdAt),
         likeCount = likeCount.also { require(it >= 0) },
         isLiked = userId != null && likes.any { it.userId == userId },
+        directVideoUrl = directVideoUrl,
     )
 }
 

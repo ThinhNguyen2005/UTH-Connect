@@ -3,9 +3,6 @@ package com.giathinh.uthconnect.presentation.utilities
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,8 +14,11 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.UtilityModuleId
+import com.giathinh.uthconnect.presentation.navigation.uthNavEnterTransition
+import com.giathinh.uthconnect.presentation.navigation.uthNavExitTransition
+import com.giathinh.uthconnect.presentation.navigation.uthNavPopEnterTransition
+import com.giathinh.uthconnect.presentation.navigation.uthNavPopExitTransition
 import com.giathinh.uthconnect.presentation.utilities.campuses.CampusesScreen
 import com.giathinh.uthconnect.presentation.utilities.settings.SettingsScreen
 import com.giathinh.uthconnect.presentation.utilities.trainingpoint.TrainingPointScreen
@@ -33,6 +33,7 @@ fun UtilitiesRoute(
     modifier: Modifier = Modifier,
     onOpenModule: (UtilityModuleId) -> Unit = {},
     onNavigateToTickets: () -> Unit = {},
+    onNavigateToSchedule: () -> Unit = {},
     viewModel: UtilitiesViewModel = hiltViewModel(),
     navController: NavHostController = rememberNavController(),
 ) {
@@ -56,8 +57,10 @@ fun UtilitiesRoute(
         navController = navController,
         startDestination = UtilitiesDestination.Hub,
         modifier = modifier,
-        enterTransition = { fadeIn(tween(UthDimens.Motion.RouteFadeMillis)) },
-        exitTransition = { fadeOut(tween(UthDimens.Motion.RouteFadeMillis)) },
+        enterTransition = uthNavEnterTransition(),
+        exitTransition = uthNavExitTransition(),
+        popEnterTransition = uthNavPopEnterTransition(),
+        popExitTransition = uthNavPopExitTransition(),
     ) {
         composable<UtilitiesDestination.Hub> {
             UtilitiesScreen(
@@ -76,6 +79,7 @@ fun UtilitiesRoute(
                 onNavigateToCampuses = { navController.navigate(UtilitiesDestination.Campuses) },
                 onNavigateToSettings = { navController.navigate(UtilitiesDestination.Settings) },
                 onNavigateToTickets = onNavigateToTickets,
+                onNavigateToSchedule = onNavigateToSchedule,
             )
         }
 

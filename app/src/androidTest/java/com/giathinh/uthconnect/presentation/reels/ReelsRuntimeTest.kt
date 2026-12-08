@@ -84,8 +84,8 @@ class ReelsRuntimeTest {
         }
         compose.onNodeWithText(text(R.string.reels_unmute)).performClick()
         compose.onNodeWithText(text(R.string.reels_mute)).assertIsDisplayed()
-        compose.onNodeWithText(compose.activity.getString(R.string.reels_like, 0L)).performClick()
-        compose.onNodeWithText(compose.activity.getString(R.string.reels_liked, 1L)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.reels_like, 0L)).performClick()
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.reels_liked, 1L)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.reels_copy)).performClick()
         compose.onNodeWithText(text(R.string.reels_copied)).assertIsDisplayed()
         capture("05-copy-like-mute-fixture")

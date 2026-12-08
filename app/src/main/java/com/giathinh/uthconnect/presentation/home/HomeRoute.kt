@@ -45,7 +45,7 @@ fun HomeRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshFeed() }
 
-    HomeSegments(
+    HomeScreen(
         uiState = uiState,
         unreadNotificationCount = unreadNotificationCount,
         onAction = { action ->

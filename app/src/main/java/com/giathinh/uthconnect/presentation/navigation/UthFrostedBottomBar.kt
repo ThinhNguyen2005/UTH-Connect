@@ -2,15 +2,19 @@ package com.giathinh.uthconnect.presentation.navigation
 
 import android.os.Build
 import androidx.compose.animation.animateColor
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -39,10 +43,15 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,24 +68,30 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.LayoutDirection
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
+import kotlinx.coroutines.launch
 
 private const val TAB_DEFAULT_SCALE = 1.0f
 private const val TAB_PRESSED_SCALE = 0.94f
-private const val INDICATOR_EXIT_SCALE_X = 0.4f
+private const val PILL_HOVER_SCALE = 1.08f
+private const val SLOT_CENTER_FRACTION = 0.5f
 private const val SHEEN_STOP = 0.45f
 
 /**
@@ -256,30 +271,15 @@ private fun FrostedGlassDock(
                     ),
             )
 
-            // Lớp 3: hàng 5 ô điều hướng sắc nét nằm hoàn toàn ngoài RenderEffect blur.
-            Row(
+            // Lớp 3: viên thuốc trượt hover dùng chung + hàng 5 ô điều hướng sắc nét ngoài RenderEffect blur.
+            FrostedDockInteractiveTrack(
+                selected = selected,
+                isLight = isLight,
+                onSelect = onSelect,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = UthDimens.Spacing.Xs)
-                    .selectableGroup(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                UthDestination.entries.forEach { destination ->
-                    if (destination == UthDestination.SCANNER) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    } else {
-                        FrostedNavTabItem(
-                            destination = destination,
-                            selected = destination == selected,
-                            isLight = isLight,
-                            onClick = { onSelect(destination) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                        )
-                    }
-                }
-            }
+                    .padding(horizontal = UthDimens.Spacing.Xs),
+            )
         }
 
         FloatingQrScannerButton(
@@ -291,10 +291,244 @@ private fun FrostedGlassDock(
 }
 
 @Composable
+private fun FrostedDockInteractiveTrack(
+    selected: UthDestination?,
+    isLight: Boolean,
+    onSelect: (UthDestination) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val pillWidthPx = with(LocalDensity.current) { UthDimens.Size.NavIndicatorWidth.toPx() }
+    val currentSelected by rememberUpdatedState(selected)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    var trackWidthPx by remember { mutableFloatStateOf(0f) }
+    val selectedSlot = selected?.dockSlotIndex?.toFloat()
+    val pillSlot = remember { Animatable(selectedSlot ?: 0f) }
+    var isScrubbing by remember { mutableStateOf(false) }
+    var hoveredWhileScrubbing by remember { mutableStateOf<UthDestination?>(null) }
+
+    LaunchedEffect(selectedSlot, isScrubbing) {
+        if (!isScrubbing && selectedSlot != null) {
+            pillSlot.animateTo(
+                targetValue = selectedSlot,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+            )
+        }
+    }
+
+    val pillScale by animateFloatAsState(
+        targetValue = if (isScrubbing) PILL_HOVER_SCALE else TAB_DEFAULT_SCALE,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "DockHoverPillScale",
+    )
+    val pillAlpha by animateFloatAsState(
+        targetValue = if (isScrubbing || selectedSlot != null) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = UthDimens.Motion.NavIndicatorAlphaMillis,
+            easing = FastOutSlowInEasing,
+        ),
+        label = "DockHoverPillAlpha",
+    )
+    val indicatorFillColor = if (isLight) {
+        colors.primaryContainer.copy(alpha = UthDimens.Opacity.NavIndicatorFillLight)
+    } else {
+        colors.primary.copy(alpha = UthDimens.Opacity.GlassActivePillDark)
+    }
+    val indicatorRimColor = Color.White.copy(
+        alpha = if (isLight) {
+            UthDimens.Opacity.GlassActivePillRimLight
+        } else {
+            UthDimens.Opacity.GlassActivePillRimDark
+        },
+    )
+    val visuallySelected = if (isScrubbing) hoveredWhileScrubbing ?: selected else selected
+
+    Box(
+        modifier = modifier
+            .onSizeChanged { trackWidthPx = it.width.toFloat() }
+            .pointerInput(isRtl) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var dragX = down.position.x
+                    val slopChange = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                        dragX = change.position.x
+                        change.consume()
+                    }
+                    if (slopChange != null && trackWidthPx > 0f) {
+                        var lastCommitted = currentSelected
+                        isScrubbing = true
+                        scope.launch { pillSlot.stop() }
+                        var dragCompleted = false
+                        try {
+                            val startSlot = pointerXToDockSlot(dragX, trackWidthPx, isRtl = isRtl)
+                            scope.launch { pillSlot.snapTo(startSlot) }
+                            val startHovered = resolveHoveredSideTab(dragX, trackWidthPx, isRtl)
+                            if (startHovered != null) {
+                                hoveredWhileScrubbing = startHovered
+                                if (startHovered != lastCommitted) {
+                                    lastCommitted = startHovered
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    currentOnSelect(startHovered)
+                                }
+                            }
+                            dragCompleted = horizontalDrag(slopChange.id) { change ->
+                                dragX = change.position.x
+                                change.consume()
+                                val nextSlot = pointerXToDockSlot(dragX, trackWidthPx, isRtl = isRtl)
+                                scope.launch { pillSlot.snapTo(nextSlot) }
+                                val hovered = resolveHoveredSideTab(dragX, trackWidthPx, isRtl)
+                                if (hovered != null) {
+                                    hoveredWhileScrubbing = hovered
+                                    if (hovered != lastCommitted) {
+                                        lastCommitted = hovered
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        currentOnSelect(hovered)
+                                    }
+                                }
+                            }
+                        } finally {
+                            isScrubbing = false
+                            hoveredWhileScrubbing = null
+                        }
+                        val snapped = if (dragCompleted) resolveNearestSideTab(dragX, trackWidthPx, isRtl) else null
+                        if (snapped != null && snapped != lastCommitted) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            currentOnSelect(snapped)
+                        }
+                        val targetSlot = (snapped ?: currentSelected)?.dockSlotIndex?.toFloat()
+                        if (targetSlot != null) {
+                            scope.launch {
+                                pillSlot.animateTo(
+                                    targetValue = targetSlot,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMedium,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+    ) {
+        // Viên thuốc chia sẻ duy nhất trượt bằng graphicsLayer trong draw phase, không relayout mỗi frame.
+        Box(
+            modifier = Modifier
+                .align(AbsoluteAlignment.TopLeft)
+                .padding(top = UthDimens.Size.BottomBarActivePillInset)
+                .size(width = UthDimens.Size.NavIndicatorWidth, height = UthDimens.Size.NavIndicatorHeight)
+                .graphicsLayer {
+                    translationX = calculateDockPillTranslationXPx(
+                        slotPosition = pillSlot.value,
+                        trackWidthPx = trackWidthPx,
+                        pillWidthPx = pillWidthPx,
+                        isRtl = isRtl,
+                    )
+                    scaleX = pillScale
+                    scaleY = pillScale
+                    alpha = pillAlpha
+                }
+                .background(
+                    color = indicatorFillColor,
+                    shape = UthDimens.Radius.PillShape,
+                )
+                .border(
+                    width = UthDimens.Size.Stroke,
+                    color = indicatorRimColor,
+                    shape = UthDimens.Radius.PillShape,
+                ),
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .selectableGroup(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            UthDestination.entries.forEach { destination ->
+                if (destination == UthDestination.SCANNER) {
+                    Spacer(modifier = Modifier.weight(1f))
+                } else {
+                    FrostedNavTabItem(
+                        destination = destination,
+                        selected = destination == visuallySelected,
+                        onClick = { currentOnSelect(destination) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun calculateDockPillTranslationXPx(
+    slotPosition: Float,
+    trackWidthPx: Float,
+    pillWidthPx: Float,
+    totalSlots: Int = UthDestination.entries.size,
+    isRtl: Boolean = false,
+): Float {
+    if (trackWidthPx <= 0f || totalSlots <= 0) return 0f
+    val maxSlot = (totalSlots - 1).toFloat()
+    val visualSlot = if (isRtl) maxSlot - slotPosition else slotPosition
+    val slotWidth = trackWidthPx / totalSlots.toFloat()
+    val centerX = (visualSlot + SLOT_CENTER_FRACTION) * slotWidth
+    val maxTranslation = (trackWidthPx - pillWidthPx).coerceAtLeast(0f)
+    return (centerX - pillWidthPx * SLOT_CENTER_FRACTION).coerceIn(0f, maxTranslation)
+}
+
+internal fun pointerXToDockSlot(
+    pointerXPx: Float,
+    trackWidthPx: Float,
+    totalSlots: Int = UthDestination.entries.size,
+    isRtl: Boolean = false,
+): Float {
+    if (trackWidthPx <= 0f || totalSlots <= 0) return 0f
+    val maxSlot = (totalSlots - 1).toFloat()
+    val fraction = (pointerXPx / trackWidthPx).coerceIn(0f, 1f)
+    val ltrSlot = (fraction * totalSlots.toFloat() - SLOT_CENTER_FRACTION).coerceIn(0f, maxSlot)
+    return if (isRtl) maxSlot - ltrSlot else ltrSlot
+}
+
+internal fun resolveHoveredSideTab(
+    pointerXPx: Float,
+    trackWidthPx: Float,
+    isRtl: Boolean = false,
+): UthDestination? {
+    val entries = UthDestination.entries
+    val rawFraction = if (trackWidthPx > 0f) (pointerXPx / trackWidthPx).coerceIn(0f, 1f) else 0f
+    val effectiveFraction = if (isRtl) 1f - rawFraction else rawFraction
+    val slotIndex = (effectiveFraction * entries.size).toInt().coerceIn(0, entries.lastIndex)
+    val candidate = entries[slotIndex]
+    return if (trackWidthPx > 0f && candidate != UthDestination.SCANNER) candidate else null
+}
+
+internal fun resolveNearestSideTab(
+    pointerXPx: Float,
+    trackWidthPx: Float,
+    isRtl: Boolean = false,
+): UthDestination {
+    val rawFraction = if (trackWidthPx > 0f) (pointerXPx / trackWidthPx).coerceIn(0f, 1f) else 0f
+    val effectiveFraction = if (isRtl) 1f - rawFraction else rawFraction
+    return resolveHoveredSideTab(pointerXPx, trackWidthPx, isRtl)
+        ?: if (effectiveFraction < SLOT_CENTER_FRACTION) UthDestination.REELS else UthDestination.UTILITIES
+}
+
+@Composable
 private fun FrostedNavTabItem(
     destination: UthDestination,
     selected: Boolean,
-    isLight: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -303,31 +537,6 @@ private fun FrostedNavTabItem(
     val isPressed by interactionSource.collectIsPressedAsState()
     val haptic = LocalHapticFeedback.current
     val transition = updateTransition(targetState = selected, label = "FrostedNavTabTransition")
-
-    // Active Indicator chuẩn M3 chỉ mở rộng theo 1 trục ngang (X) từ tâm icon, không rung nảy thừa.
-    val indicatorScaleX by transition.animateFloat(
-        transitionSpec = {
-            spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium,
-            )
-        },
-        label = "NavIndicatorScaleX",
-    ) { isSelected ->
-        if (isSelected) 1f else INDICATOR_EXIT_SCALE_X
-    }
-
-    val indicatorAlpha by transition.animateFloat(
-        transitionSpec = {
-            tween(
-                durationMillis = UthDimens.Motion.NavIndicatorAlphaMillis,
-                easing = FastOutSlowInEasing,
-            )
-        },
-        label = "NavIndicatorAlpha",
-    ) { isSelected ->
-        if (isSelected) 1f else 0f
-    }
 
     val iconColor by transition.animateColor(
         transitionSpec = {
@@ -362,18 +571,6 @@ private fun FrostedNavTabItem(
         label = "NavIconPressScale",
     )
 
-    val indicatorFillColor = if (isLight) {
-        colors.primaryContainer.copy(alpha = UthDimens.Opacity.NavIndicatorFillLight)
-    } else {
-        colors.primary.copy(alpha = UthDimens.Opacity.GlassActivePillDark)
-    }
-    val indicatorRimColor = Color.White.copy(
-        alpha = if (isLight) {
-            UthDimens.Opacity.GlassActivePillRimLight
-        } else {
-            UthDimens.Opacity.GlassActivePillRimDark
-        },
-    )
     val iconRes = if (selected) destination.filledIconRes else destination.outlinedIconRes
 
     Column(
@@ -392,7 +589,7 @@ private fun FrostedNavTabItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Top,
     ) {
-        // Active Indicator 56×32dp chuẩn M3 đặt sau icon; ripple bị giới hạn gọn trong hình viên thuốc.
+        // Vùng ripple 56×32dp đồng bộ kích thước với viên thuốc trượt bên dưới.
         Box(
             modifier = Modifier
                 .size(width = UthDimens.Size.NavIndicatorWidth, height = UthDimens.Size.NavIndicatorHeight)
@@ -403,23 +600,6 @@ private fun FrostedNavTabItem(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        scaleX = indicatorScaleX
-                        alpha = indicatorAlpha
-                    }
-                    .background(
-                        color = indicatorFillColor,
-                        shape = UthDimens.Radius.PillShape,
-                    )
-                    .border(
-                        width = UthDimens.Size.Stroke,
-                        color = indicatorRimColor,
-                        shape = UthDimens.Radius.PillShape,
-                    ),
-            )
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null, // Hàng tab đã cung cấp nhãn văn bản và Role.Tab cho TalkBack.

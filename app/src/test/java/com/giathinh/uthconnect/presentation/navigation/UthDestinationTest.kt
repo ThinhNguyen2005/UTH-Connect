@@ -2,7 +2,10 @@ package com.giathinh.uthconnect.presentation.navigation
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
+
+private const val DELTA = 0.01f
 
 class UthDestinationTest {
 
@@ -11,7 +14,7 @@ class UthDestinationTest {
         assertEquals(
             listOf(
                 UthDestination.HOME,
-                UthDestination.SCHEDULE,
+                UthDestination.REELS,
                 UthDestination.SCANNER,
                 UthDestination.UTILITIES,
                 UthDestination.PROFILE,
@@ -19,6 +22,15 @@ class UthDestinationTest {
             UthDestination.entries,
         )
         assertEquals(UthDestination.SCANNER, UthDestination.entries[2])
+    }
+
+    @Test
+    fun `dockSlotIndex exposes side slots and excludes center scanner button`() {
+        assertEquals(0, UthDestination.HOME.dockSlotIndex)
+        assertEquals(1, UthDestination.REELS.dockSlotIndex)
+        assertNull(UthDestination.SCANNER.dockSlotIndex)
+        assertEquals(3, UthDestination.UTILITIES.dockSlotIndex)
+        assertEquals(4, UthDestination.PROFILE.dockSlotIndex)
     }
 
     @Test
@@ -36,5 +48,80 @@ class UthDestinationTest {
                 tab.filledIconRes,
             )
         }
+    }
+
+    @Test
+    fun `classifyNavTransition selects horizontal direction for tabs and hierarchical depth`() {
+        assertEquals(
+            NavTransitionKind.TAB_FORWARD,
+            classifyNavTransition(UthDestination.HOME, UthDestination.REELS, isPop = false),
+        )
+        assertEquals(
+            NavTransitionKind.TAB_FORWARD,
+            classifyNavTransition(UthDestination.REELS, UthDestination.UTILITIES, isPop = false),
+        )
+        assertEquals(
+            NavTransitionKind.TAB_BACKWARD,
+            classifyNavTransition(UthDestination.PROFILE, UthDestination.UTILITIES, isPop = false),
+        )
+        assertEquals(
+            NavTransitionKind.TAB_BACKWARD,
+            classifyNavTransition(UthDestination.REELS, UthDestination.HOME, isPop = true),
+        )
+        assertEquals(
+            NavTransitionKind.HIERARCHICAL_PUSH,
+            classifyNavTransition(UthDestination.HOME, null, isPop = false),
+        )
+        assertEquals(
+            NavTransitionKind.HIERARCHICAL_PUSH,
+            classifyNavTransition(null, null, isPop = false),
+        )
+        assertEquals(
+            NavTransitionKind.HIERARCHICAL_POP,
+            classifyNavTransition(null, UthDestination.HOME, isPop = true),
+        )
+        assertEquals(
+            NavTransitionKind.HIERARCHICAL_POP,
+            classifyNavTransition(null, null, isPop = true),
+        )
+    }
+
+    @Test
+    fun `calculateDockPillTranslationXPx centers pill per slot in LTR and RTL`() {
+        val trackWidth = 500f
+        val pillWidth = 56f
+        assertEquals(22f, calculateDockPillTranslationXPx(0f, trackWidth, pillWidth, isRtl = false), DELTA)
+        assertEquals(122f, calculateDockPillTranslationXPx(1f, trackWidth, pillWidth, isRtl = false), DELTA)
+        assertEquals(322f, calculateDockPillTranslationXPx(3f, trackWidth, pillWidth, isRtl = false), DELTA)
+        assertEquals(422f, calculateDockPillTranslationXPx(4f, trackWidth, pillWidth, isRtl = false), DELTA)
+
+        assertEquals(422f, calculateDockPillTranslationXPx(0f, trackWidth, pillWidth, isRtl = true), DELTA)
+        assertEquals(22f, calculateDockPillTranslationXPx(4f, trackWidth, pillWidth, isRtl = true), DELTA)
+    }
+
+    @Test
+    fun `pointerXToDockSlot clamps smoothly across 5 dock slots`() {
+        val trackWidth = 500f
+        assertEquals(0f, pointerXToDockSlot(-40f, trackWidth), DELTA)
+        assertEquals(0f, pointerXToDockSlot(50f, trackWidth), DELTA)
+        assertEquals(1f, pointerXToDockSlot(150f, trackWidth), DELTA)
+        assertEquals(2.5f, pointerXToDockSlot(300f, trackWidth), DELTA)
+        assertEquals(4f, pointerXToDockSlot(450f, trackWidth), DELTA)
+        assertEquals(4f, pointerXToDockSlot(560f, trackWidth), DELTA)
+    }
+
+    @Test
+    fun `resolveHoveredSideTab skips center scanner and resolves nearest release tab`() {
+        val trackWidth = 500f
+        assertEquals(UthDestination.HOME, resolveHoveredSideTab(50f, trackWidth))
+        assertEquals(UthDestination.REELS, resolveHoveredSideTab(150f, trackWidth))
+        assertNull(resolveHoveredSideTab(240f, trackWidth))
+        assertEquals(UthDestination.UTILITIES, resolveHoveredSideTab(350f, trackWidth))
+        assertEquals(UthDestination.PROFILE, resolveHoveredSideTab(450f, trackWidth))
+
+        assertEquals(UthDestination.REELS, resolveNearestSideTab(230f, trackWidth))
+        assertEquals(UthDestination.UTILITIES, resolveNearestSideTab(260f, trackWidth))
+        assertEquals(UthDestination.UTILITIES, resolveNearestSideTab(220f, trackWidth, isRtl = true))
+        assertEquals(UthDestination.REELS, resolveNearestSideTab(270f, trackWidth, isRtl = true))
     }
 }

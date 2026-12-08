@@ -12,6 +12,7 @@
     <!-- 5 tab cấp 1 (presentation/navigation/UthDestination.kt) -->
     <string name="tab_home">Trang chủ</string>
     <string name="tab_schedule">Lịch</string>
+    <string name="tab_reels">Shorts</string>
     <string name="tab_scanner">Quét QR</string>
     <string name="tab_utilities">Tiện ích</string>
     <string name="tab_profile">Tôi</string>
@@ -1331,4 +1332,5 @@
     <string name="home_quick_books">Chợ sách</string>
     <string name="home_quick_lost_found">Đồ thất lạc</string>
     <string name="utilities_grid_tickets_desc">Mã động &amp; mã dự phòng</string>
+    <string name="utilities_grid_schedule_desc">Xem lịch sự kiện tuần và theo dõi mốc thời gian.</string>
 </resources>

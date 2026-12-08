@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.data.repository
 
+import com.giathinh.uthconnect.domain.model.ReelSourceMetadata
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -93,5 +94,54 @@ class ReelVideoDtoTest {
             cancelled = true
         }
         assertTrue(cancelled)
+    }
+
+    @Test fun `direct https url maps and rejects insecure direct video urls`() {
+        val httpsJson = """
+            {
+                "id": "r-direct",
+                "youtube_video_id": "dQw4w9WgXcQ",
+                "title": "Direct MP4",
+                "direct_video_url": " https://cdn.example/reels/clip.mp4 ",
+                "created_at": "2026-11-28T00:00:00Z"
+            }
+        """.trimIndent()
+        val direct = json.decodeFromString<ReelVideoDto>(httpsJson).toDomain(null)
+        assertEquals("https://cdn.example/reels/clip.mp4", direct.playableDirectUrl)
+        assertTrue(direct.hasPlayableSource)
+
+        val unsafe = direct.copy(directVideoUrl = "http://insecure.example/clip.mp4")
+        assertEquals(null, unsafe.playableDirectUrl)
+        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", unsafe.shareableUrl)
+
+        val fallbackShare = direct.copy(youtubeVideoId = "invalid")
+        assertTrue(fallbackShare.hasPlayableSource)
+        assertEquals("https://cdn.example/reels/clip.mp4", fallbackShare.shareableUrl)
+    }
+
+    @Test fun `youtube id only row uses auto metadata when blank and db override when present`() {
+        val idOnlyJson = """
+            {
+                "id": "r-auto",
+                "youtube_video_id": "naeaYcV18wc",
+                "title": "",
+                "created_at": "2026-12-08T00:00:00Z"
+            }
+        """.trimIndent()
+        val domain = json.decodeFromString<ReelVideoDto>(idOnlyJson).toDomain(null)
+        val youtubeMeta = ReelSourceMetadata(
+            title = "Build adaptive layouts with Grid and FlexBox in Jetpack Compose",
+            authorName = "Android Developers",
+            authorAvatarUrl = "https://yt3.ggpht.com/android-dev-logo=s900",
+        )
+        assertEquals(
+            "Build adaptive layouts with Grid and FlexBox in Jetpack Compose",
+            domain.effectiveTitle(youtubeMeta),
+        )
+        assertEquals("Android Developers", domain.effectiveAuthorName(youtubeMeta))
+
+        val overridden = domain.copy(title = "UTH Custom Title", authorName = "CLB IT UTH")
+        assertEquals("UTH Custom Title", overridden.effectiveTitle(youtubeMeta))
+        assertEquals("CLB IT UTH", overridden.effectiveAuthorName(youtubeMeta))
     }
 }
