@@ -101,3 +101,71 @@ test("housing hides old session rows until refreshed server props arrive, withou
   cleanup();
   assert.equal(unsubscribed, true);
 });
+
+test("housing detail refreshes router cache only when mark_housing_listing_fulfilled succeeds", async () => {
+  const states = [];
+  let cursor = 0;
+  let refreshes = 0;
+  let rpcResult = { error: null };
+  const effects = [];
+  const page = load("src/app/housing/[id]/page.tsx", {
+    react: {
+      ...React,
+      useState: initial => {
+        const i = cursor++;
+        if (!(i in states)) states[i] = initial;
+        return [states[i], v => { states[i] = typeof v === "function" ? v(states[i]) : v; }];
+      },
+      useEffect: fn => effects.push(fn),
+    },
+    "next/link": ({ children, ...props }) => React.createElement("a", props, children),
+    "next/navigation": { useRouter: () => ({ refresh: () => { refreshes++; } }) },
+    "@/components/layout/PortalLayout": { PortalLayout: ({ children }) => React.createElement("div", null, children) },
+    "@/utils/campusReference": { isReferencePoint: () => false },
+    "@/utils/zaloUrl": { getSafeHttpsImages: () => [], resolveHousingZaloUrl: () => null },
+    "@/utils/supabase-client": {
+      supabaseBrowserClient: {
+        from: () => ({ select() { return this; }, eq() { return this; }, maybeSingle: async () => ({ data: null, error: null }) }),
+        rpc: async () => rpcResult,
+      },
+    },
+  });
+
+  // Render once to initialize state slots, then populate post(0) and viewer(5) as post owner.
+  page.default({ params: { id: "h-1" } });
+  states[0] = {
+    id: "h-1", author_id: "user-1", title: "Phòng test", status: "OPEN",
+    type: "ROOM_FOR_RENT", campus: "CS1_QUANG_TRUNG", address_label: "Q.Bình Thạnh",
+    monthly_rent_vnd: 2000000, deposit_vnd: 0, utilities_included: true, area_m2: 20,
+    available_slots: 2, gender_preference: "ANY", amenities: [], contact_phone: "0901234567",
+    contact_zalo_enabled: false, contact_zalo_url: null, images: [], description: "",
+    host_name: "Host", host_student_id: "123", verified: true, schedule_note: "",
+    latitude: null, longitude: null, created_at: "2026-12-08T00:00:00Z",
+  };
+  states[1] = false; // loading
+  states[5] = { id: "user-1", role: "student", studentIdVerified: true }; // viewer
+  cursor = 0;
+  const tree = page.default({ params: { id: "h-1" } });
+
+  function findFulfillBtn(node) {
+    if (!node || typeof node !== "object") return null;
+    if (node.type === "button" && JSON.stringify(node.props?.children).includes("hết phòng")) return node;
+    for (const c of React.Children.toArray(node.props?.children)) {
+      const found = findFulfillBtn(c);
+      if (found) return found;
+    }
+    return null;
+  }
+  const btn = findFulfillBtn(tree);
+  assert.ok(btn);
+
+  // Error case must not refresh router cache.
+  rpcResult = { error: { message: "failed" } };
+  await btn.props.onClick();
+  assert.equal(refreshes, 0);
+
+  // Success case must call router.refresh().
+  rpcResult = { error: null };
+  await btn.props.onClick();
+  assert.equal(refreshes, 1);
+});
