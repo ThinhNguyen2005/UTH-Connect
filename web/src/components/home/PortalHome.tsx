@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { HomeData } from "@/types/home";
@@ -34,8 +34,9 @@ export default function PortalHome({ initialData, initialUserId }: Props) {
   const { data: identity, refetch: refetchIdentity } = useGetIdentity<AppUserIdentity>();
   const [sessionUserId, setSessionUserId] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
-  const sessionMatchesInitial = sessionReady && sessionUserId === initialUserId;
-  const user = sessionMatchesInitial && identity?.id === initialUserId ? identity : null;
+  const [identityReadyFor, setIdentityReadyFor] = useState<string | null>(null);
+  const authGeneration = useRef(0);
+  const user = sessionReady && sessionUserId !== null && identity?.id === sessionUserId && identityReadyFor === sessionUserId ? identity : null;
   const { stats, notifications, events, housing } = initialData;
 
   useEffect(() => { setMounted(true); }, []);
@@ -47,25 +48,31 @@ export default function PortalHome({ initialData, initialUserId }: Props) {
 
   useEffect(() => {
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    let active = true;
     const { data: { subscription } } = supabaseBrowserClient.auth.onAuthStateChange((_event, session) => {
       const nextUserId = session?.user.id ?? null;
+      const generation = ++authGeneration.current;
       setSessionUserId(nextUserId);
+      setIdentityReadyFor(null);
       setSessionReady(true);
       if (nextUserId !== initialUserId) router.refresh();
       clearTimeout(refreshTimer);
       // Defer identity lookup until Supabase releases the auth callback lock.
       refreshTimer = setTimeout(() => {
-        void refetchIdentity();
+        void refetchIdentity().then(({ data }) => {
+          if (active && generation === authGeneration.current && data?.id === nextUserId) setIdentityReadyFor(nextUserId);
+        }).catch(() => { /* Keep role actions hidden until identity can be verified. */ });
       }, 0);
     });
     return () => {
       subscription.unsubscribe();
       clearTimeout(refreshTimer);
+      active = false;
     };
   }, [initialUserId, refetchIdentity, router]);
 
   return (
-    <PortalLayout>
+    <PortalLayout verifiedUser={user}>
       {initialData.hasError && (
         <div role="alert" className="mb-4 rounded-xl bg-[#EDF4F5] p-4 text-sm text-slate-700">
           <p>Một phần dữ liệu chưa tải được. Vui lòng thử lại.</p>
@@ -143,11 +150,7 @@ export default function PortalHome({ initialData, initialUserId }: Props) {
               Thông báo trường
             </div>
             <div className="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums">
-              {loading ? (
-                <span className="inline-block h-7 w-10 rounded-md bg-[#F1F5F9] animate-pulse align-middle" />
-              ) : (
-                stats.notificationsCount
-              )}
+              {stats.notificationsCount}
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5">Mới cập nhật trong kỳ</div>
           </div>
@@ -160,11 +163,7 @@ export default function PortalHome({ initialData, initialUserId }: Props) {
               Sự kiện & Hoạt động
             </div>
             <div className="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums">
-              {loading ? (
-                <span className="inline-block h-7 w-10 rounded-md bg-[#F1F5F9] animate-pulse align-middle" />
-              ) : (
-                stats.eventsCount
-              )}
+              {stats.eventsCount}
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5">Tích lũy Điểm rèn luyện</div>
           </div>
@@ -177,11 +176,7 @@ export default function PortalHome({ initialData, initialUserId }: Props) {
               Phòng trọ & Ở ghép
             </div>
             <div className="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums">
-              {loading ? (
-                <span className="inline-block h-7 w-10 rounded-md bg-[#F1F5F9] animate-pulse align-middle" />
-              ) : (
-                stats.housingCount
-              )}
+              {stats.housingCount}
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5">Sinh viên đang tìm bạn</div>
           </div>
@@ -209,17 +204,7 @@ export default function PortalHome({ initialData, initialUserId }: Props) {
             </div>
 
             <div className="space-y-3">
-              {loading ? (
-                [1, 2, 3].map((k) => (
-                  <div
-                    key={k}
-                    className="p-3 rounded-lg bg-[#F8FAFC] space-y-2 animate-pulse"
-                  >
-                    <div className="h-3 w-28 rounded bg-slate-200/70" />
-                    <div className="h-3.5 w-3/4 rounded bg-slate-200/70" />
-                  </div>
-                ))
-              ) : notifications.length === 0 ? (
+              {notifications.length === 0 ? (
                 <div className="py-6 text-center text-xs text-slate-400">
                   Chưa có thông báo nào.
                 </div>
@@ -269,20 +254,7 @@ export default function PortalHome({ initialData, initialUserId }: Props) {
             </div>
 
             <div className="space-y-3">
-              {loading ? (
-                [1, 2].map((k) => (
-                  <div
-                    key={k}
-                    className="flex items-center gap-3 p-3 rounded-lg bg-[#F8FAFC] animate-pulse"
-                  >
-                    <div className="h-10 w-10 rounded-lg bg-slate-200/70 shrink-0" />
-                    <div className="flex-1 space-y-2">
-                      <div className="h-3.5 w-2/3 rounded bg-slate-200/70" />
-                      <div className="h-3 w-1/2 rounded bg-slate-200/70" />
-                    </div>
-                  </div>
-                ))
-              ) : events.length === 0 ? (
+              {events.length === 0 ? (
                 <div className="py-6 text-center text-xs text-slate-400">
                   Chưa có sự kiện nào.
                 </div>
@@ -354,20 +326,7 @@ export default function PortalHome({ initialData, initialUserId }: Props) {
             </div>
 
             <div className="space-y-3">
-              {loading ? (
-                [1, 2, 3].map((k) => (
-                  <div
-                    key={k}
-                    className="p-3 rounded-lg bg-[#F8FAFC] space-y-2 animate-pulse"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="h-3 w-16 rounded bg-slate-200/70" />
-                      <div className="h-3 w-20 rounded bg-slate-200/70" />
-                    </div>
-                    <div className="h-3.5 w-4/5 rounded bg-slate-200/70" />
-                  </div>
-                ))
-              ) : housing.length === 0 ? (
+              {housing.length === 0 ? (
                 <div className="py-6 text-center text-xs text-slate-400">
                   Chưa có tin trọ nào.
                 </div>

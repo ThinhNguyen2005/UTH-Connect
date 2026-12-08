@@ -84,18 +84,22 @@ test("home server page creates independent request data and reports total query 
 function homeHarness(browser) {
   const state = [];
   const effects = [];
+  const refs = [];
   let cursor = 0;
+  let refCursor = 0;
+  let currentIdentity = { id: "A", name: "QA lecturer", role: "lecturer" };
+  let refetch = async () => ({ data: currentIdentity });
   let callback;
   let refreshes = 0;
   let unsubscribed = false;
   const router = { refresh: () => { refreshes++; } };
   const roles = load("src/utils/roles.ts");
   const component = load("src/components/home/PortalHome.tsx", {
-    react: { ...React, useState: initial => { const i = cursor++; if (!(i in state)) state[i] = initial; return [state[i], value => { state[i] = value; }]; }, useEffect: effect => effects.push(effect) },
+    react: { ...React, useState: initial => { const i = cursor++; if (!(i in state)) state[i] = initial; return [state[i], value => { state[i] = value; }]; }, useEffect: effect => effects.push(effect), useRef: initial => { const i = refCursor++; return refs[i] ??= { current: initial }; } },
     "next/link": ({ children, ...props }) => React.createElement("a", props, children),
     "next/image": () => null,
     "next/navigation": { useRouter: () => router },
-    "@refinedev/core": { useGetIdentity: () => ({ data: { id: "A", name: "QA lecturer", role: "lecturer" }, refetch: async () => ({ data: { id: "A", name: "QA lecturer", role: "lecturer" } }) }) },
+    "@refinedev/core": { useGetIdentity: () => ({ data: currentIdentity, refetch: () => refetch() }) },
     "lucide-react": new Proxy({}, { get: () => () => null }),
     "@/utils/homeData": helper,
     "@/utils/roles": roles,
@@ -111,14 +115,16 @@ function homeHarness(browser) {
   ] } };
   return {
     props, effects,
-    render(p = props) { cursor = 0; return renderToStaticMarkup(component.default(p)); },
+    render(p = props) { cursor = 0; refCursor = 0; return renderToStaticMarkup(component.default(p)); },
+    setIdentity(value) { currentIdentity = value; },
+    setRefetch(value) { refetch = value; },
     auth: (...args) => callback(...args),
     refreshes: () => refreshes,
     unsubscribed: () => unsubscribed,
   };
 }
 
-test("home renders initial data without duplicate fetching and hides old session data and role actions", () => {
+test("home renders public SSR data and gates role actions through A to B to A and logout", async () => {
   const h = homeHarness();
   const initial = h.render();
   assert.ok(initial.includes("Account A notice"));
@@ -127,13 +133,24 @@ test("home renders initial data without duplicate fetching and hides old session
   const cleanup = h.effects[1]();
   h.auth("INITIAL_SESSION", { user: { id: "A" } });
   assert.equal(h.refreshes(), 0);
+  await new Promise(resolve => setTimeout(resolve, 5));
   assert.ok(h.render().includes("Account A notice"));
   assert.ok(h.render().includes("7/12/2026"));
   assert.ok(h.render().includes("Đăng thông báo"));
+  h.auth("SIGNED_IN", { user: { id: "B" } });
+  assert.ok(!h.render().includes("QA lecturer"));
+  h.setIdentity({ id: "B", name: "QA organizer", role: "organizer" });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.ok(h.render().includes("QA organizer"));
+  h.auth("SIGNED_IN", { user: { id: "A" } });
+  assert.ok(!h.render().includes("QA organizer"));
+  h.setIdentity({ id: "A", name: "QA lecturer", role: "lecturer" });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.ok(h.render().includes("QA lecturer"));
   h.auth("SIGNED_OUT", null);
   const pending = h.render();
-  assert.equal(h.refreshes(), 1);
-  assert.ok(!pending.includes("Account A notice"));
+  assert.ok(h.refreshes() >= 1);
+  assert.ok(pending.includes("Account A notice"));
   assert.ok(!pending.includes("Đăng thông báo"));
   assert.ok(!pending.includes("QA lecturer"));
   const failed = h.render({ ...h.props, initialData: { ...helper.emptyHomeData(), hasError: true } });
@@ -142,6 +159,29 @@ test("home renders initial data without duplicate fetching and hides old session
   assert.equal(h.unsubscribed(), true);
 });
 
+test("home ignores out-of-order identity responses across A to B to A", async () => {
+  const h = homeHarness();
+  const pending = [];
+  h.setRefetch(() => new Promise(resolve => pending.push(resolve)));
+  h.render();
+  h.effects[0]();
+  const cleanup = h.effects[1]();
+  h.auth("INITIAL_SESSION", { user: { id: "A" } });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  h.auth("SIGNED_IN", { user: { id: "B" } });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  h.auth("SIGNED_IN", { user: { id: "A" } });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(pending.length, 3);
+  pending[1]({ data: { id: "B", name: "Stale B", role: "admin" } });
+  pending[0]({ data: { id: "A", name: "Stale A", role: "lecturer" } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(!h.render().includes("QA lecturer"));
+  pending[2]({ data: { id: "A", name: "QA lecturer", role: "lecturer" } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(h.render().includes("QA lecturer"));
+  cleanup();
+});
 test("home keeps legacy code callback and recovery/error hash redirects", () => {
   for (const [search, hash, expected] of [
     ["?code=fixture-code&next=%2Fevents", "", "/auth/callback?code=fixture-code&next=%2Fevents"],

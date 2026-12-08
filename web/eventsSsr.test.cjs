@@ -79,21 +79,24 @@ test("event server page uses independent session clients, and query errors becom
   assert.ok(failed.props.initialError && !failed.props.initialError.includes("internal diagnostic"));
 });
 
-test("event client hides tickets and closes QR on account changes, with no initial duplicate refresh", () => {
+test("event client gates tickets and role actions across A to B to A without duplicate initial refresh", async () => {
   const effects = [];
   const state = [];
+  const refs = [];
   let cursor = 0;
+  let refCursor = 0;
+  let currentIdentity = { id: "A", role: "organizer" };
   let authCallback;
   let refreshes = 0;
   let onCheckInSuccess;
   let unsubscribed = false;
   const router = { refresh: () => { refreshes++; } };
   const component = load("src/components/events/EventsList.tsx", {
-    react: { ...React, useState: initial => { const i = cursor++; if (!(i in state)) state[i] = initial; return [state[i], value => { state[i] = value; }]; }, useEffect: effect => effects.push(effect) },
+    react: { ...React, useState: initial => { const i = cursor++; if (!(i in state)) state[i] = initial; return [state[i], value => { state[i] = value; }]; }, useEffect: effect => effects.push(effect), useRef: initial => { const i = refCursor++; return refs[i] ??= { current: initial }; } },
     "next/link": ({ children, ...props }) => React.createElement("a", props, children),
     "next/image": () => null,
     "next/navigation": { useRouter: () => router },
-    "@refinedev/core": { useGetIdentity: () => ({ data: { id: "A", role: "organizer" }, refetch: async () => ({ data: { id: "A", role: "organizer" } }) }) },
+    "@refinedev/core": { useGetIdentity: () => ({ data: currentIdentity, refetch: async () => ({ data: currentIdentity }) }) },
     "lucide-react": new Proxy({}, { get: () => () => null }),
     "@/utils/roles": load("src/utils/roles.ts"),
     "@/components/layout/PortalLayout": { PortalLayout: ({ children }) => children },
@@ -109,24 +112,36 @@ test("event client hides tickets and closes QR on account changes, with no initi
   const props = { initialUserId: "A", initialError: null, selectedCampus: "ALL", initialData: {
     events: [{ id: "1", title: "Event", start_at: "2026-12-08T00:00:00Z", max_participants: 100 }], registeredEventIds: ["1"],
   } };
-  const render = p => { cursor = 0; return renderToStaticMarkup(component.default(p)); };
+  const render = p => { cursor = 0; refCursor = 0; return renderToStaticMarkup(component.default(p)); };
   const first = render(props);
   assert.ok(!first.includes("Đã có vé"));
   assert.ok(!first.includes("Quản lý sự kiện"));
   const cleanup = effects[0]();
   authCallback("INITIAL_SESSION", { user: { id: "A" } });
-  state[1] = true;
+  await new Promise(resolve => setTimeout(resolve, 5));
+  state[3] = true;
   assert.ok(render(props).includes("Đã có vé"));
   assert.ok(render(props).includes("QR scanner"));
   assert.equal(refreshes, 0);
   onCheckInSuccess();
   assert.equal(refreshes, 1);
+  authCallback("SIGNED_IN", { user: { id: "B" } });
+  assert.ok(!render(props).includes('href="/admin/events"'));
+  currentIdentity = { id: "B", role: "organizer" };
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.ok(render(props).includes('href="/admin/events"'));
+  assert.ok(!render(props).includes("\u0110\u00e3 c\u00f3 v\u00e9"));
+  authCallback("SIGNED_IN", { user: { id: "A" } });
+  assert.ok(!render(props).includes('href="/admin/events"'));
+  currentIdentity = { id: "A", role: "organizer" };
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.ok(render(props).includes("\u0110\u00e3 c\u00f3 v\u00e9"));
   authCallback("SIGNED_OUT", null);
   const after = render(props);
   assert.ok(!after.includes("Đã có vé"));
   assert.ok(!after.includes("QR scanner"));
   assert.ok(!after.includes("Quản lý sự kiện"));
-  assert.equal(state[1], false);
+  assert.equal(state[3], false);
   const error = render({ ...props, initialError: "Server unavailable" });
   assert.ok(error.includes("Server unavailable"));
   assert.ok(error.includes("Thử lại"));

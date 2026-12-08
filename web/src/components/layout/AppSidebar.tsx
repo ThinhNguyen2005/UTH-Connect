@@ -40,9 +40,11 @@ interface NavGroup {
 
 const STORAGE_KEY = "uth-sidebar-collapsed";
 
-export const AppSidebar: React.FC = () => {
+export const AppSidebar: React.FC<{ verifiedUser?: AppUserIdentity | null }> = ({ verifiedUser }) => {
   const pathname = usePathname();
-  const { data: user, isLoading } = useGetIdentity<AppUserIdentity>();
+  const { data: identity, isLoading: identityLoading } = useGetIdentity<AppUserIdentity>();
+  const user = verifiedUser === undefined ? identity : verifiedUser;
+  const isLoading = verifiedUser === undefined && identityLoading;
   const { mutate: logout } = useLogout();
 
   const [isCollapsed, setIsCollapsed] = useState(false);

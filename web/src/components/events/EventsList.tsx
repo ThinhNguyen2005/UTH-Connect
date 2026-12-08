@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { EventCampus, EventListData } from "@/types/events";
@@ -40,19 +40,24 @@ export default function EventsList({ initialData, initialError, initialUserId, s
   const { data: user, refetch: refetchIdentity } = useGetIdentity<AppUserIdentity>();
   const [sessionUserId, setSessionUserId] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
+  const [identityReadyFor, setIdentityReadyFor] = useState<string | null>(null);
+  const authGeneration = useRef(0);
   const [scannerOpen, setScannerOpen] = useState(false);
   const sessionMatchesInitial = sessionReady && sessionUserId === initialUserId;
   const events = initialData.events;
-  const currentUser = sessionMatchesInitial && user?.id === initialUserId ? user : null;
+  const currentUser = sessionReady && sessionUserId !== null && user?.id === sessionUserId && identityReadyFor === sessionUserId ? user : null;
   const registeredEventIds = new Set(sessionMatchesInitial && currentUser ? initialData.registeredEventIds : []);
   const role = normalizeRole(currentUser?.role);
   const canCreate = canManageEvents(role);
 
   useEffect(() => {
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    let active = true;
     const { data: { subscription } } = supabaseBrowserClient.auth.onAuthStateChange((_event, session) => {
       const nextUserId = session?.user.id ?? null;
+      const generation = ++authGeneration.current;
       setSessionUserId(nextUserId);
+      setIdentityReadyFor(null);
       setSessionReady(true);
       if (nextUserId !== initialUserId) {
         setScannerOpen(false);
@@ -61,17 +66,20 @@ export default function EventsList({ initialData, initialError, initialUserId, s
       clearTimeout(refreshTimer);
       // Refine caches identity separately from Supabase; refresh it after the auth lock is released.
       refreshTimer = setTimeout(() => {
-        void refetchIdentity();
+        void refetchIdentity().then(({ data }) => {
+          if (active && generation === authGeneration.current && data?.id === nextUserId) setIdentityReadyFor(nextUserId);
+        }).catch(() => { /* Keep role actions hidden until identity can be verified. */ });
       }, 0);
     });
     return () => {
       subscription.unsubscribe();
       clearTimeout(refreshTimer);
+      active = false;
     };
   }, [initialUserId, refetchIdentity, router]);
 
   return (
-    <PortalLayout>
+    <PortalLayout verifiedUser={currentUser}>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">
@@ -134,10 +142,6 @@ export default function EventsList({ initialData, initialError, initialUserId, s
         <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700">
           <p>{initialError}</p>
           <button type="button" onClick={() => router.refresh()} className="mt-2 underline">Thử lại</button>
-        </div>
-      ) : loading ? (
-        <div className="py-12 text-center text-xs text-slate-400">
-          Đang tải danh sách sự kiện...
         </div>
       ) : events.length === 0 ? (
         <div className="py-12 bg-white rounded-xl shadow-subtle text-center">

@@ -16,13 +16,16 @@ import type { AppUserIdentity } from "@/providers/auth-provider";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { normalizeRole, ROLE_META } from "@/utils/roles";
 
-export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
+export const PortalLayout: React.FC<{ children: React.ReactNode; verifiedUser?: AppUserIdentity | null }> = ({
   children,
+  verifiedUser,
 }) => {
   const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { data: user, isLoading } = useGetIdentity<AppUserIdentity>();
+  const { data: identity, isLoading: identityLoading } = useGetIdentity<AppUserIdentity>();
+  const user = verifiedUser === undefined ? identity : verifiedUser;
+  const isLoading = verifiedUser === undefined && identityLoading;
 
   useEffect(() => {
     setMounted(true);
@@ -51,7 +54,7 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#F8FAFC] flex font-sans text-slate-900">
       {/* Desktop Sidebar Rail */}
       <div className="hidden lg:block shrink-0">
-        <AppSidebar />
+        <AppSidebar verifiedUser={verifiedUser} />
       </div>
 
       {/* Mobile Backdrop & Drawer */}
@@ -81,7 +84,7 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
               </button>
             </div>
             <div className="flex-1 overflow-y-auto">
-              <AppSidebar />
+              <AppSidebar verifiedUser={verifiedUser} />
             </div>
           </div>
         </div>
