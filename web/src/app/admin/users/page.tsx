@@ -7,6 +7,16 @@ import { CheckCircle, RefreshCw, Search } from "lucide-react";
 import type { AppUserRole } from "@/providers/auth-provider";
 import { normalizeRole, ROLE_META } from "@/utils/roles";
 
+interface UserRow {
+  id: string;
+  email: string;
+  display_name: string;
+  student_id: string | null;
+  student_id_verified: boolean;
+  role: string;
+  created_at: string;
+}
+
 const ROLE_FILTERS: { label: string; value: "ALL" | AppUserRole }[] = [
   { label: "Tất cả", value: "ALL" },
   { label: "Quản trị viên", value: "admin" },
@@ -16,7 +26,7 @@ const ROLE_FILTERS: { label: string; value: "ALL" | AppUserRole }[] = [
 ];
 
 export default function AdminUsersPage() {
-  const [users, setUsers] = useState<any[]>([]);
+  const [users, setUsers] = useState<UserRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -28,7 +38,7 @@ export default function AdminUsersPage() {
     const { data, error } = await supabaseBrowserClient
       .from("profiles")
       .select("id, email, display_name, student_id, student_id_verified, role, created_at")
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false }).returns<UserRow[]>();
 
     if (!error && data) {
       setUsers(data);
@@ -43,7 +53,7 @@ export default function AdminUsersPage() {
       const { data, error } = await supabaseBrowserClient
         .from("profiles")
         .select("id, email, display_name, student_id, student_id_verified, role, created_at")
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false }).returns<UserRow[]>();
 
       if (isMounted) {
         if (!error && data) {
@@ -77,7 +87,7 @@ export default function AdminUsersPage() {
     }
   };
 
-  const handleVerifyStudentId = async (userId: string, studentId: string) => {
+  const handleVerifyStudentId = async (userId: string, studentId: string | null) => {
     if (!studentId) {
       alert("Người dùng chưa cập nhật MSSV.");
       return;
