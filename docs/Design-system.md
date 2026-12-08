@@ -1,9 +1,9 @@
 # UTH Connect — Design System
 
-> **Phiên bản:** v0.3.1 · **Trạng thái:** đã áp dụng vào code (`core/designsystem/theme/`) — còn mục component nâng cao (skeleton, bottom sheet) chờ module
-> **Phạm vi:** token màu, chữ, khoảng cách, bo góc, component, dark mode, khả năng truy cập.
+> **Phiên bản:** v1.0.0 · **Trạng thái:** đã chốt hệ màu UTH Teal (`#15BEC3` / `#086F73`) và quy chuẩn đơn giản hóa layout Material 3 — chuẩn bị áp dụng đồng bộ vào `core/designsystem/theme/` và các màn hình
+> **Phạm vi:** token màu, chữ, khoảng cách, bo góc, component, dark mode, đơn giản hóa layout, khả năng truy cập.
 > **Không chứa:** quy ước viết code (xem `docs/CODING_STANDARDS.md`), mô tả nghiệp vụ (xem `docs/Design.md`).
-> **Nguồn:** chuyển thể từ spec *CampusHub Design System* + nhận diện thương hiệu UTH (Navy `#003366`, Gold `#F5A623`, Trắng `#FFFFFF`).
+> **Nguồn:** chuyển thể từ spec *CampusHub Design System* + nhận diện mới UTH Connect (**UTH Teal `#15BEC3`**, Deep Teal `#086F73`, Trắng `#FFFFFF`).
 
 ---
 
@@ -14,7 +14,7 @@
 | **Tên sản phẩm** | `UTH Connect` — khớp `rootProject.name`, `applicationId = com.giathinh.uthconnect` và `res/values/strings.xml` |
 | UTH Campus / CampusHub | tên cũ trong bản thảo, **không dùng trong code, tài liệu, UI** |
 | Theme composable | `UTHConnectTheme(...)` trong `core/designsystem/theme/Theme.kt` |
-| Prefix token tùy biến | `Uth*` — `UthNavy`, `UthGold`, `UthDimens.Spacing.Lg`, `UthTheme.extendedColors` |
+| Prefix token tùy biến | `Uth*` — `UthTealBrand`, `UthTealDeep`, `UthDimens.Spacing.Lg`, `UthTheme.extendedColors` *(các symbol cũ như `UthNavy` trong `Color.kt` sẽ được chuyển đổi hoặc alias sạch trong bước đồng bộ code; caller tuyệt đối không hardcode hex)* |
 | Package màu/chữ/khoảng cách | `core/designsystem/theme/` (Color.kt · Type.kt · Dimens.kt · Theme.kt) |
 | Component dùng chung | `core/designsystem/component/` (UthCard · UthPrimaryButton · UthStatusBadge · UthEmptyState) |
 
@@ -28,43 +28,46 @@
 
 | Token (tên trong `Color.kt`) | Hex | Vai trò |
 |---|---|---|
-| `UthNavy` → `colorScheme.primary` | `#003366` | Nút chính, tab đang chọn, top bar, khung QR active |
-| `White` → `onPrimary` | `#FFFFFF` | Chữ trên Navy — **12.6:1** |
-| `PrimaryContainer` | `#E6EDF5` | Nền item đang chọn, indicator của bottom bar |
-| `OnPrimaryContainer` | `#0A2A4A` | Chữ trên `PrimaryContainer` — **12.4:1** |
-| `UthGold` → `colorScheme.secondary` | `#F5A623` | FAB, badge MVP, điểm nhấn — **chỉ làm nền** |
-| `UthNavy` → `onSecondary` | `#003366` | Chữ Navy trên Gold — **6.2:1**. Cấm chữ trắng trên Gold |
-| `UthGoldContainer` → `secondaryContainer` | `#FFF3DC` | Nền badge nhẹ |
-| `UthGoldText` → `onSecondaryContainer` | `#7A4E00` | Chữ ánh vàng — **6.6:1** trên container |
-| `Background` | `#FAFAF9` | Nền màn hình, tông ấm chống mỏi mắt |
+| `UthTealBrand` → `UthTheme.extendedColors.brandVibrant` | `#15BEC3` | Nút nổi Quét QR ở thanh đáy, nút CTA trong Hero Card, ngày đang chọn trên Lịch, sọc nhấn timeline, viền khung QR — **chỉ đi với chữ/icon tối `#062426`** (**7.13:1 AAA**). **Cấm** chữ trắng trên `#15BEC3` |
+| `UthBrandInk` | `#062426` | Chữ/icon tối trên nền `#15BEC3` (**7.13:1 AAA**) |
+| `UthTealDeep` → `colorScheme.primary` | `#086F73` | Nút chính nền đậm chữ trắng, tab đang chọn, liên kết, viền focus Input — `White` trên `#086F73` đạt **5.95:1 (AA)** |
+| `White` → `onPrimary` | `#FFFFFF` | Chữ trên `colorScheme.primary` (`#086F73`) — **5.95:1 (AA)** |
+| `PrimaryContainer` | `#E0F7F8` | Nền item đang chọn, pill vai trò RBAC, ô icon Tiện ích, indicator của bottom bar |
+| `OnPrimaryContainer` | `#064E51` | Chữ/icon trên `PrimaryContainer` — **8.50:1 (AAA)** |
+| `UthGold` → `colorScheme.secondary` | `#F59E0B` | Điểm nhấn phụ (huy hiệu MVP / thông báo nhắc nhẹ), dùng tiết chế — chữ đi kèm dùng `#062426`, cấm chữ trắng trên `#F59E0B` |
+| `UthGoldContainer` → `secondaryContainer` | `#FEF3C7` | Nền badge nhấn nhạt |
+| `UthGoldText` → `onSecondaryContainer` | `#92400E` | Chữ amber đậm trên container — **6.37:1 (AA)** |
+| `Background` | `#F7FAFA` | Nền màn hình Cool Mist nhẹ, đồng tông Teal, chống mỏi mắt |
 | `Surface` | `#FFFFFF` | Card, BottomSheet, Dialog, Bottom bar |
-| `SurfaceSubtle` | `#F0F3F6` | List item xen kẽ, vùng inactive, skeleton |
-| `Outline` | `#768696` | Viền Card/TextField, ≥3.7:1 trên Surface |
-| `TextPrimary` | `#14213D` | Tiêu đề, nội dung quan trọng — **16.0:1** |
-| `TextSecondary` | `#5A6B7C` | Mô tả, timestamp — **5.5:1** |
-| `TextTertiary` | `#8C99A6` | **Chỉ** chữ disabled / trang trí — 2.9:1 |
+| `SurfaceSubtle` | `#EDF4F5` | List item xen kẽ, ô nhập Auth, vùng inactive, skeleton |
+| `Outline` | `#5F767B` | Viền control tương tác (TextField, Chip, Checkbox), **4.81:1** trên Surface |
+| `OutlineVariant` | `#DCE8EA` | Viền Card mảnh (hairline) và divider phân tách nhẹ |
+| `TextPrimary` | `#0F172A` | Tiêu đề, nội dung quan trọng — **17.85:1** trên Surface / **17.01:1** trên Background (AAA) |
+| `TextSecondary` | `#475569` | Mô tả, subtitle — **7.58:1** trên Surface / **7.22:1** trên Background (AAA) |
+| `TextTertiary` | `#64748B` | Timestamp, caption phụ, trạng thái disabled — **4.76:1** trên Surface |
 | `Success` / `SuccessContainer` / `SuccessOnContainer` | `#10B981` / `#ECFDF5` / `#047857` | Check-in hợp lệ, đã trả đồ, đã nộp bài |
-| `Warning` / `WarningContainer` / `WarningOnContainer` | `#F59E0B` / `#FFFBEB` / `#92400E` | Deadline còn trên 48 giờ đến hết 7 ngày; cảnh báo ngoài khung giờ quét |
+| `Warning` / `WarningContainer` / `WarningOnContainer` | `#F59E0B` / `#FFFBEB` / `#92400E` | Deadline còn ≤ 7 ngày; cảnh báo ngoài khung giờ quét |
 | `Danger` / `ErrorContainer` / `ErrorOnContainer` | `#EF4444` / `#FEF2F2` / `#B91C1C` | Màu `Danger` chỉ cho icon/nền/viền; chữ lỗi dùng `ErrorOnContainer` |
-| `Info` / `InfoContainer` / `InfoOnContainer` | `#0EA5E9` / `#F0F9FF` / `#075985` | Gợi ý, hướng dẫn lần đầu |
+| `Info` / `InfoContainer` / `InfoOnContainer` | `#086F73` / `#E0F7F8` / `#064E51` | Gợi ý, thẻ học vụ, hướng dẫn lần đầu |
 
-> Trung tính chuyển từ tông kẽm (`#F4F4F5`/`#E4E4E7`/`#18181B`) sang tông **xanh lạnh** để ăn khớp Navy. Đây là thay đổi duy nhất so với spec *CampusHub* về nền/viền.
+> Trung tính dùng tông **Cool Mist** (`#F7FAFA` / `#EDF4F5` / `#DCE8EA`) để đồng bộ tự nhiên với `#15BEC3` Teal mà vẫn giữ nền Card trắng `#FFFFFF` sắc nét.
 
 ### 1.2. Dark
 
 | Token | Hex | | Token | Hex |
 |---|---|---|---|---|
-| `Background` | `#0B1622` | | `Primary` (Navy sáng hoá) | `#7FB2E5` |
-| `Surface` | `#13202E` | | `OnPrimary` | `#062038` |
-| `SurfaceSubtle` | `#1C2C3D` | | `PrimaryContainer` | `#143252` |
-| `Outline` | `#65788E` | ≥3.6:1 trên Surface | `OnPrimaryContainer` | `#BBD8F5` |
-| `TextPrimary` | `#EAF1F8` | | `Secondary` (Gold sáng hoá) | `#F5B740` |
-| `TextSecondary` | `#A9B7C6` | | `OnSecondary` | `#0B1622` |
-| `TextTertiary` | `#6B7A8A` | | `SecondaryContainer` / text | `#3A2C10` / `#FCD98A` |
+| `Background` | `#0B1618` | | `Primary` (Teal sáng hoá) | `#4DD8DC` |
+| `Surface` | `#122225` | | `OnPrimary` | `#042F2E` |
+| `SurfaceSubtle` | `#1A2F33` | | `PrimaryContainer` | `#0D383B` |
+| `Outline` | `#6E8D93` | **4.60:1** trên Surface | `OnPrimaryContainer` | `#B2F0F2` |
+| `OutlineVariant` | `#264147` | | `UthTealBrand` (QR FAB / nhấn) | `#15BEC3` |
+| `TextPrimary` | `#F1F8F9` | **17.10:1** trên Bg | `Secondary` (Amber sáng hoá) | `#FBBF24` |
+| `TextSecondary` | `#9BB4B8` | **7.50:1** trên Surface | `OnSecondary` | `#0B1618` |
+| `TextTertiary` | `#739096` | | `SecondaryContainer` / text | `#451A03` / `#FDE68A` |
 | `Success` / container / text | `#34D399` / `#0E241C` / `#6EE7B7` | | `Warning` / container / text | `#FBBF24` / `#2A2110` / `#FCD34D` |
-| `Error` / container / text | `#F87171` / `#2A1414` / `#FCA5A5` | | `Info` / container / text | `#38BDF8` / `#0D2436` / `#7DD3FC` |
+| `Error` / container / text | `#F87171` / `#2A1414` / `#FCA5A5` | | `Info` / container / text | `#4DD8DC` / `#0D383B` / `#B2F0F2` |
 
-`#003366` **không** dùng làm `primary` trong dark (quá tối trên nền tối) → dark tự động chuyển sang `#7FB2E5`.
+`#086F73` **không** dùng làm `primary` trong dark (tương phản thấp trên nền tối) → dark tự động chuyển sang `#4DD8DC` (**10.66:1 AAA** trên `#0B1618`), còn `#15BEC3` tỏa sáng làm màu nhấn thương hiệu (**8.04:1 AAA** trên `#0B1618`).
 
 ### 1.3. Ngữ nghĩa theo module (không đổi màu thương hiệu)
 
@@ -80,44 +83,41 @@ Module **không** có màu riêng cho nút/bảng. Chỉ badge phân loại đư
 
 ### 1.4. Tương phản đã đo (WCAG 2.2)
 
-Tất cả tỷ số dưới đây tính theo công thức WCAG trên nền trắng (trừ cặp ghi rõ nền khác). Light đo trước, dark đo sau.
+Tất cả tỷ số dưới đây tính theo công thức WCAG trên nền thực tế (light đo trước, dark đo sau).
 
 | Cặp | Ratio | Kết luận |
 |---|---|---|
-| `OnPrimary` trắng trên `UthNavy` (chữ nút chính) | **12.6:1** | Đạt AAA |
-| `UthNavy` trên `UthGold` (chữ trên FAB/badge vàng) | **6.2:1** | Đạt AA — **đây là cách duy nhất được dùng Gold** |
-| Trắng trên `UthGold` | **2.0:1** | ❌ cấm tuyệt đối |
-| `UthGoldText` #7A4E00 trên `UthGoldContainer` #FFF3DC | **6.6:1** | Đạt AA (badge MVP) |
-| `UthGold` làm **chữ** trên trắng | **2.0:1** | ❌ → dùng `UthGoldText` |
-| `TextPrimary` #14213D trên `Surface` | **16.0:1** | Đạt AAA |
-| `TextSecondary` #5A6B7C trên `Surface` | **5.5:1** | Đạt AA (body) |
-| `Outline` light #768696 trên `Surface` #FFFFFF | **3.7:1** | Đạt non-text contrast cho biên component |
-| Dark: `Outline` #65788E trên `Surface` #13202E | **3.6:1** | Đạt non-text contrast cho biên component |
-| `TextTertiary` #8C99A6 trên `Surface` | **2.9:1** | ❌ **không đạt** → chỉ text disabled hoặc số trang trí ≥ 24.sp |
-| `Success` #10B981 làm **chữ** trên trắng | **2.5:1** | ❌ → `SuccessOnContainer` #047857 (5.5:1 trên trắng, **5.2:1** trên container) |
-| `Warning` #F59E0B làm **chữ** trên trắng | **2.2:1** | ❌ → `WarningOnContainer` #92400E (**6.8:1** trên container) |
-| `Danger` #EF4444 làm **chữ** trên trắng | **3.8:1** | ❌ body → `ErrorOnContainer` #B91C1C (**5.9:1** trên container); `colorScheme.error` light cũng dùng màu này cho trạng thái lỗi Material 3 |
-| Dark: `TextPrimary` #EAF1F8 trên #0B1622 | **16.0:1** | Đạt AAA |
-| Dark: `Primary` #7FB2E5 trên #0B1622 | **8.1:1** | Đạt AAA |
-| Dark: `OnPrimary` #062038 trên #7FB2E5 | **7.4:1** | Đạt AAA |
-| Dark: `OnSecondary` #0B1622 trên #F5B740 | **10.0:1** | Đạt AAA |
-| `UthNavy` làm viền/icon (không phải chữ) | ≥ 3:1 | Đạt UI component |
-| Header gradient tab Thời khóa biểu (mục 4.14) light: `White` trên `headerGradientStart` `UthNavy` | **12.6:1** | Đạt AAA ở đầu đậm nhất của dải |
-| Header gradient light: `White` trên `headerGradientEnd` `UthNavyLight` | **8.5:1** | Đạt AAA ở đầu nhạt nhất của dải |
-| Header gradient light: chữ phụ `White` alpha `Opacity.HeaderMetadata` (0.78) trên `UthNavyLight` | **5.9:1** | Đạt AA — cặp xấu nhất của dải, vẫn trên ngưỡng 4.5 |
-| Header gradient dark: `UthOnNavyContainerDark` #BBD8F5 trên `headerGradientStart` #143252 | **8.9:1** | Đạt AAA |
-| Header gradient dark: `UthOnNavyContainerDark` trên `headerGradientEnd` #062038 | **11.2:1** | Đạt AAA |
-| Header gradient dark: chữ phụ alpha 0.78 trên #143252 | **6.0:1** | Đạt AA |
-| CTA chữ `UthNavy` (`onSecondary`) trên `UthGold` | **6.2:1** | Đạt AA — lặp lại quy tắc "cấm chữ trắng trên Gold" |
+| `OnPrimary` trắng `#FFFFFF` trên `UthTealDeep` `#086F73` (nút chính) | **5.95:1** | Đạt AA (body & CTA) |
+| `UthBrandInk` `#062426` trên `UthTealBrand` `#15BEC3` (FAB QR, nút Hero, ngày chọn) | **7.13:1** | Đạt AAA — **đây là cách dùng chuẩn cho nền `#15BEC3`** |
+| Trắng `#FFFFFF` trên `#15BEC3` | **2.29:1** | ❌ **Cấm tuyệt đối** (fail WCAG AA) |
+| `#15BEC3` làm **chữ nhỏ** trên trắng | **2.29:1** | ❌ **Cấm** → dùng `#086F73` (**5.95:1**) |
+| `OnPrimaryContainer` `#064E51` trên `PrimaryContainer` `#E0F7F8` | **8.50:1** | Đạt AAA |
+| `UthGoldText` `#92400E` trên `UthGoldContainer` `#FEF3C7` | **6.37:1** | Đạt AA (badge MVP/nhắc nhẹ) |
+| `TextPrimary` `#0F172A` trên `Surface` `#FFFFFF` / `Background` `#F7FAFA` | **17.85:1** / **17.01:1** | Đạt AAA |
+| `TextSecondary` `#475569` trên `Surface` `#FFFFFF` / `Background` `#F7FAFA` | **7.58:1** / **7.22:1** | Đạt AAA |
+| `TextTertiary` `#64748B` trên `Surface` `#FFFFFF` | **4.76:1** | Đạt AA (dùng cho timestamp, caption, disabled) |
+| `Outline` light `#5F767B` trên `Surface` `#FFFFFF` | **4.81:1** | Đạt non-text contrast ≥ 3:1 cho biên control |
+| Dark: `Outline` `#6E8D93` trên `Surface` `#122225` | **4.60:1** | Đạt non-text contrast ≥ 3:1 |
+| `Success` `#10B981` làm **chữ** trên trắng | **2.5:1** | ❌ → `SuccessOnContainer` `#047857` (5.2:1 trên container) |
+| `Warning` `#F59E0B` làm **chữ** trên trắng | **2.2:1** | ❌ → `WarningOnContainer` `#92400E` (6.8:1 trên container) |
+| `Danger` `#EF4444` làm **chữ** trên trắng | **3.8:1** | ❌ body → `ErrorOnContainer` `#B91C1C` (5.9:1 trên container) |
+| Dark: `TextPrimary` `#F1F8F9` trên `#0B1618` | **17.10:1** | Đạt AAA |
+| Dark: `TextSecondary` `#9BB4B8` trên `Surface` `#122225` | **7.50:1** | Đạt AAA |
+| Dark: `UthTealBrand` `#15BEC3` trên `#0B1618` | **8.04:1** | Đạt AAA |
+| Dark: `Primary` `#4DD8DC` trên `#0B1618` | **10.66:1** | Đạt AAA |
+| Dark: `OnPrimary` `#042F2E` trên `#4DD8DC` | **8.39:1** | Đạt AAA |
+| Dark: `OnPrimaryContainer` `#B2F0F2` trên `#0D383B` | **10.11:1** | Đạt AAA |
+| Hero / Header gradient light: `White` trên `#086F73` → `#0C7D82` | **5.95:1** → **4.92:1** | Đạt AA toàn dải gradient |
+| Hero / Header gradient dark: `#B2F0F2` trên `#0D383B` → `#0E4E52` | **10.11:1** → **7.46:1** | Đạt AAA toàn dải gradient |
 
-> **Vì sao header dùng token riêng chứ không `Brush.verticalGradient(listOf(primary, tertiary, primary))`:** ở dark scheme `primary` là xanh **sáng** `#7FB2E5`. Lấy hai màu scheme làm nền rồi đặt chữ `onSurface` tối lên sẽ ra **2.0:1** (fail). `headerGradientStart/End/headerOnGradient` là bộ ba khoá chặt trong `UthExtendedColors`, đổi một màu là phải đo lại cả ba.
+> **Vì sao header/hero gradient dùng token riêng chứ không `Brush.verticalGradient(listOf(primary, tertiary, primary))`:** ở dark scheme `primary` là xanh sáng `#4DD8DC`. Lấy hai màu scheme làm nền rồi đặt chữ sáng lên sẽ tụt tương phản. `headerGradientStart/End/headerOnGradient` là bộ ba khoá chặt trong `UthExtendedColors`, đổi một màu là phải đo lại cả ba.
 
-> **Kết luận quan trọng:** `Success`/`Warning`/`Error`/`Gold` **chỉ là màu nền, icon, viền**. Chữ bắt buộc dùng biến `*OnContainer`. Trạng thái không được truyền tải chỉ bằng màu — phải kèm icon + chữ (colour-not-only-meaning).
-> `OutlineVariant` dành cho divider và trang trí; dùng `Outline` khi đường viền là tín hiệu cần để nhận diện ranh giới component.
+> **Kết luận quan trọng:** `Success`/`Warning`/`Error` **chỉ là màu nền, icon, viền**; `#15BEC3` **chỉ dùng với chữ/icon tối `#062426`**. Chữ trạng thái bắt buộc dùng biến `*OnContainer`. Trạng thái không được truyền tải chỉ bằng màu — phải kèm icon + chữ (colour-not-only-meaning).
+> `OutlineVariant` (`#DCE8EA`) dành cho hairline card border và divider; dùng `Outline` (`#5F767B`) khi đường viền là tín hiệu cần để nhận diện ranh giới control nhập liệu.
 
 ### 1.5. Dynamic color: mặc định tắt (đã áp dụng)
 
-Với `minSdk = 31` (Android 12+), Material You sẽ **ghi đè toàn bộ** Navy/Gold bằng bảng màu do hình nền của thiết bị sinh ra, trên mọi thiết bị được hỗ trợ → design system này vô nghĩa nếu để bật.
+Với `minSdk = 31` (Android 12+), Material You sẽ **ghi đè toàn bộ** bộ màu UTH Teal (`#15BEC3` / `#086F73`) bằng bảng màu do hình nền của thiết bị sinh ra, trên mọi thiết bị được hỗ trợ → design system này vô nghĩa nếu để bật.
 
 `core/designsystem/theme/Theme.kt` hiện tại:
 
@@ -193,7 +193,7 @@ Font: **Roboto** (khai sẵn của Material 3, không cần nhúng) — tương 
 | Khu vực | Chuẩn |
 |---|---|
 | Top app bar | 64.dp cao, `titleLarge`, lùi `Xl` hai bên |
-| Bottom navigation | Dùng kích thước và insets mặc định của Material 3; nền `Surface`, **label luôn hiện** (hỗ trợ TalkBack); tab đang chọn: icon+chữ `primary` (Navy), indicator `PrimaryContainer`. Khi font scale từ `UthDimens.Layout.LargeTextScale`, giữ mỗi mục tối thiểu `UthDimens.Layout.LargeTextNavigationItemWidth` và cho thanh cuộn ngang để nhãn không bị ép hẹp. |
+| Bottom navigation | **Khung 5 vị trí (`UthDestination` — Frosted Glass Dock)**: 4 tab (`Trang chủ`, `Lịch`, `Tiện ích`, `Cá nhân`) kèm nút nổi giữa **Quét QR** (`#15BEC3` squircle + icon `#062426`). Tab đang chọn: icon+chữ `onPrimaryContainer` (`#064E51`), indicator `PrimaryContainer` (`#E0F7F8`), **label luôn hiện** (hỗ trợ TalkBack). Khi font scale từ `UthDimens.Layout.LargeTextScale`, chuyển sang `LargeTextBottomBar` cuộn ngang giữ mỗi mục tối thiểu `UthDimens.Layout.LargeTextNavigationItemWidth` để nhãn không bị ép hẹp. |
 | FAB | Dùng `FloatingActionButton` Material 3 với kích thước mặc định; đặt trong `Scaffold` để giữ insets và khoảng cách hệ thống. |
 | Loading indicator | `UthDimens.Size.Progress` 40.dp đường kính, nét `ProgressStroke` 3.dp, màu `primary`; đặt cạnh chữ `bodyMedium` màu `textSecondary`, cách `Md`. **Không** dùng overlay chặn tương tác khi tải danh sách |
 | Touch target | **≥ 48×48.dp** cho mọi phần tử bấm được (icon trong card cũng vậy) |
@@ -206,10 +206,10 @@ Font: **Roboto** (khai sẵn của Material 3, không cần nhúng) — tương 
 ## 4. Components
 
 ### 4.1. Primary Button
-- Cao 48.dp (`Size.ButtonHeight`), nền `primary` = **Navy `#003366`**, chữ `onPrimary` trắng `labelLarge` (12.6:1), bo góc `Md`, padding ngang `Lg`. Text trên nút viết hoa bằng `text.uppercase()` — không nhập hoa sẵn trong `strings.xml`.
+- Cao 48.dp (`Size.ButtonHeight`), nền `primary` = **Deep Teal `#086F73`** (Dark `#4DD8DC`), chữ `onPrimary` trắng `labelLarge` (5.95:1 AA; Dark `#042F2E` 8.39:1 AAA), bo góc `Md`, padding ngang `Lg`. Text trên nút viết hoa bằng `text.uppercase()` — không nhập hoa sẵn trong `strings.xml`.
 - Trạng thái: pressed → state layer M3 8 % (không giảm opacity chữ); disabled → nền `surfaceVariant` + chữ `TextTertiary`; loading → spinner `onPrimary`, giữ nguyên chiều rộng, chặn chạm.
 - **Một** primary button mỗi màn hình. Hành động phụ dùng Text button / Outlined.
-- Nút vàng (chỉ dùng cho FAB): nền `secondary` Gold + chữ/icon `onSecondary` Navy. **Không** tạo Button vàng toàn màn hình — dễ nhầm với nút chính và tương phản chữ trắng không đạt.
+- Nút thương hiệu nổi (`UthTealBrand` `#15BEC3`, dùng cho FAB Quét QR hoặc CTA trên nền Hero Card đậm): bắt buộc dùng chữ/icon tối `#062426` (**7.13:1 AAA**). **Không** đặt chữ trắng trên `#15BEC3` (chỉ 2.29:1).
 
 ### 4.2. Card (sự kiện, phòng trọ, sách, lost & found)
 - Nền `Surface`, padding `Lg`, bo góc `Lg`, viền 1.dp `Outline` (không dùng elevation mạnh để phân cấp).
@@ -224,10 +224,10 @@ Font: **Roboto** (khai sẵn của Material 3, không cần nhúng) — tương 
 - Badge không được chứa quá 3 từ.
 
 ### 4.4. Filter Chip
-- Cao 32.dp, bo góc `Sm`, không chọn: viền `Outline` + chữ `TextSecondary`; đang chọn: nền `PrimaryContainer` + chữ `primary` (Navy) + icon `✓` (icon bắt buộc, để không chỉ dựa vào màu).
+- Cao 32.dp (hitbox chạm ≥ 48.dp), bo góc `Sm`, không chọn: viền `Outline` + chữ `TextSecondary`; đang chọn: nền `PrimaryContainer` (`#E0F7F8`) + chữ `onPrimaryContainer` (`#064E51`) + icon `✓` (hoặc pill `primary`/`onPrimary` cho bộ lọc nhanh, luôn đi kèm dấu hiệu nhận diện ngoài màu).
 
 ### 4.5. TextField
-- Cao 56.dp, bo góc `Md`, nền `Surface`, viền 1.dp `Outline`; focus: viền 2.dp `primary` (Navy) + label `bodySmall` màu `primary`; lỗi: viền `Error` + `ErrorOnContainer` helper **có icon**.
+- Cao 56.dp, bo góc `Md`, nền `Surface`, viền 1.dp `Outline`; focus: viền 2.dp `primary` (`#086F73` / `#4DD8DC`) + label `bodySmall` màu `primary`; lỗi: viền `Error` + `ErrorOnContainer` helper **có icon**.
 - Số điện thoại/giá: `keyboardType` đúng loại, không dùng validate chỉ bằng màu.
 
 ### 4.6. Ticket QR (màn `TicketQr`)
@@ -237,7 +237,7 @@ Font: **Roboto** (khai sẵn của Material 3, không cần nhúng) — tương 
 - Mã 6 số dự phòng: `TitleLarge` Monospace, chữ "Mã dự phòng (khi không quét được)".
 
 ### 4.7. Attendance Scanner (màn `AttendanceScanner`)
-- Vùng camera toàn chiều rộng, overlay khung quét `primary` (Navy) 3.dp, bo góc `Lg`, 4 góc đậm.
+- Vùng camera toàn chiều rộng, overlay khung quét `UthTealBrand` (`#15BEC3`) hoặc `primary` 3.dp, bo góc `Lg`, 4 góc đậm.
 - Kết quả hiện trong panel 88.dp dưới khung:
   - Hợp lệ → `SuccessContainer` + icon ✓ + `SuccessOnContainer`: "Đã điểm danh · Họ tên · MSSV · 07:04"
   - Quét trùng → `WarningContainer` + icon ! + `WarningOnContainer`: "Đã điểm danh lúc 07:01"
@@ -283,16 +283,16 @@ Màn hình đăng nhập áp dụng triết lý Modern Minimalist ("Hello Again"
 
 #### B. Trường nhập liệu (Auth TextFields)
 - **Bo góc**: `UthDimens.Radius.Lg` = **16.dp** (`UthDimens.Radius.LgShape`), mang lại cảm giác bo tròn thân thiện hơn so với 8.dp (`Md`) của form thông thường.
-- **Nền input**: `UthTheme.extendedColors.surfaceSubtle` (sáng: `#F0F3F6`, tối: `#1C2C3D`).
+- **Nền input**: `UthTheme.extendedColors.surfaceSubtle` (sáng: `#EDF4F5`, tối: `#1A2F33`).
 - **Viền bình thường (unfocused)**: `MaterialTheme.colorScheme.outlineVariant` kết hợp alpha `UthDimens.Opacity.AuthInputUnfocusedBorder` (0.40f). Độ dày viền: `UthDimens.Size.Stroke` (1.dp).
-- **Viền đang nhập (focused)**: `MaterialTheme.colorScheme.primary` (Navy `#003366` / `#7FB2E5`).
+- **Viền đang nhập (focused)**: `MaterialTheme.colorScheme.primary` (`#086F73` / `#4DD8DC`).
 - **Chiều cao tối thiểu**: 56.dp (chuẩn Material 3).
 - **Icon đại diện**: `UthDimens.Size.Icon` (24.dp), màu `textSecondary`.
 
-#### C. Chữ & Tương phản (WCAG AAA)
-- **Tiêu đề "Chào bạn trở lại! / Hello Again!"**: `MaterialTheme.typography.headlineLarge` (32sp / 40sp / 600) màu `onBackground` — đạt **16.0:1 (AAA)**.
-- **Phụ đề**: `MaterialTheme.typography.bodyMedium` (14sp / 20sp / 400) màu `textSecondary` — đạt **5.5:1 (AA)**.
-- **Nút đăng nhập chính**: `UthPrimaryButton` cao 48dp (`Size.ButtonHeight`), nền Navy, chữ trắng in hoa `labelLarge` (14sp / 20sp / 500) — đạt **12.6:1 (AAA)**.
+#### C. Chữ & Tương phản (WCAG AA/AAA)
+- **Tiêu đề "Chào bạn trở lại! / Hello Again!"**: `MaterialTheme.typography.headlineLarge` (32sp / 40sp / 600) màu `onBackground` — đạt **17.01:1 (AAA)**.
+- **Phụ đề**: `MaterialTheme.typography.bodyMedium` (14sp / 20sp / 400) màu `textSecondary` — đạt **7.22:1 (AAA)**.
+- **Nút đăng nhập chính**: `UthPrimaryButton` cao 48dp (`Size.ButtonHeight`), nền `primary` (`#086F73`), chữ trắng in hoa `labelLarge` (14sp / 20sp / 500) — đạt **5.95:1 (AA)**.
 - **Nút Google SSO**: `OutlinedButton` nền `surfaceSubtle`, viền `outlineVariant` alpha 0.45f, chữ `labelLarge` màu `onSurface`, icon Google kích thước `UthDimens.Size.IconInline` (18.dp).
 - **Footer Bảo mật**: Icon ổ khóa `UthDimens.Size.SecurityIconSize` (16.dp) + text `labelSmall` màu `textTertiary`, toàn bộ footer có độ mờ nhẹ `alpha = UthDimens.Opacity.AuthFooter` (0.45f).
 
@@ -332,13 +332,22 @@ Dùng cho **Ngôn ngữ** (2 lựa chọn) và **Giao diện Hệ thống/Sáng/
 
 ### 4.14. Tab Thời khóa biểu (`presentation/schedule/ScheduleScreen.kt`)
 
-Màn này từng là chỗ duy nhất trong `app/src/main` còn hex tự do (`F8FAFD`/`111827`/`6B7280`/`10B981` — bảng Tailwind, không thuộc nhận diện UTH). Sau 05/11 nó chạy hoàn toàn bằng token; đây là các quyết định cần giữ khi nối dữ liệu thật:
+Màn này từng chứa hex tự do, nay chạy hoàn toàn bằng token; đây là các quyết định cần giữ khi nối dữ liệu thật:
 
-- **Header**: `Brush.verticalGradient(listOf(ext.headerGradientStart, ext.headerGradientEnd))`, chữ `ext.headerOnGradient`; lớp phủ trên header lấy `headerOnGradient.copy(alpha = UthDimens.Opacity.Header*)` — cùng khuôn với `HomeScreen`. Không hardcode hex dải màu.
-- **Badge trạng thái**: mọi pill "Đã điểm danh / Sắp tới / Quá hạn" là `UthStatusBadge(tone = Success | Info | Warning)`, không tự vẽ `Surface` nền xanh/vàng — badge đã kèm icon nên trạng thái không chỉ bằng màu.
-- **Việc nhỏ mang token**: sọc accent trái card = `Size.AccentStripe` (6.dp), chấm chỉ ngày có lịch = `Size.IndicatorDot` (8.dp) và **luôn đi kèm chữ** trong `contentDescription`; bo góc dùng `MaterialTheme.shapes.*` (pill = `shapes.full`), viền = `Size.Stroke`, elevation = `Elevation.Card`.
+- **Header**: ưu tiên Top Bar nhẹ cùng nền `Background` (`#F7FAFA` / `#0B1618`) kèm chip tháng `PrimaryContainer`; chỉ dùng `Brush.verticalGradient(listOf(ext.headerGradientStart, ext.headerGradientEnd))` với chữ `ext.headerOnGradient` khi có khối Hero tóm tắt gọn. Không hardcode hex dải màu.
+- **Badge trạng thái**: mọi pill "Đã điểm danh / Sắp tới / Quá hạn" là `UthStatusBadge(tone = Success | Info | Warning)`, không tự vẽ `Surface` nền màu — badge đã kèm icon nên trạng thái không chỉ bằng màu.
+- **Việc nhỏ mang token**: sọc accent trái card = `Size.AccentStripe` (6.dp, màu `UthTealBrand` `#15BEC3`), ngày đang chọn trên dải 7 ngày dùng `#15BEC3` + chữ `#062426`, chấm chỉ ngày có lịch = `Size.IndicatorDot` (8.dp) và **luôn đi kèm chữ** trong `contentDescription`; bo góc dùng `MaterialTheme.shapes.*` (pill = `shapes.full`), viền = `Size.Stroke`, elevation = `Elevation.Card`.
 - **Typography**: không `.copy(fontSize = 10.sp/11.sp, letterSpacing = 0.5.sp)` — `labelSmall`/`labelMedium` đã mang letter-spacing của riêng nó.
 - Chuỗi hiển thị nằm trong `strings.xml` với prefix `schedule_` (cả vi lẫn en); bộ lọc nhóm sự kiện là `stringResource` chứ không so chuỗi tiếng Anh trong Screen.
+
+### 4.15. Quy chuẩn Đơn giản hóa Trang chủ (`presentation/home/HomeScreen.kt`)
+
+Loại bỏ bố cục cũ nặng nề (header xanh đặc tràn toàn phần + 5 khối cuộn dài: Header → Tiêu điểm → Sự kiện → Cộng đồng → Bảng tin). Trang chủ mới tuân theo cấu trúc **4 vùng thoáng mắt**:
+
+1. **Light Minimal Top Bar:** lời chào (`Chào <Tên>`) + 1 pill vai trò RBAC (`Sinh viên` / `Ban tổ chức` / `Giảng viên` / `Admin` dùng `primaryContainer` / `onPrimaryContainer`) + 1 nút Chuông thông báo (`≥ 48.dp`) có chấm chưa đọc `#15BEC3`. Không phủ header màu đậm tràn đỉnh màn hình.
+2. **Duy nhất 1 Priority Hero Card (`Sắp diễn ra hôm nay`):** gradient `headerGradientStart` (`#086F73`) → `headerGradientEnd` (`#0C7D82`) ở Light (`#0D383B` → `#0E4E52` ở Dark), hiển thị 1 việc ưu tiên nhất theo vai trò kèm 1 CTA chính (`#15BEC3` nền + `#062426` chữ/icon — VD: *Sinh viên*: `Xem vé QR`; *Ban tổ chức*: `Mở máy quét điểm danh`; *Giảng viên*: `Gửi thông báo lớp`; *Admin*: `Mở hàng đợi duyệt`).
+3. **Hàng 4 Quick Actions gọn:** 4 ô squircle (`Sự kiện`, `Tìm trọ`, `Chợ sách`, `Đồ thất lạc`) dùng nền `primaryContainer` + icon `onPrimaryContainer`, thay cho khối Cộng đồng xếp dọc dài trên Trang chủ; toàn bộ danh mục chi tiết 8 tiện ích nằm ở tab `Tiện ích`.
+4. **Bảng tin rút gọn:** dải chip lọc nhanh (`Tất cả`, `Học vụ`, `Đoàn - Hội`) + danh sách card tối giản trên nền `Surface` (`#FFFFFF`), viền mảnh `OutlineVariant` (`#DCE8EA`), tiêu đề tối đa 2 dòng, không lồng card trong card.
 
 ---
 
@@ -375,13 +384,14 @@ Màn này từng là chỗ duy nhất trong `app/src/main` còn hex tự do (`F8
 
 | Token | File | Trạng thái |
 |---|---|---|
-| Bảng màu light/dark | `core/designsystem/theme/Color.kt` | ✅ đã thay 6 màu template (`Purple80`/`PurpleGrey40`/…); thư mục `ui/theme/` cũ đã xoá |
+| Bảng màu light/dark | `core/designsystem/theme/Color.kt` | ⏳ chuẩn v1.0.0 (`#15BEC3` / `#086F73`) đã chốt trong spec — cần đồng bộ từ bản Cobalt `#0F5FC2` hiện tại |
 | `Typography` 11 role | `core/designsystem/theme/Type.kt` → `UthTypography` | ✅ Roboto, có `Typography.tabularFigures` cho MSSV/giờ/số liệu |
 | Spacing / radius / kích thước / motion / opacity / tỷ lệ | `core/designsystem/theme/Dimens.kt` → `UthDimens.Spacing·Radius·Size·Motion·Opacity·Layout` | ✅ các giá trị dùng trong Compose tập trung tại token; `UthShapes` được đưa vào `MaterialTheme.shapes` |
-| `lightColorScheme` / `darkColorScheme` | `core/designsystem/theme/Theme.kt` | ✅ `dynamicColor = false` mặc định |
-| Màu mở rộng (surfaceSubtle, textSecondary/Tertiary, 4 nhóm trạng thái, accent) | `Theme.kt` → `UthExtendedColors` + `LocalUthExtendedColors`, đọc qua `UthTheme.extendedColors` | ✅ một chỗ duy nhất, tự động đổi theo dark |
+| `lightColorScheme` / `darkColorScheme` | `core/designsystem/theme/Theme.kt` | ⏳ `dynamicColor = false` mặc định; cần đồng bộ token Teal v1.0.0 theo `Color.kt` |
+| Màu mở rộng (surfaceSubtle, textSecondary/Tertiary, 4 nhóm trạng thái, accent) | `Theme.kt` → `UthExtendedColors` + `LocalUthExtendedColors`, đọc qua `UthTheme.extendedColors` | ⏳ cần bổ sung `brandVibrant`/`brandInk` và cặp Teal v1.0.0 khi cập nhật code |
 | Component dùng chung | `core/designsystem/component/UthComponents.kt` (`UthCard`, `UthSectionHeader`, `UthPrimaryButton`, `UthEmptyState`) | ✅ |
 | Badge trạng thái | `core/designsystem/component/UthStatusBadge.kt` — `enum BadgeTone` | ✅ 6 tone theo mục 1.3 |
+| Đơn giản hóa Trang chủ (4 vùng thoáng) | `presentation/home/HomeScreen.kt` | ⏳ chuẩn mục 4.15 đã chốt trong spec — chờ refactor từ bố cục 5 khối cũ |
 | Skeleton + shimmer (mục 4.2) | `presentation/home/HomeScreen.kt` | ✅ Home loading, vô hiệu hoá shimmer khi duration scale = 0; chưa trích thành component chung vì hiện chỉ một nơi dùng |
 | Bản mẫu một màn hình đạt checklist mục 8 | `presentation/utilities/` — `UtilitiesScreen` stateless nhận `UiState`, `UtilitiesRoute` nối `UtilitiesViewModel` | ✅ 8 `@Preview` (4 trạng thái × light/dark) + 4 unit test; `:app:assembleDebug`/`testDebugUnitTest` xanh. Màn hình mới copy cấu trúc này, không tự bày lại |
 | Icon | `androidx.compose.material:material-icons-core:1.7.8` | ⚠ thư viện đã đóng băng (không cập nhật nữa); chỉ dùng cho khung nav + badge. Icon nghiệp vụ là **vector duotone gốc của Material Icons** (`materialiconstwotone`) copy vào `res/drawable/ic_*.xml`, gọi qua `painterResource` — không thêm dependency icon, không tự vẽ path |
@@ -441,11 +451,21 @@ Checklist dưới đây kiểm tra **kết quả thị giác**; cách viết cod
 
 ---
 
+### 9.3. Đã chốt ở v1.0.0 (2026-12-08 — Đổi sang UTH Teal `#15BEC3` & Đơn giản hóa layout)
+
+| Trước (`v0.3` / `Cobalt`) | Chuẩn mới (`v1.0.0`) | Lý do |
+|---|---|---|
+| Navy `#003366` (tài liệu) lệch Cobalt `#0F5FC2` (code) | **UTH Teal `#15BEC3`** (`UthTealBrand`) + **Deep Teal `#086F73`** (`Primary`) | Thống nhất một nguồn sự thật cho toàn đội; chữ trắng trên `#15BEC3` chỉ 2.29:1 nên tách `#086F73` cho nút chữ trắng (5.95:1 AA) và `#062426` trên `#15BEC3` (7.13:1 AAA) |
+| Trang chủ 5 tầng cuộn dài + header xanh đặc tràn đỉnh | **4 vùng thoáng mắt** (mục 4.15): Light Top Bar + 1 Hero Card + 4 Quick Actions + Bảng tin gọn | Giảm quá tải thị giác, đưa hành động ưu tiên theo 4 vai trò RBAC lên ngay màn hình đầu |
+| Thanh đáy 4 tab | **Khung 5 vị trí** (`Trang chủ`, `Lịch`, nút giữa `#15BEC3` `Quét QR`, `Tiện ích`, `Cá nhân`) | Khớp `UthDestination.kt` thực tế, giữ chuẩn 3–5 điểm đến ngang hàng của Google |
+
+---
+
 ## 10. Câu hỏi còn mở
 
 1. Chốt font **Roboto** (mặc định, không nhúng — đang dùng) hay **Inter** (nhúng `res/font`)? Ảnh hưởng tới metric line-height.
-2. Navy `#003366` + Gold `#F5A623` đã lấy đúng bộ nhận diện chính thức của Trường/Đoàn–Hội chưa? Nếu có bản chuẩn khác, **chỉ đổi hex trong `Color.kt`**, không đổi cấu trúc token.
-3. ~~`material-icons-core` đã đóng băng — chấp nhận cho khung app, hay thay hết bằng vector drawable ngay từ đầu?~~ **Đã chốt (2026-11-05):** giữ `material-icons-core` cho khung nav + badge (4 glyph `Home/DateRange/Build/Person`), mọi icon nghiệp vụ là vector duotone tải từ `google/material-design-icons` đặt trong `res/drawable` — 11 glyph `ic_*` của Tiện ích và Vé đang chạy theo đường này.
-4. Admin Dashboard (web) dùng lại token này qua CSS variables hay thiết kế riêng theo thư viện của nó?
-5. `#10B981`/`#F59E0B`/`#EF4444` là bảng Tailwind — có muốn đồng bộ sang Material 3 tonal palette (tone 40/80) để thống nhất với `ColorScheme` không?
-6. Tab Cá nhân đã đăng nhập thì bottom nav giữ 4 tab hay thêm tab "Quản lý" cho organizer? Trần của thanh nav đã chốt ở **4** (khuyến nghị 3–5 điểm đến ngang hàng của Google; app từng phình 6 tab và đã rút — `docs/Design.md` mục 8.1), nên organizer tiếp tục vào qua màn hình Quản lý trong tab Cá nhân. Mở lại chỉ khi có màn hình mà tần suất dùng ngang 4 tab hiện tại.
+2. ~~Navy `#003366` + Gold `#F5A623` đã lấy đúng bộ nhận diện chưa?~~ **Đã chốt (2026-12-08):** chuyển sang **UTH Teal `#15BEC3` + `#086F73`** theo v1.0.0; mọi chỉnh sửa hex chỉ làm trong `Color.kt`.
+3. ~~`material-icons-core` đã đóng băng...~~ **Đã chốt (2026-11-05):** giữ `material-icons-core` cho khung nav + badge, icon nghiệp vụ là vector duotone đặt trong `res/drawable`.
+4. Admin Dashboard (web) dùng lại tông `#F7FAFA` / `#FFFFFF` / `#15BEC3` / `#086F73` kết hợp Tonal Layering của `docs/web/ANTI_AI_DESIGN_SYSTEM.md`.
+5. `#10B981`/`#F59E0B`/`#EF4444` là bảng Tailwind — giữ đồng bộ cặp `*Container`/`*OnContainer` đạt WCAG AA ở bảng 1.4.
+6. ~~Tab Cá nhân đã đăng nhập thì bottom nav giữ 4 tab hay thêm tab?~~ **Đã chốt:** khung 5 vị trí (`Trang chủ`, `Lịch`, `Quét QR` ở giữa, `Tiện ích`, `Cá nhân`); organizer và admin đi qua hành động theo vai trò hoặc màn quản lý trong tab Cá nhân.

@@ -214,31 +214,21 @@ Các migration trong `supabase/migrations/` mô tả schema và là nguồn ki�
 
 ## 8. Bản đồ màn hình
 
-### 8.1. Khung 4 tab đã dựng (`presentation/navigation/`)
+### 8.1. Khung điều hướng 5 vị trí (`presentation/navigation/UthDestination.kt`)
 
 ```
-Trang chủ      → HomeDestination      → nội dung module Sự kiện (MVP)
-Thời khóa biểu → ScheduleDestination  → màn Thời khóa biểu thật (tiết học từ TimetableUseCase) + danh sách sự kiện sample
-Tiện ích       → UtilitiesDestination → lưới 2 khu vực + graph con: Học phí · Điểm RLL · Cơ sở · Cài đặt
-Cá nhân        → ProfileDestination   → đăng nhập/xác thực + vé + scanner điểm danh (Organizer)
+Trang chủ      → HomeDestination      → 4 vùng tối giản theo docs/Design-system.md mục 4.15 (Top Bar + 1 Hero + 4 Quick Actions + Bảng tin)
+Lịch           → ScheduleDestination  → lịch học + sự kiện + deadline theo dải 7 ngày
+Quét QR (giữa) → ScannerDestination   → nút squircle nổi #15BEC3 ở giữa thanh đáy, mở máy quét điểm danh
+Tiện ích       → UtilitiesDestination → lưới 2 cột 8 tiện ích (Sự kiện, Vé QR, Trọ, Sách, Đồ thất lạc, Sự cố, Cơ sở, Cài đặt)
+Cá nhân        → ProfileDestination   → hồ sơ xác thực + vé + khu vực quản lý theo vai trò (Organizer/Lecturer/Admin)
 ```
 
-Màn **Cài đặt** (thông báo, ngôn ngữ EN/VI, giao diện Hệ thống/Sáng/Tối) hiện nằm **dưới tab Tiện ích** (`UtilitiesDestination.Settings`), không phải tab Cá nhân như bản vẽ cũ của mục 8.2.
+Màn **Cài đặt** (thông báo, ngôn ngữ EN/VI, giao diện Hệ thống/Sáng/Tối) nằm **dưới tab Tiện ích** (`UtilitiesDestination.Settings`), không phải tab Cá nhân.
 
-Con số **4 là chuẩn, không phải tuỳ hứng**: tài liệu Android của Google xếp navigation bar cho
-"three to five destinations of equal importance"; app từng phình lên 6 tab (thêm Vé của tôi và
-Sự kiện) nên vượt khuyến nghị và ba tab cùng dùng một icon `DateRange`. Hai tab thừa đã rút về
-điểm vào bên trong màn hình chủ quản:
+Con số **5 vị trí (4 tab + 1 nút QR trung tâm)** giữ đúng chuẩn khuyến nghị của Google ("three to five destinations of equal importance") và tránh phình 6 tab như bản cũ. Các màn chi tiết (`events/EventsNavigation.kt`, `tickets/TicketsNavigation.kt`, `housing/...`) mở qua graph con của module, không cộng thêm entry vào `UthDestination`.
 
-| Dịch vụ | Trước | Bây giờ |
-|---|---|---|
-| Vé của tôi (`TicketsDestination`) | tab đáy thứ 5 | hàng điều hướng trong tab **Cá nhân** (`ProfileNavRow`, testTag `profile_open_tickets`) |
-| Sự kiện (`EventsDestination`) | tab đáy thứ 6, chỉ hiện với build Supabase | ô trong lưới **Tiện ích** (`StaticUtilityModuleRepository` bật `EVENTS`) |
-
-`UthDestination` chỉ còn 4 entry; graph của màn con khai báo trong package của feature
-(`events/EventsNavigation.kt`, `tickets/TicketsNavigation.kt`) — thêm màn không cộng tab.
-
-Route là **type-safe**: 4 destination là `@Serializable object` (không tham số), không còn chuỗi phẳng. NavHost đăng ký bằng `composable<T>`, chọn tab dùng `popUpTo(start) + saveState/restoreState + launchSingleTop` để mỗi tab giữ trạng thái riêng và không xếp chồng bản sao. Tab đang chọn suy ra bằng `NavDestination.hasRoute(T::class)` từ `currentBackStackEntry`, không so chuỗi và không nhân bản sang biến state riêng.
+Route là **type-safe**: 5 destination là `@Serializable object` (không tham số), không còn chuỗi phẳng. NavHost đăng ký bằng `composable<T>`, chọn tab dùng `popUpTo(start) + saveState/restoreState + launchSingleTop` để mỗi tab giữ trạng thái riêng và không xếp chồng bản sao. Tab đang chọn suy ra bằng `NavDestination.hasRoute(T::class)` từ `currentBackStackEntry`, không so chuỗi và không nhân bản sang biến state riêng.
 
 Trạng thái theo từng tab so với sườn MVVM mục 5.1.1 (đối chiếu code ngày 05/11/2026):
 

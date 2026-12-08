@@ -30,6 +30,13 @@ Khi được giao **thiết kế màn hình, sửa UI, kiểm tra UX, viết Com
 - Không thêm animation, gradient, ảnh hero, glass effect hoặc thẻ nổi chỉ để lấp khoảng trống.
 - Trước khi dựng UI, viết luồng **happy path + loading + empty + error + offline + permission denied + retry**; bổ sung các trường hợp thực tế của tính năng.
 
+### Nguyên tắc Đơn giản hóa Layout (Layout Simplification Gate)
+
+- **Giới hạn mật độ Trang chủ:** tối đa **4 vùng thị giác** trên màn tổng quan (`Light Minimal Top Bar` → `1 Priority Hero Card` → `Hàng 4 Quick Actions` → `Bảng tin rút gọn`). Không đặt header màu đậm tràn đỉnh màn hình chiếm quá 25 % viewport đầu tiên.
+- **Một việc ưu tiên trên màn đầu:** mỗi màn hình giữ tối đa 1 Hero Card và 1 Primary CTA rõ ràng ngay above-the-fold.
+- **Gom cụm Cộng đồng đúng chỗ:** không xếp chồng nhiều carousel/card cộng đồng (`Tìm trọ`, `Chợ sách`, `Đồ thất lạc`) trực tiếp lên luồng cuộn Trang chủ; dùng hàng 4 Quick Actions để mở nhanh và đặt danh mục đầy đủ tại tab `Tiện ích`.
+- **Phân tầng theo 4 vai trò RBAC:** hiển thị pill vai trò và CTA ưu tiên riêng cho `Student`, `Organizer`, `Lecturer`, `Admin` bằng progressive disclosure; giữ giao diện mặc định của sinh viên luôn nhẹ và thoáng.
+
 ### Gắn với UTH Connect
 
 - **Sự kiện:** card cho biết *tên, ngày giờ, địa điểm/cơ sở, trạng thái đăng ký* trước thông tin phụ. CTA chính phù hợp trạng thái: `Đăng ký` / `Xem vé` / `Đã kết thúc`.
@@ -45,10 +52,12 @@ Khi được giao **thiết kế màn hình, sửa UI, kiểm tra UX, viết Com
 
 | Vai trò | Dùng trong UTH Connect | Quy tắc |
 | --- | --- | --- |
-| Primary | Navy `#003366` (light) | CTA chính, điều hướng đang chọn, điểm nhấn nhận diện. |
-| Accent | Gold `#F5A623` (light) | FAB, badge nhấn; **chữ/icon Navy**, tuyệt đối tránh chữ trắng trên Gold. |
-| Background / Surface | `MaterialTheme.colorScheme.background/surface` | Tạo tầng nền có phân cấp; tránh nền trắng ngẫu nhiên trong dark mode. |
-| Nội dung / Viền | `onSurface`, `outline`, `UthTheme.extendedColors` | Màu theo **vai trò ngữ nghĩa**, không lấy màu trực tiếp từ `Color.kt` trong từng màn. |
+| Brand Vibrant (`UthTealBrand`) | `#15BEC3` | Nút Quét QR nổi ở thanh đáy, CTA trong Hero Card, ngày đang chọn trên Lịch, sọc accent timeline; **chỉ đi với chữ/icon tối `#062426` (7.13:1 AAA)** — cấm đặt chữ trắng trực tiếp trên `#15BEC3` (2.29:1). |
+| Primary | Deep Teal `#086F73` (Light) / `#4DD8DC` (Dark) | Nút chính nền đậm chữ trắng (**5.95:1 AA**), tab điều hướng đang chọn, liên kết, viền focus Input. Dark mode dùng `#4DD8DC` kèm chữ `#042F2E` (**8.39:1 AAA**). |
+| Primary Container | `#E0F7F8` / `#064E51` (Light) · `#0D383B` / `#B2F0F2` (Dark) | Pill vai trò RBAC, ô icon Tiện ích, indicator thanh đáy (**8.50:1 AAA** Light / **10.11:1 AAA** Dark). |
+| Secondary / Warm Accent | Amber `#F59E0B` (`#FEF3C7` / `#92400E`) | Huy hiệu MVP / nhắc deadline tiết chế (**6.37:1 AA** trên container); không dùng làm nút chính toàn màn. |
+| Background / Surface | `#F7FAFA` / `#FFFFFF` (Light) · `#0B1618` / `#122225` (Dark) | Tạo tầng nền Cool Mist thoáng mắt; card dùng nền `Surface` + viền mảnh `OutlineVariant` `#DCE8EA`. |
+| Nội dung / Viền | `onSurface`, `outline` (`#5F767B`), `UthTheme.extendedColors` | Màu theo **vai trò ngữ nghĩa**, không lấy màu trực tiếp từ `Color.kt` trong từng màn. |
 | Success / Warning / Error / Info | `UthTheme.extendedColors.*Container` + `on*Container` | Ghép icon và chữ; không dùng màu thuần có độ tương phản kém cho body text. |
 
 - Tái sử dụng `UTHConnectTheme`, `MaterialTheme.colorScheme`, `MaterialTheme.typography`, `MaterialTheme.shapes`, `UthTheme.extendedColors`.
@@ -146,7 +155,7 @@ Khi được giao **thiết kế màn hình, sửa UI, kiểm tra UX, viết Com
 9. Không tự tăng mật độ bằng cách giảm font, vùng chạm hoặc tương phản khi màn hình hẹp.
 10. Kiểm tra ở chế độ grayscale, tăng kích thước chữ, TalkBack và dark mode; trạng thái quan trọng vẫn phải phân biệt được.
 
-**Các cặp màu dễ sai trong dự án:** không dùng chữ trắng trên `UthGold`, Gold trên trắng, `TextTertiary` cho nội dung cần đọc, hoặc màu `success/warning/error` thuần làm body text trên nền trắng. Dùng `on*Container` với container phù hợp, kiểm tra contrast thực tế của từng cặp. Với `onError`, kiểm tra lại nếu đặt chữ nhỏ trực tiếp trên nền error thuần.
+**Các cặp màu dễ sai trong dự án:** **CẤM dùng chữ trắng trên `#15BEC3` (chỉ 2.29:1)** và **CẤM dùng `#15BEC3` làm chữ body trên nền trắng (2.29:1)** — chữ/icon trên nền `#15BEC3` phải dùng `#062426` (**7.13:1 AAA**), còn chữ/link màu teal trên nền trắng phải dùng `#086F73` (**5.95:1 AA**). Tương tự, tránh chữ trắng trên Amber `#F59E0B`, dùng `TextTertiary` cho chữ chính, hoặc màu `success/warning/error` thuần làm body text trên nền trắng; luôn dùng `on*Container` với container phù hợp và kiểm tra contrast thực tế.
 
 ## 5. Thành phần và interaction states
 
