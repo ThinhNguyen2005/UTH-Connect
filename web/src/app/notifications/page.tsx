@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useGetIdentity } from "@refinedev/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,6 +23,7 @@ const audiences = [
   { value: "general", label: "Thông báo chung" },
   { value: "personal", label: "Thông báo cá nhân" },
 ] as const;
+const otherAudience = { value: "other", label: "Thông báo khác" } as const;
 
 const categories = [
   { label: "Tất cả", value: "ALL" },
@@ -67,6 +68,8 @@ function NotificationInbox({ account }: { account: string | null }) {
   const [category, setCategory] = useState("ALL");
   const [searchTerm, setSearchTerm] = useState("");
   const [openItem, setOpenItem] = useState<string | null>(null);
+  const pendingReadKeys = useRef(new Set<string>());
+  const [readStates, setReadStates] = useState(new Map<string, "pending" | "error">());
   const queryClient = useQueryClient();
   const queryKey = notificationInboxKey(account);
   const inbox = useQuery({
@@ -85,10 +88,24 @@ function NotificationInbox({ account }: { account: string | null }) {
       void queryClient.invalidateQueries({ queryKey: notificationBadgeKey(userId) });
       void queryClient.invalidateQueries({ queryKey: notificationInboxKey(userId) });
     },
+    onSettled: (_, error, { item }) => {
+      const key = notificationKey(item.table, item.id);
+      pendingReadKeys.current.delete(key);
+      setReadStates((current) => {
+        const next = new Map(current);
+        if (error) next.set(key, "error");
+        else next.delete(key);
+        return next;
+      });
+    },
   });
   const search = searchTerm.trim().toLocaleLowerCase("vi-VN");
-  const relevantItems = (inbox.data ?? []).filter((item) => item.audience === audience);
-  const filtered = relevantItems.filter((item) =>
+  const items = inbox.data ?? [];
+  const visibleAudiences = audience === "other" || items.some((item) => item.audience === "other")
+    ? [...audiences, otherAudience]
+    : audiences;
+  const filtered = items.filter((item) =>
+    item.audience === audience &&
     (category === "ALL" || item.category === category) &&
     [item.title, item.summary, item.content].some((value) => value?.toLocaleLowerCase("vi-VN").includes(search)),
   );
@@ -99,10 +116,18 @@ function NotificationInbox({ account }: { account: string | null }) {
     setOpenItem(null);
   }
 
+  function markItemRead(item: PortalNotification) {
+    const key = notificationKey(item.table, item.id);
+    if (!account || pendingReadKeys.current.has(key)) return;
+    pendingReadKeys.current.add(key);
+    setReadStates((current) => new Map(current).set(key, "pending"));
+    markRead.mutate({ userId: account, item });
+  }
+
   return (
     <>
       <div role="group" aria-label="Loại hộp thư" className="mb-4 flex flex-wrap gap-2">
-        {audiences.map(({ value, label }) => (
+        {visibleAudiences.map(({ value, label }) => (
           <button key={value} type="button" aria-pressed={audience === value} className={filterClass(audience === value)}
             onClick={() => changeAudience(value)}>
             {label}
@@ -151,7 +176,8 @@ function NotificationInbox({ account }: { account: string | null }) {
               <Bell aria-hidden="true" className="mx-auto mb-2 h-8 w-8 text-slate-400" />
               <p className="text-sm font-semibold text-slate-800">
                 {search || category !== "ALL" ? "Không có thông báo phù hợp."
-                  : audience === "personal" ? "Bạn chưa có thông báo cá nhân." : "Chưa có thông báo chung."}
+                  : audience === "personal" ? "Bạn chưa có thông báo cá nhân."
+                    : audience === "other" ? "Bạn chưa có thông báo khác." : "Chưa có thông báo chung."}
               </p>
             </div>
           )}
@@ -159,7 +185,7 @@ function NotificationInbox({ account }: { account: string | null }) {
             <ul className="space-y-3">
               {filtered.map((item) => {
                 const key = notificationKey(item.table, item.id);
-                const markState = markRead.variables?.item.id === item.id && markRead.variables.item.table === item.table;
+                const markState = readStates.get(key);
                 return (
                   <li key={key}>
                     <NotificationCard
@@ -167,9 +193,9 @@ function NotificationInbox({ account }: { account: string | null }) {
                       signedIn={account !== null}
                       expanded={openItem === key}
                       onToggle={() => setOpenItem(openItem === key ? null : key)}
-                      onMarkRead={() => account && markRead.mutate({ userId: account, item })}
-                      isMarking={markRead.isLoading}
-                      markFailed={markState && markRead.isError}
+                      onMarkRead={() => markItemRead(item)}
+                      isMarking={markState === "pending"}
+                      markFailed={markState === "error"}
                     />
                   </li>
                 );

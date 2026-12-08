@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { NotificationListItem } from "@/types/notifications";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 
-export type NotificationAudience = "general" | "personal";
+export type NotificationAudience = "general" | "personal" | "other";
 type SourceTable = "notifications" | "notification_inbox";
 
 type NotificationContent = Pick<NotificationListItem, "id" | "title" | "summary" | "category" | "author" | "published_at"> & {
@@ -31,6 +31,8 @@ export type PortalNotification = NotificationContent & {
 
 const CONTENT_COLUMNS = "id,title,summary,content,category,author,published_at";
 const PAGE_SIZE = 500;
+const MAX_PAGES = 100;
+const SOURCE_ID_BATCH_SIZE = 100;
 export const notificationBadgeKey = (userId: string | null) => ["portal-notification-badge", userId] as const;
 export const notificationInboxKey = (userId: string | null) => ["portal-notification-inbox", userId] as const;
 export const notificationKey = (table: SourceTable, id: string) => `${table}:${id}`;
@@ -63,7 +65,51 @@ export async function loadUnreadNotificationCount(userId: string, signal?: Abort
     .setHeader("Authorization", authorization);
   const { data, error } = await (signal ? query.abortSignal(signal) : query);
   if (error) throw error;
-  return Number(data) || 0;
+  const unread = Number(data) || 0;
+  if (unread === 0) return 0;
+  // Staff RLS can expose scheduled notices to the shared badge RPC.
+  const scheduled = await countUnreadScheduledNotices(userId, authorization, signal);
+  return Math.max(0, unread - scheduled);
+}
+
+async function countUnreadScheduledNotices(userId: string, authorization: string, signal?: AbortSignal) {
+  const scheduled = await readPages<Pick<SourceNotice, "id" | "user_id" | "recipient_id">>((from, to) => {
+    const query = supabaseBrowserClient.from("notifications").select("id,user_id,recipient_id")
+      .gt("published_at", "now")
+      .or(`and(user_id.is.null,recipient_id.is.null),and(is_read.is.false,or(user_id.eq.${userId},recipient_id.eq.${userId}))`)
+      .order("id").range(from, to).setHeader("Authorization", authorization);
+    return signal ? query.abortSignal(signal) : query;
+  });
+
+  let count = 0;
+  for (let from = 0; from < scheduled.length; from += SOURCE_ID_BATCH_SIZE) {
+    const batch = scheduled.slice(from, from + SOURCE_ID_BATCH_SIZE);
+    const ids = batch.map(({ id }) => id);
+    const campusIds = new Set(batch.filter(({ user_id, recipient_id }) => user_id === null && recipient_id === null)
+      .map(({ id }) => id));
+    const copiesQuery = supabaseBrowserClient.from("notification_inbox").select("source_id")
+      .eq("recipient_id", userId).eq("source_table", "notifications").in("source_id", ids)
+      .setHeader("Authorization", authorization);
+    const dismissalsQuery = supabaseBrowserClient.from("notification_dismissals").select("source_id")
+      .eq("user_id", userId).eq("source_table", "notifications").in("source_id", ids)
+      .setHeader("Authorization", authorization);
+    const readsQuery = supabaseBrowserClient.from("notification_read_states").select("notification_id")
+      .eq("user_id", userId).in("notification_id", ids).setHeader("Authorization", authorization);
+    const [copies, dismissals, reads] = await Promise.all([
+      signal ? copiesQuery.abortSignal(signal) : copiesQuery,
+      signal ? dismissalsQuery.abortSignal(signal) : dismissalsQuery,
+      signal ? readsQuery.abortSignal(signal) : readsQuery,
+    ]);
+    const error = copies.error ?? dismissals.error ?? reads.error;
+    if (error) throw error;
+    const excluded = new Set([
+      ...(copies.data ?? []).map(({ source_id }) => source_id),
+      ...(dismissals.data ?? []).map(({ source_id }) => source_id),
+      ...(reads.data ?? []).map(({ notification_id }) => notification_id).filter((id) => campusIds.has(id)),
+    ]);
+    count += ids.filter((id) => !excluded.has(id)).length;
+  }
+  return count;
 }
 
 async function readPages<T>(read: (from: number, to: number) => PromiseLike<{
@@ -71,13 +117,14 @@ async function readPages<T>(read: (from: number, to: number) => PromiseLike<{
   error: unknown;
 }>): Promise<T[]> {
   const items: T[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const from = items.length;
     const { data, error } = await read(from, from + PAGE_SIZE - 1);
     if (error) throw error;
     if (!data?.length) return items;
     items.push(...data);
-    if (data.length < PAGE_SIZE) return items;
   }
+  throw new Error("Danh sách thông báo vượt quá giới hạn tải.");
 }
 
 function toPortalNotifications(
@@ -103,13 +150,12 @@ function toPortalNotifications(
     if (sourceIsNotice && dismissed.has(notificationKey("notifications", row.source_id))) return [];
     const source = sourceIsNotice ? sourceById.get(row.source_id) : undefined;
     const isBroadcast = row.source_table === "events" || row.source_table === "housing_posts";
-    // The delivery recipient does not establish whether the original notice was personal.
-    if (!source && !isBroadcast) return [];
+    // The delivery is still owned by this account even when the source is no longer visible.
     return [{
       ...(source ?? row),
       id: row.id,
       table: "notification_inbox",
-      audience: source ? audience(source) : "general",
+      audience: source ? audience(source) : isBroadcast ? "general" : "other",
       isRead: row.read_at !== null || (source ? sourceRead(source) : false),
       isPinned: source?.is_pinned ?? false,
     }];
@@ -123,11 +169,10 @@ function toPortalNotifications(
 export async function loadPortalNotifications(userId: string | null, signal?: AbortSignal) {
   const authorization = userId ? await accountAuthorization(userId) : null;
   const own = userId ? `user_id.eq.${userId},recipient_id.eq.${userId}` : null;
-  const publishedBy = new Date().toISOString();
   const sourceNotices = readPages<SourceNotice>((from, to) => {
     let query = supabaseBrowserClient.from("notifications")
       .select(`${CONTENT_COLUMNS},user_id,recipient_id,is_read,is_pinned`)
-      .lte("published_at", publishedBy).order("id").range(from, to);
+      .lte("published_at", "now").order("id").range(from, to);
     query = own ? query.or(`and(user_id.is.null,recipient_id.is.null),${own}`)
       : query.is("user_id", null).is("recipient_id", null);
     if (authorization) query.setHeader("Authorization", authorization);
