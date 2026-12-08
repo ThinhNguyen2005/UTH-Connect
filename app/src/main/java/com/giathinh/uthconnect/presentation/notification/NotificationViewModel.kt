@@ -31,6 +31,11 @@ sealed interface NotificationNavigationEvent {
     data class OpenSource(val type: String, val id: String) : NotificationNavigationEvent
 }
 
+internal fun PostNotification.sourceOnTap(): NotificationNavigationEvent.OpenSource? = when (val type = targetType) {
+    "EVENT", "HOUSING" -> targetId?.takeIf { it.isNotBlank() }?.let { NotificationNavigationEvent.OpenSource(type, it) }
+    else -> null
+}
+
 @HiltViewModel
 @Suppress("TooManyFunctions")
 class NotificationViewModel @Inject constructor(
@@ -47,6 +52,7 @@ class NotificationViewModel @Inject constructor(
 
     private val readMutationMutex = Mutex()
     private val pendingReadIds = mutableSetOf<String>()
+    private val pendingDismissals = mutableSetOf<Pair<String, String>>()
     private val readMutationVersions = mutableMapOf<String, Long>()
     private val serverConfirmedReadIds = mutableSetOf<String>()
     private val readSnapshotsByUser = mutableMapOf<String, Set<String>>()
@@ -123,7 +129,9 @@ class NotificationViewModel @Inject constructor(
 
             is NotificationAction.ClickNotification -> clickNotification(action.notificationId)
 
-            NotificationAction.MarkAllAsRead -> markAllAsRead()
+            NotificationAction.MarkAllAsRead -> {
+                if (_uiState.value.canMarkAllAsRead) markAllAsRead()
+            }
 
             is NotificationAction.Refresh -> {
                 loadNotifications(isRefresh = true)
@@ -157,30 +165,36 @@ class NotificationViewModel @Inject constructor(
                 startReadMutation(notificationId)
             }
         }
-        val item = state.notifications.firstOrNull { it.id == notificationId }
-        val sourceEvent = when (val type = item?.targetType) {
-            "EVENT", "HOUSING" -> item.targetId?.takeIf { it.isNotBlank() }?.let {
-                NotificationNavigationEvent.OpenSource(type, it)
-            }
-
-            else -> null
-        }
+        val sourceEvent = state.notifications.firstOrNull { it.id == notificationId }?.sourceOnTap()
         val event = sourceEvent ?: NotificationNavigationEvent.OpenDetail(notificationId)
         viewModelScope.launch { _events.emit(event) }
     }
 
     private fun dismissNotification(notificationId: String) {
-        val expectedUserId = currentAccountId ?: return
-        if (userNotificationRepository.currentUserId != expectedUserId) return
+        val expectedUserId = currentAccountId?.takeIf { it == userNotificationRepository.currentUserId } ?: return
+        val request = expectedUserId to notificationId
+        if (!pendingDismissals.add(request)) return
         viewModelScope.launch {
-            val result = notificationRepository.dismissNotification(notificationId)
-            if (userNotificationRepository.currentUserId != expectedUserId) return@launch
-            result.onSuccess {
-                refreshUnreadBadge()
-                if (_uiState.value.detailId == notificationId) collapseNotification()
-            }.onFailure { error ->
-                val message = error.localizedMessage ?: "Không thể xóa thông báo. Vui lòng thử lại."
-                _uiState.update { it.copy(inboxErrorMessage = message) }
+            try {
+                if (userNotificationRepository.currentUserId != expectedUserId) return@launch
+                val result = notificationRepository.dismissNotification(notificationId)
+                if (userNotificationRepository.currentUserId != expectedUserId || currentAccountId != expectedUserId) {
+                    return@launch
+                }
+                _uiState.update {
+                    val failures = if (result.isFailure) {
+                        it.failedDismissIds + notificationId
+                    } else {
+                        it.failedDismissIds - notificationId
+                    }
+                    it.copy(failedDismissIds = failures)
+                }
+                if (result.isSuccess) {
+                    refreshUnreadBadge()
+                    if (_uiState.value.detailId == notificationId) collapseNotification()
+                }
+            } finally {
+                pendingDismissals.remove(request)
             }
         }
     }

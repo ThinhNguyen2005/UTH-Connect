@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,22 +18,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -50,11 +46,11 @@ import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.Announcement
 import com.giathinh.uthconnect.domain.model.AnnouncementCategory
 
-/** Tiêu đề bảng tin + badge số mới + nút "Bộ lọc" (chạm 48dp, hình 32dp theo mục 4.4). */
+/** Tiêu đề bảng tin và lối vào danh sách thông báo chung. */
 @Composable
 internal fun HomeFeedHeader(
     unreadCount: Int,
-    onOpenFilter: () -> Unit,
+    onOpenArchive: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -86,33 +82,15 @@ internal fun HomeFeedHeader(
             )
         }
         Spacer(Modifier.width(UthDimens.Spacing.Sm))
-        HomeFilterButton(onClick = onOpenFilter)
-    }
-}
-
-/** Nút lọc dùng OutlinedButton Material 3 với nhãn rõ ràng và kích thước từ Design System. */
-@Composable
-internal fun HomeFilterButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
-        shape = MaterialTheme.shapes.small,
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary),
-        contentPadding = PaddingValues(horizontal = UthDimens.Spacing.Sm),
-    ) {
-        Icon(Icons.Filled.Menu, contentDescription = null, modifier = Modifier.size(UthDimens.Size.IconBadge))
-        Spacer(Modifier.width(UthDimens.Spacing.Xs))
-        Text(stringResource(R.string.home_filter), style = MaterialTheme.typography.labelMedium)
+        TextButton(onClick = onOpenArchive) {
+            Text(stringResource(R.string.home_archive))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        }
     }
 }
 
 /**
- * Dải chip lọc kèm số lượng mỗi nhóm. Chip đang chọn theo mục 4.4: nền `PrimaryContainer`,
+ * Dải chip lọc nhóm. Chip đang chọn theo mục 4.4: nền `PrimaryContainer`,
  * chữ `primary` và **icon ✓ bắt buộc** để trạng thái không chỉ dựa vào màu.
  *
  * Bo góc `shapes.small` (8dp) theo mockup thiết kế; mục 4.4 ghi `Sm` (4dp) — lệch này do
@@ -120,8 +98,6 @@ internal fun HomeFilterButton(
  */
 @Composable
 internal fun HomeCategoryChips(
-    counts: Map<AnnouncementCategory, Int>,
-    total: Int,
     selected: AnnouncementCategory?,
     onSelect: (AnnouncementCategory?) -> Unit,
     modifier: Modifier = Modifier,
@@ -133,7 +109,6 @@ internal fun HomeCategoryChips(
         item(key = CATEGORY_ALL_KEY) {
             HomeCategoryChip(
                 label = stringResource(R.string.home_category_all),
-                count = total,
                 selected = selected == null,
                 onClick = { onSelect(null) },
             )
@@ -141,7 +116,6 @@ internal fun HomeCategoryChips(
         items(items = AnnouncementCategory.entries, key = { it.name }) { category ->
             HomeCategoryChip(
                 label = stringResource(category.labelRes()),
-                count = counts[category] ?: 0,
                 selected = selected == category,
                 onClick = { onSelect(category) },
             )
@@ -152,7 +126,6 @@ internal fun HomeCategoryChips(
 @Composable
 internal fun HomeCategoryChip(
     label: String,
-    count: Int,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -171,7 +144,7 @@ internal fun HomeCategoryChip(
         ),
         label = {
             Text(
-                text = stringResource(R.string.home_chip_count, label, count),
+                text = label,
                 style = MaterialTheme.typography.labelMedium,
             )
         },
@@ -243,9 +216,9 @@ internal fun AnnouncementRow(
         } else {
             AsyncImage(
                 model = announcement.imageUrl,
-                contentDescription = announcement.title,
+                contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(UthDimens.Size.AvatarLarge).clip(MaterialTheme.shapes.small),
+                modifier = Modifier.size(UthDimens.Size.Thumbnail).clip(MaterialTheme.shapes.small),
             )
         }
         Spacer(Modifier.width(UthDimens.Spacing.Md))
@@ -269,7 +242,7 @@ internal fun AnnouncementRow(
                 text = announcement.title,
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (announcement.summary != null) {
@@ -390,45 +363,5 @@ internal fun AnnouncementMeta(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-/** Chân bảng tin: số thông báo đang hiện + lối vào kho lưu trữ (một CTA duy nhất). */
-@Composable
-internal fun HomeFooter(
-    total: Int,
-    onOpenArchive: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-
-    UthCard(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = pluralStringResource(R.plurals.home_feed_count, total, total),
-                style = MaterialTheme.typography.bodySmall,
-                color = UthTheme.extendedColors.textSecondary,
-                modifier = Modifier.weight(1f),
-            )
-            Row(
-                modifier = Modifier
-                    .height(UthDimens.Size.MinTouchTarget)
-                    .clickable(role = Role.Button, onClick = onOpenArchive)
-                    .padding(start = UthDimens.Spacing.Sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.home_archive),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.primary,
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(UthDimens.Size.IconBadge),
-                )
-            }
-        }
     }
 }

@@ -46,9 +46,11 @@ import com.giathinh.uthconnect.core.designsystem.component.UthFeatureHeader
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.Event
+import com.giathinh.uthconnect.domain.model.EventCategory
 import com.giathinh.uthconnect.domain.model.EventDraft
 import com.giathinh.uthconnect.domain.model.EventStatus
 import com.giathinh.uthconnect.domain.model.UserRole
+import com.giathinh.uthconnect.presentation.common.EventCategoryPicker
 import com.giathinh.uthconnect.presentation.common.messageText
 import java.time.Instant
 import java.time.LocalDateTime
@@ -390,6 +392,8 @@ private fun EventEditorDialog(
     var description by remember(event?.id) { mutableStateOf(event?.description.orEmpty()) }
     var location by remember(event?.id) { mutableStateOf(event?.location.orEmpty()) }
     var campus by remember(event?.id) { mutableStateOf(event?.campus.orEmpty()) }
+    val initialCategory = event?.category ?: EventCategory.OTHER
+    var category by remember(event?.id) { mutableStateOf(initialCategory) }
     val defaults = remember(event?.id) { defaultEventWindow(localZone) }
     var startsAt by remember(event?.id) {
         val fromEvent = event?.let { editableDateTime(it.startAt, localZone) }
@@ -422,6 +426,11 @@ private fun EventEditorDialog(
                 OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Mô tả") })
                 OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("Địa điểm") }, singleLine = true)
                 OutlinedTextField(value = campus, onValueChange = { campus = it }, label = { Text("Cơ sở") }, singleLine = true)
+                EventCategoryPicker(
+                    category = category,
+                    onSelect = { if (it != null) category = it },
+                    enabled = !busy,
+                )
                 Text(
                     text = stringResource(R.string.events_editor_banner_label),
                     style = MaterialTheme.typography.titleSmall,
@@ -548,6 +557,7 @@ private fun EventEditorDialog(
                                 ?.atZone(localZone)
                                 ?.toInstant()
                                 ?.toEpochMilli(),
+                            category = category.takeIf { it != initialCategory },
                         ),
                     )
                 }

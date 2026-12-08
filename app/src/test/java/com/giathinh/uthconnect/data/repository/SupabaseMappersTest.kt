@@ -1,9 +1,12 @@
 package com.giathinh.uthconnect.data.repository
 
+import com.giathinh.uthconnect.domain.model.AnnouncementBlock
 import com.giathinh.uthconnect.domain.model.EventStatus
 import com.giathinh.uthconnect.domain.model.ItemCategory
 import com.giathinh.uthconnect.domain.model.ListingKind
 import com.giathinh.uthconnect.domain.model.LostFoundListing
+import com.giathinh.uthconnect.domain.model.NotificationCategory
+import com.giathinh.uthconnect.domain.model.PostNotification
 import com.giathinh.uthconnect.domain.model.TicketStatus
 import com.giathinh.uthconnect.domain.model.UserRole
 import kotlinx.serialization.json.Json
@@ -17,6 +20,38 @@ import org.junit.Test
 import java.time.Instant
 
 class SupabaseMappersTest {
+    @Test
+    fun announcementDetailShowsTheBodyOnceWhenItsSummaryIsAnExcerpt() {
+        val exact = announcementDetail(summary = "123", content = "123")
+        val excerpt = announcementDetail(summary = "123", content = "123\n456")
+
+        assertNull(exact.lead)
+        assertEquals(listOf(AnnouncementBlock.Paragraph("123")), exact.blocks)
+        assertNull(excerpt.lead)
+        assertEquals(listOf(AnnouncementBlock.Paragraph("123\n456")), excerpt.blocks)
+    }
+
+    @Test
+    fun announcementDetailKeepsAnIndependentOrStandaloneSummary() {
+        val independent = announcementDetail(summary = "Overview", content = "Full schedule")
+        val standalone = announcementDetail(summary = "Only the summary", content = "")
+
+        assertEquals("Overview", independent.lead)
+        assertEquals(listOf(AnnouncementBlock.Paragraph("Full schedule")), independent.blocks)
+        assertEquals("Only the summary", standalone.lead)
+        assertTrue(standalone.blocks.isEmpty())
+    }
+
+    private fun announcementDetail(summary: String, content: String) = PostNotification(
+        id = "notice-1",
+        title = "Participation schedule",
+        summary = summary,
+        content = content,
+        category = NotificationCategory.GENERAL,
+        author = "UTH",
+        publishedAt = 0,
+    ).toAnnouncementDetail()
+
     /** Verifies Supabase event status and timestamps map to the domain model. */
     @Test fun eventStatusAndTimestampMatchAndroidDomain() {
         for (status in EventStatus.entries) {

@@ -20,6 +20,7 @@ data class Event(
     val points: Int = 0,
     /** Hạn đăng ký riêng; null = đăng ký đóng khi sự kiện bắt đầu. */
     val registrationDeadline: Long? = null,
+    val category: EventCategory = EventCategory.OTHER,
 )
 
 /** Mốc đóng đăng ký thực tế: hạn riêng nếu có, ngược lại là giờ bắt đầu. */
@@ -62,7 +63,21 @@ data class EventDraft(
     val bannerUrl: String? = null,
     /** Hạn đăng ký riêng; null = đăng ký đến khi sự kiện bắt đầu. */
     val registrationDeadline: Long? = null,
+    /** Null preserves the stored category, or keeps the default when creating an event. */
+    val category: EventCategory? = null,
 )
+
+enum class EventCategory {
+    WORKSHOP,
+    CULTURE_SPORTS,
+    CAREER,
+    OTHER,
+    ;
+
+    companion object {
+        fun fromString(value: String?): EventCategory = entries.firstOrNull { it.name == value } ?: OTHER
+    }
+}
 
 enum class EventStatus {
     DRAFT,

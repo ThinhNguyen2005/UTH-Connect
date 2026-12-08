@@ -178,6 +178,7 @@ fun UthEmptyState(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     actionLabel: String? = null,
+    actionIcon: ImageVector = Icons.Filled.Refresh,
     onAction: (() -> Unit)? = null,
 ) {
     val extended = UthTheme.extendedColors
@@ -212,7 +213,7 @@ fun UthEmptyState(
             UthPrimaryButton(
                 text = actionLabel,
                 onClick = onAction,
-                leadingIcon = Icons.Filled.Refresh,
+                leadingIcon = actionIcon,
             )
         }
     }

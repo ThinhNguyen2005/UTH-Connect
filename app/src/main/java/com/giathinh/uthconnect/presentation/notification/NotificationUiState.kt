@@ -27,6 +27,7 @@ data class NotificationUiState(
     val isMarkingAllRead: Boolean = false,
     val errorMessage: String? = null,
     val inboxErrorMessage: String? = null,
+    val failedDismissIds: Set<String> = emptySet(),
     val detailId: String? = null,
     val detail: PostNotification? = null,
     val isDetailLoading: Boolean = false,
@@ -37,29 +38,11 @@ data class NotificationUiState(
             item.inboxTab() == selectedTab
         }
 
-    /**
-     * Danh sách thông báo sau khi lọc theo danh mục đang chọn.
-     * Chip "Học tập & TKB" → ACADEMIC + EXAMINATION
-     * Chip "Hệ thống" → GENERAL + TUITION
-     */
     val filteredNotifications: List<PostNotification>
-        get() = when (selectedCategory) {
-            null, NotificationCategory.ALL -> tabNotifications
+        get() = tabNotifications.filter { it.matchesCategory(selectedCategory) }
 
-            NotificationCategory.ACADEMIC ->
-                tabNotifications.filter {
-                    it.category == NotificationCategory.ACADEMIC ||
-                        it.category == NotificationCategory.EXAMINATION
-                }
-
-            NotificationCategory.GENERAL ->
-                tabNotifications.filter {
-                    it.category == NotificationCategory.GENERAL ||
-                        it.category == NotificationCategory.TUITION
-                }
-
-            else -> tabNotifications.filter { it.category == selectedCategory }
-        }
+    val isCategoryEmpty: Boolean
+        get() = tabNotifications.isNotEmpty() && filteredNotifications.isEmpty()
 
     /**
      * Danh sách thông báo nhóm "Hôm nay" (hoặc mới nhất).
@@ -85,22 +68,19 @@ data class NotificationUiState(
     val totalUnreadCount: Int
         get() = notifications.count { it.id !in readNotificationIds }
 
-    fun countForCategory(category: NotificationCategory?): Int = when (category) {
-        null, NotificationCategory.ALL -> tabNotifications.size
+    val canMarkAllAsRead: Boolean
+        get() = !isMarkingAllRead && totalUnreadCount > 0
+
+    fun countForCategory(category: NotificationCategory?): Int = tabNotifications.count { it.matchesCategory(category) }
+
+    private fun PostNotification.matchesCategory(filter: NotificationCategory?): Boolean = when (filter) {
+        null, NotificationCategory.ALL -> true
 
         NotificationCategory.ACADEMIC ->
-            tabNotifications.count {
-                it.category == NotificationCategory.ACADEMIC ||
-                    it.category == NotificationCategory.EXAMINATION
-            }
+            category == NotificationCategory.ACADEMIC ||
+                category == NotificationCategory.EXAMINATION
 
-        NotificationCategory.GENERAL ->
-            tabNotifications.count {
-                it.category == NotificationCategory.GENERAL ||
-                    it.category == NotificationCategory.TUITION
-            }
-
-        else -> tabNotifications.count { it.category == category }
+        else -> category == filter
     }
 
     private fun isToday(timestampMs: Long): Boolean {
