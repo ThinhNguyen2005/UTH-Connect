@@ -31,11 +31,11 @@ interface Props {
 export default function PortalHome({ initialData, initialUserId }: Props) {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
-  const { data: identity } = useGetIdentity<AppUserIdentity>();
+  const { data: identity, refetch: refetchIdentity } = useGetIdentity<AppUserIdentity>();
   const [sessionUserId, setSessionUserId] = useState<string | null | undefined>(initialUserId ? undefined : null);
-  const loading = sessionUserId !== initialUserId;
-  const user = !loading && identity?.id === sessionUserId ? identity : null;
-  const { stats, notifications, events, housing } = loading ? emptyHomeData() : initialData;
+  const sessionMatchesInitial = sessionUserId === initialUserId;
+  const user = sessionMatchesInitial && identity?.id === initialUserId ? identity : null;
+  const { stats, notifications, events, housing } = initialData;
 
   useEffect(() => { setMounted(true); }, []);
 
@@ -45,18 +45,27 @@ export default function PortalHome({ initialData, initialUserId }: Props) {
   const canCreateEvent = canManageEvents(role);
 
   useEffect(() => {
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     const { data: { subscription } } = supabaseBrowserClient.auth.onAuthStateChange((_event, session) => {
       const nextUserId = session?.user.id ?? null;
       setSessionUserId(nextUserId);
-      if (nextUserId !== initialUserId) router.refresh();
+      clearTimeout(refreshTimer);
+      // Defer identity lookup until Supabase releases the auth callback lock.
+      refreshTimer = setTimeout(() => {
+        void refetchIdentity();
+        if (nextUserId !== initialUserId) router.refresh();
+      }, 0);
     });
-    return () => subscription.unsubscribe();
-  }, [initialUserId, router]);
+    return () => {
+      subscription.unsubscribe();
+      clearTimeout(refreshTimer);
+    };
+  }, [initialUserId, refetchIdentity, router]);
 
   return (
     <PortalLayout>
       {initialData.hasError && (
-        <div role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+        <div role="alert" className="mb-4 rounded-xl bg-[#EDF4F5] p-4 text-sm text-slate-700">
           <p>Một phần dữ liệu chưa tải được. Vui lòng thử lại.</p>
           <button type="button" onClick={() => router.refresh()} className="mt-2 underline">Thử lại</button>
         </div>
