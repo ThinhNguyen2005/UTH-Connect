@@ -11,7 +11,7 @@
 
     <!-- 5 tab cấp 1 (presentation/navigation/UthDestination.kt) -->
     <string name="tab_home">Trang chủ</string>
-    <string name="tab_schedule">Lịch sự kiện</string>
+    <string name="tab_schedule">Lịch</string>
     <string name="tab_scanner">Quét QR</string>
     <string name="tab_utilities">Tiện ích</string>
     <string name="tab_profile">Tôi</string>
@@ -1303,4 +1303,32 @@
     <string name="auth_verify_otp_submit">Xác nhận mã OTP</string>
     <string name="auth_signup_password_short">Mật khẩu phải có ít nhất 6 ký tự.</string>
     <string name="auth_link_checking">Đang xác thực liên kết…</string>
+
+    <!-- Redesign v1.0.0 Teal & Simplified Layout -->
+    <string name="home_greeting_user">Chào %1$s</string>
+    <string name="home_role_student">Sinh viên</string>
+    <string name="home_role_student_verified">Sinh viên · Đã xác thực MSSV</string>
+    <string name="home_role_organizer">Ban tổ chức · Điều phối sự kiện</string>
+    <string name="home_role_lecturer">Giảng viên UTH</string>
+    <string name="home_role_admin">Quản trị viên</string>
+    <string name="home_hero_eyebrow_today">Sắp diễn ra hôm nay</string>
+    <string name="home_hero_eyebrow_organizer">Phiên điểm danh</string>
+    <string name="home_hero_eyebrow_lecturer">Thông báo giảng dạy</string>
+    <string name="home_hero_eyebrow_admin">Kiểm duyệt hệ thống</string>
+    <string name="home_hero_empty_title">Khám phá sự kiện và hoạt động UTH</string>
+    <string name="home_hero_empty_subtitle">Theo dõi lịch trình và cộng điểm rèn luyện</string>
+    <string name="home_hero_lecturer_title">Gửi thông báo tới sinh viên</string>
+    <string name="home_hero_admin_title">Quản lý sự kiện và kiểm duyệt tin</string>
+    <string name="home_hero_cta_ticket">Xem vé QR Check-in</string>
+    <string name="home_hero_cta_event_detail">Xem chi tiết sự kiện</string>
+    <string name="home_hero_cta_explore_events">Khám phá sự kiện UTH</string>
+    <string name="home_hero_cta_scanner">Mở máy quét điểm danh</string>
+    <string name="home_hero_cta_publish">Soạn thông báo mới</string>
+    <string name="home_quick_actions_title">Truy cập nhanh</string>
+    <string name="home_quick_actions_all">Tất cả</string>
+    <string name="home_quick_events">Sự kiện</string>
+    <string name="home_quick_housing">Tìm trọ</string>
+    <string name="home_quick_books">Chợ sách</string>
+    <string name="home_quick_lost_found">Đồ thất lạc</string>
+    <string name="utilities_grid_tickets_desc">Mã động &amp; mã dự phòng</string>
 </resources>

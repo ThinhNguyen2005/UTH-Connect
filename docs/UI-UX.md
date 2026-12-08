@@ -98,7 +98,7 @@ Khi được giao **thiết kế màn hình, sửa UI, kiểm tra UX, viết Com
 ### 2.4. Shadow, elevation và chiều sâu
 
 - Phân biệt **`tonalElevation`** (điều chỉnh sắc độ bề mặt) với **`shadowElevation`** (độ cao tạo bóng); đây là hai cơ chế khác nhau của Material 3 `Surface`.
-- Dùng `UthDimens.Elevation.Card = 1dp` và `BottomBar = 2dp` hiện có; card thường **ưu tiên outline 1dp + shadow rất nhẹ/không bóng**. Tránh shadow đậm đồng loạt.
+- Dùng `Modifier.uthCardShadow(shape)` (`UthDimens.Elevation.CardShadow = 6.dp` Light, `4.dp` Dark) và `UthDimens.Elevation.BottomBar = 2.dp`. **Content Card ưu tiên không viền, tách lớp bằng nền `Surface` trên `Background` Cool Mist + bóng mềm khuếch tán** (chuẩn Elevated Card Material 3). Tránh shadow đen gắt đồng loạt hoặc đóng hộp viền dày.
 - Shadow rõ hơn chỉ phù hợp cho thành phần **nổi tạm thời** (dialog, menu, sheet, floating control) khi thực sự cần tách khỏi background. Chưa có token cho các mức đó: bổ sung vào `UthDimens.Elevation` và design spec trước khi dùng.
 - Trong dark theme, ưu tiên surface tone và viền nhẹ để phân lớp. Đừng dùng một lớp bóng đen dày làm phương tiện phân cấp duy nhất.
 - Bóng phải theo shape, không bị parent clip sai, không làm chữ/viền mờ. Tránh đổ bóng nhiều lớp, neon glow và floating card không có lý do UX.
@@ -164,9 +164,9 @@ Mọi component tương tác cần định nghĩa ít nhất: **default, pressed
 | Thành phần | Quy tắc thiết kế và hành vi |
 | --- | --- |
 | Primary button | Tối thiểu 48dp vùng chạm; một CTA nổi bật; nhãn là động từ rõ ràng; loading giữ width, chống click trùng. Tái sử dụng `UthPrimaryButton`. |
-| Cards | Bo 16dp, padding 16dp, viền nhẹ, shadow tiết chế; vùng bấm rõ và tách action phụ để tránh click nhầm. Tái sử dụng `UthCard`. |
+| Cards | Bo 16dp, padding 16dp, **không viền**, tách lớp bằng bóng mềm (`uthCardShadow`); vùng bấm rõ và tách action phụ để tránh click nhầm. Tái sử dụng `UthCard`. |
 | Text fields | Label/hint/helper phân cấp rõ; bàn phím và IME action đúng; lỗi tại chỗ, giữ dữ liệu đã nhập; không validate gây gián đoạn khi người dùng chưa xong. |
-| Chips/filters | Selected có icon/dấu hiệu bổ sung màu; hiển thị cách xóa filter; visible chip có thể thấp nhưng hitbox ≥48dp. |
+| Chips/filters (Pill Tabs) | Dùng `UthPillTab`: cao hiển thị `36dp`, vùng chạm `48dp` trong suốt qua `minimumInteractiveComponentSize()`, không viền ngoài, cuộn ngang edge-to-edge bằng `LazyRow(contentPadding = ...)`, selected có icon `✓` + `SemiBold` + `semantics { selected }`. |
 | Status badges | Dùng `UthStatusBadge(text, tone)`; ngữ nghĩa nhất quán; không biến badge thành nút nếu thiếu affordance. |
 | Bottom sheet/dialog | Focus, dismiss và back handling rõ; action phá hủy tách khỏi action thường; không che nội dung thiết yếu hoặc phím hệ thống. |
 | Empty state | Nói vì sao chưa có nội dung + bước tiếp theo, không chỉ ghi "Không có dữ liệu". Tái sử dụng `UthEmptyState`. |

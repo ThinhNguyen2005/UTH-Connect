@@ -59,7 +59,9 @@ fun CreateHousingPostScreen(
     onPickLocation: () -> Unit = {},
 ) {
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .imePadding(),
         topBar = {
             CreateHousingHeader(
                 isEditing = uiState.isEditing,

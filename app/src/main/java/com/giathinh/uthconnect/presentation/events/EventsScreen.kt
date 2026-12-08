@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -29,8 +30,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +50,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
@@ -59,6 +60,8 @@ import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthEventCard
+import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
+import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
@@ -112,7 +115,7 @@ fun EventsScreen(
         nowMillis = System.currentTimeMillis(),
     )
     editor?.let { target ->
-        EventEditorDialog(
+        EventEditorBottomSheet(
             event = target.event,
             busy = state.busyEvent != null,
             error = state.error,
@@ -274,24 +277,10 @@ private fun EventsCampusFilterBar(
     ) {
         CAMPUS_FILTERS.forEach { campus ->
             val isSelected = campus == selectedCampus
-            FilterChip(
+            UthPillTab(
+                label = campusFilterLabel(campus),
                 selected = isSelected,
                 onClick = { onSelectCampus(campus) },
-                label = {
-                    Text(
-                        text = campusFilterLabel(campus),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = isSelected,
-                    borderColor = MaterialTheme.colorScheme.outlineVariant,
-                ),
             )
         }
     }
@@ -523,7 +512,7 @@ internal fun parseEditableDateTime(text: String): LocalDateTime? = runCatching {
 internal fun editableDateTime(millis: Long, zone: ZoneId): String = Instant.ofEpochMilli(millis).atZone(zone).toLocalDateTime().format(editableDateFormatter)
 
 @Composable
-private fun EventEditorDialog(
+private fun EventEditorBottomSheet(
     event: Event?,
     busy: Boolean,
     error: String?,
@@ -566,155 +555,218 @@ private fun EventEditorDialog(
     val openFrom = parsedStart?.minusMinutes(CHECKIN_EARLY_MINUTES)
     val closeAfter = parsedStart?.plusMinutes(CHECKIN_LATE_MINUTES)
     val showWindow = openFrom != null && closeAfter != null && closeAfter.isAfter(openFrom)
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(if (event == null) "Tạo bản nháp sự kiện" else "Chỉnh sửa sự kiện") },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = UthDimens.Spacing.Xxl * 15).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+    UthFormBottomSheet(
+        title = if (event == null) "Tạo bản nháp sự kiện" else "Chỉnh sửa sự kiện",
+        onDismiss = onDismiss,
+        dismissEnabled = !busy,
+        footer = {
+            OutlinedButton(
+                onClick = onDismiss,
+                enabled = !busy,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = UthDimens.Size.ButtonHeight),
             ) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tên sự kiện") }, singleLine = true)
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Mô tả") })
-                OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("Địa điểm") }, singleLine = true)
-                OutlinedTextField(value = campus, onValueChange = { campus = it }, label = { Text("Cơ sở") }, singleLine = true)
-                EventCategoryPicker(
-                    category = category,
-                    onSelect = { if (it != null) category = it },
-                    enabled = !busy,
-                )
-                Text(
-                    text = stringResource(R.string.events_editor_banner_label),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                val bannerModel: Any? = bannerPreviewUri ?: event?.coverUrl
-                if (bannerModel != null) {
-                    AsyncImage(
-                        model = bannerModel,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().height(UthDimens.Size.EventCover),
-                    )
-                }
-                OutlinedButton(onClick = onPickBanner, enabled = !busy) {
-                    Text(
-                        stringResource(
-                            if (bannerModel == null) {
-                                R.string.events_editor_banner_pick
-                            } else {
-                                R.string.events_editor_banner_change
-                            },
-                        ),
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.events_editor_banner_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                OutlinedTextField(value = startsAt, onValueChange = { startsAt = it }, label = { Text("Bắt đầu (dd/MM/yyyy HH:mm)") }, singleLine = true)
-                OutlinedTextField(value = endsAt, onValueChange = { endsAt = it }, label = { Text("Kết thúc (dd/MM/yyyy HH:mm)") }, singleLine = true)
-                OutlinedTextField(
-                    value = deadlineAt,
-                    onValueChange = { deadlineAt = it },
-                    label = { Text("Hạn đăng ký (dd/MM/yyyy HH:mm)") },
-                    placeholder = { Text("Để trống = đăng ký đến khi bắt đầu") },
-                    singleLine = true,
-                )
-                OutlinedTextField(value = capacity, onValueChange = { capacity = it }, label = { Text("Sức chứa (0 = không giới hạn)") }, singleLine = true)
-                if (showWindow) {
-                    val now = LocalDateTime.now(localZone)
-                    val minutesToOpen = ChronoUnit.MINUTES.between(now, openFrom)
-                    val minutesFromClose = ChronoUnit.MINUTES.between(closeAfter, now)
-                    val windowHint = when {
-                        minutesToOpen > 0 -> stringResource(
-                            R.string.events_editor_window_future,
-                            stringResource(R.string.events_editor_left, minutesToOpen / 60, minutesToOpen % 60),
-                        )
+                Text("Đóng")
+            }
+            Button(
+                onClick = {
+                    val count = capacity.trim().toIntOrNull()
+                    val start = parseEditableDateTime(startsAt.trim())
+                    val end = parseEditableDateTime(endsAt.trim())
+                    val deadlineText = deadlineAt.trim()
+                    val deadline = if (deadlineText.isEmpty()) null else parseEditableDateTime(deadlineText)
+                    val startsTooSoon = start?.atZone(localZone)?.toInstant()
+                        ?.isBefore(Instant.now().plusSeconds(MIN_LEAD_SECONDS)) == true
+                    validationError = when {
+                        title.trim().length < 3 -> errTitle
 
-                        minutesFromClose > 0 -> stringResource(R.string.events_editor_window_past)
+                        location.isBlank() || campus.isBlank() -> errPlace
 
-                        else -> stringResource(R.string.events_editor_window_open)
+                        start == null || end == null -> errFormat
+
+                        deadlineText.isNotEmpty() && deadline == null ->
+                            "Hạn đăng ký không hợp lệ (dd/MM/yyyy HH:mm)."
+
+                        !end.isAfter(start) -> errOrder
+
+                        deadline != null && !deadline.isBefore(start) ->
+                            "Hạn đăng ký phải trước thời gian bắt đầu."
+
+                        count == null || count < 0 -> errCapacity
+
+                        event == null && startsTooSoon -> errFuture
+
+                        else -> null
                     }
-                    HorizontalDivider()
-                    Text(
-                        text = stringResource(
-                            R.string.events_editor_window,
-                            openFrom.format(editableDateFormatter),
-                            closeAfter.format(editableDateFormatter),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        text = windowHint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (minutesToOpen > 0 || minutesFromClose > 0) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
-                    )
-                }
-                if (event == null) {
-                    Text(
-                        stringResource(R.string.events_editor_draft_note),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                (validationError ?: bannerError ?: error)?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error)
-                }
+                    if (validationError == null && start != null && end != null && count != null) {
+                        onSave(
+                            EventDraft(
+                                title.trim(),
+                                description.trim(),
+                                location.trim(),
+                                campus.trim(),
+                                start.atZone(localZone).toInstant().toEpochMilli(),
+                                end.atZone(localZone).toInstant().toEpochMilli(),
+                                count,
+                                registrationDeadline = deadline
+                                    ?.atZone(localZone)
+                                    ?.toInstant()
+                                    ?.toEpochMilli(),
+                                category = category.takeIf { it != initialCategory },
+                            ),
+                        )
+                    }
+                },
+                enabled = !busy,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = UthDimens.Size.ButtonHeight),
+            ) {
+                Text("Lưu")
             }
         },
-        confirmButton = {
-            Button(onClick = {
-                val count = capacity.trim().toIntOrNull()
-                val start = parseEditableDateTime(startsAt.trim())
-                val end = parseEditableDateTime(endsAt.trim())
-                val deadlineText = deadlineAt.trim()
-                val deadline = if (deadlineText.isEmpty()) null else parseEditableDateTime(deadlineText)
-                val startsTooSoon = start?.atZone(localZone)?.toInstant()
-                    ?.isBefore(Instant.now().plusSeconds(MIN_LEAD_SECONDS)) == true
-                validationError = when {
-                    title.trim().length < 3 -> errTitle
+    ) {
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text("Tên sự kiện") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = description,
+            onValueChange = { description = it },
+            label = { Text("Mô tả") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = location,
+            onValueChange = { location = it },
+            label = { Text("Địa điểm") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = campus,
+            onValueChange = { campus = it },
+            label = { Text("Cơ sở") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        EventCategoryPicker(
+            category = category,
+            onSelect = { if (it != null) category = it },
+            enabled = !busy,
+        )
+        Text(
+            text = stringResource(R.string.events_editor_banner_label),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        val bannerModel: Any? = bannerPreviewUri ?: event?.coverUrl
+        if (bannerModel != null) {
+            AsyncImage(
+                model = bannerModel,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(UthDimens.Size.EventCover),
+            )
+        }
+        OutlinedButton(onClick = onPickBanner, enabled = !busy) {
+            Text(
+                stringResource(
+                    if (bannerModel == null) {
+                        R.string.events_editor_banner_pick
+                    } else {
+                        R.string.events_editor_banner_change
+                    },
+                ),
+            )
+        }
+        Text(
+            text = stringResource(R.string.events_editor_banner_hint),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        OutlinedTextField(
+            value = startsAt,
+            onValueChange = { startsAt = it },
+            label = { Text("Bắt đầu (dd/MM/yyyy HH:mm)") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = endsAt,
+            onValueChange = { endsAt = it },
+            label = { Text("Kết thúc (dd/MM/yyyy HH:mm)") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = deadlineAt,
+            onValueChange = { deadlineAt = it },
+            label = { Text("Hạn đăng ký (dd/MM/yyyy HH:mm)") },
+            placeholder = { Text("Để trống = đăng ký đến khi bắt đầu") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = capacity,
+            onValueChange = { capacity = it },
+            label = { Text("Sức chứa (0 = không giới hạn)") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (showWindow) {
+            val now = LocalDateTime.now(localZone)
+            val minutesToOpen = ChronoUnit.MINUTES.between(now, openFrom)
+            val minutesFromClose = ChronoUnit.MINUTES.between(closeAfter, now)
+            val windowHint = when {
+                minutesToOpen > 0 -> stringResource(
+                    R.string.events_editor_window_future,
+                    stringResource(R.string.events_editor_left, minutesToOpen / 60, minutesToOpen % 60),
+                )
 
-                    location.isBlank() || campus.isBlank() -> errPlace
+                minutesFromClose > 0 -> stringResource(R.string.events_editor_window_past)
 
-                    start == null || end == null -> errFormat
-
-                    deadlineText.isNotEmpty() && deadline == null ->
-                        "Hạn đăng ký không hợp lệ (dd/MM/yyyy HH:mm)."
-
-                    !end.isAfter(start) -> errOrder
-
-                    deadline != null && !deadline.isBefore(start) ->
-                        "Hạn đăng ký phải trước thời gian bắt đầu."
-
-                    count == null || count < 0 -> errCapacity
-
-                    event == null && startsTooSoon -> errFuture
-
-                    else -> null
-                }
-                if (validationError == null && start != null && end != null && count != null) {
-                    onSave(
-                        EventDraft(
-                            title.trim(),
-                            description.trim(),
-                            location.trim(),
-                            campus.trim(),
-                            start.atZone(localZone).toInstant().toEpochMilli(),
-                            end.atZone(localZone).toInstant().toEpochMilli(),
-                            count,
-                            registrationDeadline = deadline
-                                ?.atZone(localZone)
-                                ?.toInstant()
-                                ?.toEpochMilli(),
-                            category = category.takeIf { it != initialCategory },
-                        ),
-                    )
-                }
-            }, enabled = !busy) { Text("Lưu") }
-        },
-        dismissButton = { OutlinedButton(onClick = onDismiss, enabled = !busy) { Text("Đóng") } },
-    )
+                else -> stringResource(R.string.events_editor_window_open)
+            }
+            HorizontalDivider()
+            Text(
+                text = stringResource(
+                    R.string.events_editor_window,
+                    openFrom.format(editableDateFormatter),
+                    closeAfter.format(editableDateFormatter),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                text = windowHint,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (minutesToOpen > 0 || minutesFromClose > 0) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
+            )
+        }
+        if (event == null) {
+            Text(
+                stringResource(R.string.events_editor_draft_note),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        (validationError ?: bannerError ?: error)?.let {
+            Text(it, color = MaterialTheme.colorScheme.error)
+        }
+    }
 }

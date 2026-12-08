@@ -11,6 +11,7 @@ import com.giathinh.uthconnect.domain.model.HomeBanner
 import com.giathinh.uthconnect.domain.model.HousingListing
 import com.giathinh.uthconnect.domain.model.HousingListingStatus
 import com.giathinh.uthconnect.domain.model.LostFoundListing
+import com.giathinh.uthconnect.domain.model.UserRole
 
 /**
  * Trạng thái hiển thị của tab Trang chủ — `data class` bất biến, mọi tham số có giá trị
@@ -37,8 +38,15 @@ data class HomeUiState(
     val housingListings: List<HousingListing> = emptyList(),
     val bookListings: List<BookListing> = emptyList(),
     val lostFoundListings: List<LostFoundListing> = emptyList(),
+    val userDisplayName: String? = null,
+    val userRole: UserRole = UserRole.STUDENT,
+    val isVerified: Boolean = false,
     val failure: HomeFailure? = null,
 ) {
+
+    /** Sự kiện ưu tiên trên Priority Hero Card: ưu tiên sự kiện đã đăng ký gần nhất. */
+    val priorityEvent: Event?
+        get() = visibleEvents.firstOrNull { it.id in registeredEventIds } ?: visibleEvents.firstOrNull()
 
     /** Danh sách sự kiện theo trạng thái, thời gian và bộ lọc cơ sở. */
     val visibleEvents: List<Event>

@@ -34,6 +34,10 @@ fun HomeRoute(
     onOpenAllBooks: () -> Unit = {},
     onOpenLostFoundDetail: (String) -> Unit = {},
     onOpenAllLostFound: () -> Unit = {},
+    onOpenAllUtilities: () -> Unit = {},
+    onOpenTickets: () -> Unit = {},
+    onOpenScanner: () -> Unit = {},
+    onOpenPublishAnnouncement: () -> Unit = {},
     modifier: Modifier = Modifier,
     unreadNotificationCount: Int = 0,
     viewModel: HomeViewModel = hiltViewModel(),
@@ -57,6 +61,10 @@ fun HomeRoute(
                 HomeAction.OpenAllBooks -> onOpenAllBooks()
                 is HomeAction.OpenLostFoundDetail -> onOpenLostFoundDetail(action.itemId)
                 HomeAction.OpenAllLostFound -> onOpenAllLostFound()
+                HomeAction.OpenAllUtilities -> onOpenAllUtilities()
+                HomeAction.OpenTickets -> onOpenTickets()
+                HomeAction.OpenScanner -> onOpenScanner()
+                HomeAction.OpenPublishAnnouncement -> onOpenPublishAnnouncement()
                 else -> viewModel.onAction(action)
             }
         },

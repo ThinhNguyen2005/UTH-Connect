@@ -6,6 +6,7 @@ import com.giathinh.uthconnect.domain.repository.BookListingRepository
 import com.giathinh.uthconnect.domain.repository.EventRepository
 import com.giathinh.uthconnect.domain.repository.HousingRepository
 import com.giathinh.uthconnect.domain.repository.LostFoundRepository
+import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.usecase.GetHomeFeedUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -36,6 +37,7 @@ class HomeViewModel @Inject constructor(
     private val housingRepository: HousingRepository? = null,
     private val bookListingRepository: BookListingRepository? = null,
     private val lostFoundRepository: LostFoundRepository? = null,
+    private val sessionRepository: SessionRepository? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
@@ -69,16 +71,37 @@ class HomeViewModel @Inject constructor(
             HomeAction.OpenAllBooks,
             is HomeAction.OpenLostFoundDetail,
             HomeAction.OpenAllLostFound,
+            HomeAction.OpenAllUtilities,
+            HomeAction.OpenTickets,
+            HomeAction.OpenScanner,
+            HomeAction.OpenPublishAnnouncement,
             -> Unit
         }
     }
 
     private fun load() {
+        observeSession()
         refreshFeed()
         loadEvents()
         loadCommunity()
         eventRepository.refresh()
         bookListingRepository?.refresh()
+    }
+
+    private fun observeSession() {
+        val repo = sessionRepository ?: return
+        viewModelScope.launch {
+            repo.session.collect { session ->
+                val profile = session.profile
+                _uiState.update {
+                    it.copy(
+                        userDisplayName = profile?.displayName,
+                        userRole = profile?.role ?: com.giathinh.uthconnect.domain.model.UserRole.STUDENT,
+                        isVerified = profile?.uthVerified ?: false,
+                    )
+                }
+            }
+        }
     }
 
     fun refreshFeed() {

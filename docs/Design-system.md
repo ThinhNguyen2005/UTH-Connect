@@ -193,7 +193,7 @@ Font: **Roboto** (khai sẵn của Material 3, không cần nhúng) — tương 
 | Khu vực | Chuẩn |
 |---|---|
 | Top app bar | 64.dp cao, `titleLarge`, lùi `Xl` hai bên |
-| Bottom navigation | **Khung 5 vị trí (`UthDestination` — Frosted Glass Dock)**: 4 tab (`Trang chủ`, `Lịch`, `Tiện ích`, `Cá nhân`) kèm nút nổi giữa **Quét QR** (`#15BEC3` squircle + icon `#062426`). Tab đang chọn: icon+chữ `onPrimaryContainer` (`#064E51`), indicator `PrimaryContainer` (`#E0F7F8`), **label luôn hiện** (hỗ trợ TalkBack). Khi font scale từ `UthDimens.Layout.LargeTextScale`, chuyển sang `LargeTextBottomBar` cuộn ngang giữ mỗi mục tối thiểu `UthDimens.Layout.LargeTextNavigationItemWidth` để nhãn không bị ép hẹp. |
+| Bottom navigation | **Khung 5 vị trí (`UthDestination` — Frosted Glass Dock)**: 4 tab (`Trang chủ`, `Lịch`, `Tiện ích`, `Tôi`) kèm nút nổi giữa **Quét QR** (`#15BEC3` squircle + icon `#062426`, ripple giới hạn trong hình squircle). Nhãn tab dài tối đa 1–2 từ ngắn, không xuống dòng, không thu nhỏ chữ và không tràn cột (`Lịch`, không dùng `"Lịch sự kiện"`). Tab đang chọn: **Active Indicator `56×32.dp` hình viên thuốc** (`UthDimens.Size.NavIndicatorWidth` × `NavIndicatorHeight`) đặt sau icon `24.dp`, icon+chữ `onPrimaryContainer` / `primary`, mở rộng **1 trục ngang (X)** từ tâm (`DampingRatioNoBouncy`) bằng `graphicsLayer`, **touch ripple giới hạn gọn trong viên thuốc Active Indicator** (`ripple(bounded = true)` qua `indication(interactionSource)`), `BlurEffect` được cache bằng `remember`, **label luôn hiện** (TalkBack). Khi font scale từ `UthDimens.Layout.LargeTextScale`, chuyển sang `LargeTextBottomBar` cuộn ngang giữ mỗi mục tối thiểu `UthDimens.Layout.LargeTextNavigationItemWidth`. |
 | FAB | Dùng `FloatingActionButton` Material 3 với kích thước mặc định; đặt trong `Scaffold` để giữ insets và khoảng cách hệ thống. |
 | Loading indicator | `UthDimens.Size.Progress` 40.dp đường kính, nét `ProgressStroke` 3.dp, màu `primary`; đặt cạnh chữ `bodyMedium` màu `textSecondary`, cách `Md`. **Không** dùng overlay chặn tương tác khi tải danh sách |
 | Touch target | **≥ 48×48.dp** cho mọi phần tử bấm được (icon trong card cũng vậy) |
@@ -212,7 +212,7 @@ Font: **Roboto** (khai sẵn của Material 3, không cần nhúng) — tương 
 - Nút thương hiệu nổi (`UthTealBrand` `#15BEC3`, dùng cho FAB Quét QR hoặc CTA trên nền Hero Card đậm): bắt buộc dùng chữ/icon tối `#062426` (**7.13:1 AAA**). **Không** đặt chữ trắng trên `#15BEC3` (chỉ 2.29:1).
 
 ### 4.2. Card (sự kiện, phòng trọ, sách, lost & found)
-- Nền `Surface`, padding `Lg`, bo góc `Lg`, viền 1.dp `Outline` (không dùng elevation mạnh để phân cấp).
+- Nền `Surface`, padding `Lg`, bo góc `Lg`, **không viền**, tách lớp bằng bóng đổ mềm khuếch tán (`UthDimens.Elevation.CardShadow` qua `uthCardShadow` — chuẩn Elevated Card của Material 3).
 - Toàn card bấm được (Fitts), nhưng các control trong card (Lưu, Nhắn tin) có vùng chạm riêng ≥ 48.dp.
 - Trạng thái: đang chọn / đã đăng ký → nền `PrimaryContainer`; đã kết thúc / đã bán → opacity 60 % + badge trạng thái.
 - Skeleton khi tải: khối `SurfaceSubtle` cùng kích thước, animation `shimmer` 1.2 s.
@@ -223,8 +223,11 @@ Font: **Roboto** (khai sẵn của Material 3, không cần nhúng) — tương 
 - Badge mặc định có icon (`Success` ✓, `Warning` ⚠, `Danger` ✕, `Info` ⓘ). `Accent`/`Neutral` bỏ icon khi chữ đã tự mô tả ("MVP", "Gợi ý bởi AI").
 - Badge không được chứa quá 3 từ.
 
-### 4.4. Filter Chip
-- Cao 32.dp (hitbox chạm ≥ 48.dp), bo góc `Sm`, không chọn: viền `Outline` + chữ `TextSecondary`; đang chọn: nền `PrimaryContainer` (`#E0F7F8`) + chữ `onPrimaryContainer` (`#064E51`) + icon `✓` (hoặc pill `primary`/`onPrimary` cho bộ lọc nhanh, luôn đi kèm dấu hiệu nhận diện ngoài màu).
+### 4.4. Filter Chip / Pill Tabs (`UthPillTab`)
+- Dùng **`UthPillTab`** (`core/designsystem/component/UthPillTab.kt`) thay cho `FilterChip` đóng viền dày truyền thống.
+- **Tách chiều cao hiển thị và vùng chạm:** Viên thuốc hiển thị cao **`36.dp`** (`UthDimens.Size.PillTabHeight`), còn vùng chạm `48×48.dp` được mở rộng trong suốt qua `Modifier.minimumInteractiveComponentSize()`. **Không** đặt `heightIn(min = 48.dp)` trực tiếp lên nền Pill khiến viên thuốc bị phình cao thô.
+- **Không viền (Borderless Tonal Fill):** chưa chọn dùng nền `surfaceSubtle` (`#EDF4F5` / `#1A2F33`) + chữ `textSecondary` (`Medium`); đang chọn chuyển mượt `180 ms` (`UthDimens.Motion.PillSelectMillis`) sang `primary` + `onPrimary` + chữ `SemiBold` + icon `✓` (`16.dp`) + `semantics { selected = true }`.
+- **Cuộn ngang tràn mép (Edge-to-Edge):** đặt `contentPadding = PaddingValues(horizontal = UthDimens.Spacing.Xl)` trực tiếp lên `LazyRow` thay vì `padding(horizontal)` lên container ngoài để pill không bị cắt ngang khi lướt.
 
 ### 4.5. TextField
 - Cao 56.dp, bo góc `Md`, nền `Surface`, viền 1.dp `Outline`; focus: viền 2.dp `primary` (`#086F73` / `#4DD8DC`) + label `bodySmall` màu `primary`; lỗi: viền `Error` + `ErrorOnContainer` helper **có icon**.
@@ -259,8 +262,9 @@ Font: **Roboto** (khai sẵn của Material 3, không cần nhúng) — tương 
 - Văn phong: nói nguyên nhân + cách xử lý ("Chưa có sự kiện nào ở cơ sở Thủ Đức · Thử đổi bộ lọc"), không dùng "Không có dữ liệu".
 
 ### 4.10. BottomSheet / Dialog
-- Sheet: dùng `ModalBottomSheet` của Material 3, shape `MaterialTheme.shapes.large` từ Design System và drag handle mặc định (`BottomSheetDefaults.DragHandle`). Để Material 3 quản lý insets, gesture và giới hạn chiều cao; nội dung dùng padding `UthDimens.Spacing.Lg` khi phù hợp bố cục.
-- Dialog: tối đa 2 action, action phá huỷ (xóa sự kiện, hủy đăng ký hàng loạt) dùng `ErrorOnContainer` và phải có bước xác nhận.
+- **Sheet điền thông tin (bắt buộc):** mọi modal chứa trường nhập liệu phải dùng **`UthFormBottomSheet`** (`core/designsystem/component/UthFormBottomSheet.kt`): mở thẳng toàn phần (`skipPartiallyExpanded = true`), header + hàng nút footer **ghim cố định** ngoài vùng cuộn thân `weight(1f, fill = false).verticalScroll(...)`, kết hợp `navigationBarsPadding().imePadding()` để bàn phím ảo không bao giờ che nội dung hoặc nút bấm.
+- **Sheet nội dung khác:** dùng `ModalBottomSheet` của Material 3, shape `MaterialTheme.shapes.large` từ Design System và drag handle mặc định (`BottomSheetDefaults.DragHandle`). Để Material 3 quản lý insets, gesture và giới hạn chiều cao; nội dung dùng padding `UthDimens.Spacing.Lg` khi phù hợp bố cục.
+- **Dialog xác nhận:** chỉ dùng `AlertDialog` cho xác nhận nhanh không có ô nhập (tối đa 2 action); action phá huỷ (xóa sự kiện, hủy đăng ký hàng loạt) dùng `ErrorOnContainer` và phải có bước xác nhận.
 
 ### 4.11. Auth Screen (Giao diện Xác thực / Đăng nhập Modern Minimalist)
 
@@ -356,6 +360,7 @@ Loại bỏ bố cục cũ nặng nề (header xanh đặc tràn toàn phần + 
 | Loại | Duration | Easing |
 |---|---|---|
 | Route fade | 200 ms (`UthDimens.Motion.RouteFadeMillis`) | `tween` mặc định của Compose |
+| Navigation Bar Active Indicator | Alpha `150 ms` (`NavIndicatorAlphaMillis`), màu `200 ms` (`NavContentColorMillis`), độ rộng `scaleX` (`spring(DampingRatioNoBouncy, StiffnessMedium)`) | `FastOutSlowInEasing` + `graphicsLayer` (chỉ co giãn 1 trục X, giữ ripple trong viên thuốc `56×32.dp`) |
 | Home loading shimmer | 1200 ms (`UthDimens.Motion.ShimmerMillis`) | `LinearEasing`; dừng khi hệ thống tắt animator |
 | Press/focus state và ModalBottomSheet | Mặc định Material 3 | Không khai báo duration token riêng |
 
@@ -389,7 +394,7 @@ Loại bỏ bố cục cũ nặng nề (header xanh đặc tràn toàn phần + 
 | Spacing / radius / kích thước / motion / opacity / tỷ lệ | `core/designsystem/theme/Dimens.kt` → `UthDimens.Spacing·Radius·Size·Motion·Opacity·Layout` | ✅ các giá trị dùng trong Compose tập trung tại token; `UthShapes` được đưa vào `MaterialTheme.shapes` |
 | `lightColorScheme` / `darkColorScheme` | `core/designsystem/theme/Theme.kt` | ⏳ `dynamicColor = false` mặc định; cần đồng bộ token Teal v1.0.0 theo `Color.kt` |
 | Màu mở rộng (surfaceSubtle, textSecondary/Tertiary, 4 nhóm trạng thái, accent) | `Theme.kt` → `UthExtendedColors` + `LocalUthExtendedColors`, đọc qua `UthTheme.extendedColors` | ⏳ cần bổ sung `brandVibrant`/`brandInk` và cặp Teal v1.0.0 khi cập nhật code |
-| Component dùng chung | `core/designsystem/component/UthComponents.kt` (`UthCard`, `UthSectionHeader`, `UthPrimaryButton`, `UthEmptyState`) | ✅ |
+| Component dùng chung | `core/designsystem/component/UthComponents.kt` (`UthCard`, `uthCardShadow`, `UthSectionHeader`, `UthPrimaryButton`, `UthEmptyState`) · `UthFormBottomSheet.kt` (`UthFormBottomSheet`) · `UthPillTab.kt` (`UthPillTab`) | ✅ |
 | Badge trạng thái | `core/designsystem/component/UthStatusBadge.kt` — `enum BadgeTone` | ✅ 6 tone theo mục 1.3 |
 | Đơn giản hóa Trang chủ (4 vùng thoáng) | `presentation/home/HomeScreen.kt` | ⏳ chuẩn mục 4.15 đã chốt trong spec — chờ refactor từ bố cục 5 khối cũ |
 | Skeleton + shimmer (mục 4.2) | `presentation/home/HomeScreen.kt` | ✅ Home loading, vô hiệu hoá shimmer khi duration scale = 0; chưa trích thành component chung vì hiện chỉ một nơi dùng |

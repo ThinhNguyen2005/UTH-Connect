@@ -39,8 +39,6 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -80,6 +78,7 @@ import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthFeatureHeader
+import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
@@ -383,19 +382,6 @@ private fun HousingSearchBar(
             }
         }
     }
-}
-
-@Composable
-private fun HousingFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        ),
-    )
 }
 
 @Composable
@@ -704,13 +690,13 @@ private fun HousingFilterBottomSheet(uiState: HousingUiState, onAction: (Housing
                 verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg),
             ) {
                 FilterGroup(label = stringResource(R.string.housing_filter_campus_label)) {
-                    HousingFilterChip(
+                    UthPillTab(
                         label = stringResource(R.string.housing_filter_all),
                         selected = uiState.selectedCampus == null,
                         onClick = { onAction(HousingAction.SelectCampus(null)) },
                     )
                     UthCampus.entries.forEach { campus ->
-                        HousingFilterChip(
+                        UthPillTab(
                             label = stringResource(campus.labelRes()),
                             selected = uiState.selectedCampus == campus,
                             onClick = { onAction(HousingAction.SelectCampus(campus)) },
@@ -718,13 +704,13 @@ private fun HousingFilterBottomSheet(uiState: HousingUiState, onAction: (Housing
                     }
                 }
                 FilterGroup(label = stringResource(R.string.housing_filter_type_label)) {
-                    HousingFilterChip(
+                    UthPillTab(
                         label = stringResource(R.string.housing_filter_all),
                         selected = uiState.selectedType == null,
                         onClick = { onAction(HousingAction.SelectType(null)) },
                     )
                     HousingListingType.entries.forEach { type ->
-                        HousingFilterChip(
+                        UthPillTab(
                             label = stringResource(type.labelRes()),
                             selected = uiState.selectedType == type,
                             onClick = { onAction(HousingAction.SelectType(type)) },
@@ -733,7 +719,7 @@ private fun HousingFilterBottomSheet(uiState: HousingUiState, onAction: (Housing
                 }
                 FilterGroup(label = stringResource(R.string.housing_filter_price_range_label)) {
                     HousingPriceRange.entries.forEach { range ->
-                        HousingFilterChip(
+                        UthPillTab(
                             label = stringResource(range.labelRes()),
                             selected = uiState.priceRange == range,
                             onClick = { onAction(HousingAction.SelectPriceRange(range)) },
@@ -741,13 +727,13 @@ private fun HousingFilterBottomSheet(uiState: HousingUiState, onAction: (Housing
                     }
                 }
                 FilterGroup(label = stringResource(R.string.housing_filter_rent_label)) {
-                    HousingFilterChip(
+                    UthPillTab(
                         label = stringResource(R.string.housing_filter_all),
                         selected = uiState.maxRentVnd == null,
                         onClick = { onAction(HousingAction.SelectMaxRent(null)) },
                     )
                     RentPresets.forEach { rent ->
-                        HousingFilterChip(
+                        UthPillTab(
                             label = stringResource(R.string.housing_filter_rent_option, formatVnd(rent)),
                             selected = uiState.maxRentVnd == rent,
                             onClick = { onAction(HousingAction.SelectMaxRent(rent)) },
@@ -755,7 +741,7 @@ private fun HousingFilterBottomSheet(uiState: HousingUiState, onAction: (Housing
                     }
                 }
                 FilterGroup(label = stringResource(R.string.housing_filter_distance_label)) {
-                    HousingFilterChip(
+                    UthPillTab(
                         label = stringResource(R.string.housing_filter_all),
                         selected = uiState.maxDistanceM == null,
                         onClick = { onAction(HousingAction.SelectMaxDistance(null)) },
@@ -766,7 +752,7 @@ private fun HousingFilterBottomSheet(uiState: HousingUiState, onAction: (Housing
                         } else {
                             stringResource(R.string.housing_filter_distance_option_m, distanceM)
                         }
-                        HousingFilterChip(
+                        UthPillTab(
                             label = label,
                             selected = uiState.maxDistanceM == distanceM,
                             onClick = { onAction(HousingAction.SelectMaxDistance(distanceM)) },
@@ -774,13 +760,13 @@ private fun HousingFilterBottomSheet(uiState: HousingUiState, onAction: (Housing
                     }
                 }
                 FilterGroup(label = stringResource(R.string.housing_filter_gender_label)) {
-                    HousingFilterChip(
+                    UthPillTab(
                         label = stringResource(R.string.housing_filter_all),
                         selected = uiState.genderPreference == null,
                         onClick = { onAction(HousingAction.SelectGender(null)) },
                     )
                     listOf(GenderPreference.MALE, GenderPreference.FEMALE).forEach { gender ->
-                        HousingFilterChip(
+                        UthPillTab(
                             label = gender.label(),
                             selected = uiState.genderPreference == gender,
                             onClick = { onAction(HousingAction.SelectGender(gender)) },
@@ -789,7 +775,7 @@ private fun HousingFilterBottomSheet(uiState: HousingUiState, onAction: (Housing
                 }
                 FilterGroup(label = stringResource(R.string.housing_filter_sort_label)) {
                     HousingSort.entries.forEach { sort ->
-                        HousingFilterChip(
+                        UthPillTab(
                             label = stringResource(sort.labelRes()),
                             selected = uiState.sort == sort,
                             onClick = { onAction(HousingAction.SelectSort(sort)) },

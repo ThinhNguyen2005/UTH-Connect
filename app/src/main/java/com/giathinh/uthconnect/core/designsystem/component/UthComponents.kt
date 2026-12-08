@@ -3,7 +3,6 @@ package com.giathinh.uthconnect.core.designsystem.component
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
@@ -55,8 +57,29 @@ import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 
 /**
+ * Bóng đổ mềm chuẩn Material 3 Elevated Card: không viền, đổ bóng khuếch tán nhẹ màu Teal mực
+ * ở Light Mode và bóng tối dịu ở Dark Mode để tách khối tự nhiên trên nền Cool Mist / Deep Night.
+ */
+@Composable
+fun Modifier.uthCardShadow(shape: Shape): Modifier {
+    val ext = UthTheme.extendedColors
+    val elevation = if (ext.isLight) UthDimens.Elevation.CardShadow else UthDimens.Elevation.CardShadowDark
+    val shadowColor = if (ext.isLight) {
+        ext.brandInk.copy(alpha = UthDimens.Opacity.CardShadowLight)
+    } else {
+        Color.Black.copy(alpha = UthDimens.Opacity.CardShadowDark)
+    }
+    return shadow(
+        elevation = elevation,
+        shape = shape,
+        ambientColor = shadowColor,
+        spotColor = shadowColor,
+    )
+}
+
+/**
  * Card chuẩn theo `docs/Design-system.md` mục 4.2: nền `surface`, bo 16dp,
- * bóng 1dp + viền 1dp `outline`, padding trong 16dp.
+ * không viền, tách lớp bằng bóng mềm [uthCardShadow] và padding trong 16dp.
  */
 @Composable
 fun UthCard(
@@ -66,8 +89,8 @@ fun UthCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = MaterialTheme.shapes.medium
-    val border = BorderStroke(UthDimens.Size.Stroke, MaterialTheme.colorScheme.outline)
-    val elevation = CardDefaults.cardElevation(defaultElevation = UthDimens.Elevation.Card)
+    val cardModifier = modifier.uthCardShadow(shape)
+    val elevation = CardDefaults.cardElevation(defaultElevation = UthDimens.Elevation.None)
     val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     val cardContent: @Composable ColumnScope.() -> Unit = {
         Column(
@@ -78,9 +101,8 @@ fun UthCard(
 
     if (onClick == null) {
         Card(
-            modifier = modifier,
+            modifier = cardModifier,
             shape = shape,
-            border = border,
             elevation = elevation,
             colors = colors,
             content = cardContent,
@@ -88,9 +110,8 @@ fun UthCard(
     } else {
         Card(
             onClick = onClick,
-            modifier = modifier,
+            modifier = cardModifier,
             shape = shape,
-            border = border,
             elevation = elevation,
             colors = colors,
             content = cardContent,

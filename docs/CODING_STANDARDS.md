@@ -175,6 +175,8 @@ Tóm tắt; chi tiết và số đo tương phản ở `docs/Design-system.md`.
 | `<số>.sp` / `FontWeight` rời ngoài `theme/Type.kt` | `MaterialTheme.typography.<role>` |
 | Chuỗi hardcode trong Composable | `stringResource(R.string…)` + thêm cả `values/` và `values-en/` trong cùng commit |
 | Tự tạo `Shape`, `BorderStroke` số mới | `MaterialTheme.shapes.*` + `UthDimens.Size.Stroke` |
+| Đóng khung `BorderStroke` quanh Content Card | `UthCard` hoặc `Modifier.uthCardShadow(shape)` (bóng mềm không viền) |
+| `FilterChip` cao cứng `48.dp` hoặc bọc `LazyRow` trong `padding(horizontal)` | `UthPillTab` (`36.dp` + `minimumInteractiveComponentSize()`) và `LazyRow(contentPadding = ...)` |
 | `dynamicColor = true` | giữ `false` mặc định (`minSdk 31` → Material You đè màu nhận diện) |
 
 Ba file **được phép** chứa literal: `Color.kt`, `Dimens.kt`, `Type.kt`. Kiểm tra nhanh trước khi push (không có kết quả nghĩa là đạt; lưu ý lệnh quét cả **comment**, nên đừng chép số hardcode vào comment):
