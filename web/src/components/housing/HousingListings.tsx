@@ -66,7 +66,7 @@ interface Props {
   selectedCampus: HousingCampus;
 }
 
-export default function HousingListings({ initialPosts, initialError, selectedCampus }: Props) {
+export default function HousingListings({ initialPosts, initialError, initialUserId, selectedCampus }: Props) {
   const router = useRouter();
   const posts = initialPosts;
   const error = initialError;
@@ -120,10 +120,6 @@ export default function HousingListings({ initialPosts, initialError, selectedCa
       {error ? (
         <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700">
           {error}
-        </p>
-      ) : loading ? (
-        <p role="status" className="py-12 text-center text-slate-500">
-          Đang tải tin trọ...
         </p>
       ) : posts.length === 0 ? (
         <div className="bg-white rounded-xl p-10 text-center">

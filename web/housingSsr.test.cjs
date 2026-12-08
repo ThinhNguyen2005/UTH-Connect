@@ -92,8 +92,8 @@ test("housing public SSR rows render immediately and remain available across aut
   callback("SIGNED_IN", { user: { id: "B" } });
   assert.equal(refreshes, 1);
   const pending = render(props);
-  assert.ok(!pending.includes("Account A listing"));
-  assert.ok(pending.includes("Đang tải tin trọ"));
+  assert.ok(pending.includes("Account A listing"));
+  assert.ok(!pending.includes("animate-pulse"));
   const failed = render({ ...props, initialUserId: null, initialPosts: [], initialError: "Server unavailable" });
   assert.ok(failed.includes("Server unavailable"));
   assert.ok(!failed.includes("Account A listing"));
