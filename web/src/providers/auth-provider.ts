@@ -1,4 +1,3 @@
-import { getErrorMessage } from "@/utils/errorMessage";
 import { isRegistrationInput } from "@/utils/registrationInput";
 import { AuthProvider } from "@refinedev/core";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
@@ -89,7 +88,7 @@ export const authProvider: AuthProvider = {
             success: false,
             error: {
               name: "GoogleAuthError",
-              message: error.message || "Đăng nhập Google không thành công.",
+              message: "Đăng nhập bằng Google không thành công. Vui lòng thử lại.",
             },
           };
         }
@@ -120,7 +119,7 @@ export const authProvider: AuthProvider = {
       });
 
       if (error) {
-        let msg = error.message;
+        let msg = "Đăng nhập không thành công. Vui lòng thử lại.";
         let errorName = "AuthError";
         if (error.message.includes("Invalid login credentials")) {
           msg = "Tài khoản hoặc mật khẩu không chính xác.";
@@ -167,12 +166,12 @@ export const authProvider: AuthProvider = {
           ),
         };
       }
-    } catch (error: unknown) {
+    } catch {
       return {
         success: false,
         error: {
           name: "AuthError",
-          message: getErrorMessage(error, "Đăng nhập thất bại."),
+          message: "Đăng nhập thất bại. Vui lòng thử lại.",
         },
       };
     }
@@ -258,7 +257,7 @@ export const authProvider: AuthProvider = {
       });
 
       if (error) {
-        let msg = error.message;
+        let msg = "Đăng ký không thành công. Vui lòng thử lại.";
         if (error.message.includes("User already registered")) {
           msg = "Email này đã được đăng ký tài khoản.";
         } else if (error.message.includes("Password should be at least")) {
@@ -306,12 +305,12 @@ export const authProvider: AuthProvider = {
         success: true,
         redirectTo: `/verify-otp?email=${encodeURIComponent(normalizedEmail)}&sent=1`,
       };
-    } catch (err: unknown) {
+    } catch {
       return {
         success: false,
         error: {
           name: "RegisterError",
-          message: getErrorMessage(err, "Đăng ký không thành công."),
+          message: "Đăng ký không thành công. Vui lòng thử lại.",
         },
       };
     }

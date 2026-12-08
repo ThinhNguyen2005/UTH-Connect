@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useGetIdentity } from "@refinedev/core";
+import { useQuery } from "@tanstack/react-query";
 import {
   Bell,
   Shield,
@@ -15,6 +16,7 @@ import {
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { normalizeRole, ROLE_META } from "@/utils/roles";
+import { loadUnreadNotificationCount, notificationBadgeKey, useNotificationAccount } from "@/utils/portal-notifications";
 
 export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -23,6 +25,19 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
   const [mounted, setMounted] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { data: user, isLoading } = useGetIdentity<AppUserIdentity>();
+  const notificationAccount = useNotificationAccount() ?? null;
+  const unread = useQuery({
+    queryKey: notificationBadgeKey(notificationAccount),
+    enabled: notificationAccount !== null,
+    queryFn: ({ signal }) => notificationAccount
+      ? loadUnreadNotificationCount(notificationAccount, signal)
+      : Promise.resolve(0),
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    refetchInterval: 30_000,
+  });
+  const unreadCount = notificationAccount && unread.isSuccess ? unread.data : 0;
+  const notificationLabel = unreadCount > 0 ? `Thông báo, ${unreadCount} chưa đọc` : "Thông báo";
 
   useEffect(() => {
     setMounted(true);
@@ -38,7 +53,7 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
 
   const getPageTitle = () => {
     if (pathname === "/") return "Tổng quan học tập & đời sống";
-    if (pathname.startsWith("/notifications")) return "Thông báo toàn trường";
+    if (pathname.startsWith("/notifications")) return "Thông báo";
     if (pathname.startsWith("/events")) return "Sự kiện & Điểm rèn luyện";
     if (pathname.startsWith("/housing")) return "Ghép trọ & Ký túc xá";
     if (pathname.startsWith("/books")) return "Chợ sách giáo trình sinh viên";
@@ -135,10 +150,15 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
             <Link
               href="/notifications"
               className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-[#F1F5F9] hover:text-slate-900 transition"
-              title="Thông báo"
+              aria-label={notificationLabel}
+              title={notificationLabel}
             >
-              <Bell className="h-4 w-4 stroke-[1.75]" />
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-sm bg-[#0F5FC2]" />
+              <Bell aria-hidden="true" className="h-4 w-4 stroke-[1.75]" />
+              {unreadCount > 0 && (
+                <span aria-hidden="true" className="absolute -right-1 -top-1 min-w-4 rounded-full bg-[#0F5FC2] px-0.5 text-center text-[10px] font-semibold leading-4 text-white tabular-nums">
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              )}
             </Link>
 
             {!mounted || isLoading ? (

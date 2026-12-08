@@ -1,11 +1,10 @@
 "use client";
 
-import { getErrorMessage } from "@/utils/errorMessage";
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authProvider } from "@/providers/auth-provider";
-import { ShieldAlert, Loader2, CheckCircle2, GraduationCap } from "lucide-react";
+import { ShieldAlert, Loader2, GraduationCap } from "lucide-react";
 
 const UTH_FACULTIES = [
   "Viện Công nghệ Thông tin",
@@ -42,8 +41,8 @@ export default function RegisterPage() {
         setErrorMessage(res?.error?.message || "Đăng nhập Google thất bại.");
         setIsLoading(false);
       }
-    } catch (err: unknown) {
-      setErrorMessage(getErrorMessage(err, "Đăng nhập Google thất bại."));
+    } catch {
+      setErrorMessage("Đăng nhập bằng Google thất bại. Vui lòng thử lại.");
       setIsLoading(false);
     }
   };
@@ -102,15 +101,15 @@ export default function RegisterPage() {
         setErrorMessage(res?.error?.message || "Đăng ký không thành công. Vui lòng thử lại.");
         setIsLoading(false);
       }
-    } catch (err: unknown) {
-      setErrorMessage(getErrorMessage(err, "Đã xảy ra lỗi khi tạo tài khoản."));
+    } catch {
+      setErrorMessage("Đã xảy ra lỗi khi tạo tài khoản. Vui lòng thử lại.");
       setIsLoading(false);
     }
   };
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] py-12 px-4 sm:px-6">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-200/80 bg-white p-7 sm:p-9 shadow-sm">
+      <div className="w-full max-w-lg rounded-xl bg-white p-7 sm:p-9">
         {/* Header */}
         <div className="flex items-center gap-3 mb-6">
           <div className="h-10 w-10 rounded-xl bg-slate-900 flex items-center justify-center text-white">
@@ -130,7 +129,7 @@ export default function RegisterPage() {
         </div>
 
         {errorMessage && (
-          <div className="mb-5 flex items-start gap-2.5 rounded-xl bg-red-50 p-3.5 text-xs text-red-700">
+          <div role="alert" className="mb-5 flex items-start gap-2.5 rounded-xl bg-red-50 p-3.5 text-xs text-red-700">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
             <span>{errorMessage}</span>
           </div>
@@ -140,10 +139,11 @@ export default function RegisterPage() {
           {/* MSSV & Full name */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
+              <label htmlFor="student-id" className="mb-1 block text-xs font-semibold text-slate-700">
                 Mã số sinh viên (MSSV) *
               </label>
               <input
+                id="student-id"
                 type="text"
                 inputMode="numeric"
                 maxLength={12}
@@ -151,48 +151,51 @@ export default function RegisterPage() {
                 value={studentId}
                 onChange={(e) => setStudentId(e.target.value)}
                 placeholder="vd: 2351050001"
-                className="w-full rounded-lg border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-xs outline-none transition focus:border-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900/10 font-mono"
+                className="w-full rounded-lg bg-slate-100 px-3.5 py-2.5 text-xs outline-none transition focus:ring-2 focus:ring-slate-900 font-mono"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
+              <label htmlFor="full-name" className="mb-1 block text-xs font-semibold text-slate-700">
                 Họ và tên sinh viên *
               </label>
               <input
+                id="full-name"
                 type="text"
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Nguyễn Văn A"
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-xs outline-none transition focus:border-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900/10"
+                className="w-full rounded-lg bg-slate-100 px-3.5 py-2.5 text-xs outline-none transition focus:ring-2 focus:ring-slate-900"
               />
             </div>
           </div>
 
           {/* Email */}
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
+            <label htmlFor="email" className="mb-1 block text-xs font-semibold text-slate-700">
               Email sinh viên (.edu.vn) *
             </label>
             <input
+              id="email"
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="sinhvien@ut.edu.vn"
-              className="w-full rounded-lg border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-xs outline-none transition focus:border-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900/10 font-mono"
+              className="w-full rounded-lg bg-slate-100 px-3.5 py-2.5 text-xs outline-none transition focus:ring-2 focus:ring-slate-900 font-mono"
             />
           </div>
 
           {/* Khoa / Viện */}
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
+            <label htmlFor="faculty" className="mb-1 block text-xs font-semibold text-slate-700">
               Khoa / Viện đào tạo *
             </label>
             <select
+              id="faculty"
               value={faculty}
               onChange={(e) => setFaculty(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-xs outline-none transition focus:border-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900/10"
+              className="w-full rounded-lg bg-slate-100 px-3.5 py-2.5 text-xs outline-none transition focus:ring-2 focus:ring-slate-900"
             >
               {UTH_FACULTIES.map((f) => (
                 <option key={f} value={f}>
@@ -205,71 +208,76 @@ export default function RegisterPage() {
           {/* Chuyên ngành & Lớp */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
+              <label htmlFor="major" className="mb-1 block text-xs font-semibold text-slate-700">
                 Chuyên ngành
               </label>
               <input
+                id="major"
                 type="text"
                 value={major}
                 onChange={(e) => setMajor(e.target.value)}
                 placeholder="vd: Kỹ thuật phần mềm"
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-xs outline-none transition focus:border-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900/10"
+                className="w-full rounded-lg bg-slate-100 px-3.5 py-2.5 text-xs outline-none transition focus:ring-2 focus:ring-slate-900"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
+              <label htmlFor="class-name" className="mb-1 block text-xs font-semibold text-slate-700">
                 Lớp sinh hoạt
               </label>
               <input
+                id="class-name"
                 type="text"
                 value={className}
                 onChange={(e) => setClassName(e.target.value)}
                 placeholder="vd: CN23A"
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-xs outline-none transition focus:border-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900/10 uppercase"
+                className="w-full rounded-lg bg-slate-100 px-3.5 py-2.5 text-xs outline-none transition focus:ring-2 focus:ring-slate-900 uppercase"
               />
             </div>
           </div>
 
           {/* Số điện thoại */}
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
+            <label htmlFor="phone-number" className="mb-1 block text-xs font-semibold text-slate-700">
               Số điện thoại liên lạc
             </label>
             <input
+              id="phone-number"
               type="tel"
               value={phoneNumber}
               onChange={(e) => setPhoneNumber(e.target.value)}
               placeholder="0912345678"
-              className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-xs outline-none transition focus:border-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900/10"
+              className="w-full rounded-lg bg-slate-100 px-3.5 py-2.5 text-xs outline-none transition focus:ring-2 focus:ring-slate-900"
             />
           </div>
 
           {/* Password & Confirm */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
+              <label htmlFor="password" className="mb-1 block text-xs font-semibold text-slate-700">
                 Mật khẩu *
               </label>
               <input
+                id="password"
                 type="password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-xs outline-none transition focus:border-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900/10"
+                className="w-full rounded-lg bg-slate-100 px-3.5 py-2.5 text-xs outline-none transition focus:ring-2 focus:ring-slate-900"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
+              <label htmlFor="confirm-password" className="mb-1 block text-xs font-semibold text-slate-700">
                 Xác nhận mật khẩu *
               </label>
               <input
+                id="confirm-password"
                 type="password"
                 required
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-xs outline-none transition focus:border-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900/10"
+                className="w-full rounded-lg bg-slate-100 px-3.5 py-2.5 text-xs outline-none transition focus:ring-2 focus:ring-slate-900"
               />
             </div>
           </div>
@@ -303,9 +311,9 @@ export default function RegisterPage() {
           type="button"
           disabled={isLoading}
           onClick={handleGoogleSignUp}
-          className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-slate-200 bg-white py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-[0.99] disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-2.5 rounded-lg bg-slate-100 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-200 active:scale-[0.99] disabled:opacity-50"
         >
-          <svg className="h-4 w-4" viewBox="0 0 24 24">
+          <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24">
             <path
               fill="#4285F4"
               d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -328,13 +336,18 @@ export default function RegisterPage() {
 
         <p className="mt-6 text-center text-[11px] leading-relaxed text-slate-400">
           Bằng việc đăng ký, bạn đồng ý với{" "}
-          <a href="#" className="underline hover:text-slate-600">
-            Quy chế sinh viên UTH
+          <a
+            href="https://daotao.ut.edu.vn/quyet-dinh-ban-hanh-quy-che-cong-tac-sinh-vien/"
+            target="_blank"
+            rel="noreferrer"
+            className="underline hover:text-slate-900"
+          >
+            Quy chế sinh viên UTH <span className="sr-only">(mở trong thẻ mới)</span>
           </a>{" "}
           và{" "}
-          <a href="#" className="underline hover:text-slate-600">
-            Chính sách bảo mật
-          </a>
+          <Link href="/privacy" target="_blank" rel="noreferrer" className="underline hover:text-slate-900">
+            Chính sách bảo mật <span className="sr-only">(mở trong thẻ mới)</span>
+          </Link>
           .
         </p>
       </div>
