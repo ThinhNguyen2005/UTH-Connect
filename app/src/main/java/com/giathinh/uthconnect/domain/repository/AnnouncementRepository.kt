@@ -1,6 +1,8 @@
 package com.giathinh.uthconnect.domain.repository
 
+import com.giathinh.uthconnect.domain.model.AnnouncementCursor
 import com.giathinh.uthconnect.domain.model.AnnouncementDetail
+import com.giathinh.uthconnect.domain.model.AnnouncementPage
 import com.giathinh.uthconnect.domain.model.HomeFeed
 
 /**
@@ -13,6 +15,8 @@ import com.giathinh.uthconnect.domain.model.HomeFeed
  */
 interface AnnouncementRepository {
     suspend fun homeFeed(): Result<HomeFeed>
+
+    suspend fun campusAnnouncements(query: String, after: AnnouncementCursor?): Result<AnnouncementPage>
 
     /**
      * Nội dung đầy đủ của một thông báo.

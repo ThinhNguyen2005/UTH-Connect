@@ -58,6 +58,7 @@ import com.giathinh.uthconnect.presentation.eventdetail.EventDetailDestination
 import com.giathinh.uthconnect.presentation.eventdetail.eventDetailGraph
 import com.giathinh.uthconnect.presentation.events.EventsDestination
 import com.giathinh.uthconnect.presentation.events.eventsGraph
+import com.giathinh.uthconnect.presentation.home.CampusAnnouncementsRoute
 import com.giathinh.uthconnect.presentation.home.HomeRoute
 import com.giathinh.uthconnect.presentation.housing.HousingDestination
 import com.giathinh.uthconnect.presentation.housing.HousingDetailDestination
@@ -278,6 +279,7 @@ private fun UthNavHost(
                 onOpenAnnouncement = { announcementId ->
                     navController.navigate(AnnouncementDetailDestination(announcementId))
                 },
+                onOpenArchive = { navController.navigate(CampusAnnouncementsDestination) { launchSingleTop = true } },
                 onOpenNotifications = {
                     navController.navigate(NotificationDestination()) { launchSingleTop = true }
                 },
@@ -309,10 +311,7 @@ private fun UthNavHost(
         }
         composable<ScheduleDestination> {
             ScheduleRoute(
-                unreadNotificationCount = unreadNotificationCount,
-                onOpenNotifications = {
-                    navController.navigate(NotificationDestination()) { launchSingleTop = true }
-                },
+                onOpenEventDetail = { eventId -> navController.navigate(EventDetailDestination(eventId)) },
             )
         }
         composable<UtilitiesDestination> {
@@ -355,6 +354,12 @@ private fun UthNavHost(
         eventDetailGraph(navController)
 
         notificationGraph(navController)
+        composable<CampusAnnouncementsDestination> {
+            CampusAnnouncementsRoute(
+                onOpen = { navController.navigate(AnnouncementDetailDestination(it)) },
+                onBack = { navController.popBackStack() },
+            )
+        }
         announcementGraph(navController)
         lostFoundGraph(navController)
         booksGraph(navController)

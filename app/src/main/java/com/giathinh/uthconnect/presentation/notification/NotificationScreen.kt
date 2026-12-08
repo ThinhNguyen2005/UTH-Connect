@@ -7,7 +7,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,26 +19,33 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
@@ -65,7 +72,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +83,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
+import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.domain.model.NotificationCategory
@@ -82,6 +92,14 @@ import java.util.Date
 import java.util.Locale
 
 private const val NOTIFICATION_IMAGE_ASPECT_RATIO = 16f / 9f
+
+private val categoryLabels = mapOf(
+    null to R.string.notification_category_all,
+    NotificationCategory.ACADEMIC to R.string.notification_category_study,
+    NotificationCategory.ACTIVITIES to R.string.notification_category_event,
+    NotificationCategory.TUITION to R.string.notification_category_tuition,
+    NotificationCategory.GENERAL to R.string.notification_category_system,
+)
 
 /**
  * Màn hình Thông Báo (Notifications Screen) chuẩn Material 3 & UTH Design System.
@@ -123,10 +141,10 @@ fun NotificationScreen(
         NotificationTopBar(
             onBack = { onAction(NotificationAction.Back) },
             onMarkAllRead = { onAction(NotificationAction.MarkAllAsRead) },
-            markAllEnabled = !uiState.isMarkingAllRead,
+            markAllEnabled = uiState.canMarkAllAsRead,
         )
         NotificationTabs(uiState.selectedTab) { onAction(NotificationAction.SelectTab(it)) }
-        NotificationFilterChipsRow(uiState) { onAction(NotificationAction.SelectCategory(it)) }
+        NotificationCategoryFilter(uiState) { onAction(NotificationAction.SelectCategory(it)) }
         PullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             onRefresh = { onAction(NotificationAction.Refresh) },
@@ -144,7 +162,11 @@ fun NotificationScreen(
                         )
                     }
 
-                    uiState.filteredNotifications.isEmpty() -> NotificationEmptyState(uiState.selectedTab)
+                    uiState.filteredNotifications.isEmpty() -> NotificationEmptyState(
+                        tab = uiState.selectedTab,
+                        isCategoryEmpty = uiState.isCategoryEmpty,
+                        onClearFilter = { onAction(NotificationAction.SelectCategory(null)) },
+                    )
 
                     else -> NotificationFeed(
                         uiState = uiState,
@@ -185,6 +207,7 @@ private fun NotificationInboxMessages(uiState: NotificationUiState, onAction: (N
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotificationTopBar(onBack: () -> Unit, onMarkAllRead: () -> Unit, markAllEnabled: Boolean) {
+    var showMarkAllConfirmation by rememberSaveable { mutableStateOf(false) }
     TopAppBar(
         title = { Text(stringResource(R.string.notification_title), style = MaterialTheme.typography.titleLarge) },
         navigationIcon = {
@@ -196,12 +219,35 @@ private fun NotificationTopBar(onBack: () -> Unit, onMarkAllRead: () -> Unit, ma
             }
         },
         actions = {
-            TextButton(onClick = onMarkAllRead, enabled = markAllEnabled) {
+            TextButton(onClick = { showMarkAllConfirmation = true }, enabled = markAllEnabled) {
                 Text(stringResource(R.string.notification_mark_all_read))
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
     )
+    if (showMarkAllConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showMarkAllConfirmation = false },
+            title = { Text(stringResource(R.string.notification_mark_all_read_title)) },
+            text = { Text(stringResource(R.string.notification_mark_all_read_scope)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showMarkAllConfirmation = false
+                        onMarkAllRead()
+                    },
+                    enabled = markAllEnabled,
+                ) {
+                    Text(stringResource(R.string.notification_mark_all_read))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMarkAllConfirmation = false }) {
+                    Text(stringResource(R.string.notification_cancel))
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -217,60 +263,52 @@ private fun NotificationTabs(selectedTab: NotificationTab, onSelectTab: (Notific
     }
 }
 
-/**
- * Hàng filter chips cuộn ngang: Tất cả, Học tập & TKB, Sự kiện, Đấu giá, Hệ thống.
- */
 @Composable
-private fun NotificationFilterChipsRow(
+private fun NotificationCategoryFilter(
     uiState: NotificationUiState,
     onSelectCategory: (NotificationCategory?) -> Unit,
 ) {
-    val scrollState = rememberScrollState()
+    var expanded by rememberSaveable(uiState.selectedTab) { mutableStateOf(false) }
+    val current = uiState.selectedCategory.takeUnless { it == NotificationCategory.ALL }
+    val selectedLabel = stringResource(categoryLabels[current] ?: R.string.notification_category_all)
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(scrollState)
-            .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Sm),
-        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Chip 1: Tất cả
-        NotificationFilterChip(
-            label = stringResource(R.string.notification_category_all, uiState.countForCategory(null)),
-            isSelected = uiState.selectedCategory == null || uiState.selectedCategory == NotificationCategory.ALL,
-            onClick = { onSelectCategory(null) },
-        )
-
-        // Chip 2: Học tập & TKB — hiển thị cả ACADEMIC + EXAMINATION
-        NotificationFilterChip(
-            label = stringResource(
-                R.string.notification_category_study,
-                uiState.countForCategory(NotificationCategory.ACADEMIC),
-            ),
-            isSelected = uiState.selectedCategory == NotificationCategory.ACADEMIC,
-            onClick = { onSelectCategory(NotificationCategory.ACADEMIC) },
-        )
-
-        // Chip 3: Sự kiện
-        NotificationFilterChip(
-            label = stringResource(
-                R.string.notification_category_event,
-                uiState.countForCategory(NotificationCategory.ACTIVITIES),
-            ),
-            isSelected = uiState.selectedCategory == NotificationCategory.ACTIVITIES,
-            onClick = { onSelectCategory(NotificationCategory.ACTIVITIES) },
-        )
-
-        // Chip 4: Hệ thống — hiển thị cả GENERAL + TUITION
-        NotificationFilterChip(
-            label = stringResource(
-                R.string.notification_category_system,
-                uiState.countForCategory(NotificationCategory.GENERAL),
-            ),
-            isSelected = uiState.selectedCategory == NotificationCategory.GENERAL,
-            onClick = { onSelectCategory(NotificationCategory.GENERAL) },
-        )
+    Box(modifier = Modifier.padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Sm)) {
+        OutlinedButton(
+            onClick = { expanded = true },
+            modifier = Modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
+            shape = UthDimens.Radius.MdShape,
+        ) {
+            Text(stringResource(R.string.notification_category_filter, selectedLabel))
+            Icon(
+                imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                modifier = Modifier.padding(start = UthDimens.Spacing.Sm),
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            categoryLabels.forEach { (category, label) ->
+                val isSelected = category == current
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(
+                                R.string.notification_category_option,
+                                stringResource(label),
+                                uiState.countForCategory(category),
+                            ),
+                        )
+                    },
+                    leadingIcon = {
+                        if (isSelected) Icon(Icons.Filled.Check, contentDescription = null)
+                    },
+                    modifier = Modifier.semantics { selected = isSelected },
+                    onClick = {
+                        onSelectCategory(category)
+                        expanded = false
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -344,57 +382,8 @@ private fun NotificationInlineError(
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onRetry) {
-            Icon(
-                imageVector = Icons.Filled.Refresh,
-                contentDescription = stringResource(R.string.notification_retry),
-            )
-        }
-    }
-}
-
-/**
- * Filter Chip đơn lẻ chuẩn Material 3 pill shape.
- */
-@Composable
-private fun NotificationFilterChip(
-    label: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-) {
-    Surface(
-        selected = isSelected,
-        onClick = onClick,
-        shape = UthDimens.Radius.PillShape,
-        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        contentColor = if (isSelected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        border = androidx.compose.foundation.BorderStroke(UthDimens.Size.Stroke, MaterialTheme.colorScheme.outline),
-        modifier = Modifier.height(UthDimens.Size.ChipHeight),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = UthDimens.Spacing.Md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            if (isSelected) {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(UthDimens.Size.IconBadge)
-                        .padding(end = UthDimens.Spacing.Xs),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-            )
+        TextButton(onClick = onRetry) {
+            Text(stringResource(R.string.notification_retry))
         }
     }
 }
@@ -512,12 +501,17 @@ private fun NotificationFeedItem(
                         item = item,
                         onOpenAttachment = onOpenAttachment,
                         onOpenSource = onOpenSource,
-                        onDelete = { confirmDismiss = true },
                     )
                 }
             } else {
                 null
             },
+        )
+    }
+    if (item.id in uiState.failedDismissIds) {
+        NotificationInlineError(
+            message = stringResource(R.string.notification_delete_failed),
+            onRetry = { onAction(NotificationAction.DismissNotification(item.id)) },
         )
     }
     if (confirmDismiss) {
@@ -597,17 +591,35 @@ private fun NotificationCardItem(
     expandedContent: (@Composable () -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
-    val accessibilityState = stringResource(if (isUnread) R.string.notification_unread else R.string.notification_read)
+    val opensSource = item.sourceOnTap() != null
+    val isExpanded = expandedContent != null
+    val readState = stringResource(if (isUnread) R.string.notification_unread else R.string.notification_read)
+    val accessibilityState = if (opensSource) {
+        readState
+    } else {
+        val expansion = stringResource(
+            if (isExpanded) R.string.notification_expanded else R.string.notification_collapsed,
+        )
+        stringResource(R.string.notification_card_state, readState, expansion)
+    }
+    val clickLabel = stringResource(
+        when {
+            opensSource -> R.string.notification_open_source
+            isExpanded -> R.string.notification_collapse
+            else -> R.string.notification_expand
+        },
+    )
 
     Surface(
-        onClick = onClick,
         shape = UthDimens.Radius.LgShape,
         color = if (isUnread) colors.primaryContainer else colors.surface,
         border = androidx.compose.foundation.BorderStroke(
             width = UthDimens.Size.Stroke,
             color = if (isUnread) colors.primary else colors.outline,
         ),
-        modifier = Modifier.fillMaxWidth().semantics { stateDescription = accessibilityState },
+        modifier = Modifier.fillMaxWidth()
+            .clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onClick)
+            .semantics { stateDescription = accessibilityState },
     ) {
         Row(
             modifier = Modifier.padding(UthDimens.Spacing.Lg),
@@ -635,6 +647,16 @@ private fun NotificationCardItem(
                     if (isUnread) {
                         Box(Modifier.size(UthDimens.Size.IndicatorDot).clip(CircleShape).background(colors.primary))
                     }
+                    Icon(
+                        imageVector = when {
+                            opensSource -> Icons.AutoMirrored.Filled.ArrowForward
+                            isExpanded -> Icons.Filled.KeyboardArrowUp
+                            else -> Icons.Filled.KeyboardArrowDown
+                        },
+                        contentDescription = null,
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(UthDimens.Size.IconInline),
+                    )
                 }
                 Text(
                     text = formatNotificationTime(item.publishedAt),
@@ -672,7 +694,6 @@ private fun NotificationExpandedContent(
     item: PostNotification,
     onOpenAttachment: (String) -> Unit,
     onOpenSource: (String, String) -> Unit,
-    onDelete: () -> Unit,
 ) {
     val body = item.content.ifBlank { item.summary }
     if (body.isNotBlank()) Text(body, style = MaterialTheme.typography.bodyMedium)
@@ -696,15 +717,11 @@ private fun NotificationExpandedContent(
             Text(stringResource(R.string.notification_open_source))
         }
     }
-    TextButton(onClick = onDelete) {
-        Text(stringResource(R.string.notification_delete), color = MaterialTheme.colorScheme.error)
-    }
 }
 
 internal fun PostNotification.canOpenSource(): Boolean = when (targetType) {
     "INCIDENT" -> true
-    "EVENT", "HOUSING" -> !targetId.isNullOrBlank()
-    else -> false
+    else -> sourceOnTap() != null
 }
 
 @Composable
@@ -756,42 +773,27 @@ private fun NotificationIconBadge(
 }
 
 @Composable
-private fun NotificationEmptyState(tab: NotificationTab) {
+private fun NotificationEmptyState(tab: NotificationTab, isCategoryEmpty: Boolean, onClearFilter: () -> Unit) {
+    val title = if (isCategoryEmpty) R.string.notification_category_empty_title else R.string.notification_empty_title
+    val description = when {
+        isCategoryEmpty -> R.string.notification_category_empty_desc
+        tab == NotificationTab.PERSONAL -> R.string.notification_personal_empty_desc
+        else -> R.string.notification_empty_desc
+    }
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
             Box(
-                modifier = Modifier.fillParentMaxSize().padding(UthDimens.Spacing.Xl),
+                modifier = Modifier.fillParentMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Notifications,
-                        contentDescription = null,
-                        modifier = Modifier.size(UthDimens.Size.AvatarLarge),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    )
-                    Spacer(modifier = Modifier.height(UthDimens.Spacing.Lg))
-                    Text(
-                        text = stringResource(R.string.notification_empty_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
-                    Text(
-                        text = stringResource(
-                            if (tab == NotificationTab.PERSONAL) {
-                                R.string.notification_personal_empty_desc
-                            } else {
-                                R.string.notification_empty_desc
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                UthEmptyState(
+                    title = stringResource(title),
+                    body = stringResource(description),
+                    icon = Icons.Filled.Notifications,
+                    actionLabel = if (isCategoryEmpty) stringResource(R.string.notification_clear_filter) else null,
+                    actionIcon = Icons.Filled.Close,
+                    onAction = onClearFilter.takeIf { isCategoryEmpty },
+                )
             }
         }
     }

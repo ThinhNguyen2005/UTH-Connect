@@ -451,7 +451,7 @@ private fun UthEmblemFace(
             .border(width = UthDimens.Size.Stroke, color = borderColor, shape = innerShape),
         contentAlignment = Alignment.Center,
     ) {
-        UthBrandMark()
+        UthBrandMark(showBackground = false)
 
         Canvas(modifier = Modifier.fillMaxSize()) {
             val progress = sheenProgress()

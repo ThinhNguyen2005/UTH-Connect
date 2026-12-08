@@ -2,7 +2,9 @@ package com.giathinh.uthconnect.presentation.home
 
 import com.giathinh.uthconnect.domain.model.Announcement
 import com.giathinh.uthconnect.domain.model.AnnouncementCategory
+import com.giathinh.uthconnect.domain.model.AnnouncementCursor
 import com.giathinh.uthconnect.domain.model.AnnouncementDetail
+import com.giathinh.uthconnect.domain.model.AnnouncementPage
 import com.giathinh.uthconnect.domain.model.BookCondition
 import com.giathinh.uthconnect.domain.model.BookDealType
 import com.giathinh.uthconnect.domain.model.BookListing
@@ -187,19 +189,40 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `lọc category khác YOUTH_UNION ẩn sự kiện để nhường cho bảng tin chuyên mục`() {
+    fun `announcement filters do not change events`() {
         val viewModel = HomeViewModel(
             getHomeFeed = GetHomeFeedUseCase(FakeRepository(feed)),
             eventRepository = FakeEventRepository(initialEvents = sampleEvents),
         )
 
-        // Khi chọn TUITION (học phí): visibleEvents rỗng
         viewModel.onAction(HomeAction.SelectCategory(AnnouncementCategory.TUITION))
-        assertTrue(viewModel.uiState.value.visibleEvents.isEmpty())
 
-        // Khi chọn YOUTH_UNION (Đoàn - Hội): visibleEvents xuất hiện
-        viewModel.onAction(HomeAction.SelectCategory(AnnouncementCategory.YOUTH_UNION))
-        assertFalse(viewModel.uiState.value.visibleEvents.isEmpty())
+        assertEquals(listOf("e2", "e1"), viewModel.uiState.value.visibleEvents.map { it.id })
+        assertTrue(viewModel.uiState.value.visibleBanners.isEmpty())
+    }
+
+    @Test
+    fun `refresh retains the previous feed on failure and then accepts new data`() {
+        val repository = FakeRepository(feed)
+        val viewModel = HomeViewModel(
+            getHomeFeed = GetHomeFeedUseCase(repository),
+            eventRepository = FakeEventRepository(initialEvents = sampleEvents),
+        )
+        repository.failed = true
+
+        viewModel.refreshFeed()
+
+        assertEquals(HomeFailure.LoadFailed, viewModel.uiState.value.failure)
+        assertEquals(feed.latest, viewModel.uiState.value.announcements)
+        assertEquals(feed.banners, viewModel.uiState.value.banners)
+        assertEquals(listOf("e2", "e1"), viewModel.uiState.value.visibleEvents.map { it.id })
+
+        repository.feed = feed.copy(latest = listOf(announcements.last()), banners = emptyList())
+        repository.failed = false
+        viewModel.onAction(HomeAction.Retry)
+
+        assertEquals(listOf(announcements.last()), viewModel.uiState.value.announcements)
+        assertNull(viewModel.uiState.value.failure)
     }
 
     @Test
@@ -215,6 +238,8 @@ class HomeViewModelTest {
             bookListingRepository = FakeBookListingRepository(listOf(book)),
             lostFoundRepository = FakeLostFoundRepository(listOf(lost)),
         )
+
+        viewModel.onAction(HomeAction.SelectCategory(AnnouncementCategory.TUITION))
 
         assertEquals(listOf("h1"), viewModel.uiState.value.visibleHousingListings.map { it.id })
         assertEquals(listOf("b1"), viewModel.uiState.value.visibleBookListings.map { it.id })
@@ -352,9 +377,14 @@ class HomeViewModelTest {
     }
 
     private class FakeRepository(
-        private val feed: HomeFeed,
+        var feed: HomeFeed,
         var failed: Boolean = false,
     ) : AnnouncementRepository {
+        override suspend fun campusAnnouncements(
+            query: String,
+            after: AnnouncementCursor?,
+        ): Result<AnnouncementPage> = error("Archive is outside the scope of this test")
+
         override suspend fun homeFeed(): Result<HomeFeed> = if (failed) Result.failure(IllegalStateException("mất mạng")) else Result.success(feed)
 
         // Tab Trang chủ không mở chi tiết — hành vi của màn Chi tiết có test riêng.

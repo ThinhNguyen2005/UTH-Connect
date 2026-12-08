@@ -19,6 +19,8 @@ import kotlin.reflect.KClass
 
 @Serializable object PublishAnnouncementDestination
 
+@Serializable internal object CampusAnnouncementsDestination
+
 @Serializable object SettingsDestination
 
 @Serializable object ProfileDestination
