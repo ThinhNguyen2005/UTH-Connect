@@ -1,10 +1,10 @@
 "use client";
 
-import { getErrorMessage } from "@/utils/errorMessage";
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { authProvider } from "@/providers/auth-provider";
+import { normalizeAndValidateUthIdentifier } from "@/utils/uth-auth";
 import {
   ShieldAlert,
   CheckCircle2,
@@ -52,10 +52,8 @@ export default function LoginPage() {
         setErrorMessage("Xác thực không thành công hoặc phiên làm việc đã hết hạn.");
       } else if (err === "domain_restriction") {
         setErrorMessage("Chỉ chấp nhận email sinh viên có đuôi .edu.vn.");
-      } else if (errDesc) {
-        setErrorMessage(errDesc);
-      } else if (err) {
-        setErrorMessage(err);
+      } else if (errDesc || err || errCode) {
+        setErrorMessage("Xác thực không thành công. Vui lòng thử lại.");
       }
 
       if (verified === "true") {
@@ -137,8 +135,8 @@ export default function LoginPage() {
           setErrorMessage(res?.error?.message || "Đăng ký không thành công. Vui lòng thử lại.");
           setIsLoading(false);
         }
-      } catch (err: unknown) {
-        setErrorMessage(getErrorMessage(err, "Đăng ký thất bại."));
+      } catch {
+        setErrorMessage("Đăng ký thất bại. Vui lòng thử lại.");
         setIsLoading(false);
       }
       return;
@@ -166,8 +164,8 @@ export default function LoginPage() {
         setErrorMessage(res?.error?.message || "Tài khoản hoặc mật khẩu không chính xác.");
         setIsLoading(false);
       }
-    } catch (err: unknown) {
-      setErrorMessage(getErrorMessage(err, "Đăng nhập thất bại. Vui lòng thử lại."));
+    } catch {
+      setErrorMessage("Đăng nhập thất bại. Vui lòng thử lại.");
       setIsLoading(false);
     }
   };
@@ -189,12 +187,15 @@ export default function LoginPage() {
         setIsLoading(false);
         setSuccessMessage(null);
       }
-    } catch (err: unknown) {
-      setErrorMessage(getErrorMessage(err, "Đăng nhập Google thất bại."));
+    } catch {
+      setErrorMessage("Đăng nhập bằng Google thất bại. Vui lòng thử lại.");
       setIsLoading(false);
       setSuccessMessage(null);
     }
   };
+
+  const otpEmail = normalizeAndValidateUthIdentifier(email);
+  const otpHref = otpEmail ? `/verify-otp?email=${encodeURIComponent(otpEmail)}` : "/verify-email";
 
   return (
     <div className="flex min-h-screen bg-white">
@@ -203,7 +204,7 @@ export default function LoginPage() {
         <div className="w-full max-w-sm">
           {/* Header Branding */}
           <div className="mb-8">
-            <div className="mb-6 flex h-11 w-11 items-center justify-center rounded-xl bg-slate-50 p-2 border border-slate-200/80 shadow-sm">
+            <div className="mb-6 flex h-11 w-11 items-center justify-center rounded-lg bg-slate-50 p-2">
               <Image
                 src="/images/icon-uth.png"
                 alt="UTH Connect"
@@ -214,45 +215,47 @@ export default function LoginPage() {
               />
             </div>
             <h1 className="text-2xl font-semibold text-neutral-900 tracking-tight">
-              {mode === "login" ? "Welcome back" : "Create an account"}
+              {mode === "login" ? "Chào mừng bạn trở lại" : "Tạo tài khoản"}
             </h1>
             <p className="mt-1 text-sm text-neutral-500">
               {mode === "login"
-                ? "Sign in to continue to your account."
-                : "Register for UTH Connect portal."}
+                ? "Đăng nhập để tiếp tục sử dụng UTH Connect."
+                : "Đăng ký tài khoản trên cổng thông tin UTH Connect."}
             </p>
           </div>
 
           {/* Mode Switcher Tabs */}
-          <div className="mb-6 flex rounded-xl border border-neutral-200 p-1 text-xs font-medium text-neutral-600">
+          <div role="group" aria-label="Chọn thao tác với tài khoản" className="mb-6 flex rounded-xl bg-slate-100 p-1 text-xs font-medium text-neutral-600">
             <button
               type="button"
               onClick={() => handleTabChange("login")}
+              aria-pressed={mode === "login"}
               className={`flex-1 rounded-lg py-1.5 transition ${
                 mode === "login"
                   ? "bg-neutral-900 font-semibold text-white shadow-sm"
                   : "hover:text-neutral-900"
               }`}
             >
-              Sign in
+              Đăng nhập
             </button>
             <button
               type="button"
               onClick={() => handleTabChange("register")}
+              aria-pressed={mode === "register"}
               className={`flex-1 rounded-lg py-1.5 transition ${
                 mode === "register"
                   ? "bg-neutral-900 font-semibold text-white shadow-sm"
                   : "hover:text-neutral-900"
               }`}
             >
-              Sign up
+              Đăng ký
             </button>
           </div>
 
           {/* Feedback alerts */}
           {errorMessage && (
             <div className="mb-4 rounded-xl bg-red-50 p-3 text-xs text-red-700 animate-in fade-in duration-200 space-y-1.5">
-              <div className="flex items-start gap-2.5">
+              <div role="alert" className="flex items-start gap-2.5">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
                 <span>{errorMessage}</span>
               </div>
@@ -268,7 +271,7 @@ export default function LoginPage() {
           )}
 
           {successMessage && (
-            <div className="mb-4 flex items-start gap-2.5 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800 animate-in fade-in duration-200">
+            <div role="status" className="mb-4 flex items-start gap-2.5 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800 animate-in fade-in duration-200">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
               <span>{successMessage}</span>
             </div>
@@ -279,71 +282,80 @@ export default function LoginPage() {
             {mode === "register" && (
               <>
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-neutral-700">
+                  <label htmlFor="full-name" className="mb-1.5 block text-sm font-medium text-neutral-700">
                     Họ và tên
                   </label>
                   <input
+                    id="full-name"
                     type="text"
+                    autoComplete="name"
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Nguyễn Văn A"
-                    className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none ring-neutral-900/10 focus:border-neutral-900 focus:ring-4 transition"
+                    className="w-full rounded-lg bg-slate-100 px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-slate-900 transition"
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-neutral-700">
+                  <label htmlFor="student-id" className="mb-1.5 block text-sm font-medium text-neutral-700">
                     Mã số sinh viên (8–12 chữ số, tùy chọn)
                   </label>
                   <input
+                    id="student-id"
                     type="text"
                     inputMode="numeric"
                     maxLength={12}
                     value={studentId}
                     onChange={(e) => setStudentId(e.target.value)}
                     placeholder="vd: 2351050001"
-                    className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none ring-neutral-900/10 focus:border-neutral-900 focus:ring-4 transition"
+                    className="w-full rounded-lg bg-slate-100 px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-slate-900 transition"
                   />
                 </div>
               </>
             )}
 
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-neutral-700">
+              <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-neutral-700">
                 {mode === "register" ? "Email sinh viên (.edu.vn)" : "Email (.edu.vn) hoặc MSSV"}
               </label>
               <input
+                id="email"
                 type={mode === "register" ? "email" : "text"}
+                autoComplete={mode === "register" ? "email" : "username"}
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={mode === "register" ? "sinhvien@ut.edu.vn" : "sinhvien@ut.edu.vn hoặc MSSV"}
-                className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none ring-neutral-900/10 focus:border-neutral-900 focus:ring-4 transition"
+                className="w-full rounded-lg bg-slate-100 px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-slate-900 transition"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-neutral-700">
-                Password
+              <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-neutral-700">
+                Mật khẩu
               </label>
               <div className="relative">
                 <input
+                  id="password"
                   type={showPassword ? "text" : "password"}
+                  autoComplete={mode === "register" ? "new-password" : "current-password"}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 pr-10 text-sm outline-none ring-neutral-900/10 focus:border-neutral-900 focus:ring-4 transition"
+                  className="w-full rounded-lg bg-slate-100 px-3.5 py-2.5 pr-10 text-sm outline-none focus:ring-2 focus:ring-slate-900 transition"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-neutral-400 hover:text-neutral-700 transition"
+                  aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  aria-controls={mode === "register" ? "password confirm-password" : "password"}
+                  className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-lg text-neutral-500 hover:text-neutral-900 transition"
                 >
                   {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
+                    <EyeOff aria-hidden="true" className="h-4 w-4" />
                   ) : (
-                    <Eye className="h-4 w-4" />
+                    <Eye aria-hidden="true" className="h-4 w-4" />
                   )}
                 </button>
               </div>
@@ -351,16 +363,18 @@ export default function LoginPage() {
 
             {mode === "register" && (
               <div>
-                <label className="mb-1.5 block text-sm font-medium text-neutral-700">
-                  Confirm Password
+                <label htmlFor="confirm-password" className="mb-1.5 block text-sm font-medium text-neutral-700">
+                  Xác nhận mật khẩu
                 </label>
                 <input
+                  id="confirm-password"
                   type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none ring-neutral-900/10 focus:border-neutral-900 focus:ring-4 transition"
+                  className="w-full rounded-lg bg-slate-100 px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-slate-900 transition"
                 />
               </div>
             )}
@@ -374,11 +388,11 @@ export default function LoginPage() {
                     onChange={(e) => setRememberMe(e.target.checked)}
                     className="rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900"
                   />
-                  Remember me
+                  Ghi nhớ đăng nhập
                 </label>
                 <div className="flex items-center gap-3">
                   <Link
-                    href={`/verify-otp?email=${encodeURIComponent(email || "")}`}
+                    href={otpHref}
                     className="font-medium text-neutral-600 hover:text-neutral-900 hover:underline text-xs"
                   >
                     Xác thực OTP...
@@ -396,15 +410,15 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full rounded-xl bg-neutral-900 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-800 disabled:opacity-50 flex items-center justify-center gap-2 active:scale-[0.99]"
+              className="w-full rounded-lg bg-neutral-900 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-800 disabled:opacity-50 flex items-center justify-center gap-2 active:scale-[0.99]"
             >
               {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>
                 {isLoading
-                  ? "Processing..."
+                  ? "Đang xử lý…"
                   : mode === "login"
-                  ? "Sign in"
-                  : "Create account"}
+                  ? "Đăng nhập"
+                  : "Tạo tài khoản"}
               </span>
             </button>
           </form>
@@ -412,7 +426,7 @@ export default function LoginPage() {
           {/* Divider */}
           <div className="my-6 flex items-center gap-3 text-xs text-neutral-400">
             <span className="h-px flex-1 bg-neutral-200"></span>
-            OR
+            HOẶC
             <span className="h-px flex-1 bg-neutral-200"></span>
           </div>
 
@@ -421,9 +435,9 @@ export default function LoginPage() {
             type="button"
             disabled={isLoading}
             onClick={handleGoogleLogin}
-            className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-neutral-200 py-2.5 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50 active:scale-[0.99] disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2.5 rounded-lg bg-slate-100 py-2.5 text-sm font-medium text-neutral-700 transition hover:bg-slate-200 active:scale-[0.99] disabled:opacity-50"
           >
-            <svg className="h-4 w-4" viewBox="0 0 24 24">
+            <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24">
               <path
                 fill="#4285F4"
                 d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -441,7 +455,7 @@ export default function LoginPage() {
                 d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
               />
             </svg>
-            Continue with Google
+            Tiếp tục với Google
           </button>
         </div>
       </div>
@@ -463,40 +477,8 @@ export default function LoginPage() {
         <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/95 via-neutral-950/60 to-neutral-950/40" />
         <div className="absolute inset-0 bg-neutral-950/20 backdrop-brightness-[0.9]" />
 
-        {/* Top Header in Visual Panel
-        <div className="relative z-10 flex items-center justify-between">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs text-neutral-200 backdrop-blur-md">
-            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="font-medium">UTH Connect Platform v1.0</span>
-          </div>
-          <span className="text-xs text-neutral-300 font-mono tracking-wider bg-black/30 px-3 py-1 rounded-full backdrop-blur-sm border border-white/5">
-            Ho Chi Minh City, VN
-          </span>
-        </div> */}
-
         {/* Bottom Hero Card */}
         <div className="relative z-10">
-          {/* <div className="rounded-2xl border border-white/10 bg-neutral-900/60 p-6 backdrop-blur-md shadow-2xl">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-              <span>Đại học Giao thông vận tải TP.HCM</span>
-            </div>
-
-            <h2 className="mt-3 text-2xl font-semibold leading-tight text-white tracking-tight">
-              Cổng dịch vụ số hợp nhất dành cho Sinh viên & Giảng viên
-            </h2>
-
-            <p className="mt-2 text-sm leading-relaxed text-neutral-300">
-              Tra cứu thông tin học tập, hoạt động rèn luyện, đăng ký sự kiện và hỗ trợ kết nối nhà trọ sinh viên tiện lợi, an toàn.
-            </p>
-
-            <div className="mt-5 flex flex-wrap items-center gap-2 pt-4 border-t border-white/10 text-[11px] text-neutral-300">
-              <span className="rounded-md bg-white/10 px-2.5 py-1 font-medium">3 Phân hiệu</span>
-              <span className="rounded-md bg-white/10 px-2.5 py-1 font-medium">20.000+ Sinh viên</span>
-              <span className="rounded-md bg-white/10 px-2.5 py-1 font-medium">Hệ thống một cửa</span>
-            </div>
-          </div> */}
-
           <p className="mt-4 text-xs text-neutral-400/80 text-center lg:text-left">
             Trụ sở chính: Số 2, Đường Võ Oanh, Phường Thạnh Mỹ Tây, TP.HCM
           </p>
