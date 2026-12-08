@@ -3,6 +3,7 @@
 import { getErrorMessage } from "@/utils/errorMessage";
 import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { BookListingCard } from "./BookListingCard";
 import type { BookListItem } from "@/types/books";
 import { fetchBookListings } from "@/utils/bookListings";
@@ -40,6 +41,7 @@ interface Props {
 }
 
 export default function BookMarket({ initialListings, initialError, initialUserId }: Props) {
+  const router = useRouter();
   const { data: identity, refetch: refetchIdentity } = useGetIdentity<AppUserIdentity>();
 
   const [listings, setListings] = useState<BookListItem[]>(initialListings);
