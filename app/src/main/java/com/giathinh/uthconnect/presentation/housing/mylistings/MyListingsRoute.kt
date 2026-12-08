@@ -2,7 +2,7 @@ package com.giathinh.uthconnect.presentation.housing.mylistings
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,6 +16,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.presentation.housing.HousingToastHost
+import com.giathinh.uthconnect.presentation.housing.HousingToastTone
+import com.giathinh.uthconnect.presentation.housing.showHousingToast
 import kotlinx.coroutines.flow.collect
 
 /**
@@ -43,7 +46,10 @@ fun MyListingsRoute(
                 is MyListingsEvent.EditListing -> onEditListing(event.listingId)
 
                 MyListingsEvent.RefreshFailed ->
-                    snackbars.showSnackbar(context.getString(R.string.housing_refresh_error))
+                    snackbars.showHousingToast(
+                        context.getString(R.string.housing_refresh_error),
+                        tone = HousingToastTone.ERROR,
+                    )
             }
         }
     }
@@ -54,6 +60,11 @@ fun MyListingsRoute(
             onNavigateBack = onNavigateBack,
             modifier = Modifier.fillMaxSize(),
         )
-        SnackbarHost(hostState = snackbars, modifier = Modifier.align(Alignment.BottomCenter))
+        HousingToastHost(
+            hostState = snackbars,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding(),
+        )
     }
 }

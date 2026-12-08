@@ -28,6 +28,9 @@ export interface HousingDetail extends HousingPostListItem {
   monthly_rent_vnd: number;
   deposit_vnd: number;
   utilities_included: boolean;
+  electricity_price?: string | null;
+  water_price?: string | null;
+  service_fee?: string | null;
   available_slots: number;
   gender_preference: string;
   schedule_note: string;

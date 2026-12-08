@@ -3,7 +3,9 @@ package com.giathinh.uthconnect.presentation.home
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
@@ -23,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 fun HomeRoute(
     onOpenAnnouncement: (String) -> Unit,
     onOpenNotifications: () -> Unit = {},
+    onOpenArchive: () -> Unit = {},
     onOpenEvent: (String) -> Unit = {},
     onOpenAllEvents: () -> Unit = {},
     onOpenHousingDetail: (String) -> Unit = {},
@@ -31,11 +34,16 @@ fun HomeRoute(
     onOpenAllBooks: () -> Unit = {},
     onOpenLostFoundDetail: (String) -> Unit = {},
     onOpenAllLostFound: () -> Unit = {},
+    onOpenAllUtilities: () -> Unit = {},
+    onOpenTickets: () -> Unit = {},
+    onOpenScanner: () -> Unit = {},
+    onOpenPublishAnnouncement: () -> Unit = {},
     modifier: Modifier = Modifier,
     unreadNotificationCount: Int = 0,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshFeed() }
 
     HomeScreen(
         uiState = uiState,
@@ -43,27 +51,20 @@ fun HomeRoute(
         onAction = { action ->
             when (action) {
                 is HomeAction.OpenAnnouncement -> onOpenAnnouncement(action.announcementId)
-
-                is HomeAction.OpenNotifications,
-                HomeAction.OpenArchive,
-                -> onOpenNotifications()
-
+                HomeAction.OpenNotifications -> onOpenNotifications()
+                HomeAction.OpenArchive -> onOpenArchive()
                 is HomeAction.OpenEvent -> onOpenEvent(action.eventId)
-
                 HomeAction.OpenAllEvents -> onOpenAllEvents()
-
                 is HomeAction.OpenHousingDetail -> onOpenHousingDetail(action.listingId)
-
                 HomeAction.OpenAllHousing -> onOpenAllHousing()
-
                 is HomeAction.OpenBookDetail -> onOpenBookDetail(action.bookId)
-
                 HomeAction.OpenAllBooks -> onOpenAllBooks()
-
                 is HomeAction.OpenLostFoundDetail -> onOpenLostFoundDetail(action.itemId)
-
                 HomeAction.OpenAllLostFound -> onOpenAllLostFound()
-
+                HomeAction.OpenAllUtilities -> onOpenAllUtilities()
+                HomeAction.OpenTickets -> onOpenTickets()
+                HomeAction.OpenScanner -> onOpenScanner()
+                HomeAction.OpenPublishAnnouncement -> onOpenPublishAnnouncement()
                 else -> viewModel.onAction(action)
             }
         },

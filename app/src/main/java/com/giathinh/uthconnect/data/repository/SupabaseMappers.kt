@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.data.repository
 
 import com.giathinh.uthconnect.domain.model.Event
+import com.giathinh.uthconnect.domain.model.EventCategory
 import com.giathinh.uthconnect.domain.model.EventStatus
 import com.giathinh.uthconnect.domain.model.ItemCategory
 import com.giathinh.uthconnect.domain.model.ListingKind
@@ -82,6 +83,7 @@ internal fun JsonObject.toDomainEvent(): Event {
         coverUrl = string("banner_url"),
         points = int("points"),
         registrationDeadline = string("registration_deadline")?.let { Instant.parse(it).toEpochMilli() },
+        category = EventCategory.fromString(string("category")),
     )
 }
 

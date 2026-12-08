@@ -62,16 +62,68 @@ class NotificationViewModelTest {
         val badge = FakeUserNotificationRepository()
         val viewModel = createViewModel(repository, badge)
         advanceUntilIdle()
+        repository.emit(listOf(notification("unread")))
+        advanceUntilIdle()
 
         viewModel.onAction(NotificationAction.MarkAllAsRead)
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.readMutationFailed)
+        repository.emit(emptyList())
+        advanceUntilIdle()
 
         viewModel.onAction(NotificationAction.RetryReadMutations)
         advanceUntilIdle()
         assertEquals(listOf("user-1", "user-1"), repository.markAllUserIds)
         assertEquals(false, viewModel.uiState.value.readMutationFailed)
         assertEquals(2, badge.scheduledRefreshCalls)
+    }
+
+    @Test
+    fun `mark all does not write when the inbox has no unread notifications`() = runTest {
+        val repository = FakeNotificationRepository()
+        val viewModel = createViewModel(repository)
+        val alreadyRead = notification("already-read")
+        advanceUntilIdle()
+        repository.emit(listOf(alreadyRead))
+        repository.emitConfirmedReads(setOf(alreadyRead.id))
+        advanceUntilIdle()
+
+        viewModel.onAction(NotificationAction.MarkAllAsRead)
+        advanceUntilIdle()
+
+        assertEquals(false, viewModel.uiState.value.canMarkAllAsRead)
+        assertTrue(repository.markAllUserIds.isEmpty())
+    }
+
+    @Test
+    fun `dismiss failure is retried for the original item without reloading the inbox`() = runTest {
+        val repository = FakeNotificationRepository()
+        val badge = FakeUserNotificationRepository()
+        val viewModel = createViewModel(repository, badge)
+        val first = notification("first")
+        val second = notification("second")
+        val failure = Result.failure<Unit>(IllegalStateException("offline"))
+        repository.dismissResults.addAll(listOf(failure, failure, Result.success(Unit)))
+        advanceUntilIdle()
+        repository.emit(listOf(first, second))
+        advanceUntilIdle()
+
+        viewModel.onAction(NotificationAction.DismissNotification(first.id))
+        viewModel.onAction(NotificationAction.DismissNotification(first.id))
+        viewModel.onAction(NotificationAction.DismissNotification(second.id))
+        advanceUntilIdle()
+
+        assertEquals(listOf(first.id, second.id), repository.dismissedIds)
+        assertEquals(setOf(first.id, second.id), viewModel.uiState.value.failedDismissIds)
+        assertEquals(null, viewModel.uiState.value.inboxErrorMessage)
+
+        viewModel.onAction(NotificationAction.DismissNotification(first.id))
+        advanceUntilIdle()
+
+        assertEquals(listOf(first.id, second.id, first.id), repository.dismissedIds)
+        assertEquals(setOf(second.id), viewModel.uiState.value.failedDismissIds)
+        assertEquals(1, repository.inboxRequestCount)
+        assertEquals(1, badge.scheduledRefreshCalls)
     }
 
     @Test
@@ -729,6 +781,13 @@ class NotificationViewModelTest {
         val checkedUserIds = mutableListOf<String>()
         val markedIds = mutableListOf<String>()
         val markAllUserIds = mutableListOf<String>()
+        val dismissedIds = mutableListOf<String>()
+        val dismissResults = ArrayDeque<Result<Unit>>()
+
+        override suspend fun dismissNotification(notificationId: String): Result<Unit> {
+            dismissedIds += notificationId
+            return dismissResults.removeFirstOrNull() ?: Result.success(Unit)
+        }
 
         override suspend fun markAllInboxNotificationsRead(expectedUserId: String): Result<Unit> {
             markAllUserIds += expectedUserId

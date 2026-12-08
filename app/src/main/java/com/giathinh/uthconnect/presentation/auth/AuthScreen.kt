@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -28,15 +29,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandMark
+import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.validation.LoginFieldError
@@ -158,109 +159,37 @@ fun AuthScreen(
         }
     }
 
-    // Forgot Password Dialog (Khôi phục mật khẩu sinh viên)
+    // Sheet khôi phục mật khẩu sinh viên (chống bàn phím che nội dung & nút gửi).
     if (uiState.forgotDialogOpen) {
         val extended = UthTheme.extendedColors
-        AlertDialog(
-            onDismissRequest = {
-                if (!uiState.isSendingForgot) onAction(AuthAction.DismissForgotPassword)
-            },
-            title = {
-                Text(
-                    text = stringResource(R.string.auth_forgot_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
-                ) {
-                    Text(
-                        text = stringResource(R.string.auth_forgot_message),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    if (uiState.forgotSuccessNotice) {
-                        Surface(
-                            shape = UthDimens.Radius.MdShape,
-                            color = extended.successContainer.copy(alpha = UthDimens.Opacity.AuthSuccessBannerBorder),
-                            border = BorderStroke(
-                                UthDimens.Size.Stroke,
-                                extended.success.copy(alpha = UthDimens.Opacity.AuthSuccessBannerBorder),
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("auth_forgot_success_banner"),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(UthDimens.Spacing.Md),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.CheckCircle,
-                                    contentDescription = null,
-                                    tint = extended.success,
-                                    modifier = Modifier.size(UthDimens.Size.IconCompact),
-                                )
-                                Text(
-                                    text = stringResource(R.string.auth_forgot_success),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = extended.onSuccessContainer,
-                                )
-                            }
-                        }
-                    } else {
-                        OutlinedTextField(
-                            value = uiState.forgotEmail,
-                            onValueChange = { onAction(AuthAction.ForgotEmailChanged(it)) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("auth_forgot_email"),
-                            enabled = !uiState.isSendingForgot,
-                            singleLine = true,
-                            label = { Text(stringResource(R.string.auth_forgot_email_label)) },
-                            placeholder = { Text("mssv@ut.edu.vn") },
-                            shape = UthDimens.Radius.LgShape,
-                            isError = uiState.forgotError != null,
-                            supportingText = {
-                                uiState.forgotError?.let {
-                                    Text(text = stringResource(it.labelRes), color = MaterialTheme.colorScheme.error)
-                                }
-                            },
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Email,
-                                imeAction = ImeAction.Send,
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onSend = { onAction(AuthAction.SubmitForgotPassword) },
-                            ),
-                        )
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { onAction(AuthAction.DismissForgotPassword) },
-                    enabled = !uiState.isSendingForgot,
-                    modifier = Modifier.testTag("auth_forgot_cancel"),
-                ) {
-                    Text(stringResource(R.string.auth_cancel))
-                }
-            },
-            confirmButton = {
+        UthFormBottomSheet(
+            title = stringResource(R.string.auth_forgot_title),
+            onDismiss = { onAction(AuthAction.DismissForgotPassword) },
+            dismissEnabled = !uiState.isSendingForgot,
+            footer = {
                 if (uiState.forgotSuccessNotice) {
                     Button(
                         onClick = { onAction(AuthAction.DismissForgotPassword) },
                         shape = UthDimens.Radius.MdShape,
-                        modifier = Modifier.testTag("auth_forgot_done"),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = UthDimens.Size.ButtonHeight)
+                            .testTag("auth_forgot_done"),
                     ) {
                         Text(stringResource(R.string.auth_ok))
                     }
                 } else {
+                    OutlinedButton(
+                        onClick = { onAction(AuthAction.DismissForgotPassword) },
+                        enabled = !uiState.isSendingForgot,
+                        shape = UthDimens.Radius.MdShape,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = UthDimens.Size.ButtonHeight)
+                            .testTag("auth_forgot_cancel"),
+                    ) {
+                        Text(stringResource(R.string.auth_cancel))
+                    }
                     Button(
                         onClick = { onAction(AuthAction.SubmitForgotPassword) },
                         enabled = !uiState.isSendingForgot &&
@@ -268,6 +197,8 @@ fun AuthScreen(
                             uiState.forgotCooldownSeconds == 0,
                         shape = UthDimens.Radius.MdShape,
                         modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = UthDimens.Size.ButtonHeight)
                             .testTag("auth_forgot_send"),
                     ) {
                         if (uiState.isSendingForgot) {
@@ -289,7 +220,71 @@ fun AuthScreen(
                     }
                 }
             },
-        )
+        ) {
+            Text(
+                text = stringResource(R.string.auth_forgot_message),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            if (uiState.forgotSuccessNotice) {
+                Surface(
+                    shape = UthDimens.Radius.MdShape,
+                    color = extended.successContainer.copy(alpha = UthDimens.Opacity.AuthSuccessBannerBorder),
+                    border = BorderStroke(
+                        UthDimens.Size.Stroke,
+                        extended.success.copy(alpha = UthDimens.Opacity.AuthSuccessBannerBorder),
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("auth_forgot_success_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(UthDimens.Spacing.Md),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = extended.success,
+                            modifier = Modifier.size(UthDimens.Size.IconCompact),
+                        )
+                        Text(
+                            text = stringResource(R.string.auth_forgot_success),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extended.onSuccessContainer,
+                        )
+                    }
+                }
+            } else {
+                OutlinedTextField(
+                    value = uiState.forgotEmail,
+                    onValueChange = { onAction(AuthAction.ForgotEmailChanged(it)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("auth_forgot_email"),
+                    enabled = !uiState.isSendingForgot,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.auth_forgot_email_label)) },
+                    placeholder = { Text("mssv@ut.edu.vn") },
+                    shape = UthDimens.Radius.LgShape,
+                    isError = uiState.forgotError != null,
+                    supportingText = {
+                        uiState.forgotError?.let {
+                            Text(text = stringResource(it.labelRes), color = MaterialTheme.colorScheme.error)
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Send,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onSend = { onAction(AuthAction.SubmitForgotPassword) },
+                    ),
+                )
+            }
+        }
     }
 }
 

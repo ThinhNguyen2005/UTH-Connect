@@ -355,6 +355,20 @@ function loadEventEditorModal() {
   }).outputText;
   const mod = { exports: {} };
   const eventAdmin = loadEventAdmin();
+  const dtSrc = fs.readFileSync(
+    path.join(__dirname, "src/utils/eventDateTime.ts"),
+    "utf8"
+  );
+  const dtMod = { exports: {} };
+  new Function("require", "module", "exports", ts.transpileModule(dtSrc, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+      esModuleInterop: true,
+    },
+  }).outputText)(require, dtMod, dtMod.exports);
+  const eventDateTime = dtMod.exports;
+
   function mockRequire(id) {
     if (id === "react") return React;
     if (id === "next/image") {
@@ -377,6 +391,19 @@ function loadEventEditorModal() {
       return { uploadEventBanner: async () => "https://x.test/banner.webp" };
     }
     if (id === "@/utils/eventAdmin") return eventAdmin;
+    if (id === "@/utils/eventDateTime") return eventDateTime;
+    if (id === "@/components/events/EventDateTimeField") {
+      return {
+        EventDateTimeField: ({ id: fieldId, label, value }) =>
+          React.createElement(
+            "div",
+            { "data-testid": fieldId },
+            label,
+            " ",
+            eventDateTime.formatVnDateTime(value)
+          ),
+      };
+    }
     return require(id);
   }
   new Function("require", "module", "exports", code)(mockRequire, mod, mod.exports);

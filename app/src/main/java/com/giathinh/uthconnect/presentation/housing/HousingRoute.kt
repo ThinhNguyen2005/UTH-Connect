@@ -4,7 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +19,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import kotlinx.coroutines.flow.collect
 
 /**
@@ -47,13 +49,22 @@ fun HousingRoute(
                 }
 
                 HousingEvent.ReportAccepted ->
-                    snackbars.showSnackbar(context.getString(R.string.housing_report_accepted))
+                    snackbars.showHousingToast(
+                        context.getString(R.string.housing_report_accepted),
+                        tone = HousingToastTone.SUCCESS,
+                    )
 
                 HousingEvent.ReportRejected ->
-                    snackbars.showSnackbar(context.getString(R.string.housing_report_rejected))
+                    snackbars.showHousingToast(
+                        context.getString(R.string.housing_report_rejected),
+                        tone = HousingToastTone.ERROR,
+                    )
 
                 HousingEvent.RefreshFailed ->
-                    snackbars.showSnackbar(context.getString(R.string.housing_refresh_error))
+                    snackbars.showHousingToast(
+                        context.getString(R.string.housing_refresh_error),
+                        tone = HousingToastTone.ERROR,
+                    )
             }
         }
     }
@@ -67,6 +78,12 @@ fun HousingRoute(
             onMyListings = onMyListings,
             modifier = Modifier.fillMaxSize(),
         )
-        SnackbarHost(hostState = snackbars, modifier = Modifier.align(Alignment.BottomCenter))
+        HousingToastHost(
+            hostState = snackbars,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = UthDimens.Size.ButtonHeight + UthDimens.Spacing.Xl),
+        )
     }
 }

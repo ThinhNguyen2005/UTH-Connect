@@ -7,6 +7,7 @@ import { AdminLayout } from "@/components/layout/AdminLayout";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { normalizeRole } from "@/utils/roles";
 import { EventCheckInQrModal } from "@/components/events/EventCheckInQrModal";
+import { EventAttendanceModal } from "@/components/events/EventAttendanceModal";
 import {
   EventEditorModal,
   type AdminEventLike,
@@ -34,6 +35,7 @@ import {
   Plus,
   QrCode,
   Search,
+  Users,
 } from "lucide-react";
 
 type AdminEvent = AdminEventLike;
@@ -99,6 +101,10 @@ export default function AdminEventsPage() {
   const [qrEvent, setQrEvent] = useState<{ id: string; title: string } | null>(
     null
   );
+  const [rosterEvent, setRosterEvent] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
 
@@ -183,6 +189,7 @@ export default function AdminEventsPage() {
           .from("registrations")
           .select("user_id, student_id, display_name, email")
           .eq("event_id", event.id)
+          .eq("status", "REGISTERED")
           .order("user_id", { ascending: true })
           .range(from, to);
         return { data, error };
@@ -354,6 +361,7 @@ export default function AdminEventsPage() {
                 event.status === "PUBLISHED" ||
                 event.status === "HAPPENING";
               const canExport = canOpenQr || event.status === "COMPLETED";
+              const canViewRoster = event.status !== "DRAFT";
               const busy = processingId === event.id;
               const campusLabel =
                 normalizeEventCampus(event.campus) || event.campus?.trim() || "CS1";
@@ -410,8 +418,21 @@ export default function AdminEventsPage() {
                     </div>
                   </div>
 
-                  {(canEdit || statusActions.length > 0 || canOpenQr || canExport) && (
+                  {(canEdit || statusActions.length > 0 || canOpenQr || canExport || canViewRoster) && (
                     <div className="flex flex-wrap gap-1.5">
+                      {canViewRoster && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRosterEvent({ id: event.id, title: event.title })
+                          }
+                          disabled={busy}
+                          className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+                        >
+                          <Users className="w-3 h-3 stroke-[1.75]" />
+                          <span>Danh sách</span>
+                        </button>
+                      )}
                       {canEdit && (
                         <button
                           type="button"
@@ -507,6 +528,7 @@ export default function AdminEventsPage() {
                     event.status === "HAPPENING";
                   const canExport =
                     canOpenQr || event.status === "COMPLETED";
+                  const canViewRoster = event.status !== "DRAFT";
                   const busy = processingId === event.id;
 
                   return (
@@ -559,83 +581,84 @@ export default function AdminEventsPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 align-top">
-                        <div className="ml-auto grid w-[400px] grid-cols-5 gap-1.5">
-                          <div>
-                            {canEdit && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setEditor({ mode: "edit", event })
+                        <div className="ml-auto flex max-w-[320px] flex-wrap items-center justify-end gap-1.5">
+                          {canViewRoster && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRosterEvent({ id: event.id, title: event.title })
+                              }
+                              disabled={busy}
+                              className="inline-flex items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+                            >
+                              <Users className="w-3 h-3 stroke-[1.75]" />
+                              <span>Danh sách</span>
+                            </button>
+                          )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditor({ mode: "edit", event })
+                              }
+                              disabled={busy}
+                              className="inline-flex items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+                            >
+                              <Pencil className="w-3 h-3 stroke-[1.75]" />
+                              <span>Sửa</span>
+                            </button>
+                          )}
+
+                          {statusActions.map((action) => (
+                            <button
+                              key={action.status}
+                              type="button"
+                              onClick={() => {
+                                if (
+                                  action.tone === "danger" &&
+                                  confirmCancelId !== event.id
+                                ) {
+                                  setConfirmCancelId(event.id);
+                                  return;
                                 }
-                                disabled={busy}
-                                className="inline-flex w-full items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-                              >
-                                <Pencil className="w-3 h-3 stroke-[1.75]" />
-                                <span>Sửa</span>
-                              </button>
-                            )}
-                          </div>
+                                setConfirmCancelId(null);
+                                handleStatusChange(event.id, action.status);
+                              }}
+                              disabled={busy}
+                              className={`inline-flex items-center justify-center whitespace-nowrap px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50 ${TONE_CLASS[action.tone]}`}
+                            >
+                              {action.tone === "danger" &&
+                              confirmCancelId === event.id
+                                ? "Xác nhận?"
+                                : action.label}
+                            </button>
+                          ))}
 
-                          {[0, 1].map((slot) => {
-                            const action = statusActions[slot];
-                            return (
-                              <div key={slot}>
-                                {action && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (
-                                        action.tone === "danger" &&
-                                        confirmCancelId !== event.id
-                                      ) {
-                                        setConfirmCancelId(event.id);
-                                        return;
-                                      }
-                                      setConfirmCancelId(null);
-                                      handleStatusChange(event.id, action.status);
-                                    }}
-                                    disabled={busy}
-                                    className={`inline-flex w-full items-center justify-center px-1.5 py-1.5 rounded-lg text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50 ${TONE_CLASS[action.tone]}`}
-                                  >
-                                    {action.tone === "danger" &&
-                                    confirmCancelId === event.id
-                                      ? "Xác nhận?"
-                                      : action.label}
-                                  </button>
-                                )}
-                              </div>
-                            );
-                          })}
+                          {canOpenQr && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setQrEvent({ id: event.id, title: event.title })
+                              }
+                              disabled={busy}
+                              className="inline-flex items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-uth-navy hover:bg-uth-navy-dark text-white text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+                            >
+                              <QrCode className="w-3 h-3 stroke-[1.75]" />
+                              <span>QR</span>
+                            </button>
+                          )}
 
-                          <div>
-                            {canOpenQr && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setQrEvent({ id: event.id, title: event.title })
-                                }
-                                disabled={busy}
-                                className="inline-flex w-full items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-uth-navy hover:bg-uth-navy-dark text-white text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-                              >
-                                <QrCode className="w-3 h-3 stroke-[1.75]" />
-                                <span>QR</span>
-                              </button>
-                            )}
-                          </div>
-
-                          <div>
-                            {canExport && (
-                              <button
-                                type="button"
-                                onClick={() => handleExport(event)}
-                                disabled={busy}
-                                className="inline-flex w-full items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-                              >
-                                <Download className="w-3 h-3 stroke-[1.75]" />
-                                <span>CSV</span>
-                              </button>
-                            )}
-                          </div>
+                          {canExport && (
+                            <button
+                              type="button"
+                              onClick={() => handleExport(event)}
+                              disabled={busy}
+                              className="inline-flex items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+                            >
+                              <Download className="w-3 h-3 stroke-[1.75]" />
+                              <span>CSV</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -655,6 +678,13 @@ export default function AdminEventsPage() {
           event={editor.mode === "edit" ? editor.event : undefined}
           onSaved={loadEvents}
           onClose={() => setEditor(null)}
+        />
+      )}
+
+      {rosterEvent && (
+        <EventAttendanceModal
+          event={rosterEvent}
+          onClose={() => setRosterEvent(null)}
         />
       )}
 

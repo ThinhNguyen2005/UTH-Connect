@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -31,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -292,7 +294,8 @@ fun FloatingQrScannerButton(
         }
     }
 
-    val haloColor = MaterialTheme.colorScheme.primary
+    val extended = UthTheme.extendedColors
+    val haloColor = extended.brandVibrant
     val surfaceRingColor = MaterialTheme.colorScheme.surface
     val outerShape = remember { RoundedCornerShape(UthDimens.Size.QrFabOuterRadius) }
     val innerShape = remember { RoundedCornerShape(UthDimens.Size.QrFabInnerRadius) }
@@ -351,7 +354,11 @@ fun FloatingQrScannerButton(
                     .clip(outerShape)
                     .background(surfaceRingColor)
                     .padding(UthDimens.Size.QrFabRingBorder)
-                    .clip(innerShape),
+                    .clip(innerShape)
+                    .indication(
+                        interactionSource = interactionSource,
+                        indication = ripple(bounded = true, color = extended.brandInk),
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 if (showUthFace) {
@@ -360,23 +367,12 @@ fun FloatingQrScannerButton(
                         sheenProgress = { anims.sheenProgress.value },
                     )
                 } else {
-                    val extended = UthTheme.extendedColors
-                    val glyphColor = extended.headerOnGradient
-                    val rimTopColor = if (extended.isLight) {
-                        glyphColor.copy(alpha = LIGHT_SPECULAR_ALPHA)
-                    } else {
-                        MaterialTheme.colorScheme.primary.copy(alpha = DARK_RIM_ALPHA)
-                    }
+                    val glyphColor = extended.brandInk
+                    val rimTopColor = Color.White.copy(alpha = LIGHT_SPECULAR_ALPHA)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(extended.headerGradientStart, extended.headerGradientEnd),
-                                    start = Offset.Zero,
-                                    end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
-                                ),
-                            )
+                            .background(extended.brandVibrant)
                             .border(
                                 width = UthDimens.Size.Stroke,
                                 brush = Brush.verticalGradient(colors = listOf(rimTopColor, Color.Transparent)),
@@ -451,7 +447,7 @@ private fun UthEmblemFace(
             .border(width = UthDimens.Size.Stroke, color = borderColor, shape = innerShape),
         contentAlignment = Alignment.Center,
     ) {
-        UthBrandMark()
+        UthBrandMark(showBackground = false)
 
         Canvas(modifier = Modifier.fillMaxSize()) {
             val progress = sheenProgress()

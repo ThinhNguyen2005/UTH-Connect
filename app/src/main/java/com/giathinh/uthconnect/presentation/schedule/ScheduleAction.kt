@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.presentation.schedule
 
 import com.giathinh.uthconnect.domain.model.Course
+import com.giathinh.uthconnect.domain.model.EventCategory
 import java.time.LocalDate
 
 sealed interface ScheduleAction {
@@ -16,7 +17,9 @@ sealed interface ScheduleAction {
     data class SelectCourse(val value: Course) : ScheduleAction
     data class Complete(val id: String) : ScheduleAction
     data class RegisterEvent(val id: String) : ScheduleAction
-    data class OpenEventDetails(val id: String) : ScheduleAction
-    data object CloseEventDetails : ScheduleAction
+    data class FilterCategory(val value: EventCategory?) : ScheduleAction
+    data object RetrySchedule : ScheduleAction
+    data class OpenTicket(val id: String) : ScheduleAction
+    data object CloseTicket : ScheduleAction
     data object JumpToToday : ScheduleAction
 }

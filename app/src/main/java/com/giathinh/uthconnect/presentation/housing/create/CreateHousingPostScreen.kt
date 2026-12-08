@@ -5,9 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,7 +59,9 @@ fun CreateHousingPostScreen(
     onPickLocation: () -> Unit = {},
 ) {
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .imePadding(),
         topBar = {
             CreateHousingHeader(
                 isEditing = uiState.isEditing,
@@ -107,7 +111,9 @@ fun CreateHousingPostScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.surface)
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding(),
             contentPadding = PaddingValues(bottom = UthDimens.Spacing.Xxl),
             verticalArrangement = Arrangement.Top,
         ) {
@@ -161,7 +167,9 @@ fun CreateHousingPostScreen(
                     utilitiesIncluded = uiState.utilitiesIncluded,
                     electricityPrice = uiState.electricityPrice,
                     waterPrice = uiState.waterPrice,
+                    waterFeeUnit = uiState.waterFeeUnit,
                     serviceFee = uiState.serviceFee,
+                    serviceFeeUnit = uiState.serviceFeeUnit,
                     slots = uiState.slots,
                     gender = uiState.genderPreference,
                     scheduleNote = uiState.scheduleNote,
@@ -170,7 +178,9 @@ fun CreateHousingPostScreen(
                     onUtilitiesChange = { onAction(CreateHousingPostAction.ChangeUtilitiesIncluded(it)) },
                     onElectricityChange = { onAction(CreateHousingPostAction.ChangeElectricityPrice(it)) },
                     onWaterChange = { onAction(CreateHousingPostAction.ChangeWaterPrice(it)) },
+                    onWaterUnitChange = { onAction(CreateHousingPostAction.ChangeWaterFeeUnit(it)) },
                     onServiceChange = { onAction(CreateHousingPostAction.ChangeServiceFee(it)) },
+                    onServiceUnitChange = { onAction(CreateHousingPostAction.ChangeServiceFeeUnit(it)) },
                     onSlotsChange = { onAction(CreateHousingPostAction.ChangeSlots(it)) },
                     onGenderChange = { onAction(CreateHousingPostAction.ChangeGender(it)) },
                     onScheduleChange = { onAction(CreateHousingPostAction.ChangeScheduleNote(it)) },
@@ -211,12 +221,8 @@ fun CreateHousingPostScreen(
                 DescriptionContactCard(
                     description = uiState.description,
                     phone = uiState.contactPhone,
-                    zalo = uiState.contactZalo,
-                    allowZalo = uiState.allowZalo,
                     onDescriptionChange = { onAction(CreateHousingPostAction.ChangeDescription(it)) },
                     onPhoneChange = { onAction(CreateHousingPostAction.ChangeContactPhone(it)) },
-                    onZaloChange = { onAction(CreateHousingPostAction.ChangeContactZalo(it)) },
-                    onAllowZaloChange = { onAction(CreateHousingPostAction.ChangeAllowZalo(it)) },
                 )
             }
             item {

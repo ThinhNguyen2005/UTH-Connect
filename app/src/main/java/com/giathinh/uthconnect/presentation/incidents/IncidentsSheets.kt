@@ -8,13 +8,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -27,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
+import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.IncidentCategory
 import com.giathinh.uthconnect.domain.model.IncidentReport
@@ -36,31 +36,31 @@ import com.giathinh.uthconnect.domain.model.IncidentStatusLog
 import com.giathinh.uthconnect.domain.validation.IncidentFieldError
 
 @Composable
-internal fun IncidentCreateDialog(
+internal fun IncidentCreateBottomSheet(
     form: IncidentFormState,
     onAction: (IncidentsAction) -> Unit,
     onPickPhotos: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = { onAction(IncidentsAction.DismissCreateSheet) },
-        title = {
-            Text(
-                text = stringResource(R.string.incident_create_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-        },
-        text = {
-            IncidentCreateFormBody(
-                form = form,
-                onAction = onAction,
-                onPickPhotos = onPickPhotos,
-            )
-        },
-        confirmButton = {
+    UthFormBottomSheet(
+        title = stringResource(R.string.incident_create_title),
+        onDismiss = { onAction(IncidentsAction.DismissCreateSheet) },
+        dismissEnabled = !form.isSubmitting && !form.isUploadingImage,
+        footer = {
+            OutlinedButton(
+                onClick = { onAction(IncidentsAction.DismissCreateSheet) },
+                enabled = !form.isSubmitting && !form.isUploadingImage,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = UthDimens.Size.ButtonHeight),
+            ) {
+                Text(stringResource(R.string.common_cancel))
+            }
             Button(
                 onClick = { onAction(IncidentsAction.SubmitReport) },
                 enabled = !form.isSubmitting && !form.isUploadingImage,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = UthDimens.Size.ButtonHeight),
             ) {
                 Text(
                     stringResource(
@@ -73,15 +73,13 @@ internal fun IncidentCreateDialog(
                 )
             }
         },
-        dismissButton = {
-            TextButton(
-                onClick = { onAction(IncidentsAction.DismissCreateSheet) },
-                enabled = !form.isSubmitting && !form.isUploadingImage,
-            ) {
-                Text(stringResource(R.string.common_cancel))
-            }
-        },
-    )
+    ) {
+        IncidentCreateFormBody(
+            form = form,
+            onAction = onAction,
+            onPickPhotos = onPickPhotos,
+        )
+    }
 }
 
 @Composable
@@ -91,21 +89,24 @@ private fun IncidentCreateFormBody(
     onPickPhotos: () -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
     ) {
         Text(
             text = stringResource(R.string.incident_campus_label),
             style = MaterialTheme.typography.labelLarge,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+        ) {
             INCIDENT_CAMPUSES.forEach { campus ->
-                FilterChip(
+                UthPillTab(
+                    label = campus,
                     selected = form.campus == campus,
                     onClick = { onAction(IncidentsAction.CampusChanged(campus)) },
-                    label = { Text(campus) },
                 )
             }
         }
@@ -184,10 +185,10 @@ private fun IncidentCategorySelector(
         horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
     ) {
         IncidentCategory.entries.forEach { category ->
-            FilterChip(
+            UthPillTab(
+                label = stringResource(category.labelRes()),
                 selected = selected == category,
                 onClick = { onSelect(category) },
-                label = { Text(stringResource(category.labelRes())) },
             )
         }
     }
@@ -209,10 +210,10 @@ private fun IncidentSeveritySelector(
         horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
     ) {
         IncidentSeverity.entries.forEach { severity ->
-            FilterChip(
+            UthPillTab(
+                label = stringResource(severity.labelRes()),
                 selected = selected == severity,
                 onClick = { onSelect(severity) },
-                label = { Text(stringResource(severity.labelRes())) },
             )
         }
     }
@@ -279,7 +280,7 @@ private fun IncidentPhotosSection(
 }
 
 @Composable
-internal fun IncidentDetailDialog(
+internal fun IncidentDetailBottomSheet(
     report: IncidentReport,
     history: List<IncidentStatusLog>,
     isLoadingHistory: Boolean,
@@ -287,31 +288,31 @@ internal fun IncidentDetailDialog(
     reopenNote: String,
     onAction: (IncidentsAction) -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = { onAction(IncidentsAction.DismissDetail) },
-        title = {
-            Text(
-                text = "${report.code} · ${report.title}",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-        },
-        text = {
-            IncidentDetailBody(
-                report = report,
-                history = history,
-                isLoadingHistory = isLoadingHistory,
-                isTransitioning = isTransitioning,
-                reopenNote = reopenNote,
-                onAction = onAction,
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onAction(IncidentsAction.DismissDetail) }) {
+    UthFormBottomSheet(
+        title = "${report.code} · ${report.title}",
+        onDismiss = { onAction(IncidentsAction.DismissDetail) },
+        dismissEnabled = !isTransitioning,
+        footer = {
+            OutlinedButton(
+                onClick = { onAction(IncidentsAction.DismissDetail) },
+                enabled = !isTransitioning,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = UthDimens.Size.ButtonHeight),
+            ) {
                 Text(stringResource(R.string.common_close))
             }
         },
-    )
+    ) {
+        IncidentDetailBody(
+            report = report,
+            history = history,
+            isLoadingHistory = isLoadingHistory,
+            isTransitioning = isTransitioning,
+            reopenNote = reopenNote,
+            onAction = onAction,
+        )
+    }
 }
 
 @Composable
@@ -324,9 +325,7 @@ private fun IncidentDetailBody(
     onAction: (IncidentsAction) -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
     ) {
         Text(

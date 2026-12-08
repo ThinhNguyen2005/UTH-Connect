@@ -6,6 +6,13 @@ import com.giathinh.uthconnect.domain.model.RoomAmenity
 import com.giathinh.uthconnect.domain.model.UthCampus
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import java.util.Locale
+
+@Serializable
+enum class UtilityFeeUnit(val storageSuffix: String) {
+    PER_PERSON("đ/người"),
+    PER_ROOM("đ/phòng"),
+}
 
 enum class CreateHousingPostError {
     EMPTY_TITLE,
@@ -15,7 +22,6 @@ enum class CreateHousingPostError {
     INVALID_AREA,
     EMPTY_ADDRESS,
     EMPTY_PHONE,
-    INVALID_ZALO,
     SIGN_IN_REQUIRED,
 }
 
@@ -31,10 +37,12 @@ data class CreateHousingPostUiState(
     val description: String = "",
     val rentInput: String = "",
     val depositInput: String = "",
-    val utilitiesIncluded: Boolean = false,
+    val utilitiesIncluded: Boolean = true,
     val electricityPrice: String = "",
     val waterPrice: String = "",
+    val waterFeeUnit: UtilityFeeUnit = UtilityFeeUnit.PER_PERSON,
     val serviceFee: String = "",
+    val serviceFeeUnit: UtilityFeeUnit = UtilityFeeUnit.PER_ROOM,
     val address: String = "",
     /** Tọa độ thật lấy từ picker bản đồ; (0,0) = chưa chấm pin, repository tự điền điểm cơ sở. */
     val latitude: Double = 0.0,
@@ -45,9 +53,6 @@ data class CreateHousingPostUiState(
     val scheduleNote: String = "",
     val selectedAmenities: Set<RoomAmenity> = emptySet(),
     val contactPhone: String = "",
-    val contactZalo: String = "",
-    /** Cho phép người xem liên hệ qua Zalo; tắt thì ẩn ô Zalo và không gửi kèm link khi đăng. */
-    val allowZalo: Boolean = true,
     val photos: List<String> = emptyList(),
     /**
      * ID tin cho lượt gửi hiện tại — giữ nguyên khi gửi lại sau lỗi (response
@@ -68,3 +73,31 @@ data class CreateHousingPostUiState(
 
     val isEditing: Boolean get() = editingListingId != null
 }
+
+private const val MONEY_GROUP_SIZE = 3
+
+internal fun formatGroupedMoney(digits: String): String = buildString {
+    digits.forEachIndexed { index, char ->
+        append(char)
+        val remaining = digits.length - index - 1
+        if (remaining > 0 && remaining % MONEY_GROUP_SIZE == 0) append('.')
+    }
+}
+
+internal fun formatUtilityFeeForStorage(raw: String, suffix: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    return if (trimmed.all(Char::isDigit)) "${formatGroupedMoney(trimmed)}$suffix" else trimmed
+}
+
+internal fun parseUtilityFeeForInput(raw: String, defaultUnit: UtilityFeeUnit): Pair<String, UtilityFeeUnit> {
+    val lower = raw.lowercase(Locale.ROOT)
+    val unit = when {
+        "người" in lower || "nguoi" in lower || "person" in lower -> UtilityFeeUnit.PER_PERSON
+        "phòng" in lower || "phong" in lower || "room" in lower -> UtilityFeeUnit.PER_ROOM
+        else -> defaultUnit
+    }
+    return raw.filter(Char::isDigit) to unit
+}
+
+internal fun parseElectricityForInput(raw: String): String = raw.filter(Char::isDigit)

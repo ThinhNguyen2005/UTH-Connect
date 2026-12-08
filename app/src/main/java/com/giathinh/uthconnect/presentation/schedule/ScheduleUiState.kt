@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.presentation.schedule
 
 import com.giathinh.uthconnect.domain.model.Course
+import com.giathinh.uthconnect.domain.model.EventCategory
 import com.giathinh.uthconnect.domain.model.EventStatus
 import com.giathinh.uthconnect.domain.model.ServerErrorCode
 import com.giathinh.uthconnect.domain.model.Timetable
@@ -24,6 +25,7 @@ data class ScheduleUiState(
     val ticketQrFailed: Boolean = false,
     val selectedEvent: ScheduleEvent? = null,
     val selectedDate: LocalDate = now.toLocalDate(),
+    val selectedCategory: EventCategory? = null,
     val period: SchedulePeriod = SchedulePeriod.ALL,
     val tab: ScheduleTab = ScheduleTab.EVENTS,
     val events: List<ScheduleEvent> = emptyList(),
@@ -36,6 +38,10 @@ data class ScheduleUiState(
     val dateError: Boolean = false,
     val timeError: Boolean = false,
 ) {
+    val eventsForDate get() = events.filter { it.takesPlaceOn(selectedDate) }
+    val filteredEvents get() = eventsForDate.filter { selectedCategory == null || it.category == selectedCategory }
+    val registrationStatusAvailable get() = !isRegistrationsLoading && !registrationsLoadFailed
+
     val visibleClasses get() = timetable.sessions
         .filter { it.startsAt.toLocalDate() == selectedDate }
         .filter { period == SchedulePeriod.ALL || SchedulePeriod.fromHour(it.startsAt.hour) == period }
@@ -61,7 +67,30 @@ data class ScheduleEvent(
     val status: EventStatus = EventStatus.PUBLISHED,
     val trainingPoints: String = "",
     val session: SchedulePeriod = SchedulePeriod.MORNING,
-)
+    val campus: String = "",
+    val category: EventCategory = EventCategory.OTHER,
+    val registrationEndsAt: LocalDateTime = startAt,
+    val remainingSeats: Int? = null,
+) {
+    /** The end is exclusive, so an event ending at midnight does not occupy the next day. */
+    fun takesPlaceOn(date: LocalDate): Boolean = date == startAt.toLocalDate() ||
+        (date.isAfter(startAt.toLocalDate()) && endAt.isAfter(date.atStartOfDay()))
+
+    fun statusAt(now: LocalDateTime): EventStatus = when (status) {
+        EventStatus.DRAFT, EventStatus.COMPLETED, EventStatus.CANCELLED -> status
+
+        else -> when {
+            now >= endAt -> EventStatus.COMPLETED
+            now >= startAt -> EventStatus.HAPPENING
+            else -> EventStatus.PUBLISHED
+        }
+    }
+
+    fun canRegisterAt(now: LocalDateTime): Boolean = registration == EventRegistration.NOT_REGISTERED &&
+        statusAt(now) == EventStatus.PUBLISHED &&
+        now < registrationEndsAt &&
+        remainingSeats != 0
+}
 
 /** Returns true while a registered ticket can be opened, including the 30-minute check-in grace period. */
 fun ScheduleEvent.canOpenTicketAt(now: LocalDateTime): Boolean = registration != EventRegistration.NOT_REGISTERED &&

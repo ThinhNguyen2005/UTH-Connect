@@ -6,6 +6,7 @@ import com.giathinh.uthconnect.domain.repository.BookListingRepository
 import com.giathinh.uthconnect.domain.repository.EventRepository
 import com.giathinh.uthconnect.domain.repository.HousingRepository
 import com.giathinh.uthconnect.domain.repository.LostFoundRepository
+import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.usecase.GetHomeFeedUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -36,17 +37,13 @@ class HomeViewModel @Inject constructor(
     private val housingRepository: HousingRepository? = null,
     private val bookListingRepository: BookListingRepository? = null,
     private val lostFoundRepository: LostFoundRepository? = null,
+    private val sessionRepository: SessionRepository? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     private var feedJob: Job? = null
-    private var eventsJob: Job? = null
-    private var registrationsJob: Job? = null
-    private var housingJob: Job? = null
-    private var booksJob: Job? = null
-    private var lostFoundJob: Job? = null
 
     init {
         load()
@@ -55,7 +52,7 @@ class HomeViewModel @Inject constructor(
     /** Điểm vào duy nhất: Screen chỉ phát action, không tự nạp lại. */
     fun onAction(action: HomeAction) {
         when (action) {
-            HomeAction.Retry -> load()
+            HomeAction.Retry -> refreshFeed()
 
             is HomeAction.SelectCategory -> _uiState.update { it.copy(selectedCategory = action.category) }
 
@@ -64,7 +61,6 @@ class HomeViewModel @Inject constructor(
             // Các action điều hướng dưới đây sẽ do HomeRoute chặn để xử lý điều hướng,
             // ViewModel chỉ giữ nhánh để `when` đầy đủ.
             HomeAction.OpenNotifications,
-            HomeAction.OpenFilter,
             HomeAction.OpenArchive,
             HomeAction.OpenAllEvents,
             is HomeAction.OpenAnnouncement,
@@ -75,30 +71,42 @@ class HomeViewModel @Inject constructor(
             HomeAction.OpenAllBooks,
             is HomeAction.OpenLostFoundDetail,
             HomeAction.OpenAllLostFound,
+            HomeAction.OpenAllUtilities,
+            HomeAction.OpenTickets,
+            HomeAction.OpenScanner,
+            HomeAction.OpenPublishAnnouncement,
             -> Unit
         }
     }
 
-    private fun cancelJobs() {
-        feedJob?.cancel()
-        eventsJob?.cancel()
-        registrationsJob?.cancel()
-        housingJob?.cancel()
-        booksJob?.cancel()
-        lostFoundJob?.cancel()
-    }
-
     private fun load() {
-        cancelJobs()
-        _uiState.update { it.copy(isLoading = true, failure = null) }
-        loadFeed()
+        observeSession()
+        refreshFeed()
         loadEvents()
         loadCommunity()
         eventRepository.refresh()
         bookListingRepository?.refresh()
     }
 
-    private fun loadFeed() {
+    private fun observeSession() {
+        val repo = sessionRepository ?: return
+        viewModelScope.launch {
+            repo.session.collect { session ->
+                val profile = session.profile
+                _uiState.update {
+                    it.copy(
+                        userDisplayName = profile?.displayName,
+                        userRole = profile?.role ?: com.giathinh.uthconnect.domain.model.UserRole.STUDENT,
+                        isVerified = profile?.uthVerified ?: false,
+                    )
+                }
+            }
+        }
+    }
+
+    fun refreshFeed() {
+        if (feedJob?.isActive == true) return
+        _uiState.update { it.copy(isLoading = true, failure = null) }
         feedJob = viewModelScope.launch {
             getHomeFeed().fold(
                 onSuccess = { feed ->
@@ -115,8 +123,6 @@ class HomeViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            banners = emptyList(),
-                            announcements = emptyList(),
                             failure = HomeFailure.LoadFailed,
                         )
                     }
@@ -126,7 +132,7 @@ class HomeViewModel @Inject constructor(
     }
 
     private fun loadEvents() {
-        eventsJob = viewModelScope.launch {
+        viewModelScope.launch {
             eventRepository.getEvents()
                 .catch { error ->
                     if (error is CancellationException) throw error
@@ -136,7 +142,7 @@ class HomeViewModel @Inject constructor(
                 }
         }
 
-        registrationsJob = viewModelScope.launch {
+        viewModelScope.launch {
             eventRepository.currentUserRegistrations()
                 .catch { error ->
                     if (error is CancellationException) throw error
@@ -148,7 +154,7 @@ class HomeViewModel @Inject constructor(
     }
 
     private fun loadCommunity() {
-        housingJob = viewModelScope.launch {
+        viewModelScope.launch {
             housingRepository?.getListings()?.fold(
                 onSuccess = { listings ->
                     _uiState.update { it.copy(housingListings = listings) }
@@ -159,7 +165,7 @@ class HomeViewModel @Inject constructor(
             )
         }
 
-        booksJob = viewModelScope.launch {
+        viewModelScope.launch {
             bookListingRepository?.observeListings()
                 ?.catch { error ->
                     if (error is CancellationException) throw error
@@ -169,7 +175,7 @@ class HomeViewModel @Inject constructor(
                 }
         }
 
-        lostFoundJob = viewModelScope.launch {
+        viewModelScope.launch {
             lostFoundRepository?.getListings()?.fold(
                 onSuccess = { listings ->
                     _uiState.update { it.copy(lostFoundListings = listings) }

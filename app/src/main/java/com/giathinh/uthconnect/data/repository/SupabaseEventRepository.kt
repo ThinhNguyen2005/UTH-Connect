@@ -87,6 +87,7 @@ class SupabaseEventRepository @Inject constructor(
     override suspend fun saveEvent(eventId: String?, draft: EventDraft): Result<Unit> = suspendResult {
         val inputs = buildJsonObject {
             if (eventId != null) put("p_event_id", uuid(eventId))
+            draft.category?.let { put("p_category", it.name) }
             put("p_title", draft.title)
             put("p_description", draft.description)
             put("p_location", draft.location)
@@ -100,7 +101,12 @@ class SupabaseEventRepository @Inject constructor(
                 draft.registrationDeadline?.let { JsonPrimitive(Instant.ofEpochMilli(it).toString()) } ?: JsonNull,
             )
         }
-        client.rpc(if (eventId == null) "create_event" else "edit_event", inputs)
+        val operation = when {
+            draft.category != null -> "save_event_with_category"
+            eventId == null -> "create_event"
+            else -> "edit_event"
+        }
+        client.rpc(operation, inputs)
         refresh()
     }
 

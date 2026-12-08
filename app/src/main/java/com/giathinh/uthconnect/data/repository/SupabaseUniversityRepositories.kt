@@ -4,7 +4,9 @@ import com.giathinh.uthconnect.domain.model.Announcement
 import com.giathinh.uthconnect.domain.model.AnnouncementAttachment
 import com.giathinh.uthconnect.domain.model.AnnouncementBlock
 import com.giathinh.uthconnect.domain.model.AnnouncementCategory
+import com.giathinh.uthconnect.domain.model.AnnouncementCursor
 import com.giathinh.uthconnect.domain.model.AnnouncementDetail
+import com.giathinh.uthconnect.domain.model.AnnouncementPage
 import com.giathinh.uthconnect.domain.model.CourseSchedule
 import com.giathinh.uthconnect.domain.model.HomeBanner
 import com.giathinh.uthconnect.domain.model.HomeFeed
@@ -736,25 +738,46 @@ class SupabaseNotificationRepository @Inject constructor(
     }
 }
 
+private fun PostNotification.asAnnouncement() = Announcement(
+    id = id,
+    category = when (category) {
+        NotificationCategory.ACADEMIC, NotificationCategory.EXAMINATION -> AnnouncementCategory.TRAINING
+        NotificationCategory.TUITION -> AnnouncementCategory.TUITION
+        NotificationCategory.ACTIVITIES -> AnnouncementCategory.YOUTH_UNION
+        else -> AnnouncementCategory.STUDENT_AFFAIRS
+    },
+    title = title,
+    summary = summary.ifBlank { null },
+    publisher = author,
+    publishedAt = Instant.ofEpochMilli(publishedAt).atZone(universityZone).toLocalDateTime(),
+    imageUrl = imageUrl,
+)
+
+internal fun PostNotification.toAnnouncementDetail(): AnnouncementDetail {
+    val announcement = asAnnouncement()
+    val body = content.takeIf(String::isNotBlank)
+    // Android publishing derives the summary from the opening of the body.
+    val lead = summary.trim().takeIf { it.isNotEmpty() && body?.trimStart()?.startsWith(it) != true }
+    return AnnouncementDetail(
+        id = announcement.id,
+        category = announcement.category,
+        title = announcement.title,
+        publisher = announcement.publisher,
+        publishedAt = announcement.publishedAt,
+        lead = lead,
+        blocks = body?.let { listOf(AnnouncementBlock.Paragraph(it)) }.orEmpty(),
+        imageUrl = imageUrl,
+        attachmentUrl = attachmentUrl,
+        attachments = attachmentUrl?.let { url ->
+            listOf(AnnouncementAttachment(url.substringAfterLast('/'), "", url = url))
+        }.orEmpty(),
+    )
+}
+
 @Singleton
 class SupabaseAnnouncementRepository @Inject constructor(
     private val client: SupabaseRestClient,
 ) : AnnouncementRepository {
-    private fun PostNotification.asAnnouncement() = Announcement(
-        id = id,
-        category = when (category) {
-            NotificationCategory.ACADEMIC, NotificationCategory.EXAMINATION -> AnnouncementCategory.TRAINING
-            NotificationCategory.TUITION -> AnnouncementCategory.TUITION
-            NotificationCategory.ACTIVITIES -> AnnouncementCategory.YOUTH_UNION
-            else -> AnnouncementCategory.STUDENT_AFFAIRS
-        },
-        title = title,
-        summary = summary.ifBlank { null },
-        publisher = author,
-        publishedAt = Instant.ofEpochMilli(publishedAt).atZone(universityZone).toLocalDateTime(),
-        imageUrl = imageUrl,
-    )
-
     override suspend fun homeFeed(): Result<HomeFeed> = suspendResult {
         val notices = client.table(
             "notifications?select=*&user_id=is.null&recipient_id=is.null&" +
@@ -767,24 +790,28 @@ class SupabaseAnnouncementRepository @Inject constructor(
         )
     }
 
+    override suspend fun campusAnnouncements(
+        query: String,
+        after: AnnouncementCursor?,
+    ): Result<AnnouncementPage> = suspendResult {
+        val rows = client.table(campusAnnouncementPath(query, after)).jsonArray
+        val page = rows.take(CAMPUS_ANNOUNCEMENT_PAGE_SIZE)
+        val next = if (rows.size > CAMPUS_ANNOUNCEMENT_PAGE_SIZE) {
+            val last = page.last().jsonObject
+            AnnouncementCursor(
+                publishedAt = Instant.parse(requireNotNull(last.string("published_at"))),
+                id = requireNotNull(last.string("id")),
+            )
+        } else {
+            null
+        }
+        AnnouncementPage(page.map { it.jsonObject.toUniversityNotification().asAnnouncement() }, next)
+    }
+
     override suspend fun detail(id: String): Result<AnnouncementDetail?> = suspendResult {
         val notice = client.table("notifications?select=*&id=eq.${urlEncode(uuid(id))}&limit=1")
             .jsonArray.singleOrNull()?.jsonObject?.toUniversityNotification() ?: return@suspendResult null
-        val announcement = notice.asAnnouncement()
-        AnnouncementDetail(
-            id = announcement.id,
-            category = announcement.category,
-            title = announcement.title,
-            publisher = announcement.publisher,
-            publishedAt = announcement.publishedAt,
-            lead = notice.summary.ifBlank { null },
-            blocks = notice.content.takeIf { it.isNotBlank() }?.let { listOf(AnnouncementBlock.Paragraph(it)) }.orEmpty(),
-            imageUrl = notice.imageUrl,
-            attachmentUrl = notice.attachmentUrl,
-            attachments = notice.attachmentUrl?.let { url ->
-                listOf(AnnouncementAttachment(url.substringAfterLast('/'), "", url = url))
-            }.orEmpty(),
-        )
+        notice.toAnnouncementDetail()
     }
 }
 

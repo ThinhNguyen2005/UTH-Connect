@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.presentation.home
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,23 +18,21 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -44,17 +42,19 @@ import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
+import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.Announcement
 import com.giathinh.uthconnect.domain.model.AnnouncementCategory
+import java.time.format.DateTimeFormatter
 
-/** Tiêu đề bảng tin + badge số mới + nút "Bộ lọc" (chạm 48dp, hình 32dp theo mục 4.4). */
+/** Tiêu đề bảng tin và lối vào danh sách thông báo chung. */
 @Composable
 internal fun HomeFeedHeader(
     unreadCount: Int,
-    onOpenFilter: () -> Unit,
+    onOpenArchive: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -86,107 +86,43 @@ internal fun HomeFeedHeader(
             )
         }
         Spacer(Modifier.width(UthDimens.Spacing.Sm))
-        HomeFilterButton(onClick = onOpenFilter)
-    }
-}
-
-/** Nút lọc dùng OutlinedButton Material 3 với nhãn rõ ràng và kích thước từ Design System. */
-@Composable
-internal fun HomeFilterButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
-        shape = MaterialTheme.shapes.small,
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary),
-        contentPadding = PaddingValues(horizontal = UthDimens.Spacing.Sm),
-    ) {
-        Icon(Icons.Filled.Menu, contentDescription = null, modifier = Modifier.size(UthDimens.Size.IconBadge))
-        Spacer(Modifier.width(UthDimens.Spacing.Xs))
-        Text(stringResource(R.string.home_filter), style = MaterialTheme.typography.labelMedium)
+        TextButton(onClick = onOpenArchive) {
+            Text(stringResource(R.string.home_archive))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        }
     }
 }
 
 /**
- * Dải chip lọc kèm số lượng mỗi nhóm. Chip đang chọn theo mục 4.4: nền `PrimaryContainer`,
- * chữ `primary` và **icon ✓ bắt buộc** để trạng thái không chỉ dựa vào màu.
- *
- * Bo góc `shapes.small` (8dp) theo mockup thiết kế; mục 4.4 ghi `Sm` (4dp) — lệch này do
- * yêu cầu thị giác, đã ghi lại để review đối chiếu.
+ * Dải Pill Tab lọc nhóm tràn mép (edge-to-edge scrolling qua `contentPadding`).
+ * Dùng [UthPillTab] chuẩn `36.dp` hiển thị + `48.dp` vùng chạm (`docs/Design-system.md` mục 4.4).
  */
 @Composable
 internal fun HomeCategoryChips(
-    counts: Map<AnnouncementCategory, Int>,
-    total: Int,
     selected: AnnouncementCategory?,
     onSelect: (AnnouncementCategory?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = UthDimens.Spacing.Xl),
         horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
     ) {
         item(key = CATEGORY_ALL_KEY) {
-            HomeCategoryChip(
+            UthPillTab(
                 label = stringResource(R.string.home_category_all),
-                count = total,
                 selected = selected == null,
                 onClick = { onSelect(null) },
             )
         }
         items(items = AnnouncementCategory.entries, key = { it.name }) { category ->
-            HomeCategoryChip(
+            UthPillTab(
                 label = stringResource(category.labelRes()),
-                count = counts[category] ?: 0,
                 selected = selected == category,
                 onClick = { onSelect(category) },
             )
         }
     }
-}
-
-@Composable
-internal fun HomeCategoryChip(
-    label: String,
-    count: Int,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        modifier = modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
-        shape = MaterialTheme.shapes.small,
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = colors.primaryContainer,
-            selectedLabelColor = colors.primary,
-            selectedLeadingIconColor = colors.primary,
-        ),
-        label = {
-            Text(
-                text = stringResource(R.string.home_chip_count, label, count),
-                style = MaterialTheme.typography.labelMedium,
-            )
-        },
-        leadingIcon = if (selected) {
-            {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(UthDimens.Size.IconBadge),
-                )
-            }
-        } else {
-            null
-        },
-    )
 }
 
 /**
@@ -243,9 +179,9 @@ internal fun AnnouncementRow(
         } else {
             AsyncImage(
                 model = announcement.imageUrl,
-                contentDescription = announcement.title,
+                contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(UthDimens.Size.AvatarLarge).clip(MaterialTheme.shapes.small),
+                modifier = Modifier.size(UthDimens.Size.Thumbnail).clip(MaterialTheme.shapes.small),
             )
         }
         Spacer(Modifier.width(UthDimens.Spacing.Md))
@@ -269,7 +205,7 @@ internal fun AnnouncementRow(
                 text = announcement.title,
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (announcement.summary != null) {
@@ -393,42 +329,25 @@ internal fun AnnouncementMeta(
     }
 }
 
-/** Chân bảng tin: số thông báo đang hiện + lối vào kho lưu trữ (một CTA duy nhất). */
-@Composable
-internal fun HomeFooter(
-    total: Int,
-    onOpenArchive: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
+/** Key của chip "Tất cả" — tách khỏi key item khác của `LazyRow`. */
+internal const val CATEGORY_ALL_KEY = "home_category_all"
 
-    UthCard(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = pluralStringResource(R.plurals.home_feed_count, total, total),
-                style = MaterialTheme.typography.bodySmall,
-                color = UthTheme.extendedColors.textSecondary,
-                modifier = Modifier.weight(1f),
-            )
-            Row(
-                modifier = Modifier
-                    .height(UthDimens.Size.MinTouchTarget)
-                    .clickable(role = Role.Button, onClick = onOpenArchive)
-                    .padding(start = UthDimens.Spacing.Sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.home_archive),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.primary,
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(UthDimens.Size.IconBadge),
-                )
-            }
-        }
-    }
+/** Định dạng ngày theo locale trường: `dd/MM/yyyy`. */
+internal val FEED_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+
+/** Nhãn nhóm trong `strings.xml`; prefix `home_` giữ đúng quy ước mục 8. */
+@StringRes
+internal fun AnnouncementCategory.labelRes(): Int = when (this) {
+    AnnouncementCategory.TRAINING -> R.string.home_category_training
+    AnnouncementCategory.STUDENT_AFFAIRS -> R.string.home_category_student_affairs
+    AnnouncementCategory.TUITION -> R.string.home_category_tuition
+    AnnouncementCategory.YOUTH_UNION -> R.string.home_category_youth_union
+}
+
+/** Icon đại diện khi chưa có ảnh thật; bộ `material-icons-core` đã đóng băng (mục 7). */
+internal fun AnnouncementCategory.icon(): ImageVector = when (this) {
+    AnnouncementCategory.TRAINING -> Icons.Filled.DateRange
+    AnnouncementCategory.STUDENT_AFFAIRS -> Icons.Filled.Person
+    AnnouncementCategory.TUITION -> Icons.Filled.ShoppingCart
+    AnnouncementCategory.YOUTH_UNION -> Icons.Filled.Star
 }

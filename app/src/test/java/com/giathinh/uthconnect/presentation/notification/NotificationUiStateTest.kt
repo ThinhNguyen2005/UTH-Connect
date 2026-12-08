@@ -74,13 +74,12 @@ class NotificationUiStateTest {
     }
 
     @Test
-    fun `system filter includes general and tuition notifications`() {
+    fun `system and tuition are separate filters`() {
         val tuition = notification("tuition", NotificationCategory.TUITION)
         val state = NotificationUiState(notifications = listOf(system, tuition, event))
 
-        val filtered = state.copy(selectedCategory = NotificationCategory.GENERAL).filteredNotifications
-
-        assertEquals(listOf(system, tuition), filtered)
+        assertEquals(listOf(system), state.copy(selectedCategory = NotificationCategory.GENERAL).filteredNotifications)
+        assertEquals(listOf(tuition), state.copy(selectedCategory = NotificationCategory.TUITION).filteredNotifications)
     }
 
     @Test
@@ -89,8 +88,22 @@ class NotificationUiStateTest {
         val state = NotificationUiState(notifications = listOf(academic, exam, event, system, tuition))
 
         assertEquals(2, state.countForCategory(NotificationCategory.ACADEMIC))
-        assertEquals(2, state.countForCategory(NotificationCategory.GENERAL))
+        assertEquals(1, state.countForCategory(NotificationCategory.GENERAL))
+        assertEquals(1, state.countForCategory(NotificationCategory.TUITION))
         assertEquals(5, state.countForCategory(null))
+    }
+
+    @Test
+    fun `empty category differs from an empty tab`() {
+        val state = NotificationUiState(
+            notifications = listOf(academic.copy(recipientId = "student")),
+            selectedTab = NotificationTab.PERSONAL,
+            selectedCategory = NotificationCategory.ACTIVITIES,
+        )
+
+        assertTrue(state.isCategoryEmpty)
+        assertFalse(state.copy(selectedTab = NotificationTab.GENERAL).isCategoryEmpty)
+        assertFalse(state.copy(selectedCategory = null).isCategoryEmpty)
     }
 
     @Test
@@ -113,6 +126,11 @@ class NotificationUiStateTest {
         assertFalse(system.copy(targetType = "HOUSING", targetId = null).canOpenSource())
         assertFalse(system.copy(targetType = "SYSTEM", targetId = "sys-1").canOpenSource())
         assertFalse(system.copy(targetType = null, targetId = "any-1").canOpenSource())
+        assertEquals(null, system.copy(targetType = "INCIDENT").sourceOnTap())
+        assertEquals(
+            NotificationNavigationEvent.OpenSource("EVENT", "evt-1"),
+            event.copy(targetType = "EVENT", targetId = "evt-1").sourceOnTap(),
+        )
     }
 
     private fun notification(id: String, category: NotificationCategory) = PostNotification(

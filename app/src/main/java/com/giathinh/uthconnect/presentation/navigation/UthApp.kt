@@ -58,6 +58,7 @@ import com.giathinh.uthconnect.presentation.eventdetail.EventDetailDestination
 import com.giathinh.uthconnect.presentation.eventdetail.eventDetailGraph
 import com.giathinh.uthconnect.presentation.events.EventsDestination
 import com.giathinh.uthconnect.presentation.events.eventsGraph
+import com.giathinh.uthconnect.presentation.home.CampusAnnouncementsRoute
 import com.giathinh.uthconnect.presentation.home.HomeRoute
 import com.giathinh.uthconnect.presentation.housing.HousingDestination
 import com.giathinh.uthconnect.presentation.housing.HousingDetailDestination
@@ -145,7 +146,9 @@ private fun SignedInUthApp(
     val drawsEdgeToEdgeHeader = backStackEntry?.destination?.let { destination ->
         destination.hasRoute<HousingDetailDestination>() ||
             destination.hasRoute<BooksDestination>() ||
-            destination.hasRoute<LostFoundDestination>()
+            destination.hasRoute<LostFoundDestination>() ||
+            destination.hasRoute<EventsDestination>() ||
+            destination.hasRoute<EventDetailDestination>()
     } == true
     val showBottomBar = selectedDestination != null && selectedDestination != UthDestination.SCANNER
     val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
@@ -196,6 +199,7 @@ private fun SignedInUthApp(
                     navController = navController,
                     unreadNotificationCount = unreadNotificationCount,
                     onHomeResumed = badgeViewModel::refresh,
+                    onNavigateToTab = navigateToTab,
                     modifier = Modifier.padding(innerPadding),
                 )
             }
@@ -234,6 +238,7 @@ private fun SignedInUthApp(
                         navController = navController,
                         unreadNotificationCount = unreadNotificationCount,
                         onHomeResumed = badgeViewModel::refresh,
+                        onNavigateToTab = navigateToTab,
                         modifier = contentModifier,
                     )
                 }
@@ -258,6 +263,7 @@ private fun UthNavHost(
     navController: NavHostController,
     unreadNotificationCount: Int,
     onHomeResumed: () -> Unit,
+    onNavigateToTab: (UthDestination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     NavHost(
@@ -278,6 +284,7 @@ private fun UthNavHost(
                 onOpenAnnouncement = { announcementId ->
                     navController.navigate(AnnouncementDetailDestination(announcementId))
                 },
+                onOpenArchive = { navController.navigate(CampusAnnouncementsDestination) { launchSingleTop = true } },
                 onOpenNotifications = {
                     navController.navigate(NotificationDestination()) { launchSingleTop = true }
                 },
@@ -305,18 +312,28 @@ private fun UthNavHost(
                 onOpenAllLostFound = {
                     navController.navigate(LostFoundDestination)
                 },
+                onOpenAllUtilities = {
+                    onNavigateToTab(UthDestination.UTILITIES)
+                },
+                onOpenTickets = {
+                    navController.navigate(TicketsDestination)
+                },
+                onOpenScanner = {
+                    navController.navigate(ScannerDestination) { launchSingleTop = true }
+                },
+                onOpenPublishAnnouncement = {
+                    navController.navigate(PublishAnnouncementDestination)
+                },
             )
         }
         composable<ScheduleDestination> {
             ScheduleRoute(
-                unreadNotificationCount = unreadNotificationCount,
-                onOpenNotifications = {
-                    navController.navigate(NotificationDestination()) { launchSingleTop = true }
-                },
+                onOpenEventDetail = { eventId -> navController.navigate(EventDetailDestination(eventId)) },
             )
         }
         composable<UtilitiesDestination> {
             UtilitiesRoute(
+                onNavigateToTickets = { navController.navigate(TicketsDestination) },
                 onOpenModule = { module ->
                     when (module) {
                         UtilityModuleId.LOST_FOUND -> navController.navigate(LostFoundDestination)
@@ -355,6 +372,12 @@ private fun UthNavHost(
         eventDetailGraph(navController)
 
         notificationGraph(navController)
+        composable<CampusAnnouncementsDestination> {
+            CampusAnnouncementsRoute(
+                onOpen = { navController.navigate(AnnouncementDetailDestination(it)) },
+                onBack = { navController.popBackStack() },
+            )
+        }
         announcementGraph(navController)
         lostFoundGraph(navController)
         booksGraph(navController)

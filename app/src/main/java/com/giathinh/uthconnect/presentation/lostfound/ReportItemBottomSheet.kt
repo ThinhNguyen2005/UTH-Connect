@@ -23,35 +23,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -73,6 +62,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
+import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.ItemCategory
 import com.giathinh.uthconnect.domain.model.ListingKind
@@ -90,191 +81,146 @@ private const val PICKER_SURFACE_ALPHA = 0.4f
 /**
  * Modal bottom sheet for creating or editing a Lost & Found listing.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReportItemBottomSheet(
     form: ReportFormState,
     onAction: (LostFoundAction) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isEditing = form.editingListingId != null
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = MaterialTheme.shapes.large,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = UthDimens.Spacing.Xl),
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+    UthFormBottomSheet(
+        title = stringResource(
+            if (isEditing) R.string.lostfound_edit_title else R.string.lostfound_dialog_title,
+        ),
+        subtitle = stringResource(R.string.lostfound_bottomsheet_subtitle),
+        onDismiss = onDismiss,
+        dismissEnabled = !form.isSubmitting,
+        closeContentDescription = stringResource(R.string.lostfound_btn_close),
+        footer = {
+            OutlinedButton(
+                onClick = onDismiss,
+                enabled = !form.isSubmitting,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = UthDimens.Size.ButtonHeight),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.lostfound_btn_cancel))
+            }
+            Button(
+                onClick = { onAction(LostFoundAction.SubmitReport) },
+                enabled = !form.isSubmitting && !form.isProcessingImage,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = UthDimens.Size.ButtonHeight),
+            ) {
+                if (form.isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(UthDimens.Size.ProgressInline),
+                        strokeWidth = UthDimens.Size.ProgressInlineStroke,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                } else {
                     Text(
                         text = stringResource(
-                            if (isEditing) R.string.lostfound_edit_title else R.string.lostfound_dialog_title,
+                            if (isEditing) R.string.lostfound_btn_save_edit else R.string.lostfound_btn_submit,
                         ),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Text(
-                        text = stringResource(R.string.lostfound_bottomsheet_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.lostfound_btn_close),
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
+        },
+    ) {
+        ReportKindSelector(
+            selectedKind = form.kind,
+            onSelectKind = { onAction(LostFoundAction.UpdateReportKind(it)) },
+        )
 
-            ReportKindSelector(
-                selectedKind = form.kind,
-                onSelectKind = { onAction(LostFoundAction.UpdateReportKind(it)) },
-            )
+        OutlinedTextField(
+            value = form.title,
+            onValueChange = { onAction(LostFoundAction.UpdateReportTitle(it)) },
+            label = { Text(stringResource(R.string.lostfound_field_title)) },
+            placeholder = { Text(stringResource(R.string.lostfound_field_title_hint)) },
+            isError = form.titleError != null,
+            supportingText = form.titleError?.let { err ->
+                { Text(stringResource(err.messageRes)) }
+            },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
-            OutlinedTextField(
-                value = form.title,
-                onValueChange = { onAction(LostFoundAction.UpdateReportTitle(it)) },
-                label = { Text(stringResource(R.string.lostfound_field_title)) },
-                placeholder = { Text(stringResource(R.string.lostfound_field_title_hint)) },
-                isError = form.titleError != null,
-                supportingText = form.titleError?.let { err ->
-                    { Text(stringResource(err.messageRes)) }
-                },
-                singleLine = true,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            )
+        ReportCategorySelector(
+            selectedCategory = form.category,
+            onSelectCategory = { onAction(LostFoundAction.UpdateReportCategory(it)) },
+        )
 
-            ReportCategorySelector(
-                selectedCategory = form.category,
-                onSelectCategory = { onAction(LostFoundAction.UpdateReportCategory(it)) },
-            )
+        OutlinedTextField(
+            value = form.description,
+            onValueChange = { onAction(LostFoundAction.UpdateReportDescription(it)) },
+            label = { Text(stringResource(R.string.lostfound_field_desc)) },
+            placeholder = { Text(stringResource(R.string.lostfound_field_desc_hint)) },
+            isError = form.descriptionError != null,
+            supportingText = form.descriptionError?.let { err ->
+                val text = if (err is FormValidationError.DescriptionTooShort) {
+                    stringResource(err.messageRes, err.currentLength)
+                } else {
+                    stringResource(err.messageRes)
+                }
+                { Text(text) }
+            },
+            minLines = DESCRIPTION_MIN_LINES,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
-            OutlinedTextField(
-                value = form.description,
-                onValueChange = { onAction(LostFoundAction.UpdateReportDescription(it)) },
-                label = { Text(stringResource(R.string.lostfound_field_desc)) },
-                placeholder = { Text(stringResource(R.string.lostfound_field_desc_hint)) },
-                isError = form.descriptionError != null,
-                supportingText = form.descriptionError?.let { err ->
-                    val text = if (err is FormValidationError.DescriptionTooShort) {
-                        stringResource(err.messageRes, err.currentLength)
-                    } else {
+        OutlinedTextField(
+            value = form.location,
+            onValueChange = { onAction(LostFoundAction.UpdateReportLocation(it)) },
+            label = { Text(stringResource(R.string.lostfound_field_location)) },
+            placeholder = { Text(stringResource(R.string.lostfound_field_location_hint)) },
+            isError = form.locationError != null,
+            supportingText = form.locationError?.let { err ->
+                { Text(stringResource(err.messageRes)) }
+            },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+            value = form.contactName,
+            onValueChange = { onAction(LostFoundAction.UpdateReportContactName(it)) },
+            label = { Text(stringResource(R.string.lostfound_field_contact_name)) },
+            placeholder = { Text(stringResource(R.string.lostfound_field_contact_name_hint)) },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+            value = form.contactPhone,
+            onValueChange = { onAction(LostFoundAction.UpdateReportContactPhone(it)) },
+            label = { Text(stringResource(R.string.lostfound_field_contact_phone)) },
+            placeholder = { Text(stringResource(R.string.lostfound_field_contact_phone_hint)) },
+            isError = form.phoneError != null,
+            supportingText = {
+                val err = form.phoneError
+                Text(
+                    text = if (err != null) {
                         stringResource(err.messageRes)
-                    }
-                    { Text(text) }
-                },
-                minLines = DESCRIPTION_MIN_LINES,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            OutlinedTextField(
-                value = form.location,
-                onValueChange = { onAction(LostFoundAction.UpdateReportLocation(it)) },
-                label = { Text(stringResource(R.string.lostfound_field_location)) },
-                placeholder = { Text(stringResource(R.string.lostfound_field_location_hint)) },
-                isError = form.locationError != null,
-                supportingText = form.locationError?.let { err ->
-                    { Text(stringResource(err.messageRes)) }
-                },
-                singleLine = true,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            OutlinedTextField(
-                value = form.contactName,
-                onValueChange = { onAction(LostFoundAction.UpdateReportContactName(it)) },
-                label = { Text(stringResource(R.string.lostfound_field_contact_name)) },
-                placeholder = { Text(stringResource(R.string.lostfound_field_contact_name_hint)) },
-                singleLine = true,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            OutlinedTextField(
-                value = form.contactPhone,
-                onValueChange = { onAction(LostFoundAction.UpdateReportContactPhone(it)) },
-                label = { Text(stringResource(R.string.lostfound_field_contact_phone)) },
-                placeholder = { Text(stringResource(R.string.lostfound_field_contact_phone_hint)) },
-                isError = form.phoneError != null,
-                supportingText = {
-                    val err = form.phoneError
-                    Text(
-                        text = if (err != null) {
-                            stringResource(err.messageRes)
-                        } else {
-                            stringResource(R.string.lostfound_phone_public_notice)
-                        },
-                    )
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                singleLine = true,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            ReportImagePicker(form = form, onAction = onAction)
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = UthDimens.Spacing.Lg),
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-            ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    enabled = !form.isSubmitting,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = UthDimens.Size.ButtonHeight),
-                ) {
-                    Text(stringResource(R.string.lostfound_btn_cancel))
-                }
-                Button(
-                    onClick = { onAction(LostFoundAction.SubmitReport) },
-                    enabled = !form.isSubmitting && !form.isProcessingImage,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = UthDimens.Size.ButtonHeight),
-                ) {
-                    if (form.isSubmitting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(UthDimens.Size.ProgressInline),
-                            strokeWidth = UthDimens.Size.ProgressInlineStroke,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
                     } else {
-                        Text(
-                            text = stringResource(
-                                if (isEditing) R.string.lostfound_btn_save_edit else R.string.lostfound_btn_submit,
-                            ),
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-            }
-        }
+                        stringResource(R.string.lostfound_phone_public_notice)
+                    },
+                )
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        ReportImagePicker(form = form, onAction = onAction)
     }
 }
 
@@ -355,22 +301,10 @@ private fun ReportCategorySelector(
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
     ) {
         categories.forEach { category ->
-            val selected = selectedCategory == category
-            FilterChip(
-                selected = selected,
+            UthPillTab(
+                label = stringResource(category.labelRes()),
+                selected = selectedCategory == category,
                 onClick = { onSelectCategory(category) },
-                leadingIcon = if (selected) {
-                    {
-                        Icon(
-                            imageVector = Icons.Filled.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(UthDimens.Size.IconCompact),
-                        )
-                    }
-                } else {
-                    null
-                },
-                label = { Text(stringResource(category.labelRes())) },
             )
         }
     }
