@@ -54,12 +54,14 @@ export default function EventsList({ initialData, initialError, initialUserId, s
       const nextUserId = session?.user.id ?? null;
       setSessionUserId(nextUserId);
       setSessionReady(true);
-      if (nextUserId !== initialUserId) setScannerOpen(false);
+      if (nextUserId !== initialUserId) {
+        setScannerOpen(false);
+        router.refresh();
+      }
       clearTimeout(refreshTimer);
       // Refine caches identity separately from Supabase; refresh it after the auth lock is released.
       refreshTimer = setTimeout(() => {
         void refetchIdentity();
-        if (nextUserId !== initialUserId) router.refresh();
       }, 0);
     });
     return () => {
