@@ -1,3 +1,32 @@
+export type CanonicalCampus = "CS1" | "CS2" | "CS3";
+
+export function normalizeEventCampus(
+  raw: string | null | undefined
+): CanonicalCampus | null {
+  if (!raw) return null;
+  const normalized = raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .trim();
+  const match = normalized.match(
+    /^(?:cs|co\s*so|ca|campus)?\s*([123])(?=$|[\s_(\-,.:/])/
+  );
+  if (!match) return null;
+  return `CS${match[1]}` as CanonicalCampus;
+}
+
+export function resolveInitialEventCampus(
+  mode: "create" | "edit",
+  rawCampus: string | null | undefined
+): string {
+  if (mode === "create") {
+    return "CS1";
+  }
+  return (rawCampus ?? "").trim();
+}
+
 export type AdminEventStatus =
   | "DRAFT"
   | "PUBLISHED"

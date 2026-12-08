@@ -299,3 +299,160 @@ test("RPC tạo/sửa gửi hạn đăng ký null hoặc ISO", () => {
     new Date("2026-12-03T08:30").toISOString()
   );
 });
+
+test("normalizeEventCampus chuẩn hóa các biến thể cơ sở UTH", () => {
+  const { normalizeEventCampus } = loadEventAdmin();
+  assert.equal(normalizeEventCampus("CS1"), "CS1");
+  assert.equal(normalizeEventCampus("ca 1"), "CS1");
+  assert.equal(normalizeEventCampus("Cơ sở 1"), "CS1");
+  assert.equal(normalizeEventCampus("Cơ sở 1 (Bình Thạnh)"), "CS1");
+  assert.equal(normalizeEventCampus("CS1_QUANG_TRUNG"), "CS1");
+  assert.equal(normalizeEventCampus("cs2"), "CS2");
+  assert.equal(normalizeEventCampus("2"), "CS2");
+  assert.equal(normalizeEventCampus("cơ sở 3"), "CS3");
+  assert.equal(normalizeEventCampus("3"), "CS3");
+  assert.equal(normalizeEventCampus("CS 3"), "CS3");
+
+  assert.equal(normalizeEventCampus(null), null);
+  assert.equal(normalizeEventCampus(undefined), null);
+  assert.equal(normalizeEventCampus(""), null);
+  assert.equal(normalizeEventCampus("Online"), null);
+  assert.equal(normalizeEventCampus("CS4"), null);
+  assert.equal(normalizeEventCampus("12"), null);
+});
+
+test("resolveInitialEventCampus chỉ mặc định CS1 khi tạo mới và giữ nguyên giá trị khi sửa", () => {
+  const { resolveInitialEventCampus } = loadEventAdmin();
+  assert.equal(resolveInitialEventCampus("create", undefined), "CS1");
+  assert.equal(resolveInitialEventCampus("create", null), "CS1");
+  assert.equal(resolveInitialEventCampus("create", ""), "CS1");
+  assert.equal(resolveInitialEventCampus("create", "Online"), "CS1");
+
+  assert.equal(resolveInitialEventCampus("edit", "Online"), "Online");
+  assert.equal(resolveInitialEventCampus("edit", "  Online  "), "Online");
+  assert.equal(resolveInitialEventCampus("edit", "Ký túc xá"), "Ký túc xá");
+  assert.equal(resolveInitialEventCampus("edit", "ca 1"), "ca 1");
+  assert.equal(resolveInitialEventCampus("edit", "CS2"), "CS2");
+  assert.equal(resolveInitialEventCampus("edit", null), "");
+  assert.equal(resolveInitialEventCampus("edit", undefined), "");
+  assert.equal(resolveInitialEventCampus("edit", ""), "");
+});
+
+function loadEventEditorModal() {
+  const React = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const src = fs.readFileSync(
+    path.join(__dirname, "src/components/events/EventEditorModal.tsx"),
+    "utf8"
+  );
+  const code = ts.transpileModule(src, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+      jsx: ts.JsxEmit.React,
+      esModuleInterop: true,
+    },
+  }).outputText;
+  const mod = { exports: {} };
+  const eventAdmin = loadEventAdmin();
+  function mockRequire(id) {
+    if (id === "react") return React;
+    if (id === "next/image") {
+      return {
+        __esModule: true,
+        default: ({ fill: _fill, unoptimized: _unoptimized, ...props }) =>
+          React.createElement("img", props),
+      };
+    }
+    if (id === "@refinedev/core") {
+      return { useGetIdentity: () => ({ data: { id: "user-1" } }) };
+    }
+    if (id === "lucide-react") {
+      return new Proxy({}, { get: () => () => null });
+    }
+    if (id === "@/utils/supabase-client") {
+      return { supabaseBrowserClient: { rpc: async () => ({ data: null, error: null }) } };
+    }
+    if (id === "@/utils/eventImages") {
+      return { uploadEventBanner: async () => "https://x.test/banner.webp" };
+    }
+    if (id === "@/utils/eventAdmin") return eventAdmin;
+    return require(id);
+  }
+  new Function("require", "module", "exports", code)(mockRequire, mod, mod.exports);
+  return {
+    EventEditorModal: mod.exports.EventEditorModal,
+    renderToStaticMarkup,
+    React,
+    eventAdmin,
+  };
+}
+
+test("EventEditorModal: sửa sự kiện cơ sở Online giữ nguyên p_campus=Online và không ghi đè CS1", async () => {
+  const { EventEditorModal, renderToStaticMarkup, React, eventAdmin } =
+    loadEventEditorModal();
+  const onlineEvent = {
+    id: "evt-online-1",
+    title: "Workshop Trực Tuyến",
+    description: "Nội dung",
+    location: "Google Meet",
+    campus: "Online",
+    start_at: "2026-12-20T09:00:00.000Z",
+    end_at: "2026-12-20T11:00:00.000Z",
+    registration_deadline: null,
+    max_participants: 100,
+    status: "PUBLISHED",
+    banner_url: "https://x.test/b.webp",
+  };
+
+  const editHtml = renderToStaticMarkup(
+    React.createElement(EventEditorModal, {
+      mode: "edit",
+      event: onlineEvent,
+      onClose: () => {},
+      onSaved: () => {},
+    })
+  );
+  assert.match(
+    editHtml,
+    /<option value="Online" selected="">Online \(giữ nguyên\)<\/option>/
+  );
+
+  const calls = [];
+  const res = await eventAdmin.persistEvent(
+    async (fn, args) => {
+      calls.push({ fn, args });
+      return { data: null, error: null };
+    },
+    {
+      mode: "edit",
+      eventId: onlineEvent.id,
+      values: {
+        title: onlineEvent.title,
+        description: onlineEvent.description,
+        location: onlineEvent.location,
+        campus: eventAdmin.resolveInitialEventCampus("edit", onlineEvent.campus),
+        startAt: "2026-12-20T16:00",
+        endAt: "2026-12-20T18:00",
+        maxParticipants: onlineEvent.max_participants,
+        bannerUrl: onlineEvent.banner_url,
+        registrationDeadline: "",
+      },
+      publish: false,
+    }
+  );
+  assert.equal(res.error, null);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].fn, "edit_event");
+  assert.equal(calls[0].args.p_campus, "Online");
+
+  const createHtml = renderToStaticMarkup(
+    React.createElement(EventEditorModal, {
+      mode: "create",
+      onClose: () => {},
+      onSaved: () => {},
+    })
+  );
+  assert.match(createHtml, /<option value="CS1" selected="">/);
+  assert.doesNotMatch(createHtml, /\(giữ nguyên\)/);
+});

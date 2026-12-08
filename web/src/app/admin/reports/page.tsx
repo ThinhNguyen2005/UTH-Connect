@@ -104,13 +104,14 @@ export default function AdminReportsPage() {
       )}
 
       {/* Tabs */}
-      <div className="flex gap-2 border-b border-slate-200/80 mb-6">
+      <div className="flex flex-wrap gap-2 mb-6">
         <button
+          type="button"
           onClick={() => setActiveTab("attendance")}
-          className={`pb-3 text-xs font-semibold flex items-center gap-2 border-b-2 transition ${
+          className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "attendance"
-              ? "border-slate-900 text-slate-900"
-              : "border-transparent text-slate-500 hover:text-slate-800"
+              ? "bg-slate-900 text-white"
+              : "bg-white text-slate-600 hover:bg-slate-100"
           }`}
         >
           <Clock className="w-4 h-4 stroke-[1.5]" />
@@ -118,11 +119,12 @@ export default function AdminReportsPage() {
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab("events")}
-          className={`pb-3 text-xs font-semibold flex items-center gap-2 border-b-2 transition ${
+          className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "events"
-              ? "border-slate-900 text-slate-900"
-              : "border-transparent text-slate-500 hover:text-slate-800"
+              ? "bg-slate-900 text-white"
+              : "bg-white text-slate-600 hover:bg-slate-100"
           }`}
         >
           <Calendar className="w-4 h-4 stroke-[1.5]" />
@@ -130,11 +132,12 @@ export default function AdminReportsPage() {
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab("users")}
-          className={`pb-3 text-xs font-semibold flex items-center gap-2 border-b-2 transition ${
+          className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "users"
-              ? "border-slate-900 text-slate-900"
-              : "border-transparent text-slate-500 hover:text-slate-800"
+              ? "bg-slate-900 text-white"
+              : "bg-white text-slate-600 hover:bg-slate-100"
           }`}
         >
           <Users className="w-4 h-4 stroke-[1.5]" />
@@ -142,11 +145,12 @@ export default function AdminReportsPage() {
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab("community")}
-          className={`pb-3 text-xs font-semibold flex items-center gap-2 border-b-2 transition ${
+          className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "community"
-              ? "border-slate-900 text-slate-900"
-              : "border-transparent text-slate-500 hover:text-slate-800"
+              ? "bg-slate-900 text-white"
+              : "bg-white text-slate-600 hover:bg-slate-100"
           }`}
         >
           <Home className="w-4 h-4 stroke-[1.5]" />
@@ -162,7 +166,7 @@ export default function AdminReportsPage() {
       {/* Tab 2: Tất cả Sự kiện */}
       {activeTab === "events" && (
         <div className="bg-white rounded-xl p-6 shadow-subtle">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
               <h2 className="text-sm font-bold text-slate-900">
                 Xuất Thống Kê Toàn Bộ Sự Kiện UTH
@@ -182,7 +186,7 @@ export default function AdminReportsPage() {
             </button>
           </div>
           <div className="p-4 rounded-lg bg-[#F8FAFC] text-xs text-slate-600">
-            Hiện có <strong className="text-slate-900 font-semibold">{events.length}</strong> sự kiện được lưu trong hệ thống.
+            Hiện có <strong className="text-slate-900 font-semibold tabular-nums">{events.length}</strong> sự kiện được lưu trong hệ thống.
           </div>
         </div>
       )}
@@ -190,7 +194,7 @@ export default function AdminReportsPage() {
       {/* Tab 3: Tài khoản & RBAC */}
       {activeTab === "users" && (
         <div className="bg-white rounded-xl p-6 shadow-subtle">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
               <h2 className="text-sm font-bold text-slate-900">
                 Xuất Báo Cáo Tài Khoản &amp; Phân Quyền

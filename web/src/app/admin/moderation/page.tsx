@@ -20,14 +20,14 @@ function SafeModerationImage({ src, alt }: { src: string; alt: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) {
     return (
-      <div className="w-full h-64 rounded-xl bg-[#F1F5F9] flex items-center justify-center text-sm text-slate-500">
+      <div className="w-full h-56 sm:h-64 rounded-xl bg-[#F1F5F9] flex items-center justify-center text-sm text-slate-500">
         Không thể tải ảnh phòng.
       </div>
     );
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt} onError={() => setFailed(true)} className="w-full h-64 object-contain rounded-xl bg-[#F1F5F9]" />
+    <img src={src} alt={alt} onError={() => setFailed(true)} className="w-full h-56 sm:h-64 object-contain rounded-xl bg-[#F1F5F9]" />
   );
 }
 const AMENITY_LABEL: Record<string, string> = {
@@ -189,7 +189,71 @@ export default function AdminModerationPage() {
       </div>
       {tab === "pending" && pendingCount > PAGE_SIZE && <nav aria-label="Trang chờ duyệt" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={pendingPage === 0 || loading} onClick={() => setPendingPage(page => page - 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {pendingPage + 1} / {Math.ceil(pendingCount / PAGE_SIZE)}</span><button type="button" disabled={(pendingPage + 1) * PAGE_SIZE >= pendingCount || loading} onClick={() => setPendingPage(page => page + 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Tiếp</button></nav>}
       {tab === "reported" && reportedCount > PAGE_SIZE && <nav aria-label="Trang tin có báo cáo" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={reportedPage === 0 || loading} onClick={() => setReportedPage(page => page - 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {reportedPage + 1} / {Math.ceil(reportedCount / PAGE_SIZE)}</span><button type="button" disabled={(reportedPage + 1) * PAGE_SIZE >= reportedCount || loading} onClick={() => setReportedPage(page => page + 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Tiếp</button></nav>}
-      <div className="bg-white rounded-xl overflow-x-auto shadow-subtle">
+      <div className="md:hidden space-y-3">
+        {loading ? (
+          <div className="bg-white rounded-xl p-6 text-center text-sm text-slate-500 shadow-subtle">
+            Đang tải danh sách tin...
+          </div>
+        ) : !visible.length ? (
+          <div className="bg-white rounded-xl p-6 text-center text-sm text-slate-500 shadow-subtle">
+            Không có tin nào trong mục này.
+          </div>
+        ) : (
+          visible.map((post) => (
+            <div key={post.id} className="bg-white rounded-xl p-4 shadow-subtle space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span
+                  className={`inline-block px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${
+                    post.status === "PENDING"
+                      ? "bg-amber-50 text-amber-700"
+                      : post.status === "OPEN"
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-[#F1F5F9] text-slate-600"
+                  }`}
+                >
+                  {STATUS_LABEL[post.status]}
+                </span>
+                <span
+                  className={`text-xs tabular-nums px-2 py-0.5 rounded ${
+                    post.report_count
+                      ? "bg-red-50 font-semibold text-red-700"
+                      : "bg-[#F8FAFC] text-slate-400"
+                  }`}
+                >
+                  Báo cáo: {post.report_count || 0}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => openPost(post)}
+                className="w-full text-left text-sm font-semibold text-slate-900 hover:underline break-words"
+              >
+                {post.title}
+              </button>
+
+              <p className="text-xs text-slate-500 break-words">
+                {post.profiles?.display_name || post.host_name}{post.campus ? ` · ${CAMPUS_LABEL[post.campus] || post.campus}` : ""}
+              </p>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <span className="text-sm font-bold text-slate-900 tabular-nums">
+                  {new Intl.NumberFormat("vi-VN").format(post.monthly_rent_vnd)} đ / tháng
+                </span>
+                <button
+                  type="button"
+                  onClick={() => openPost(post)}
+                  className="rounded-lg bg-[#F1F5F9] hover:bg-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-800 shrink-0 transition active:scale-[0.98]"
+                >
+                  Xem chi tiết
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="hidden md:block bg-white rounded-xl overflow-x-auto shadow-subtle">
         <table className="w-full text-left text-sm">
           <thead className="bg-[#F8FAFC] text-slate-500"><tr><th className="p-4">Tin đăng</th><th className="p-4">Giá / tháng</th><th className="p-4">Trạng thái</th><th className="p-4">Báo cáo</th><th className="p-4"><span className="sr-only">Thao tác</span></th></tr></thead>
           <tbody>{loading ? <tr><td colSpan={5} className="p-8 text-center text-slate-500">Đang tải danh sách tin...</td></tr> : !visible.length ? <tr><td colSpan={5} className="p-8 text-center text-slate-500">Không có tin nào trong mục này.</td></tr> : visible.map(post => (
@@ -203,10 +267,10 @@ export default function AdminModerationPage() {
           ))}</tbody>
         </table>
       </div>
-      {p && <dialog ref={drawer} aria-labelledby="housing-review-title" onCancel={event => { event.preventDefault(); closePost(); }} className="fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-full max-w-2xl p-0 bg-[#F8FAFC] backdrop:bg-slate-900/40">
-        <div className="flex flex-col h-full">
-          <header className="bg-white px-6 py-4 flex items-start justify-between gap-4 shrink-0"><div><p className="text-xs text-slate-500 mb-1">{STATUS_LABEL[p.status]} · {TYPE_LABEL[p.type]}</p><h2 id="housing-review-title" className="font-semibold text-lg tracking-tight text-slate-900 break-words">{p.title}</h2></div><button type="button" autoFocus onClick={closePost} disabled={busy} aria-label="Đóng chi tiết" className="rounded-lg bg-[#F1F5F9] hover:bg-slate-200 text-slate-700 px-3 py-2 text-sm font-medium transition active:scale-[0.98]">Đóng</button></header>
-          <div className="overflow-y-auto flex-1 min-h-0 p-6 space-y-5">
+      {p && <dialog ref={drawer} aria-labelledby="housing-review-title" onCancel={event => { event.preventDefault(); closePost(); }} className="fixed inset-0 sm:left-auto m-0 h-dvh max-h-none w-screen max-w-full sm:w-full sm:max-w-2xl overflow-x-hidden p-0 bg-[#F8FAFC] backdrop:bg-slate-900/40">
+        <div className="flex flex-col h-full w-full min-w-0 overflow-hidden">
+          <header className="bg-white px-4 sm:px-6 py-4 flex items-start justify-between gap-3 shrink-0 min-w-0"><div className="min-w-0 flex-1"><p className="text-xs text-slate-500 mb-1">{STATUS_LABEL[p.status]} · {TYPE_LABEL[p.type]}</p><h2 id="housing-review-title" className="font-semibold text-base sm:text-lg tracking-tight text-slate-900 break-words">{p.title}</h2></div><button type="button" autoFocus onClick={closePost} disabled={busy} aria-label="Đóng chi tiết" className="shrink-0 rounded-lg bg-[#F1F5F9] hover:bg-slate-200 text-slate-700 px-3 py-2 text-xs sm:text-sm font-medium transition active:scale-[0.98]">Đóng</button></header>
+          <div className="overflow-y-auto overflow-x-hidden flex-1 min-h-0 p-4 sm:p-6 space-y-4 sm:space-y-5">
             {toast && <p role="alert" className="bg-red-50 text-red-700 rounded-lg p-3 text-sm">{toast}</p>}
             <section className="space-y-3">
               {activeSelectedImage ? <>
@@ -218,13 +282,13 @@ export default function AdminModerationPage() {
               </> : <p className="text-sm text-slate-500 bg-white p-5 rounded-xl">Chưa có ảnh phòng.</p>}
             </section>
             <section className="bg-white rounded-xl p-5 space-y-3 text-sm"><h3 className="font-semibold text-slate-900">Thông tin phòng</h3><p className="text-xl font-bold tabular-nums text-slate-900">{new Intl.NumberFormat("vi-VN").format(p.monthly_rent_vnd)} đ / tháng</p><p className="break-words text-slate-600">{p.address_label}{p.campus ? ` · ${CAMPUS_LABEL[p.campus] || p.campus}` : ""}</p><a className="inline-block underline" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(mapDestination)}`}>Xem vị trí trên bản đồ</a>
-              <dl className="grid grid-cols-2 gap-4 pt-2">
-                <div><dt className="text-slate-500">Tiền cọc</dt><dd className="mt-1 tabular-nums">{new Intl.NumberFormat("vi-VN").format(p.deposit_vnd)} đ</dd></div>
-                <div><dt className="text-slate-500">Diện tích</dt><dd className="mt-1 tabular-nums">{p.area_m2 == null ? "Chưa cung cấp" : `${p.area_m2} m²`}</dd></div>
-                <div><dt className="text-slate-500">Chỗ còn trống</dt><dd className="mt-1 tabular-nums">{p.available_slots}</dd></div>
-                <div><dt className="text-slate-500">Giới tính</dt><dd className="mt-1">{GENDER_LABEL[p.gender_preference]}</dd></div>
-                <div><dt className="text-slate-500">Điện nước</dt><dd className="mt-1">{p.utilities_included ? "Đã gồm trong giá" : "Chưa gồm trong giá"}</dd></div>
-                <div><dt className="text-slate-500">Giờ giấc</dt><dd className="mt-1 break-words">{p.schedule_note || "Chưa cung cấp"}</dd></div>
+              <dl className="grid grid-cols-2 gap-3 sm:gap-4 pt-2">
+                <div className="min-w-0"><dt className="text-slate-500">Tiền cọc</dt><dd className="mt-1 tabular-nums">{new Intl.NumberFormat("vi-VN").format(p.deposit_vnd)} đ</dd></div>
+                <div className="min-w-0"><dt className="text-slate-500">Diện tích</dt><dd className="mt-1 tabular-nums">{p.area_m2 == null ? "Chưa cung cấp" : `${p.area_m2} m²`}</dd></div>
+                <div className="min-w-0"><dt className="text-slate-500">Chỗ còn trống</dt><dd className="mt-1 tabular-nums">{p.available_slots}</dd></div>
+                <div className="min-w-0"><dt className="text-slate-500">Giới tính</dt><dd className="mt-1">{GENDER_LABEL[p.gender_preference]}</dd></div>
+                <div className="min-w-0"><dt className="text-slate-500">Điện nước</dt><dd className="mt-1">{p.utilities_included ? "Đã gồm trong giá" : "Chưa gồm trong giá"}</dd></div>
+                <div className="min-w-0"><dt className="text-slate-500">Giờ giấc</dt><dd className="mt-1 break-words">{p.schedule_note || "Chưa cung cấp"}</dd></div>
               </dl>
             </section>
             <section className="bg-white rounded-xl p-5 text-sm"><h3 className="font-semibold text-slate-900 mb-3">Mô tả & tiện ích</h3><p className="whitespace-pre-wrap break-words leading-relaxed text-slate-600">{p.description || "Chưa có mô tả."}</p><div className="flex flex-wrap gap-2 mt-4">{(p.amenities || []).map((item: string) => <span key={item} className="bg-[#F1F5F9] rounded px-3 py-1.5 text-slate-700">{AMENITY_LABEL[item] || item}</span>)}</div></section>
@@ -232,7 +296,7 @@ export default function AdminModerationPage() {
             <section className="bg-white rounded-xl p-5 text-sm"><h3 className="font-semibold text-slate-900 mb-2 tabular-nums">Báo cáo ({p.report_count || 0})</h3><p className="text-slate-500 mb-3">Tin tự ẩn khi có báo cáo từ 3 người khác nhau.</p>{reportsLoading ? <p role="status">Đang tải báo cáo...</p> : reportError ? <p role="alert" className="text-red-700">{reportError}</p> : reports.length ? <ul className="space-y-3">{reports.map((r, index) => <li key={index} className="rounded-lg bg-red-50 p-3"><p className="whitespace-pre-wrap break-words">{r.reason}</p><p className="text-xs text-slate-500 mt-1 tabular-nums">{new Date(r.created_at).toLocaleString("vi-VN")}</p></li>)}</ul> : <p className="text-slate-500">Chưa có lý do báo cáo được ghi nhận.</p>}</section>
             {p.rejection_reason && <p className="bg-red-50 p-4 rounded-xl text-sm break-words">Lý do từ chối: {p.rejection_reason}</p>}
           </div>
-          <footer className="bg-white p-5 shrink-0 space-y-3">
+          <footer className="bg-white p-4 sm:p-5 shrink-0 space-y-3">
             {intent ? <div className="space-y-3"><p className="text-sm font-semibold text-slate-900">{intent === "delete" ? "Xóa vĩnh viễn tin, toàn bộ báo cáo và tệp ảnh? Không thể hoàn tác." : intent === "hide" ? "Ẩn tin khỏi bảng tin? Nội dung và báo cáo vẫn được giữ để kiểm tra." : "Nhập lý do từ chối để chủ tin có thể chỉnh sửa."}</p>
               {intent === "reject" && <textarea aria-label="Lý do từ chối" value={reason} onChange={e => setReason(e.target.value)} rows={2} disabled={busy} className="w-full bg-[#F1F5F9] rounded-lg p-3 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />}
               <div className="flex justify-end gap-2"><button type="button" disabled={busy} onClick={() => setIntent(null)} className="px-4 py-2 rounded-lg bg-[#F1F5F9] hover:bg-slate-200 text-slate-700 text-sm font-medium transition active:scale-[0.98]">Hủy</button><button type="button" disabled={busy || (intent === "reject" && !reason.trim())} onClick={() => act(intent)} className="px-4 py-2 rounded-lg bg-red-700 hover:bg-red-800 text-white text-sm font-medium transition active:scale-[0.98] disabled:opacity-50">{busy ? "Đang xử lý..." : "Xác nhận"}</button></div>
