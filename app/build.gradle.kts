@@ -45,6 +45,11 @@ if (useSupabase) {
     }
 }
 val googleServicesConfig = file("google-services.json")
+val allowMissingGoogleServices = providers.gradleProperty("allowMissingGoogleServices")
+    .orElse("false").get().toBooleanStrict()
+// CI markers take precedence over a developer's local R8/ProGuard opt-out.
+val isCiBuild = providers.environmentVariable("CI").isPresent ||
+    providers.environmentVariable("GITHUB_ACTIONS").isPresent
 if (googleServicesConfig.isFile) {
     pluginManager.apply(libs.plugins.google.services.get().pluginId)
     pluginManager.apply(libs.plugins.firebase.crashlytics.get().pluginId)
@@ -54,9 +59,14 @@ if (googleServicesConfig.isFile) {
 
 tasks.matching { it.name == "preReleaseBuild" }.configureEach {
     val requiredFirebaseConfig = googleServicesConfig
+    val localOptOut = allowMissingGoogleServices && !isCiBuild
     doFirst {
-        check(requiredFirebaseConfig.isFile) {
-            "Release builds require app/google-services.json. Inject it from the GOOGLE_SERVICES_JSON secret before running Gradle."
+        check(requiredFirebaseConfig.isFile || localOptOut) {
+            "Release builds require app/google-services.json. Inject it from the GOOGLE_SERVICES_JSON secret before running Gradle. " +
+                "Local R8/ProGuard checks may use -PallowMissingGoogleServices=true; this opt-out is ignored in CI."
+        }
+        if (!requiredFirebaseConfig.isFile) {
+            logger.warn("Local Release opt-out: Firebase is disabled. This APK is for R8/ProGuard checks only, not distribution.")
         }
     }
 }
