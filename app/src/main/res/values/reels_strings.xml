@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reels_segment_news">Bản tin</string>
+    <string name="reels_segment_community">Cộng đồng</string>
+    <string name="reels_segment_reels">Reels</string>
+    <string name="reels_login_required">Vui lòng đăng nhập lại để thích video.</string>
+    <string name="reels_like_failed">Không cập nhật được lượt thích. Vui lòng tải lại trước khi thử tiếp.</string>
+    <string name="reels_error">Không tải được Reels</string>
+    <string name="reels_error_body">Kiểm tra kết nối và phiên đăng nhập rồi thử lại.</string>
+    <string name="reels_retry">Thử lại</string>
+    <string name="reels_empty">Chưa có video</string>
+    <string name="reels_empty_body">Video đã xuất bản sẽ xuất hiện tại đây.</string>
+    <string name="reels_like">Thích · %1$d</string>
+    <string name="reels_liked">Đã thích · %1$d</string>
+    <string name="reels_mute">Tắt tiếng</string>
+    <string name="reels_unmute">Bật tiếng</string>
+    <string name="reels_copy">Sao chép</string>
+    <string name="reels_share">Chia sẻ</string>
+    <string name="reels_open">Mở YouTube</string>
+    <string name="reels_open_short">YouTube</string>
+    <string name="reels_player_error">Không phát được video</string>
+    <string name="reels_player_error_body">Video có thể bị giới hạn nhúng. Mở YouTube hoặc vuốt sang video khác.</string>
+    <string name="reels_copied">Đã sao chép liên kết</string>
+    <string name="reels_no_handler">Không tìm thấy ứng dụng để mở liên kết.</string>
+    <string name="reels_sign_in">Đăng nhập</string>
+    <string name="reels_more">Xem thêm</string>
+    <string name="reels_less">Thu gọn</string>
+    <string name="reels_play">Phát video</string>
+    <string name="reels_pause">Tạm dừng video</string>
+</resources>

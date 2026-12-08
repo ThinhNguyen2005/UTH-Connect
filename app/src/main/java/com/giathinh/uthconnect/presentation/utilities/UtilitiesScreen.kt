@@ -70,6 +70,7 @@ fun UtilitiesScreen(
     onNavigateToCampuses: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
     onNavigateToTickets: () -> Unit = {},
+    onNavigateToSchedule: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val openedModules = uiState.modules.filter { it.enabled }
@@ -82,6 +83,7 @@ fun UtilitiesScreen(
             UtilityTileTarget.Campuses -> onNavigateToCampuses()
             UtilityTileTarget.Settings -> onNavigateToSettings()
             UtilityTileTarget.Tickets -> onNavigateToTickets()
+            UtilityTileTarget.Schedule -> onNavigateToSchedule()
             is UtilityTileTarget.Module -> onAction(UtilitiesAction.OpenModule(target.moduleId))
         }
     }
@@ -93,6 +95,14 @@ fun UtilitiesScreen(
                 title = stringResource(R.string.tab_tickets),
                 subtitle = stringResource(R.string.utilities_grid_tickets_desc),
                 target = UtilityTileTarget.Tickets,
+            ),
+        )
+        add(
+            UtilityTile(
+                icon = R.drawable.ic_utilities_timetable,
+                title = stringResource(R.string.timetable_title),
+                subtitle = stringResource(R.string.utilities_grid_schedule_desc),
+                target = UtilityTileTarget.Schedule,
             ),
         )
         openedModules.forEach { module ->
@@ -279,6 +289,7 @@ private sealed interface UtilityTileTarget {
     data object Campuses : UtilityTileTarget
     data object Settings : UtilityTileTarget
     data object Tickets : UtilityTileTarget
+    data object Schedule : UtilityTileTarget
     data class Module(val moduleId: UtilityModuleId) : UtilityTileTarget
 }
 

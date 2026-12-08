@@ -1,8 +1,8 @@
 package com.giathinh.uthconnect.presentation.navigation
 
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,17 +27,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
@@ -46,7 +50,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
+import com.giathinh.uthconnect.core.designsystem.theme.UTHConnectTheme
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
+import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.UtilityModuleId
 import com.giathinh.uthconnect.presentation.announcement.AnnouncementDetailDestination
 import com.giathinh.uthconnect.presentation.announcement.announcementGraph
@@ -72,6 +78,8 @@ import com.giathinh.uthconnect.presentation.notification.NotificationDestination
 import com.giathinh.uthconnect.presentation.notification.notificationGraph
 import com.giathinh.uthconnect.presentation.profile.ProfileRoute
 import com.giathinh.uthconnect.presentation.publishannouncement.PublishAnnouncementRoute
+import com.giathinh.uthconnect.presentation.reels.ReelsRoute
+import com.giathinh.uthconnect.presentation.reels.ReelsWarmupViewModel
 import com.giathinh.uthconnect.presentation.scanner.ScannerDestination
 import com.giathinh.uthconnect.presentation.scanner.scannerGraph
 import com.giathinh.uthconnect.presentation.schedule.ScheduleRoute
@@ -120,9 +128,15 @@ private fun SignedInUthApp(
     onPushNavigationHandled: (String) -> Unit = {},
 ) {
     val badgeViewModel: NotificationBadgeViewModel = hiltViewModel()
+    val reelsWarmupViewModel: ReelsWarmupViewModel = hiltViewModel()
     val unreadNotificationCount by badgeViewModel.unreadCount.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val hostLifecycleState by lifecycle.currentStateAsState()
+    val isHostResumed = hostLifecycleState == Lifecycle.State.RESUMED
     val badgeUserId = badgeViewModel.currentUserId
+    LaunchedEffect(reelsWarmupViewModel, badgeUserId) {
+        reelsWarmupViewModel.warmUpIfNeeded(badgeUserId)
+    }
     LaunchedEffect(badgeViewModel, badgeUserId, lifecycle) {
         badgeViewModel.onSignedInUserChanged()
         if (badgeUserId != null) {
@@ -131,8 +145,11 @@ private fun SignedInUthApp(
             }
         }
     }
-    DisposableEffect(badgeViewModel) {
-        onDispose { badgeViewModel.onSignedInSessionEnded() }
+    DisposableEffect(badgeViewModel, reelsWarmupViewModel) {
+        onDispose {
+            badgeViewModel.onSignedInSessionEnded()
+            reelsWarmupViewModel.onSignedInSessionEnded()
+        }
     }
 
     LaunchedEffect(pushNotificationId) {
@@ -153,6 +170,27 @@ private fun SignedInUthApp(
     val showBottomBar = selectedDestination != null && selectedDestination != UthDestination.SCANNER
     val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
     val useFrostedOverlay = showBottomBar && !largeText
+    val isImmersiveReels = selectedDestination == UthDestination.REELS
+    // Hardware-accelerated WebView video renders black inside GraphicsLayer.record,
+    // so bypass backdrop recording while Reels is active.
+    val recordBackdrop = useFrostedOverlay && !isImmersiveReels
+    val view = LocalView.current
+    val isLightTheme = UthTheme.extendedColors.isLight
+    DisposableEffect(view, isImmersiveReels, isLightTheme) {
+        val window = view.context.findActivity()?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        val useLightSystemBars = isLightTheme && !isImmersiveReels
+        if (controller != null) {
+            controller.isAppearanceLightStatusBars = useLightSystemBars
+            controller.isAppearanceLightNavigationBars = useLightSystemBars
+        }
+        onDispose {
+            if (isImmersiveReels && controller != null) {
+                controller.isAppearanceLightStatusBars = isLightTheme
+                controller.isAppearanceLightNavigationBars = isLightTheme
+            }
+        }
+    }
     val backdropLayer = rememberGraphicsLayer()
     var isBackdropReady by remember { mutableStateOf(false) }
     var rootWindowOffset by remember { mutableStateOf(Offset.Zero) }
@@ -164,9 +202,10 @@ private fun SignedInUthApp(
     }
 
     val navigateToTab: (UthDestination) -> Unit = { destination ->
+        val liveTab = UthDestination.from(navController.currentDestination)
         if (destination == UthDestination.SCANNER) {
             navController.navigate(ScannerDestination) { launchSingleTop = true }
-        } else if (destination != selectedDestination) {
+        } else if (destination != liveTab) {
             navController.navigate(destination.route) {
                 // Tab cấp 1: lưu/trả trạng thái riêng từng tab, không xếp chồng bản sao.
                 popUpTo(UthDestination.start.route) { saveState = true }
@@ -184,20 +223,30 @@ private fun SignedInUthApp(
                 ScaffoldDefaults.contentWindowInsets
             }
             Scaffold(
+                containerColor = if (isImmersiveReels) Color.Black else MaterialTheme.colorScheme.background,
                 contentWindowInsets = scaffoldInsets,
                 bottomBar = {
-                    UthFrostedBottomBar(
-                        selected = selectedDestination,
-                        onSelect = navigateToTab,
-                        backdropLayer = backdropLayer,
-                        isBackdropReady = isBackdropReady,
-                        rootWindowOffset = { rootWindowOffset },
-                    )
+                    val renderBottomBar: @Composable () -> Unit = {
+                        UthFrostedBottomBar(
+                            selected = selectedDestination,
+                            onSelect = navigateToTab,
+                            backdropLayer = backdropLayer,
+                            isBackdropReady = isBackdropReady && recordBackdrop,
+                            rootWindowOffset = { rootWindowOffset },
+                        )
+                    }
+                    if (isImmersiveReels) {
+                        UTHConnectTheme(darkTheme = true, content = renderBottomBar)
+                    } else {
+                        renderBottomBar()
+                    }
                 },
             ) { innerPadding ->
                 UthNavHost(
                     navController = navController,
                     unreadNotificationCount = unreadNotificationCount,
+                    isReelsSelected = isImmersiveReels,
+                    isHostResumed = isHostResumed,
                     onHomeResumed = badgeViewModel::refresh,
                     onNavigateToTab = navigateToTab,
                     modifier = Modifier.padding(innerPadding),
@@ -212,14 +261,14 @@ private fun SignedInUthApp(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
+                    .background(if (isImmersiveReels) Color.Black else MaterialTheme.colorScheme.background)
                     .onGloballyPositioned { rootWindowOffset = it.positionInWindow() },
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .then(
-                            if (useFrostedOverlay) {
+                            if (recordBackdrop) {
                                 Modifier.drawWithContent {
                                     backdropLayer.record {
                                         this@drawWithContent.drawContent()
@@ -237,6 +286,8 @@ private fun SignedInUthApp(
                     UthNavHost(
                         navController = navController,
                         unreadNotificationCount = unreadNotificationCount,
+                        isReelsSelected = isImmersiveReels,
+                        isHostResumed = isHostResumed,
                         onHomeResumed = badgeViewModel::refresh,
                         onNavigateToTab = navigateToTab,
                         modifier = contentModifier,
@@ -244,14 +295,28 @@ private fun SignedInUthApp(
                 }
 
                 if (useFrostedOverlay) {
-                    UthFrostedBottomBar(
-                        selected = selectedDestination,
-                        onSelect = navigateToTab,
-                        backdropLayer = backdropLayer,
-                        isBackdropReady = isBackdropReady,
-                        rootWindowOffset = { rootWindowOffset },
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    )
+                    val dockModifier = Modifier.align(Alignment.BottomCenter)
+                    if (isImmersiveReels) {
+                        UTHConnectTheme(darkTheme = true) {
+                            UthFrostedBottomBar(
+                                selected = selectedDestination,
+                                onSelect = navigateToTab,
+                                backdropLayer = backdropLayer,
+                                isBackdropReady = false,
+                                rootWindowOffset = { rootWindowOffset },
+                                modifier = dockModifier,
+                            )
+                        }
+                    } else {
+                        UthFrostedBottomBar(
+                            selected = selectedDestination,
+                            onSelect = navigateToTab,
+                            backdropLayer = backdropLayer,
+                            isBackdropReady = isBackdropReady,
+                            rootWindowOffset = { rootWindowOffset },
+                            modifier = dockModifier,
+                        )
+                    }
                 }
             }
         }
@@ -262,6 +327,8 @@ private fun SignedInUthApp(
 private fun UthNavHost(
     navController: NavHostController,
     unreadNotificationCount: Int,
+    isReelsSelected: Boolean,
+    isHostResumed: Boolean,
     onHomeResumed: () -> Unit,
     onNavigateToTab: (UthDestination) -> Unit,
     modifier: Modifier = Modifier,
@@ -270,8 +337,10 @@ private fun UthNavHost(
         navController = navController,
         startDestination = UthDestination.start.route,
         modifier = modifier,
-        enterTransition = { fadeIn(tween(UthDimens.Motion.RouteFadeMillis)) },
-        exitTransition = { fadeOut(tween(UthDimens.Motion.RouteFadeMillis)) },
+        enterTransition = uthNavEnterTransition(),
+        exitTransition = uthNavExitTransition(),
+        popEnterTransition = uthNavPopEnterTransition(),
+        popExitTransition = uthNavPopExitTransition(),
     ) {
         // Route type-safe: mỗi tab là một @Serializable object (xem UthDestination.kt).
         // Tab nào có state holder thì gọi `<Module>Route()` (nối ViewModel với Screen);
@@ -326,14 +395,22 @@ private fun UthNavHost(
                 },
             )
         }
+        composable<ReelsDestination> {
+            ReelsRoute(
+                isTabActive = isReelsSelected,
+                isHostResumed = isHostResumed,
+            )
+        }
         composable<ScheduleDestination> {
             ScheduleRoute(
                 onOpenEventDetail = { eventId -> navController.navigate(EventDetailDestination(eventId)) },
+                onBack = { navController.popBackStack() },
             )
         }
         composable<UtilitiesDestination> {
             UtilitiesRoute(
                 onNavigateToTickets = { navController.navigate(TicketsDestination) },
+                onNavigateToSchedule = { navController.navigate(ScheduleDestination) },
                 onOpenModule = { module ->
                     when (module) {
                         UtilityModuleId.LOST_FOUND -> navController.navigate(LostFoundDestination)
@@ -384,4 +461,10 @@ private fun UthNavHost(
         housingGraph(navController)
         incidentsGraph(navController)
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

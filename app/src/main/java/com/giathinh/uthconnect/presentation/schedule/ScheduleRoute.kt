@@ -8,6 +8,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun ScheduleRoute(
     onOpenEventDetail: (String) -> Unit,
+    onBack: (() -> Unit)? = null,
     viewModel: ScheduleViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -15,5 +16,6 @@ fun ScheduleRoute(
         uiState = state,
         onAction = viewModel::onAction,
         onOpenEventDetail = onOpenEventDetail,
+        onBack = onBack,
     )
 }

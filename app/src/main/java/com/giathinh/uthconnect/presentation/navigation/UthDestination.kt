@@ -15,6 +15,8 @@ import kotlin.reflect.KClass
 
 @Serializable object ScheduleDestination
 
+@Serializable object ReelsDestination
+
 @Serializable object UtilitiesDestination
 
 @Serializable object PublishAnnouncementDestination
@@ -53,12 +55,12 @@ enum class UthDestination(
         outlinedIconRes = R.drawable.ic_nav_home_outlined,
         filledIconRes = R.drawable.ic_nav_home_filled,
     ),
-    SCHEDULE(
-        route = ScheduleDestination,
-        routeClass = ScheduleDestination::class,
-        labelRes = R.string.tab_schedule,
-        outlinedIconRes = R.drawable.ic_nav_schedule_outlined,
-        filledIconRes = R.drawable.ic_nav_schedule_filled,
+    REELS(
+        route = ReelsDestination,
+        routeClass = ReelsDestination::class,
+        labelRes = R.string.tab_reels,
+        outlinedIconRes = R.drawable.ic_nav_reels_outlined,
+        filledIconRes = R.drawable.ic_nav_reels_filled,
     ),
     SCANNER(
         route = ScannerDestination,
@@ -84,6 +86,10 @@ enum class UthDestination(
     ),
     ;
 
+    /** Chỉ số ô trên thanh dock kính mờ (0..4); SCANNER dùng nút nổi riêng nên không có viên thuốc tab. */
+    val dockSlotIndex: Int?
+        get() = ordinal.takeIf { this != SCANNER }
+
     companion object {
         val start: UthDestination = HOME
 
@@ -92,5 +98,7 @@ enum class UthDestination(
          * biến state riêng. `hasRoute` so theo @Serializable class — không parse chuỗi.
          */
         fun from(destination: NavDestination?): UthDestination? = destination?.let { cur -> entries.firstOrNull { cur.hasRoute(it.routeClass) } }
+
+        fun sideTabFrom(destination: NavDestination?): UthDestination? = from(destination)?.takeIf { it != SCANNER }
     }
 }

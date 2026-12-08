@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -97,6 +98,7 @@ fun ScheduleScreen(
     onAction: (ScheduleAction) -> Unit,
     modifier: Modifier = Modifier,
     onOpenEventDetail: (String) -> Unit = {},
+    onBack: (() -> Unit)? = null,
 ) {
     val selectedTicket = uiState.selectedEvent?.toTicket(uiState.studentId.orEmpty())
     val bottomBarPadding = LocalUthBottomBarPadding.current
@@ -112,7 +114,7 @@ fun ScheduleScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = UthDimens.Spacing.Xxl + bottomBarPadding),
         ) {
-            ScheduleHeader(onToday = { onAction(ScheduleAction.JumpToToday) })
+            ScheduleHeader(onToday = { onAction(ScheduleAction.JumpToToday) }, onBack = onBack)
             WeekPicker(uiState, onAction)
             ScheduleCategoryPills(
                 selectedCategory = uiState.selectedCategory,
@@ -249,13 +251,16 @@ private fun ScheduleCategoryPills(
 }
 
 @Composable
-private fun ScheduleHeader(onToday: () -> Unit) {
+private fun ScheduleHeader(
+    onToday: () -> Unit,
+    onBack: (() -> Unit)? = null,
+) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                start = UthDimens.Spacing.Xl,
+                start = if (onBack != null) UthDimens.Spacing.Sm else UthDimens.Spacing.Xl,
                 end = UthDimens.Spacing.Xl,
                 top = UthDimens.Spacing.Lg,
                 bottom = UthDimens.Spacing.Sm,
@@ -263,6 +268,18 @@ private fun ScheduleHeader(onToday: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (onBack != null) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.nav_back),
+                    tint = colors.onBackground,
+                )
+            }
+        }
         Text(
             text = stringResource(R.string.timetable_title),
             modifier = Modifier.weight(1f),
