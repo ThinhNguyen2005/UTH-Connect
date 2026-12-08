@@ -8,6 +8,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
@@ -15,6 +18,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.onSubscription
 
 /**
  * Tầng kết nối Composable Route cho màn hình Thông Báo:
@@ -29,6 +33,7 @@ fun NotificationRoute(
     viewModel: NotificationViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var incidentPushOpened by rememberSaveable(notificationId) { mutableStateOf(false) }
     val context = LocalContext.current
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onInboxResumed() }
@@ -46,25 +51,30 @@ fun NotificationRoute(
     }
 
     LaunchedEffect(notificationId) {
-        notificationId?.let { viewModel.onAction(NotificationAction.LoadDetail(it, selectTab = true)) }
-    }
+        viewModel.events
+            .onSubscription {
+                if (notificationId != null && !incidentPushOpened) {
+                    viewModel.onAction(NotificationAction.LoadDetail(notificationId, fromPush = true))
+                }
+            }
+            .collect { event ->
+                when (event) {
+                    is NotificationNavigationEvent.Back -> onBack()
 
-    LaunchedEffect(Unit) {
-        viewModel.events.collect { event ->
-            when (event) {
-                is NotificationNavigationEvent.Back -> onBack()
+                    is NotificationNavigationEvent.OpenSource -> {
+                        if (event.fromPush) incidentPushOpened = true
+                        onOpenSource(event.type, event.id)
+                    }
 
-                is NotificationNavigationEvent.OpenSource -> onOpenSource(event.type, event.id)
-
-                is NotificationNavigationEvent.OpenDetail -> {
-                    if (viewModel.uiState.value.detailId == event.notificationId) {
-                        viewModel.onAction(NotificationAction.CollapseNotification)
-                    } else {
-                        viewModel.onAction(NotificationAction.LoadDetail(event.notificationId, markRead = false))
+                    is NotificationNavigationEvent.OpenDetail -> {
+                        if (viewModel.uiState.value.detailId == event.notificationId) {
+                            viewModel.onAction(NotificationAction.CollapseNotification)
+                        } else {
+                            viewModel.onAction(NotificationAction.LoadDetail(event.notificationId, markRead = false))
+                        }
                     }
                 }
             }
-        }
     }
 
     NotificationScreen(

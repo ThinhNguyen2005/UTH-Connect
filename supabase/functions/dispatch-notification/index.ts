@@ -696,6 +696,12 @@ function toSourceNotification(payload: WebhookEventPayload) {
     return null;
   }
   const academic = ["ACADEMIC", "EXAMINATION"].includes(sourceCategory);
+  const incident = [
+    "INCIDENT_SUBMITTED",
+    "INCIDENT_STATUS_UPDATED",
+    "INCIDENT_RESOLVED",
+    "INCIDENT_REJECTED",
+  ].includes(stringValue(row.type));
   const linkedId = nullableString(row.target_id);
   const linkedType = linkedId
     ? ["HOUSING_APPROVED", "HOUSING_REJECTED"].includes(stringValue(row.type))
@@ -706,8 +712,8 @@ function toSourceNotification(payload: WebhookEventPayload) {
     sourceId: requiredString(row.id), recipientId: userId ?? legacyRecipientId, excludeUserId: null,
     title: requiredString(row.title), summary: stringValue(row.summary), content: stringValue(row.content),
     category: sourceCategory, author: stringValue(row.author) || "Nhà trường",
-    targetType: linkedType ?? (academic ? "ACADEMIC" : "SYSTEM"),
-    targetId: linkedType && linkedId ? linkedId : requiredString(row.id),
+    targetType: incident ? "INCIDENT" : linkedType ?? (academic ? "ACADEMIC" : "SYSTEM"),
+    targetId: incident || linkedType ? linkedId : requiredString(row.id),
     broadcastAuthorId: null,
     publishedAt: publishedAt || new Date().toISOString(),
   };

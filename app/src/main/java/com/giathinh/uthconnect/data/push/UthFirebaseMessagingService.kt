@@ -15,6 +15,7 @@ import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.data.repository.LocalNotificationCache
 import com.giathinh.uthconnect.data.repository.SecureSessionStore
 import com.giathinh.uthconnect.data.repository.SupabaseRestClient
+import com.giathinh.uthconnect.domain.model.NotificationAudience
 import com.giathinh.uthconnect.domain.model.NotificationCategory
 import com.giathinh.uthconnect.domain.model.PostNotification
 import com.giathinh.uthconnect.domain.repository.UserNotificationRepository
@@ -126,6 +127,7 @@ class UthFirebaseMessagingService : FirebaseMessagingService() {
                 targetId = payload.targetId,
                 sourceTable = "notification_inbox",
                 recipientId = payload.recipientId,
+                sourceAudience = if (payload.targetType == "INCIDENT") NotificationAudience.PERSONAL else null,
             ),
         )
         if (userNotificationRepository.currentUserId == payload.recipientId) {

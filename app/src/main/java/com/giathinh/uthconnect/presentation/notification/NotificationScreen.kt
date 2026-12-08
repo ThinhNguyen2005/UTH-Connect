@@ -184,9 +184,14 @@ fun NotificationScreen(
 @Composable
 private fun NotificationInboxMessages(uiState: NotificationUiState, onAction: (NotificationAction) -> Unit) {
     val expandedId = uiState.detailId
-    if (expandedId != null && uiState.errorMessage != null) {
+    val detailError = if (uiState.detailUnavailable) {
+        stringResource(R.string.notification_detail_unavailable_on_server)
+    } else {
+        uiState.errorMessage
+    }
+    if (expandedId != null && detailError != null) {
         NotificationInlineError(
-            message = uiState.errorMessage,
+            message = detailError,
             onRetry = { onAction(NotificationAction.RefreshDetail(expandedId)) },
         )
     }
@@ -711,17 +716,11 @@ private fun NotificationExpandedContent(
             Text(stringResource(R.string.notification_open_attachment))
         }
     }
-    val targetType = item.targetType
-    if (item.canOpenSource() && targetType != null) {
-        TextButton(onClick = { onOpenSource(targetType, item.targetId.orEmpty()) }) {
+    item.sourceOnTap()?.let { source ->
+        TextButton(onClick = { onOpenSource(source.type, source.id) }) {
             Text(stringResource(R.string.notification_open_source))
         }
     }
-}
-
-internal fun PostNotification.canOpenSource(): Boolean = when (targetType) {
-    "INCIDENT" -> true
-    else -> sourceOnTap() != null
 }
 
 @Composable

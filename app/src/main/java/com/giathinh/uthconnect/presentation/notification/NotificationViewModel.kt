@@ -28,11 +28,12 @@ import javax.inject.Inject
 sealed interface NotificationNavigationEvent {
     data object Back : NotificationNavigationEvent
     data class OpenDetail(val notificationId: String) : NotificationNavigationEvent
-    data class OpenSource(val type: String, val id: String) : NotificationNavigationEvent
+    data class OpenSource(val type: String, val id: String, val fromPush: Boolean = false) : NotificationNavigationEvent
 }
 
 internal fun PostNotification.sourceOnTap(): NotificationNavigationEvent.OpenSource? = when (val type = targetType) {
     "EVENT", "HOUSING" -> targetId?.takeIf { it.isNotBlank() }?.let { NotificationNavigationEvent.OpenSource(type, it) }
+    "INCIDENT" -> NotificationNavigationEvent.OpenSource(type, targetId.orEmpty())
     else -> null
 }
 
@@ -281,6 +282,7 @@ class NotificationViewModel @Inject constructor(
                 detail = null,
                 isDetailLoading = false,
                 isDetailRefreshing = false,
+                detailUnavailable = false,
                 errorMessage = null,
             )
         }
@@ -300,6 +302,7 @@ class NotificationViewModel @Inject constructor(
                 detail = null,
                 isDetailLoading = true,
                 isDetailRefreshing = false,
+                detailUnavailable = false,
                 errorMessage = null,
             )
         }
@@ -317,21 +320,24 @@ class NotificationViewModel @Inject constructor(
         }
     }
 
-    private fun handleLoadedDetail(
+    private suspend fun handleLoadedDetail(
         action: NotificationAction.LoadDetail,
         expectedUserId: String?,
         detail: PostNotification?,
     ) {
-        val tab = detail?.inboxTab()?.takeIf { action.selectTab }
+        val incidentSource = detail?.sourceOnTap()?.takeIf { action.fromPush && it.type == "INCIDENT" }
+        val tab = detail?.inboxTab()?.takeIf { action.fromPush }
         _uiState.update {
             it.copy(
-                detail = detail,
+                detailId = it.detailId.takeIf { incidentSource == null },
+                detail = detail.takeIf { incidentSource == null },
                 isDetailLoading = false,
                 selectedTab = tab ?: it.selectedTab,
                 selectedCategory = if (tab == null) it.selectedCategory else null,
             )
         }
         if (detail != null && action.markRead) handleDetailReadState(action.notificationId, expectedUserId)
+        if (incidentSource != null) _events.emit(incidentSource.copy(fromPush = true))
     }
 
     private fun handleDetailReadState(notificationId: String, expectedUserId: String?) {
@@ -363,7 +369,7 @@ class NotificationViewModel @Inject constructor(
         }
         val expectedUserId = userNotificationRepository.currentUserId
         val generation = ++detailLoadGeneration
-        _uiState.update { it.copy(isDetailRefreshing = true, errorMessage = null) }
+        _uiState.update { it.copy(isDetailRefreshing = true, detailUnavailable = false, errorMessage = null) }
         viewModelScope.launch {
             notificationRepository.refreshInboxNotification(notificationId).fold(
                 onSuccess = { detail ->
@@ -373,7 +379,7 @@ class NotificationViewModel @Inject constructor(
                             it.copy(
                                 detail = null,
                                 isDetailRefreshing = false,
-                                errorMessage = "Thông báo này không còn khả dụng trên máy chủ.",
+                                detailUnavailable = true,
                             )
                         }
                     } else {

@@ -1150,6 +1150,7 @@
     <string name="notification_category_empty_desc">Xóa bộ lọc để xem các thông báo khác trong tab này.</string>
     <string name="notification_clear_filter">Xóa bộ lọc</string>
     <string name="notification_detail_unavailable">Không tìm thấy thông báo này.</string>
+    <string name="notification_detail_unavailable_on_server">Thông báo này không còn khả dụng trên máy chủ.</string>
     <string name="notification_open_source">Mở nội dung liên quan</string>
     <string name="notification_expand">Mở thông báo</string>
     <string name="notification_collapse">Thu gọn thông báo</string>

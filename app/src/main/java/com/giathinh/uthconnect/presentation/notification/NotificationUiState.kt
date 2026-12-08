@@ -26,6 +26,7 @@ data class NotificationUiState(
     val readMutationFailed: Boolean = false,
     val isMarkingAllRead: Boolean = false,
     val errorMessage: String? = null,
+    val detailUnavailable: Boolean = false,
     val inboxErrorMessage: String? = null,
     val failedDismissIds: Set<String> = emptySet(),
     val detailId: String? = null,
