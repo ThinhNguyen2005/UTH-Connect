@@ -53,8 +53,9 @@ if (googleServicesConfig.isFile) {
 }
 
 tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    val requiredFirebaseConfig = googleServicesConfig
     doFirst {
-        check(googleServicesConfig.isFile) {
+        check(requiredFirebaseConfig.isFile) {
             "Release builds require app/google-services.json. Inject it from the GOOGLE_SERVICES_JSON secret before running Gradle."
         }
     }
