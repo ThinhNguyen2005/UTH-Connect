@@ -75,6 +75,7 @@ test("books client avoids duplicate initial fetch and discards an old account's 
     useEffect: effect => effects.push(effect),
   };
   const market = load("src/components/books/BookMarket.tsx", {
+    "next/navigation": { useRouter: () => ({ refresh: () => {} }) },
     react: hooks,
     "next/link": () => null,
     "@refinedev/core": { useGetIdentity: () => ({ data: { id: "A" }, refetch: () => { identityRefreshes++; } }) },
@@ -180,6 +181,7 @@ test("books client behavioral UI re-render isolates owner filter, count and acti
     useEffect: fn => { if (effects.length === 0) effects.push(fn); },
   };
   const market = load("src/components/books/BookMarket.tsx", {
+    "next/navigation": { useRouter: () => ({ refresh: () => {} }) },
     react: hooks,
     "next/link": ({ children, ...props }) => React.createElement("a", props, children),
     "@refinedev/core": {
@@ -221,9 +223,9 @@ test("books client behavioral UI re-render isolates owner filter, count and acti
   };
   const render = () => renderToStaticMarkup(renderTree());
 
-  // 1. Before auth confirms: skeleton shown, Book of A and owner tab hidden.
+  // 1. Public SSR listing is visible before auth confirms; owner actions stay hidden.
   const initialHtml = render();
-  assert.ok(!initialHtml.includes("Book of A"));
+  assert.ok(initialHtml.includes("Book of A"));
   assert.ok(!initialHtml.includes("Sách của tôi"));
 
   // 2. Confirm session for A: count=1 and owner buttons visible on Book of A.
@@ -574,6 +576,7 @@ test("books client integration with real Refine and QueryClientProvider updates 
       "@/utils/bookImages": { getBookImageUrl: () => null },
     });
     const BookMarket = load("src/components/books/BookMarket.tsx", {
+    "next/navigation": { useRouter: () => ({ refresh: () => {} }) },
       "next/link": ({ children, ...props }) => React.createElement("a", props, children),
       "@/components/layout/PortalLayout": { PortalLayout: ({ children }) => React.createElement("div", null, children) },
       "./BookListingCard": cardMod,
@@ -670,5 +673,103 @@ test("books client integration with real Refine and QueryClientProvider updates 
     await act(async () => { root.unmount(); });
     queryClient.clear();
     Object.assign(globalThis, prevGlobals);
+  }
+});
+
+test("book mutations refresh only after one confirmed database change", async () => {
+  const states = [];
+  const refs = [];
+  let stateCursor = 0;
+  let refCursor = 0;
+  let card;
+  let refreshes = 0;
+  let updateCalls = 0;
+  let deleteCalls = 0;
+  let imageCleanups = 0;
+  const alerts = [];
+  let updateResponse = Promise.resolve({ error: null, count: 1 });
+  let deleteResponse = { error: null, count: 1 };
+  const priorWindow = global.window;
+  const priorAlert = global.alert;
+  global.window = { confirm: () => true };
+  global.alert = message => alerts.push(message);
+  try {
+    const hooks = {
+      ...React,
+      useState: initial => {
+        const i = stateCursor++;
+        if (!(i in states)) states[i] = initial;
+        return [states[i], value => { states[i] = typeof value === "function" ? value(states[i]) : value; }];
+      },
+      useRef: initial => { const i = refCursor++; return refs[i] ??= { current: initial }; },
+      useMemo: fn => fn(),
+      useCallback: fn => fn,
+      useEffect: () => {},
+    };
+    const item = { id: "book-1", title: "Book", subject: "Math", status: "AVAILABLE",
+      condition: "GOOD", deal_type: "SALE", price_vnd: 10, owner_user_id: "A", image_path: "books/one" };
+    const query = {
+      update(_value, options) {
+        assert.equal(options.count, "exact");
+        updateCalls++;
+        return { eq: () => updateResponse };
+      },
+      delete(options) {
+        assert.equal(options.count, "exact");
+        deleteCalls++;
+        return { eq: async () => deleteResponse };
+      },
+    };
+    const market = load("src/components/books/BookMarket.tsx", {
+      react: hooks,
+      "next/navigation": { useRouter: () => ({ refresh: () => { refreshes++; } }) },
+      "next/link": ({ children, ...props }) => React.createElement("a", props, children),
+      "@refinedev/core": { useGetIdentity: () => ({ data: { id: "A" }, refetch: async () => ({ data: { id: "A" } }) }) },
+      "@/components/layout/PortalLayout": { PortalLayout: ({ children }) => children },
+      "./BookListingCard": { BookListingCard: props => { card = props; return null; } },
+      "@/utils/bookImages": { deleteBookImage: async () => { imageCleanups++; } },
+      "@/utils/errorMessage": { getErrorMessage: (_error, fallback) => fallback },
+      "@/utils/bookListings": { fetchBookListings: async () => [] },
+      "@/utils/supabase-client": { supabaseBrowserClient: { from: () => query, auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) } } },
+      "lucide-react": new Proxy({}, { get: () => () => null }),
+    });
+    stateCursor = 0;
+    refCursor = 0;
+    renderToStaticMarkup(market.default({ initialListings: [item], initialError: null, initialUserId: "A" }));
+    assert.ok(card);
+
+    let releaseUpdate;
+    updateResponse = new Promise(resolve => { releaseUpdate = resolve; });
+    const first = card.handleToggleStatus(item);
+    const duplicate = card.handleToggleStatus(item);
+    assert.equal(updateCalls, 1);
+    releaseUpdate({ error: null, count: 1 });
+    await Promise.all([first, duplicate]);
+    assert.equal(refreshes, 1);
+
+    updateResponse = Promise.resolve({ error: null, count: 0 });
+    await card.handleToggleStatus(item);
+    assert.equal(refreshes, 1);
+    assert.equal(updateCalls, 2);
+
+    global.window.confirm = () => false;
+    await card.handleDeleteListing(item);
+    assert.equal(deleteCalls, 0);
+    global.window.confirm = () => true;
+    deleteResponse = { error: null, count: 0 };
+    await card.handleDeleteListing(item);
+    assert.equal(deleteCalls, 1);
+    assert.equal(imageCleanups, 0);
+    assert.equal(refreshes, 1);
+
+    deleteResponse = { error: null, count: 1 };
+    await card.handleDeleteListing(item);
+    assert.equal(deleteCalls, 2);
+    assert.equal(imageCleanups, 1);
+    assert.equal(refreshes, 2);
+    assert.equal(alerts.length, 2);
+  } finally {
+    global.window = priorWindow;
+    global.alert = priorAlert;
   }
 });

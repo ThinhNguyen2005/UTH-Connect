@@ -48,6 +48,7 @@ export default function BookMarket({ initialListings, initialError, initialUserI
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
   const requestId = useRef(0);
+  const mutationInFlight = useRef(false);
   const sessionUserId = useRef(initialUserId);
   const [confirmedUserId, setConfirmedUserId] = useState<string | null>(null);
   const user = identity?.id === confirmedUserId ? identity : null;
@@ -107,20 +108,22 @@ export default function BookMarket({ initialListings, initialError, initialUserI
 
   // Toggle status AVAILABLE <-> SOLD for owner
   const handleToggleStatus = async (item: BookListItem) => {
-    if (togglingId) return;
+    if (mutationInFlight.current || togglingId) return;
+    mutationInFlight.current = true;
     const nextStatus = item.status === "AVAILABLE" ? "SOLD" : "AVAILABLE";
     setTogglingId(item.id);
 
     try {
-      const { error: updateErr } = await supabaseBrowserClient
+      const { error: updateErr, count } = await supabaseBrowserClient
         .from("book_listings")
         .update({
           status: nextStatus,
           updated_at: new Date().toISOString(),
-        })
+        }, { count: "exact" })
         .eq("id", item.id);
 
       if (updateErr) throw updateErr;
+      if (count !== 1) throw new Error("Book listing was not updated.");
 
       setListings((prev) =>
         prev.map((l) => (l.id === item.id ? { ...l, status: nextStatus } : l))
@@ -129,38 +132,43 @@ export default function BookMarket({ initialListings, initialError, initialUserI
     } catch (err: unknown) {
       alert("Không thể cập nhật trạng thái: " + (getErrorMessage(err, "Đã xảy ra lỗi")));
     } finally {
+      mutationInFlight.current = false;
       setTogglingId(null);
     }
   };
 
   // Delete listing for owner
   const handleDeleteListing = async (item: BookListItem) => {
-    if (deletingId) return;
+    if (mutationInFlight.current || deletingId) return;
     const confirmDelete = window.confirm(
       `Bạn có chắc chắn muốn xóa tin sách "${item.title}" không? Thao tác này không thể hoàn tác.`
     );
     if (!confirmDelete) return;
 
+    mutationInFlight.current = true;
     setDeletingId(item.id);
     try {
-      // 1. Dọn dẹp ảnh storage trước nếu có
-      if (item.image_path) {
-        await deleteBookImage(item.image_path);
-      }
-
-      // 2. Xóa bản ghi database
-      const { error: delErr } = await supabaseBrowserClient
+      const { error: delErr, count } = await supabaseBrowserClient
         .from("book_listings")
-        .delete()
+        .delete({ count: "exact" })
         .eq("id", item.id);
 
       if (delErr) throw delErr;
+      if (count !== 1) throw new Error("Book listing was not deleted.");
 
       setListings((prev) => prev.filter((l) => l.id !== item.id));
       router.refresh();
+      if (item.image_path) {
+        try {
+          await deleteBookImage(item.image_path);
+        } catch {
+          alert("Book deleted, but image cleanup failed.");
+        }
+      }
     } catch (err: unknown) {
       alert("Không thể xóa tin sách: " + (getErrorMessage(err, "Đã xảy ra lỗi")));
     } finally {
+      mutationInFlight.current = false;
       setDeletingId(null);
     }
   };
