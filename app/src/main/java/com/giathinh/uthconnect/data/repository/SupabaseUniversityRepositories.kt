@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.data.repository
 
+import com.giathinh.uthconnect.core.util.parseSupabaseTimestamp
 import com.giathinh.uthconnect.domain.model.Announcement
 import com.giathinh.uthconnect.domain.model.AnnouncementAttachment
 import com.giathinh.uthconnect.domain.model.AnnouncementBlock

@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.domain.usecase
 
+import com.giathinh.uthconnect.core.util.parseSupabaseTimestamp
 import com.giathinh.uthconnect.domain.model.AttendanceRoster
 import java.time.Instant
 import java.time.ZoneId
@@ -35,7 +36,7 @@ class ExportAttendanceCsvUseCase @Inject constructor() {
                 entry.displayName,
                 entry.email,
                 if (entry.checkedIn) labels.present else labels.missing,
-                entry.checkedInAt?.let { formatter.format(Instant.parse(it)) }.orEmpty(),
+                entry.checkedInAt?.let { formatter.format(parseSupabaseTimestamp(it)) }.orEmpty(),
                 entry.checkedInBy.orEmpty(),
             )
         }

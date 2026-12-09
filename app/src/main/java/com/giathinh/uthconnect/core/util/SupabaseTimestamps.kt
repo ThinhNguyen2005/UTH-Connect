@@ -1,4 +1,4 @@
-package com.giathinh.uthconnect.data.repository
+package com.giathinh.uthconnect.core.util
 
 import java.time.Instant
 import java.time.OffsetDateTime

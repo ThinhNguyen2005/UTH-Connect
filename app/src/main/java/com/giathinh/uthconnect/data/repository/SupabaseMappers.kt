@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.data.repository
 
+import com.giathinh.uthconnect.core.util.parseSupabaseTimestamp
 import com.giathinh.uthconnect.domain.model.Event
 import com.giathinh.uthconnect.domain.model.EventCategory
 import com.giathinh.uthconnect.domain.model.EventStatus

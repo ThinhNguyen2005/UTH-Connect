@@ -1,9 +1,9 @@
 package com.giathinh.uthconnect.data.repository
 
+import com.giathinh.uthconnect.core.util.parseSupabaseTimestamp
 import com.giathinh.uthconnect.domain.model.ReelVideo
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import java.time.Instant
 
 @Serializable
 internal data class ReelVideoDto(
@@ -30,7 +30,7 @@ internal data class ReelVideoDto(
         campus = campus,
         aspectRatio = aspectRatio,
         sortOrder = sortOrder,
-        createdAt = Instant.parse(createdAt),
+        createdAt = parseSupabaseTimestamp(createdAt),
         likeCount = likeCount.also { require(it >= 0) },
         isLiked = userId != null && likes.any { it.userId == userId },
         directVideoUrl = directVideoUrl,

@@ -29,10 +29,10 @@ import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
+import com.giathinh.uthconnect.core.util.parseSupabaseTimestamp
 import com.giathinh.uthconnect.domain.model.AttendanceEntry
 import com.giathinh.uthconnect.domain.model.AttendanceRoster
 import com.giathinh.uthconnect.presentation.common.messageText
-import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -146,7 +146,7 @@ fun AttendanceScreen(
                             Text(
                                 stringResource(
                                     R.string.attendance_time_value,
-                                    attendanceTime.format(Instant.parse(timestamp)),
+                                    attendanceTime.format(parseSupabaseTimestamp(timestamp)),
                                 ),
                             )
                         }
