@@ -70,7 +70,7 @@ flowchart TD
 3. **Tầng DI & Cấu hình Gradle:**
    - [ReelsDataModule.kt](../../app/src/main/java/com/giathinh/uthconnect/data/di/ReelsDataModule.kt): bind `NewPipeReelStreamResolver` -> `ReelStreamResolver`.
    - [settings.gradle.kts](../../settings.gradle.kts): thêm `https://jitpack.io`.
-   - [gradle/libs.versions.toml](../../gradle/libs.versions.toml) & [app/build.gradle.kts](../../app/build.gradle.kts): nâng `JavaVersion.VERSION_17` / `JvmTarget.JVM_17`, bật `isCoreLibraryDesugaringEnabled = true` (`desugar_jdk_libs_nio:2.1.5`), thêm `androidx.media3:media3-exoplayer:1.11.1`, `androidx.media3:media3-ui-compose:1.11.1`, `com.github.TeamNewPipe:NewPipeExtractor:v0.27.1` và cấu hình [proguard-rules.pro](../../app/proguard-rules.pro) giữ class `org.mozilla.javascript.**` cho R8.
+   - [gradle/libs.versions.toml](../../gradle/libs.versions.toml) & [app/build.gradle.kts](../../app/build.gradle.kts): nâng `JavaVersion.VERSION_17` / `JvmTarget.JVM_17`, bật `isCoreLibraryDesugaringEnabled = true` (`desugar_jdk_libs_nio:2.1.5`), thêm `androidx.media3:media3-exoplayer:1.11.1`, `androidx.media3:media3-ui-compose:1.11.1`, `com.github.TeamNewPipe:NewPipeExtractor:v0.27.1` và cấu hình [newpipe.keep](../../app/src/main/keepRules/newpipe.keep) giữ class `org.mozilla.javascript.**` cho R8.
 4. **Tầng UI/Presentation:**
    - [NativeReelPlayerPool.kt](../../app/src/main/java/com/giathinh/uthconnect/presentation/reels/NativeReelPlayerPool.kt): quản lý 1 `ExoPlayer` dùng chung (`REPEAT_MODE_ONE`, `VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING`), `MergingMediaSource` (video + audio) hoặc `ProgressiveMediaSource`, hiển thị qua `ContentFrame` (`SURFACE_TYPE_TEXTURE_VIEW`, `ContentScale.Crop`) kèm shutter thumbnail Coil 3 chống đen màn hình.
    - [ReelPlayer.kt](../../app/src/main/java/com/giathinh/uthconnect/presentation/reels/ReelPlayer.kt): điều phối `Resolving -> NativeReady -> FallbackToEmbed`, dùng chung `ReelPlaybackControlsOverlay` cho cả trình phát Native và WebView fallback.
@@ -150,7 +150,7 @@ Phân tích log `ExoPlayer` / `c2.qti.avc.decoder` trên thiết bị thực cho
 
 4. **Tăng dung lượng APK & yêu cầu Java 17 + Desugaring:**
    - `NewPipeExtractor v0.27.1` kéo theo `rhino` (trình thông dịch JS) để giải mã chữ ký và bắt buộc nâng `jvmTarget` lên `JVM_17` cùng `coreLibraryDesugaringEnabled = true` (`desugar_jdk_libs_nio:2.1.5`).
-   - Đã bổ sung rule ProGuard/R8 tại [proguard-rules.pro](../../app/proguard-rules.pro) để tránh bị R8 xóa class `org.mozilla.javascript.**` ở bản release.
+   - Đã bổ sung rule ProGuard/R8 tại [newpipe.keep](../../app/src/main/keepRules/newpipe.keep) để tránh bị R8 xóa class `org.mozilla.javascript.**` ở bản release.
 
 5. **Dữ liệu seed hiện tại & lộ trình thay thế sau 3 tuần:**
    - 4 Shorts `9:16` đang seed trên Supabase (`naeaYcV18wc`, `wb8-3c1F57A`, `AzbOuE8u090`, `wh4Mn3fpJrE`) là video kỹ thuật công khai của **Android Developers** phục vụ kiểm thử tỷ lệ khung hình dọc và tương tác, chưa phải video truyền thông chính thức của UTH.
