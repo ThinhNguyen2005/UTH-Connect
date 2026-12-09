@@ -97,10 +97,6 @@ android {
             optimization {
                 enable = true
             }
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-            )
         }
     }
     compileOptions {
@@ -122,7 +118,10 @@ dependencies {
     implementation(libs.youtube.player)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui.compose)
-    implementation(libs.newpipe.extractor)
+    // Exclude desktop JSR-223 bridge (rhino-engine); NewPipeExtractor runs Rhino directly in interpreted mode.
+    implementation(libs.newpipe.extractor) {
+        exclude(group = "org.mozilla", module = "rhino-engine")
+    }
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
