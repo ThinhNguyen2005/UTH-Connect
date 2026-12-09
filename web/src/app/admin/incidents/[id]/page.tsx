@@ -114,6 +114,8 @@ function IncidentDetailContent() {
 
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [reporterLoadError, setReporterLoadError] = useState(false);
+  const [logsLoadError, setLogsLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{
     kind: "success" | "error";
@@ -130,6 +132,12 @@ function IncidentDetailContent() {
     const seq = ++loadSeq.current;
     if (!incidentId || !isValidIncidentUuid(incidentId)) {
       setIncident(null);
+      setReporter(null);
+      setLogs([]);
+      setCandidates([]);
+      setLinkedOriginal(null);
+      setReporterLoadError(false);
+      setLogsLoadError(false);
       setLoadFailed(false);
       setLoading(false);
       return;
@@ -162,7 +170,6 @@ function IncidentDetailContent() {
       }
 
       const record = data as IncidentRecord;
-      setIncident(record);
 
       const [profileRes, logRes, candidateRes, origRes] = await Promise.all([
         supabaseBrowserClient
@@ -202,17 +209,37 @@ function IncidentDetailContent() {
       ]);
 
       if (seq !== loadSeq.current) return;
-      setReporter((profileRes.data as ReporterProfile | null) ?? null);
-      setLogs((logRes.data as IncidentLogEntry[] | null) ?? []);
-      setCandidates(candidateRes.data ?? []);
-      setLinkedOriginal(
-        (origRes.data as { id: string; code: string; title: string } | null) ??
-          null
+      // Commit primary and secondary data together so navigating never flashes stale details.
+      setIncident(record);
+      setReporter(
+        profileRes.error
+          ? null
+          : ((profileRes.data as ReporterProfile | null) ?? null)
       );
-      if (candidateRes.error) {
+      setLogs(
+        logRes.error
+          ? []
+          : ((logRes.data as IncidentLogEntry[] | null) ?? [])
+      );
+      setCandidates(candidateRes.error ? [] : (candidateRes.data ?? []));
+      setLinkedOriginal(
+        origRes.error
+          ? null
+          : ((origRes.data as { id: string; code: string; title: string } | null) ??
+              null)
+      );
+      setReporterLoadError(Boolean(profileRes.error));
+      setLogsLoadError(Boolean(logRes.error));
+
+      const partialErrors: string[] = [];
+      if (profileRes.error) partialErrors.push("thông tin người báo cáo");
+      if (logRes.error) partialErrors.push("lịch sử trạng thái");
+      if (candidateRes.error) partialErrors.push("danh sách phiếu gộp trùng");
+      if (origRes.error) partialErrors.push("thông tin phiếu gốc");
+      if (partialErrors.length > 0) {
         setNotice({
           kind: "error",
-          text: "Chưa tải được danh sách phiếu đang mở để đối chiếu gộp trùng.",
+          text: `Không tải được ${partialErrors.join(", ")}. Hãy bấm Làm mới để thử lại.`,
         });
       }
     } catch {
@@ -231,6 +258,12 @@ function IncidentDetailContent() {
 
   useEffect(() => {
     setIncident(null);
+    setReporter(null);
+    setLogs([]);
+    setCandidates([]);
+    setLinkedOriginal(null);
+    setReporterLoadError(false);
+    setLogsLoadError(false);
     setSubMode("NONE");
     setNote("");
     setDuplicateId("");
@@ -402,7 +435,9 @@ function IncidentDetailContent() {
 
   const sevMeta = getIncidentSeverityMeta(incident.severity);
   const statusMeta = getIncidentStatusMeta(incident.status);
-  const reporterLabel = reporter
+  const reporterLabel = reporterLoadError
+    ? "Không tải được thông tin người báo cáo"
+    : reporter
     ? [reporter.display_name, reporter.student_id]
         .filter(Boolean)
         .join(" · ") ||
@@ -879,7 +914,11 @@ function IncidentDetailContent() {
           >
             <h2 className="text-sm font-bold text-slate-900">Lịch sử trạng thái</h2>
 
-            {logs.length === 0 ? (
+            {logsLoadError ? (
+              <p role="alert" className="text-xs text-red-700">
+                Không tải được lịch sử trạng thái. Hãy bấm Làm mới để thử lại.
+              </p>
+            ) : logs.length === 0 ? (
               <p className="text-xs text-slate-500">Chưa có lịch sử ghi nhận.</p>
             ) : (
               <ul className="space-y-2.5">

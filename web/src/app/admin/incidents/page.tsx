@@ -230,13 +230,14 @@ function IncidentsContent() {
 
   async function handleQuickProgress(item: IncidentRecord) {
     const action = getQuickIncidentAction(item.status);
-    if (!action || running.current) return;
+    if (!action || running.current || loading) return;
     running.current = true;
     loadSeq.current += 1;
+    setLoading(false);
     setBusyId(item.id);
     setNotice(null);
     try {
-      const { error } = await supabaseBrowserClient.rpc(
+      const { data: nextVersion, error } = await supabaseBrowserClient.rpc(
         "transition_incident_report",
         {
           p_incident_id: item.id,
@@ -259,7 +260,10 @@ function IncidentsContent() {
             ? {
                 ...entry,
                 status: action.targetStatus,
-                row_version: entry.row_version + 1,
+                row_version:
+                  typeof nextVersion === "number"
+                    ? nextVersion
+                    : entry.row_version + 1,
               }
             : entry
         )
@@ -602,7 +606,7 @@ function IncidentsContent() {
                       {quickAction && (
                         <button
                           type="button"
-                          disabled={isBusy}
+                          disabled={isBusy || loading || busyId !== null}
                           onClick={() => void handleQuickProgress(item)}
                           className="rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
                         >
@@ -729,7 +733,7 @@ function IncidentsContent() {
                             {quickAction && (
                               <button
                                 type="button"
-                                disabled={isBusy}
+                                disabled={isBusy || loading || busyId !== null}
                                 onClick={() => void handleQuickProgress(item)}
                                 className="rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-[11px] font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
                               >

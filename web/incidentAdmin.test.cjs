@@ -373,6 +373,8 @@ test("AdminIncidentsPage & AdminIncidentDetailPage: tách sang trang riêng, đ�
     false,
     false,
     false,
+    false,
+    false,
     null,
     "DUPLICATE",
     "",
@@ -422,7 +424,22 @@ test("AdminIncidentsPage & AdminIncidentDetailPage: tách sang trang riêng, đ�
   dbCalled = 0;
   const effects = [];
   let badIdStateCall = 0;
-  const badIdStates = [null, null, [], [], null, true, false, false, null, "NONE", "", ""];
+  const badIdStates = [
+    null,
+    null,
+    [],
+    [],
+    null,
+    true,
+    false,
+    false,
+    false,
+    false,
+    null,
+    "NONE",
+    "",
+    "",
+  ];
   const DetailInvalidUuid = loadTsModule("src/app/admin/incidents/[id]/page.tsx", {
     react: {
       ...React,
@@ -458,3 +475,242 @@ test("AdminIncidentsPage & AdminIncidentDetailPage: tách sang trang riêng, đ�
   assert.match(notFoundHtml, /Không tìm thấy báo cáo sự cố/);
   assert.doesNotMatch(notFoundHtml, /Không tải được chi tiết sự cố/);
 });
+
+function findElements(node, predicate, out = []) {
+  if (!node || typeof node !== "object") return out;
+  if (Array.isArray(node)) {
+    for (const child of node) findElements(child, predicate, out);
+    return out;
+  }
+  if (predicate(node)) out.push(node);
+  if (node.props && node.props.children) {
+    findElements(node.props.children, predicate, out);
+  }
+  return out;
+}
+
+test("AdminIncidentsPage: khóa thao tác nhanh khi đang loading và dùng row_version trả về từ RPC", async () => {
+  const eventAdmin = loadTsModule("src/utils/eventAdmin.ts");
+  const supabasePaged = loadTsModule("src/utils/supabasePaged.ts");
+  const incidentAdmin = loadTsModule("src/utils/incidentAdmin.ts", {
+    "./eventAdmin": eventAdmin,
+  });
+
+  const sample = makeIncident({ status: "SUBMITTED", row_version: 2 });
+  const states = [[sample], true, null, null, "ALL", "ALL", "ALL", ""];
+  const refs = [];
+  let stateCursor = 0;
+  let refCursor = 0;
+  let rpcCalls = 0;
+
+  const mockSupabase = {
+    storage: {
+      from: () => ({ getPublicUrl: () => ({ data: { publicUrl: "" } }) }),
+    },
+    rpc: async () => {
+      rpcCalls += 1;
+      return { data: 9, error: null };
+    },
+    from: () => ({
+      select: () => ({
+        order: () => ({
+          order: () => ({
+            range: () => Promise.resolve({ data: [], error: null }),
+          }),
+        }),
+      }),
+    }),
+  };
+
+  const ListPage = loadTsModule("src/app/admin/incidents/page.tsx", {
+    react: {
+      ...React,
+      useEffect() {},
+      useCallback(fn) {
+        return fn;
+      },
+      useMemo(fn) {
+        return fn();
+      },
+      useState(init) {
+        const idx = stateCursor++;
+        if (!(idx in states)) states[idx] = init;
+        return [
+          states[idx],
+          (next) => {
+            states[idx] = typeof next === "function" ? next(states[idx]) : next;
+          },
+        ];
+      },
+      useRef(init) {
+        const idx = refCursor++;
+        return refs[idx] ?? (refs[idx] = { current: init });
+      },
+    },
+    "next/link": ({ children, ...props }) => React.createElement("a", props, children),
+    "lucide-react": new Proxy({}, { get: () => () => null }),
+    "@/components/layout/AdminLayout": { AdminLayout: ({ children }) => children },
+    "@/utils/supabase-client": { supabaseBrowserClient: mockSupabase },
+    "@/utils/eventAdmin": eventAdmin,
+    "@/utils/supabasePaged": supabasePaged,
+    "@/utils/incidentAdmin": incidentAdmin,
+  }).default;
+
+  const renderTree = () => {
+    stateCursor = 0;
+    refCursor = 0;
+    const wrapped = ListPage();
+    return wrapped.props.children.type();
+  };
+
+  // Khi loading=true, cả nút mobile & desktop Tiếp nhận phải disabled và không gọi RPC
+  const loadingTree = renderTree();
+  const loadingQuickButtons = findElements(
+    loadingTree,
+    (el) => el.type === "button" && el.props?.children === "Tiếp nhận"
+  );
+  assert.equal(loadingQuickButtons.length, 2);
+  assert.ok(loadingQuickButtons.every((btn) => btn.props.disabled === true));
+  await loadingQuickButtons[0].props.onClick();
+  assert.equal(rpcCalls, 0);
+
+  // Khi loading=false, bấm Tiếp nhận cập nhật status + dùng đúng nextVersion (9) trả về từ RPC và không kẹt loading
+  states[1] = false;
+  const readyTree = renderTree();
+  const readyQuickButtons = findElements(
+    readyTree,
+    (el) => el.type === "button" && el.props?.children === "Tiếp nhận"
+  );
+  assert.ok(readyQuickButtons.every((btn) => btn.props.disabled === false));
+  await readyQuickButtons[0].props.onClick();
+  assert.equal(rpcCalls, 1);
+  assert.equal(states[1], false);
+  assert.equal(states[0][0].status, "ACKNOWLEDGED");
+  assert.equal(states[0][0].row_version, 9);
+});
+
+test("AdminIncidentDetailPage: cảnh báo rõ lỗi truy vấn phụ (profile/logs/original) và không nháy dữ liệu cũ khi chuyển phiếu", async () => {
+  const eventAdmin = loadTsModule("src/utils/eventAdmin.ts");
+  const supabasePaged = loadTsModule("src/utils/supabasePaged.ts");
+  const incidentAdmin = loadTsModule("src/utils/incidentAdmin.ts", {
+    "./eventAdmin": eventAdmin,
+  });
+
+  const sample = makeIncident({
+    status: "DUPLICATE",
+    duplicate_of_id: "33333333-4444-5555-6666-777777777777",
+  });
+  const states = [
+    null,
+    { id: "old", display_name: "Người Cũ", email: "old@ut.edu.vn", student_id: "000" },
+    [{ id: "old-log", from_status: null, to_status: "SUBMITTED", note: "old", created_at: "2026-12-01T00:00:00Z" }],
+    [],
+    { id: "old-orig", code: "INC-OLD", title: "Phiếu cũ" },
+    true,
+    false,
+    false,
+    false,
+    false,
+    null,
+    "NONE",
+    "",
+    "",
+  ];
+  const refs = [];
+  const effects = [];
+  let stateCursor = 0;
+  let refCursor = 0;
+
+  const mockSupabase = {
+    storage: {
+      from: () => ({ getPublicUrl: () => ({ data: { publicUrl: "" } }) }),
+    },
+    from(table) {
+      if (table === "profiles") {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: () =>
+                Promise.resolve({ data: null, error: { message: "rls denied" } }),
+            }),
+          }),
+        };
+      }
+      if (table === "incident_status_logs") {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () =>
+                Promise.resolve({ data: null, error: { message: "logs failed" } }),
+            }),
+          }),
+        };
+      }
+      return {
+        select(cols) {
+          return {
+            eq: () => ({
+              maybeSingle: () =>
+                cols === "id, code, title"
+                  ? Promise.resolve({ data: null, error: { message: "orig failed" } })
+                  : Promise.resolve({ data: sample, error: null }),
+            }),
+          };
+        },
+      };
+    },
+  };
+
+  const DetailPage = loadTsModule("src/app/admin/incidents/[id]/page.tsx", {
+    react: {
+      ...React,
+      useEffect(fn) {
+        effects.push(fn);
+      },
+      useState(init) {
+        const idx = stateCursor++;
+        if (!(idx in states)) states[idx] = init;
+        return [
+          states[idx],
+          (next) => {
+            states[idx] = typeof next === "function" ? next(states[idx]) : next;
+          },
+        ];
+      },
+      useRef(init) {
+        const idx = refCursor++;
+        return refs[idx] ?? (refs[idx] = { current: init });
+      },
+    },
+    "next/link": ({ children, ...props }) => React.createElement("a", props, children),
+    "next/navigation": { useParams: () => ({ id: sample.id }) },
+    "lucide-react": new Proxy({}, { get: () => () => null }),
+    "@/components/layout/AdminLayout": { AdminLayout: ({ children }) => children },
+    "@/utils/supabase-client": { supabaseBrowserClient: mockSupabase },
+    "@/utils/supabasePaged": supabasePaged,
+    "@/utils/incidentAdmin": incidentAdmin,
+  }).default;
+
+  renderToStaticMarkup(React.createElement(DetailPage));
+  for (const runEffect of effects) runEffect();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  // Dữ liệu cũ phải được xóa sạch và lỗi truy vấn phụ phải hiện cảnh báo rõ ràng
+  assert.equal(states[1], null);
+  assert.deepEqual(states[2], []);
+  assert.equal(states[4], null);
+  assert.equal(states[7], true); // reporterLoadError
+  assert.equal(states[8], true); // logsLoadError
+  assert.match(states[10]?.text ?? "", /thông tin người báo cáo/);
+  assert.match(states[10]?.text ?? "", /lịch sử trạng thái/);
+  assert.match(states[10]?.text ?? "", /thông tin phiếu gốc/);
+
+  stateCursor = 0;
+  refCursor = 0;
+  const html = renderToStaticMarkup(React.createElement(DetailPage));
+  assert.match(html, /Không tải được thông tin người báo cáo/);
+  assert.match(html, /Không tải được lịch sử trạng thái/);
+  assert.doesNotMatch(html, /Chưa có lịch sử ghi nhận/);
+  assert.doesNotMatch(html, /Người Cũ/);
+});
+
