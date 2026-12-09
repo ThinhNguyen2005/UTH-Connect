@@ -237,6 +237,7 @@ class SupabaseMappersTest {
         assertEquals("23510001", ticket?.studentId)
         assertEquals("Hội thảo AI 2026", ticket?.eventTitle)
         assertEquals("Hội trường A", ticket?.eventLocation)
+        assertEquals("03/11/2026 · 12:30", ticket?.eventStartsAt)
         assertEquals("Đoàn Thanh niên", ticket?.organizerName)
         assertEquals(TicketStatus.VALID, ticket?.status)
         assertEquals("", ticket?.fallbackCode)

@@ -21,7 +21,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
-import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -138,7 +137,7 @@ internal fun JsonObject.toDomainTicket(
         eventTitle = event.string("title").orEmpty(),
         eventLocation = event.string("location").orEmpty(),
         eventStartsAt = event.string("start_at")?.let {
-            runCatching { TICKET_DATE_FORMATTER.format(Instant.parse(it)) }.getOrNull()
+            runCatching { TICKET_DATE_FORMATTER.format(parseSupabaseTimestamp(it)) }.getOrNull()
         }.orEmpty(),
         status = when {
             statusStr == "CANCELLED" || eventStatus == "CANCELLED" -> TicketStatus.CANCELLED
