@@ -241,6 +241,8 @@ function IncidentDetailContent() {
           kind: "error",
           text: `Không tải được ${partialErrors.join(", ")}. Hãy bấm Làm mới để thử lại.`,
         });
+      } else {
+        setNotice((prev) => (prev?.kind === "error" ? null : prev));
       }
     } catch {
       if (seq !== loadSeq.current) return;
@@ -315,7 +317,7 @@ function IncidentDetailContent() {
       | "REJECTED"
       | "DUPLICATE"
   ) {
-    if (!incident || running.current) return;
+    if (!incident || running.current || loading) return;
     const cleanNote = note.trim();
 
     if (
@@ -685,7 +687,7 @@ function IncidentDetailContent() {
               <div className="space-y-3">
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || loading}
                   onClick={() => void transition("ACKNOWLEDGED")}
                   className="w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
                 >
@@ -695,7 +697,7 @@ function IncidentDetailContent() {
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || loading}
                     aria-expanded={subMode === "REJECT"}
                     onClick={() => {
                       setSubMode(subMode === "REJECT" ? "NONE" : "REJECT");
@@ -713,7 +715,7 @@ function IncidentDetailContent() {
 
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || loading}
                     aria-expanded={subMode === "DUPLICATE"}
                     onClick={() => {
                       setSubMode(subMode === "DUPLICATE" ? "NONE" : "DUPLICATE");
@@ -767,7 +769,7 @@ function IncidentDetailContent() {
 
                     <button
                       type="button"
-                      disabled={busy || !note.trim()}
+                      disabled={busy || loading || !note.trim()}
                       onClick={() => void transition("REJECTED")}
                       className="w-full rounded-lg bg-red-700 hover:bg-red-800 px-3 py-2 text-xs font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
                     >
@@ -820,7 +822,7 @@ function IncidentDetailContent() {
 
                     <button
                       type="button"
-                      disabled={busy || !duplicateId || !note.trim()}
+                      disabled={busy || loading || !duplicateId || !note.trim()}
                       onClick={() => void transition("DUPLICATE")}
                       className="w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-xs font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
                     >
@@ -840,7 +842,7 @@ function IncidentDetailContent() {
                 </p>
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || loading}
                   onClick={() => void transition("IN_PROGRESS")}
                   className="w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
                 >
@@ -886,7 +888,7 @@ function IncidentDetailContent() {
 
                 <button
                   type="button"
-                  disabled={busy || !note.trim()}
+                  disabled={busy || loading || !note.trim()}
                   onClick={() => void transition("RESOLVED")}
                   className="w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
                 >
