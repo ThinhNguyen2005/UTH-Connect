@@ -125,6 +125,7 @@ function IncidentDetailContent() {
   const [subMode, setSubMode] = useState<"NONE" | "REJECT" | "DUPLICATE">("NONE");
   const [note, setNote] = useState("");
   const [duplicateId, setDuplicateId] = useState("");
+  const [loadWarning, setLoadWarning] = useState<string | null>(null);
   const running = useRef(false);
   const loadSeq = useRef(0);
 
@@ -138,6 +139,7 @@ function IncidentDetailContent() {
       setLinkedOriginal(null);
       setReporterLoadError(false);
       setLogsLoadError(false);
+      setLoadWarning(null);
       setLoadFailed(false);
       setLoading(false);
       return;
@@ -237,20 +239,14 @@ function IncidentDetailContent() {
       if (candidateRes.error) partialErrors.push("danh sách phiếu gộp trùng");
       if (origRes.error) partialErrors.push("thông tin phiếu gốc");
       if (partialErrors.length > 0) {
-        setNotice({
-          kind: "error",
-          text: `Không tải được ${partialErrors.join(", ")}. Hãy bấm Làm mới để thử lại.`,
-        });
+        setLoadWarning(`Không tải được ${partialErrors.join(", ")}. Hãy bấm Làm mới để thử lại.`);
       } else {
-        setNotice((prev) => (prev?.kind === "error" ? null : prev));
+        setLoadWarning(null);
       }
     } catch {
       if (seq !== loadSeq.current) return;
       setLoadFailed(true);
-      setNotice({
-        kind: "error",
-        text: "Không tải được chi tiết sự cố. Vui lòng thử lại.",
-      });
+      setLoadWarning("Không tải được chi tiết sự cố. Vui lòng thử lại.");
     } finally {
       if (seq === loadSeq.current) {
         setLoading(false);
@@ -270,6 +266,7 @@ function IncidentDetailContent() {
     setNote("");
     setDuplicateId("");
     setNotice(null);
+    setLoadWarning(null);
     void loadDetail();
   }, [loadDetail]);
 
@@ -474,6 +471,12 @@ function IncidentDetailContent() {
       </div>
 
       {/* Feedback Banner */}
+      {loadWarning && (
+        <div role="alert" className="rounded-xl p-3.5 flex items-center gap-2.5 text-xs bg-red-50 text-red-800">
+          <AlertCircle className="w-4 h-4 text-red-600 stroke-[1.75] shrink-0" aria-hidden="true" />
+          <span className="leading-relaxed flex-1">{loadWarning}</span>
+        </div>
+      )}
       {notice && (
         <div
           role={notice.kind === "error" ? "alert" : "status"}

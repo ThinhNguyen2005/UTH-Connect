@@ -701,9 +701,9 @@ test("AdminIncidentDetailPage: cảnh báo rõ lỗi truy vấn phụ (profile/l
   assert.equal(states[4], null);
   assert.equal(states[7], true); // reporterLoadError
   assert.equal(states[8], true); // logsLoadError
-  assert.match(states[10]?.text ?? "", /thông tin người báo cáo/);
-  assert.match(states[10]?.text ?? "", /lịch sử trạng thái/);
-  assert.match(states[10]?.text ?? "", /thông tin phiếu gốc/);
+  assert.match(states[14] ?? "", /thông tin người báo cáo/);
+  assert.match(states[14] ?? "", /lịch sử trạng thái/);
+  assert.match(states[14] ?? "", /thông tin phiếu gốc/);
 
   stateCursor = 0;
   refCursor = 0;
@@ -712,5 +712,67 @@ test("AdminIncidentDetailPage: cảnh báo rõ lỗi truy vấn phụ (profile/l
   assert.match(html, /Không tải được lịch sử trạng thái/);
   assert.doesNotMatch(html, /Chưa có lịch sử ghi nhận/);
   assert.doesNotMatch(html, /Người Cũ/);
+});
+
+test("Gộp trùng giữ cả xác nhận và cảnh báo tải phiếu gốc; làm mới thành công chỉ xóa cảnh báo", async () => {
+  const eventAdmin = loadTsModule("src/utils/eventAdmin.ts");
+  const supabasePaged = loadTsModule("src/utils/supabasePaged.ts");
+  const incidentAdmin = loadTsModule("src/utils/incidentAdmin.ts", { "./eventAdmin": eventAdmin });
+  const original = { id: "33333333-4444-5555-6666-777777777777", code: "INC-ORIGINAL", title: "Phiếu gốc" };
+  const submitted = makeIncident();
+  const merged = makeIncident({ status: "DUPLICATE", duplicate_of_id: original.id, rejection_reason: "Trùng phiếu" });
+  const states = [submitted, null, [], [], null, false, false, false, false, false, null, "DUPLICATE", "Trùng phiếu", original.id, null];
+  const refs = [];
+  let stateCursor = 0;
+  let refCursor = 0;
+  let originalFails = true;
+  let rpcCalls = 0;
+  const mockSupabase = {
+    storage: { from: () => ({ getPublicUrl: () => ({ data: { publicUrl: "" } }) }) },
+    rpc: async () => { rpcCalls++; return { error: null }; },
+    from(table) {
+      if (table === "profiles") return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) };
+      if (table === "incident_status_logs") return { select: () => ({ eq: () => ({ order: async () => ({ data: [], error: null }) }) }) };
+      return { select: (cols) => ({ eq: () => ({ maybeSingle: async () => cols === "id, code, title"
+        ? (originalFails ? { data: null, error: { message: "network" } } : { data: original, error: null })
+        : { data: merged, error: null } }) }) };
+    },
+  };
+  const DetailPage = loadTsModule("src/app/admin/incidents/[id]/page.tsx", {
+    react: { ...React, useEffect() {}, useCallback: (fn) => fn, useMemo: (fn) => fn(),
+      useState(init) { const i = stateCursor++; if (!(i in states)) states[i] = init; return [states[i], (next) => { states[i] = typeof next === "function" ? next(states[i]) : next; }]; },
+      useRef(init) { const i = refCursor++; return refs[i] ?? (refs[i] = { current: init }); },
+    },
+    "next/link": ({ children, ...props }) => React.createElement("a", props, children),
+    "next/navigation": { useParams: () => ({ id: submitted.id }) },
+    "lucide-react": new Proxy({}, { get: () => () => null }),
+    "@/components/layout/AdminLayout": { AdminLayout: ({ children }) => children },
+    "@/utils/supabase-client": { supabaseBrowserClient: mockSupabase },
+    "@/utils/supabasePaged": supabasePaged,
+    "@/utils/incidentAdmin": incidentAdmin,
+  }).default;
+  const render = () => { stateCursor = 0; refCursor = 0; return DetailPage().props.children.type(); };
+  let tree = render();
+  const mergeButton = findElements(tree, (el) => el.type === "button" && el.props.children === "Xác nhận gộp trùng")[0];
+  assert.ok(mergeButton);
+  mergeButton.props.onClick();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(rpcCalls, 1);
+  tree = render();
+  let html = renderToStaticMarkup(tree);
+  assert.match(html, /Đã chuyển trạng thái/);
+  assert.match(html, /Không tải được thông tin phiếu gốc/);
+  assert.doesNotMatch(html, /Xem phiếu gốc INC-ORIGINAL/);
+
+  originalFails = false;
+  const refreshButton = findElements(tree, (el) => el.type === "button" && findElements(el, (child) => child.type === "span" && child.props.children === "Làm mới").length > 0)[0];
+  assert.ok(refreshButton);
+  refreshButton.props.onClick();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  tree = render();
+  html = renderToStaticMarkup(tree);
+  assert.match(html, /Đã chuyển trạng thái/);
+  assert.doesNotMatch(html, /Không tải được thông tin phiếu gốc/);
+  assert.match(html, /Xem phiếu gốc INC-ORIGINAL/);
 });
 
