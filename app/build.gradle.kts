@@ -115,6 +115,11 @@ android {
     lint {
         disable += "OldTargetRuntime"
     }
+    packaging {
+        resources {
+            excludes += "META-INF/services/javax.script.ScriptEngineFactory"
+        }
+    }
 }
 
 dependencies {
