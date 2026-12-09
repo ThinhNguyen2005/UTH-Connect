@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,7 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -61,6 +61,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
+import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
@@ -103,18 +104,44 @@ fun ScheduleScreen(
     val selectedTicket = uiState.selectedEvent?.toTicket(uiState.studentId.orEmpty())
     val bottomBarPadding = LocalUthBottomBarPadding.current
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
+        UthBrandTopBar(
+            title = stringResource(R.string.timetable_title),
+            onNavigateBack = onBack ?: {},
+            trailingAction = {
+                Surface(
+                    onClick = { onAction(ScheduleAction.JumpToToday) },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .height(UthDimens.Size.PillTabHeight),
+                    shape = UthDimens.Radius.PillShape,
+                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = UthDimens.Opacity.HeaderActionFill),
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = UthDimens.Spacing.Md),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.timetable_jump_today),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            },
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = UthDimens.Spacing.Xxl + bottomBarPadding),
+                .navigationBarsPadding()
+                .padding(top = UthDimens.Spacing.Sm, bottom = UthDimens.Spacing.Xxl + bottomBarPadding),
         ) {
-            ScheduleHeader(onToday = { onAction(ScheduleAction.JumpToToday) }, onBack = onBack)
             WeekPicker(uiState, onAction)
             ScheduleCategoryPills(
                 selectedCategory = uiState.selectedCategory,
@@ -250,66 +277,6 @@ private fun ScheduleCategoryPills(
                 selected = selectedCategory == category,
                 onClick = { onSelect(category) },
             )
-        }
-    }
-}
-
-@Composable
-private fun ScheduleHeader(
-    onToday: () -> Unit,
-    onBack: (() -> Unit)? = null,
-) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = if (onBack != null) UthDimens.Spacing.Sm else UthDimens.Spacing.Xl,
-                end = UthDimens.Spacing.Xl,
-                top = UthDimens.Spacing.Lg,
-                bottom = UthDimens.Spacing.Sm,
-            ),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onBack != null) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.nav_back),
-                    tint = colors.onBackground,
-                )
-            }
-        }
-        Text(
-            text = stringResource(R.string.timetable_title),
-            modifier = Modifier.weight(1f),
-            color = colors.onBackground,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-        )
-        Surface(
-            onClick = onToday,
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .height(UthDimens.Size.PillTabHeight),
-            shape = UthDimens.Radius.PillShape,
-            color = colors.primaryContainer,
-            contentColor = colors.onPrimaryContainer,
-        ) {
-            Box(
-                modifier = Modifier.padding(horizontal = UthDimens.Spacing.Lg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.timetable_jump_today),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
         }
     }
 }

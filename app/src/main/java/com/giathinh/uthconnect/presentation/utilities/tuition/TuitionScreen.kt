@@ -31,6 +31,7 @@ import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthSectionHeader
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
+import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -194,9 +195,7 @@ fun TuitionScreen(
             UthSectionHeader(title = stringResource(R.string.tuition_payment_guide_header))
 
             UthCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = UthDimens.Spacing.Xl),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = stringResource(R.string.tuition_bank_account_name),
@@ -217,6 +216,8 @@ fun TuitionScreen(
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
+
+            Spacer(Modifier.height(UthDimens.Spacing.Xl + LocalUthBottomBarPadding.current))
         }
     }
 }

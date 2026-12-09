@@ -83,6 +83,7 @@ import com.giathinh.uthconnect.presentation.reels.ReelsWarmupViewModel
 import com.giathinh.uthconnect.presentation.scanner.ScannerDestination
 import com.giathinh.uthconnect.presentation.scanner.scannerGraph
 import com.giathinh.uthconnect.presentation.schedule.ScheduleRoute
+import com.giathinh.uthconnect.presentation.tickets.TicketQrDestination
 import com.giathinh.uthconnect.presentation.tickets.TicketsDestination
 import com.giathinh.uthconnect.presentation.tickets.ticketsGraph
 import com.giathinh.uthconnect.presentation.utilities.SettingsRoute
@@ -161,11 +162,18 @@ private fun SignedInUthApp(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val selectedDestination = UthDestination.from(backStackEntry?.destination)
     val drawsEdgeToEdgeHeader = backStackEntry?.destination?.let { destination ->
-        destination.hasRoute<HousingDetailDestination>() ||
+        destination.hasRoute<HousingDestination>() ||
+            destination.hasRoute<HousingDetailDestination>() ||
             destination.hasRoute<BooksDestination>() ||
             destination.hasRoute<LostFoundDestination>() ||
             destination.hasRoute<EventsDestination>() ||
-            destination.hasRoute<EventDetailDestination>()
+            destination.hasRoute<EventDetailDestination>() ||
+            destination.hasRoute<TicketsDestination>() ||
+            destination.hasRoute<TicketQrDestination>() ||
+            destination.hasRoute<ScheduleDestination>() ||
+            destination.hasRoute<NotificationDestination>() ||
+            destination.hasRoute<SettingsDestination>() ||
+            destination.hasRoute<UtilitiesDestination>()
     } == true
     val showBottomBar = selectedDestination != null && selectedDestination != UthDestination.SCANNER
     val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
