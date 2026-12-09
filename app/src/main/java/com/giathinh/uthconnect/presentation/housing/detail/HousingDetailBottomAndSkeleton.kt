@@ -82,10 +82,10 @@ internal fun DetailBottomBar(
                 FilledTonalButton(
                     onClick = onCall,
                     enabled = callEnabled,
-                    shape = CircleShape,
+                    shape = MaterialTheme.shapes.small,
                     colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = UthTheme.extendedColors.surfaceSubtle,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         disabledContainerColor = UthTheme.extendedColors.surfaceSubtle.copy(
                             alpha = DISABLED_CONTENT_ALPHA,
                         ),
@@ -102,7 +102,7 @@ internal fun DetailBottomBar(
                         imageVector = Icons.Filled.Phone,
                         contentDescription = null,
                         tint = if (callEnabled) {
-                            MaterialTheme.colorScheme.primary
+                            MaterialTheme.colorScheme.onPrimaryContainer
                         } else {
                             MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA)
                         },
@@ -122,7 +122,7 @@ internal fun DetailBottomBar(
                 if (listing.contactZaloEnabled) {
                     Button(
                         onClick = onZalo,
-                        shape = CircleShape,
+                        shape = MaterialTheme.shapes.small,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,

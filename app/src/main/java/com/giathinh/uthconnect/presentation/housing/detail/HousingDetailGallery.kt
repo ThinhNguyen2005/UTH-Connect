@@ -56,6 +56,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
+import com.giathinh.uthconnect.core.designsystem.component.uthTonalButtonColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.GenderPreference
@@ -115,6 +116,7 @@ internal fun OwnerActionsCard(
                     .fillMaxWidth()
                     .heightIn(min = UthDimens.Size.ButtonHeight),
                 shape = MaterialTheme.shapes.small,
+                colors = uthTonalButtonColors(),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Check,

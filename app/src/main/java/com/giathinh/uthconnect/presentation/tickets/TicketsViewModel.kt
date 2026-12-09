@@ -63,6 +63,10 @@ class TicketsViewModel @Inject constructor(
 
             is TicketsAction.OpenTicket -> openTicket(action.ticketId)
 
+            is TicketsAction.OpenEventDetail -> if (action.eventId.isNotBlank()) {
+                viewModelScope.launch { _events.send(TicketsEvent.OpenEventDetail(action.eventId)) }
+            }
+
             TicketsAction.CloseTicket -> {
                 qrJob?.cancel()
                 _uiState.update {
@@ -132,4 +136,5 @@ class TicketsViewModel @Inject constructor(
 sealed interface TicketsEvent {
     data object OpenScanner : TicketsEvent
     data class OpenQr(val ticketId: String) : TicketsEvent
+    data class OpenEventDetail(val eventId: String) : TicketsEvent
 }

@@ -78,6 +78,7 @@ import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
+import com.giathinh.uthconnect.core.designsystem.component.uthTonalButtonColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -502,6 +503,7 @@ private fun DetailActionSection(
                 onClick = onToggleResolve,
                 enabled = !isDeleting,
                 shape = MaterialTheme.shapes.small,
+                colors = uthTonalButtonColors(),
                 contentPadding = actionPadding,
                 modifier = Modifier
                     .fillMaxWidth()

@@ -147,8 +147,8 @@ fun HousingScreen(
             ExtendedFloatingActionButton(
                 onClick = onCreatePost,
                 shape = UthDimens.Radius.PillShape,
-                containerColor = MaterialTheme.colorScheme.secondary,
-                contentColor = MaterialTheme.colorScheme.onSecondary,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text(stringResource(R.string.housing_action_create), fontWeight = FontWeight.Bold) },
             )

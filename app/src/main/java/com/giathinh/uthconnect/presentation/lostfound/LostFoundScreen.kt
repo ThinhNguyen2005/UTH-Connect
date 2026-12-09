@@ -94,6 +94,7 @@ import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
+import com.giathinh.uthconnect.core.designsystem.component.uthTonalButtonColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -784,6 +785,7 @@ private fun ItemCardActions(
                     onClick = onToggleResolve,
                     enabled = !isDeleting,
                     shape = MaterialTheme.shapes.small,
+                    colors = uthTonalButtonColors(),
                     contentPadding = actionPadding,
                     modifier = Modifier
                         .fillMaxWidth()

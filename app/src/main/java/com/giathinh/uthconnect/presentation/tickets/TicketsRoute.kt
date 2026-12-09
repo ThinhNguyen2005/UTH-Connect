@@ -16,6 +16,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.presentation.common.messageText
+import com.giathinh.uthconnect.presentation.eventdetail.EventDetailDestination
 import com.giathinh.uthconnect.presentation.scanner.ScannerDestination
 
 /** Nối state holder với màn danh sách và điều hướng đến vé đã chọn. */
@@ -30,6 +31,7 @@ fun TicketsRoute(
             when (event) {
                 TicketsEvent.OpenScanner -> navController.navigate(ScannerDestination)
                 is TicketsEvent.OpenQr -> navController.navigate(TicketQrDestination(event.ticketId))
+                is TicketsEvent.OpenEventDetail -> navController.navigate(EventDetailDestination(event.eventId))
             }
         }
     }
@@ -57,6 +59,7 @@ fun TicketQrRoute(
         secondsRemaining = state.secondsRemaining,
         qrToken = state.qrToken,
         qrError = state.qrErrorCode?.messageText(state.qrError) ?: state.qrError,
+        onOpenEventDetail = { eventId -> navController.navigate(EventDetailDestination(eventId)) },
         onCopy = { code ->
             context.getSystemService(ClipboardManager::class.java)
                 ?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.tickets_detail_copy), code))

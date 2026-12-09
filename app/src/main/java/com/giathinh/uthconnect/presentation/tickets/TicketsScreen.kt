@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +27,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
@@ -33,11 +35,11 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -67,6 +69,7 @@ import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandMark
+import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
@@ -121,7 +124,13 @@ fun TicketsScreen(
             }
 
             if (uiState.isOrganizer) {
-                item { Button(onClick = { onAction(TicketsAction.OpenScanner) }) { Text(stringResource(R.string.scanner_open)) } }
+                item {
+                    UthPrimaryButton(
+                        text = stringResource(R.string.scanner_open),
+                        onClick = { onAction(TicketsAction.OpenScanner) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
 
             if (hasTickets) {
@@ -177,6 +186,7 @@ fun TicketsScreen(
                     TicketCard(
                         ticket = ticket,
                         onOpenTicket = { onAction(TicketsAction.OpenTicket(ticket.id)) },
+                        onOpenEvent = { onAction(TicketsAction.OpenEventDetail(ticket.eventId)) },
                     )
                 }
             }
@@ -381,6 +391,7 @@ private fun TicketsLoading(modifier: Modifier = Modifier) {
 private fun TicketCard(
     ticket: Ticket,
     onOpenTicket: () -> Unit,
+    onOpenEvent: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     UthCard(modifier = modifier.fillMaxWidth(), contentPadding = false) {
@@ -394,6 +405,11 @@ private fun TicketCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
+                    .clickable(
+                        enabled = ticket.eventId.isNotBlank(),
+                        role = Role.Button,
+                        onClick = onOpenEvent,
+                    )
                     .padding(UthDimens.Spacing.Md),
                 verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
             ) {
@@ -681,13 +697,17 @@ fun TicketQrScreen(
     modifier: Modifier = Modifier,
     qrToken: String? = null,
     qrError: String? = null,
+    onOpenEventDetail: ((String) -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        TicketDetailTopBar(onBack = onBack)
+        UthBrandTopBar(
+            title = stringResource(R.string.tickets_qr_title),
+            onNavigateBack = onBack,
+        )
 
         if (ticket == null) {
             TicketMissing(onBack = onBack)
@@ -708,43 +728,29 @@ fun TicketQrScreen(
                 qrToken = qrToken,
                 qrError = qrError,
             )
+            if (onOpenEventDetail != null && ticket.eventId.isNotBlank()) {
+                Spacer(Modifier.height(UthDimens.Spacing.Md))
+                OutlinedButton(
+                    onClick = { onOpenEventDetail(ticket.eventId) },
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = UthDimens.Size.ButtonHeight),
+                ) {
+                    Text(
+                        text = stringResource(R.string.event_details),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Spacer(Modifier.width(UthDimens.Spacing.Xs))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        modifier = Modifier.size(UthDimens.Size.IconInline),
+                    )
+                }
+            }
             Spacer(Modifier.height(UthDimens.Spacing.Xl))
         }
-    }
-}
-
-/** Top bar tối giản: chỉ nút quay lại và tiêu đề — màn chi tiết không có hành động phụ nào. */
-@Composable
-private fun TicketDetailTopBar(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(colors.background),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(UthDimens.Size.TopBar)
-                .padding(horizontal = UthDimens.Spacing.Sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.common_back),
-                )
-            }
-            Spacer(Modifier.width(UthDimens.Spacing.Xs))
-            Text(
-                text = stringResource(R.string.tickets_qr_title),
-                style = MaterialTheme.typography.titleLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        HorizontalDivider(color = colors.outlineVariant)
     }
 }
 

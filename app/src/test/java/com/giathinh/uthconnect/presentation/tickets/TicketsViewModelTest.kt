@@ -66,6 +66,13 @@ class TicketsViewModelTest {
     }
 
     @Test
+    fun `nhấn thân vé - phát sự kiện điều hướng sang chi tiết sự kiện`() = runBlocking {
+        val viewModel = viewModel(FakeTicketRepository(Result.success(tickets)))
+        viewModel.onAction(TicketsAction.OpenEventDetail("e1"))
+        assertEquals(TicketsEvent.OpenEventDetail("e1"), viewModel.events.first())
+    }
+
+    @Test
     fun `UiState khởi tạo loading thay vì rỗng`() {
         val state = TicketsUiState()
         assertTrue(state.isLoading)

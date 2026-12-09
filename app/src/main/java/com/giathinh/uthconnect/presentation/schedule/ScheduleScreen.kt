@@ -141,6 +141,10 @@ fun ScheduleScreen(
                 qrError = if (uiState.ticketQrFailed) stringResource(R.string.tickets_qr_issue_failed) else null,
                 onBack = { onAction(ScheduleAction.CloseTicket) },
                 onCopy = {},
+                onOpenEventDetail = { eventId ->
+                    onAction(ScheduleAction.CloseTicket)
+                    onOpenEventDetail(eventId)
+                },
             )
         }
     }
@@ -721,11 +725,17 @@ private fun ScheduleCardActions(
     FlowRow(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
         EventDetailsButton(onClick = onOpenDetails)
         if (event.canOpenTicketAt(now)) {
-            Button(onClick = { onAction(ScheduleAction.OpenTicket(event.id)) }) {
+            Button(
+                onClick = { onAction(ScheduleAction.OpenTicket(event.id)) },
+                shape = MaterialTheme.shapes.small,
+            ) {
                 Text(stringResource(R.string.schedule_open_ticket))
             }
         } else if (registrationStatusAvailable && event.canRegisterAt(now)) {
-            Button(onClick = { onAction(ScheduleAction.RegisterEvent(event.id)) }) {
+            Button(
+                onClick = { onAction(ScheduleAction.RegisterEvent(event.id)) },
+                shape = MaterialTheme.shapes.small,
+            ) {
                 Text(stringResource(R.string.event_register))
             }
         }

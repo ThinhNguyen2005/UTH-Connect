@@ -189,6 +189,16 @@ fun UthPrimaryButton(
 }
 
 /**
+ * Màu chuẩn cho `FilledTonalButton` theo tông Teal (`primaryContainer` / `onPrimaryContainer`)
+ * thay vì mặc định Material 3 (`secondaryContainer` vốn là màu vàng nhấn).
+ */
+@Composable
+fun uthTonalButtonColors() = ButtonDefaults.filledTonalButtonColors(
+    containerColor = MaterialTheme.colorScheme.primaryContainer,
+    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+)
+
+/**
  * Trạng thái rỗng / lỗi tải. Luôn kèm đúng một CTA khi người dùng còn lối thoát
  * (không dùng toast cho lỗi chặn luồng).
  */

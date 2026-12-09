@@ -76,6 +76,7 @@ import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
+import com.giathinh.uthconnect.core.designsystem.component.uthTonalButtonColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.domain.model.BookDealType
@@ -388,7 +389,8 @@ private fun BooksSearchAndQuickFilters(
             )
             FilledTonalButton(
                 onClick = onOpenFilterSheet,
-                shape = MaterialTheme.shapes.medium,
+                shape = MaterialTheme.shapes.small,
+                colors = uthTonalButtonColors(),
                 contentPadding = PaddingValues(horizontal = UthDimens.Spacing.Md),
                 modifier = Modifier.heightIn(min = UthDimens.Size.ButtonHeight),
             ) {

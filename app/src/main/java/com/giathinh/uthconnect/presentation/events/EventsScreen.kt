@@ -343,7 +343,10 @@ private fun EventsEmptyState(
             )
             Spacer(Modifier.height(UthDimens.Spacing.Xl))
             if (selectedCampus != null) {
-                OutlinedButton(onClick = onClearCampusFilter) {
+                OutlinedButton(
+                    onClick = onClearCampusFilter,
+                    shape = MaterialTheme.shapes.small,
+                ) {
                     Text(stringResource(R.string.events_empty_show_all_campuses))
                 }
             } else {
@@ -414,37 +417,55 @@ private fun EventCard(
                     verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
-                        OutlinedButton(onClick = onEdit, enabled = !busy) { Text("Sửa") }
+                        OutlinedButton(
+                            onClick = onEdit,
+                            enabled = !busy,
+                            shape = MaterialTheme.shapes.small,
+                        ) { Text("Sửa") }
                         when (event.status) {
                             EventStatus.DRAFT -> Button(
                                 onClick = { onSetStatus(EventStatus.PUBLISHED) },
                                 enabled = !busy,
+                                shape = MaterialTheme.shapes.small,
                             ) { Text("Xuất bản") }
 
                             EventStatus.PUBLISHED -> Button(
                                 onClick = { onSetStatus(EventStatus.HAPPENING) },
                                 enabled = !busy,
+                                shape = MaterialTheme.shapes.small,
                             ) { Text("Bắt đầu") }
 
                             EventStatus.HAPPENING -> Button(
                                 onClick = { onSetStatus(EventStatus.COMPLETED) },
                                 enabled = !busy,
+                                shape = MaterialTheme.shapes.small,
                             ) { Text("Kết thúc") }
 
                             else -> Unit
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
-                        Button(onClick = onShowEventQr) { Text(stringResource(R.string.event_qr_open)) }
-                        OutlinedButton(onClick = onOpenAttendance) { Text(stringResource(R.string.attendance_open)) }
+                        Button(
+                            onClick = onShowEventQr,
+                            shape = MaterialTheme.shapes.small,
+                        ) { Text(stringResource(R.string.event_qr_open)) }
+                        OutlinedButton(
+                            onClick = onOpenAttendance,
+                            shape = MaterialTheme.shapes.small,
+                        ) { Text(stringResource(R.string.attendance_open)) }
                     }
-                    OutlinedButton(onClick = { onSetStatus(EventStatus.CANCELLED) }, enabled = !busy) {
+                    OutlinedButton(
+                        onClick = { onSetStatus(EventStatus.CANCELLED) },
+                        enabled = !busy,
+                        shape = MaterialTheme.shapes.small,
+                    ) {
                         Text("Hủy sự kiện")
                     }
                 }
 
                 canManage && event.status == EventStatus.COMPLETED -> OutlinedButton(
                     onClick = onOpenAttendance,
+                    shape = MaterialTheme.shapes.small,
                 ) {
                     Text(stringResource(R.string.attendance_open))
                 }
@@ -563,6 +584,7 @@ private fun EventEditorBottomSheet(
             OutlinedButton(
                 onClick = onDismiss,
                 enabled = !busy,
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = UthDimens.Size.ButtonHeight),
@@ -570,6 +592,7 @@ private fun EventEditorBottomSheet(
                 Text("Đóng")
             }
             Button(
+                shape = MaterialTheme.shapes.small,
                 onClick = {
                     val count = capacity.trim().toIntOrNull()
                     val start = parseEditableDateTime(startsAt.trim())
@@ -675,7 +698,11 @@ private fun EventEditorBottomSheet(
                 modifier = Modifier.fillMaxWidth().height(UthDimens.Size.EventCover),
             )
         }
-        OutlinedButton(onClick = onPickBanner, enabled = !busy) {
+        OutlinedButton(
+            onClick = onPickBanner,
+            enabled = !busy,
+            shape = MaterialTheme.shapes.small,
+        ) {
             Text(
                 stringResource(
                     if (bannerModel == null) {

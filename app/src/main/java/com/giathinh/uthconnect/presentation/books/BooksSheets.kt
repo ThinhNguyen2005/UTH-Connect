@@ -64,6 +64,7 @@ import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
+import com.giathinh.uthconnect.core.designsystem.component.uthTonalButtonColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.BookCondition
 import com.giathinh.uthconnect.domain.model.BookDealType
@@ -89,6 +90,7 @@ internal fun BooksFilterBottomSheet(
         footer = {
             OutlinedButton(
                 onClick = { onAction(BooksAction.ResetFilters) },
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = UthDimens.Size.ButtonHeight),
@@ -97,6 +99,7 @@ internal fun BooksFilterBottomSheet(
             }
             Button(
                 onClick = onDismiss,
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = UthDimens.Size.ButtonHeight),
@@ -330,6 +333,7 @@ internal fun BookDetailBottomSheet(
             ) {
                 OutlinedButton(
                     onClick = onDismiss,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = UthDimens.Size.ButtonHeight),
@@ -339,6 +343,7 @@ internal fun BookDetailBottomSheet(
                 Button(
                     onClick = onContact,
                     enabled = isAvailable && listing.contact.isNotBlank(),
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = UthDimens.Size.ButtonHeight),
@@ -483,6 +488,7 @@ private fun ListingFormBottomSheet(
             OutlinedButton(
                 enabled = !saving,
                 onClick = onDismiss,
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = UthDimens.Size.ButtonHeight),
@@ -491,6 +497,7 @@ private fun ListingFormBottomSheet(
             }
             Button(
                 enabled = !saving,
+                shape = MaterialTheme.shapes.small,
                 onClick = {
                     attemptedSubmit = true
                     if (valid) {
@@ -633,6 +640,8 @@ private fun ListingFormBottomSheet(
         Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
             FilledTonalButton(
                 enabled = !saving,
+                shape = MaterialTheme.shapes.small,
+                colors = uthTonalButtonColors(),
                 onClick = {
                     photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
@@ -643,6 +652,7 @@ private fun ListingFormBottomSheet(
             if (displayedPhoto != null) {
                 OutlinedButton(
                     enabled = !saving,
+                    shape = MaterialTheme.shapes.small,
                     onClick = {
                         photoUri = null
                         removeExistingPhoto = true
