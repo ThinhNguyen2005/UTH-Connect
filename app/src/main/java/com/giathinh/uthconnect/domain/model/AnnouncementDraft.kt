@@ -19,6 +19,7 @@ data class AnnouncementDraft(
     val category: NotificationCategory,
     val audience: AnnouncementAudience,
     val coverImage: AnnouncementCoverImage? = null,
+    val summary: String? = null,
 )
 
 class AnnouncementCoverImage(val bytes: ByteArray) {

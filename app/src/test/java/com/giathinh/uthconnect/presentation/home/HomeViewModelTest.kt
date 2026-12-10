@@ -438,6 +438,8 @@ class HomeViewModelTest {
 
         // Tab Trang chủ không mở chi tiết — hành vi của màn Chi tiết có test riêng.
         override suspend fun detail(id: String): Result<AnnouncementDetail?> = Result.success(null)
+
+        override suspend fun setPinned(id: String, pinned: Boolean): Result<Unit> = error("Not used")
     }
 
     private class FakeEventRepository(

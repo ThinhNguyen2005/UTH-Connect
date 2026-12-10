@@ -10,4 +10,5 @@ sealed interface AnnouncementAction {
 
     /** Bấm "Thử lại" sau khi đọc nội dung thất bại. */
     data object Retry : AnnouncementAction
+    data object TogglePin : AnnouncementAction
 }

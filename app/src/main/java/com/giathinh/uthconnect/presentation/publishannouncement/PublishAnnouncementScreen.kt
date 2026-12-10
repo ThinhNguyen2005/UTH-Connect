@@ -159,6 +159,18 @@ private fun AnnouncementContentFields(
             singleLine = true,
             label = { Text(stringResource(R.string.publish_announcement_title)) },
         )
+        if (state.scope == PublishAnnouncementScope.GENERAL) {
+            OutlinedTextField(
+                value = state.summary,
+                onValueChange = { onAction(PublishAnnouncementAction.EditSummary(it)) },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = enabled,
+                shape = UthDimens.Radius.MdShape,
+                minLines = 2,
+                label = { Text(stringResource(R.string.publish_announcement_summary)) },
+                supportingText = { Text(stringResource(R.string.publish_announcement_summary_hint)) },
+            )
+        }
         OutlinedTextField(
             value = state.content,
             onValueChange = { onAction(PublishAnnouncementAction.EditContent(it)) },

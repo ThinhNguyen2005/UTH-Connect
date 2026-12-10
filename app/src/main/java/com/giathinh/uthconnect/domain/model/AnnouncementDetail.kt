@@ -34,6 +34,8 @@ data class AnnouncementDetail(
     val attachments: List<AnnouncementAttachment> = emptyList(),
     val imageUrl: String? = null,
     val attachmentUrl: String? = null,
+    val isPinned: Boolean = false,
+    val isCampusWide: Boolean = false,
 ) {
 
     /**

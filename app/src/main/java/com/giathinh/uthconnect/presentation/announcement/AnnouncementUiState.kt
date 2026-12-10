@@ -18,6 +18,10 @@ data class AnnouncementUiState(
     val isLoading: Boolean = true,
     val detail: AnnouncementDetail? = null,
     val failure: AnnouncementFailure? = null,
+    val canPin: Boolean = false,
+    val isUpdatingPin: Boolean = false,
+    val pinFailed: Boolean = false,
+    val pinChange: Boolean? = null,
 ) {
 
     /**

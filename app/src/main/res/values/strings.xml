@@ -255,6 +255,8 @@
     <string name="publish_announcement_access_denied">Bạn chưa có quyền đăng thông báo</string>
     <string name="publish_announcement_access_roles">Tiện ích này chỉ dành cho Giảng viên và Quản trị viên.</string>
     <string name="publish_announcement_title">Tiêu đề</string>
+    <string name="publish_announcement_summary">Tóm tắt (không bắt buộc)</string>
+    <string name="publish_announcement_summary_hint">Hiển thị trước nội dung bài. Nếu để trống, ứng dụng lấy đoạn đầu nội dung.</string>
     <string name="publish_announcement_content">Nội dung</string>
     <string name="publish_announcement_cover">Ảnh bìa (tùy chọn)</string>
     <string name="publish_announcement_cover_preview">Xem trước ảnh bìa</string>
@@ -295,6 +297,10 @@
     <string name="announcement_detail_title">Chi tiết</string>
     <string name="announcement_back">Quay lại</string>
     <string name="announcement_share">Chia sẻ thông báo</string>
+    <string name="announcement_pin">Ghim tin</string>
+    <string name="announcement_unpin">Bỏ ghim tin</string>
+    <string name="announcement_pinned">Đã ghim</string>
+    <string name="announcement_pin_error">Chưa cập nhật được trạng thái ghim. Vui lòng thử lại.</string>
     <string name="announcement_share_chooser">Chia sẻ thông báo qua</string>
     <string name="announcement_share_body">%1$s\n\n%2$s</string>
     <string name="announcement_updated_at">Cập nhật %1$s</string>

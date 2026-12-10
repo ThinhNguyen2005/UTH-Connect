@@ -6,10 +6,16 @@ import com.giathinh.uthconnect.domain.model.AnnouncementCursor
 import com.giathinh.uthconnect.domain.model.AnnouncementDetail
 import com.giathinh.uthconnect.domain.model.AnnouncementPage
 import com.giathinh.uthconnect.domain.model.HomeFeed
+import com.giathinh.uthconnect.domain.model.StudentProfile
+import com.giathinh.uthconnect.domain.model.UserRole
 import com.giathinh.uthconnect.domain.repository.AnnouncementRepository
+import com.giathinh.uthconnect.domain.repository.SessionRepository
+import com.giathinh.uthconnect.domain.repository.StudentSession
 import com.giathinh.uthconnect.domain.usecase.GetAnnouncementDetailUseCase
+import com.giathinh.uthconnect.domain.usecase.SetAnnouncementPinnedUseCase
 import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -108,8 +114,66 @@ class AnnouncementViewModelTest {
         assertTrue("bài có nội dung luôn đọc được ít nhất 1 phút", detail.readMinutes >= 1)
     }
 
-    private fun viewModel(repository: AnnouncementRepository) = AnnouncementViewModel(
+    @Test
+    fun publishersCanPinAndUnpinCampusAnnouncements() {
+        for (role in listOf(UserRole.ADMIN, UserRole.LECTURER)) {
+            val repository = FakeRepository(Result.success(detail.copy(isCampusWide = true)))
+            val viewModel = viewModel(repository, role)
+            assertTrue(viewModel.uiState.value.canPin)
+
+            viewModel.onAction(AnnouncementAction.TogglePin)
+            assertEquals(true, viewModel.uiState.value.detail?.isPinned)
+            assertEquals(true, viewModel.uiState.value.pinChange)
+
+            viewModel.onAction(AnnouncementAction.TogglePin)
+            assertEquals(false, viewModel.uiState.value.detail?.isPinned)
+            assertEquals(listOf(true, false), repository.pinUpdates)
+        }
+    }
+
+    @Test
+    fun rolesWithoutPublishingPermissionCannotPinCampusAnnouncements() {
+        for (role in listOf(UserRole.STUDENT, UserRole.ORGANIZER)) {
+            val repository = FakeRepository(Result.success(detail.copy(isCampusWide = true)))
+            val viewModel = viewModel(repository, role)
+
+            viewModel.onAction(AnnouncementAction.TogglePin)
+
+            assertFalse(viewModel.uiState.value.canPin)
+            assertTrue(repository.pinUpdates.isEmpty())
+        }
+    }
+
+    @Test
+    fun publishersCannotPinPersonalAnnouncements() {
+        val repository = FakeRepository(Result.success(detail))
+        val viewModel = viewModel(repository, UserRole.ADMIN)
+
+        viewModel.onAction(AnnouncementAction.TogglePin)
+
+        assertTrue(repository.pinUpdates.isEmpty())
+    }
+
+    @Test
+    fun failedPinKeepsThePreviouslyLoadedState() {
+        val repository = FakeRepository(Result.success(detail.copy(isCampusWide = true, isPinned = true)))
+        repository.pinResult = Result.failure(IllegalStateException("Update failed"))
+        val viewModel = viewModel(repository, UserRole.LECTURER)
+
+        viewModel.onAction(AnnouncementAction.TogglePin)
+
+        assertEquals(true, viewModel.uiState.value.detail?.isPinned)
+        assertTrue(viewModel.uiState.value.pinFailed)
+        assertFalse(viewModel.uiState.value.isUpdatingPin)
+        assertNull(viewModel.uiState.value.pinChange)
+    }
+
+    private fun viewModel(
+        repository: AnnouncementRepository,
+        role: UserRole = UserRole.STUDENT,
+    ) = AnnouncementViewModel(
         getAnnouncementDetail = GetAnnouncementDetailUseCase(repository),
+        setPinned = SetAnnouncementPinnedUseCase(repository, FakeSession(role)),
         savedStateHandle = SavedStateHandle(mapOf("announcementId" to announcementId)),
     )
 
@@ -124,5 +188,29 @@ class AnnouncementViewModelTest {
         override suspend fun homeFeed(): Result<HomeFeed> = Result.failure(UnsupportedOperationException("màn hình Chi tiết không dùng bảng tin"))
 
         override suspend fun detail(id: String): Result<AnnouncementDetail?> = result
+
+        val pinUpdates = mutableListOf<Boolean>()
+        var pinResult = Result.success(Unit)
+
+        override suspend fun setPinned(id: String, pinned: Boolean): Result<Unit> {
+            pinUpdates += pinned
+            return pinResult
+        }
+    }
+
+    private class FakeSession(role: UserRole) : SessionRepository {
+        override val session = MutableStateFlow(
+            StudentSession(
+                isRestoring = false,
+                profile = StudentProfile("123", "test@ut.edu.vn", "Test", "", "", "", role = role),
+            ),
+        )
+
+        override suspend fun restore() = Unit
+        override suspend fun start(profile: StudentProfile, remember: Boolean) = Unit
+        override suspend fun updateProfile(profile: StudentProfile) = Unit
+        override suspend fun enableBiometric(studentId: String) = Unit
+        override suspend fun disableBiometric() = Unit
+        override suspend fun signOut() = Unit
     }
 }
