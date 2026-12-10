@@ -10,11 +10,12 @@ import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.usecase.GetHomeFeedUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -43,7 +44,7 @@ class HomeViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
-    private var feedJob: Job? = null
+    private val feedRefreshes = Channel<Unit>(Channel.CONFLATED)
 
     init {
         load()
@@ -81,6 +82,12 @@ class HomeViewModel @Inject constructor(
 
     private fun load() {
         observeSession()
+        viewModelScope.launch {
+            feedRefreshes.receiveAsFlow().collect { loadFeed() }
+        }
+        viewModelScope.launch {
+            getHomeFeed.campusAnnouncementChanges.collect { refreshFeed() }
+        }
         refreshFeed()
         loadEvents()
         loadCommunity()
@@ -105,30 +112,26 @@ class HomeViewModel @Inject constructor(
     }
 
     fun refreshFeed() {
-        if (feedJob?.isActive == true) return
+        feedRefreshes.trySend(Unit)
+    }
+
+    private suspend fun loadFeed() {
         _uiState.update { it.copy(isLoading = true, failure = null) }
-        feedJob = viewModelScope.launch {
-            getHomeFeed().fold(
-                onSuccess = { feed ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            banners = feed.banners,
-                            announcements = feed.latest,
-                            failure = null,
-                        )
-                    }
-                },
-                onFailure = {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            failure = HomeFailure.LoadFailed,
-                        )
-                    }
-                },
-            )
-        }
+        getHomeFeed().fold(
+            onSuccess = { feed ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        banners = feed.banners,
+                        announcements = feed.latest,
+                        failure = null,
+                    )
+                }
+            },
+            onFailure = {
+                _uiState.update { it.copy(isLoading = false, failure = HomeFailure.LoadFailed) }
+            },
+        )
     }
 
     private fun loadEvents() {

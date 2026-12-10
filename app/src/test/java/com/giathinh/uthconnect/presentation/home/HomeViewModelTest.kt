@@ -33,8 +33,10 @@ import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.StudentSession
 import com.giathinh.uthconnect.domain.usecase.GetHomeFeedUseCase
 import com.giathinh.uthconnect.testing.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -204,6 +206,30 @@ class HomeViewModelTest {
 
         assertEquals(listOf("e2", "e1"), viewModel.uiState.value.visibleEvents.map { it.id })
         assertTrue(viewModel.uiState.value.visibleBanners.isEmpty())
+    }
+
+    @Test
+    fun `campus announcement arriving during a load refreshes the selected category`() {
+        val oldNotice = announcement(id = "old", category = AnnouncementCategory.YOUTH_UNION, unread = false)
+        val newNotice = announcement(id = "new", category = AnnouncementCategory.YOUTH_UNION, unread = true)
+        val initialFeed = feed.copy(latest = listOf(oldNotice))
+        val firstResponse = CompletableDeferred<Unit>()
+        val repository = FakeRepository(initialFeed).apply { nextResponse = firstResponse }
+        val viewModel = HomeViewModel(
+            getHomeFeed = GetHomeFeedUseCase(repository),
+            eventRepository = FakeEventRepository(),
+        )
+        viewModel.onAction(HomeAction.SelectCategory(AnnouncementCategory.YOUTH_UNION))
+
+        repository.feed = initialFeed.copy(latest = listOf(newNotice, announcements.first(), oldNotice))
+        repository.campusAnnouncementChanges.tryEmit(Unit)
+        assertTrue(viewModel.uiState.value.isLoading)
+        firstResponse.complete(Unit)
+
+        val state = viewModel.uiState.value
+        assertEquals(AnnouncementCategory.YOUTH_UNION, state.selectedCategory)
+        assertEquals(listOf("new", "old"), state.visibleAnnouncements.map { it.id })
+        assertFalse(state.isLoading)
     }
 
     @Test
@@ -429,12 +455,21 @@ class HomeViewModelTest {
         var feed: HomeFeed,
         var failed: Boolean = false,
     ) : AnnouncementRepository {
+        override val campusAnnouncementChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        var nextResponse: CompletableDeferred<Unit>? = null
+
         override suspend fun campusAnnouncements(
             query: String,
             after: AnnouncementCursor?,
         ): Result<AnnouncementPage> = error("Archive is outside the scope of this test")
 
-        override suspend fun homeFeed(): Result<HomeFeed> = if (failed) Result.failure(IllegalStateException("mất mạng")) else Result.success(feed)
+        override suspend fun homeFeed(): Result<HomeFeed> {
+            val snapshot = feed
+            val response = nextResponse
+            nextResponse = null
+            response?.await()
+            return if (failed) Result.failure(IllegalStateException("mất mạng")) else Result.success(snapshot)
+        }
 
         // Tab Trang chủ không mở chi tiết — hành vi của màn Chi tiết có test riêng.
         override suspend fun detail(id: String): Result<AnnouncementDetail?> = Result.success(null)
