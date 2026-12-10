@@ -62,7 +62,8 @@ class SupabaseMappersTest {
                   "title":"Ngày hội UTH",
                   "organizer_id":"22222222-2222-4222-8222-222222222222",
                   "start_at":"2026-11-03T12:30:00+07:00",
-                  "end_at":"2026-11-03T15:30:00+07:00",
+                  "end_at":"2026-11-03T08:30:00+00:00",
+                  "registration_deadline":"2026-11-03T05:00:00.123456+00:00",
                   "max_participants":100,
                   "current_registered":19,
                   "status":"${status.name}"
@@ -72,10 +73,40 @@ class SupabaseMappersTest {
             assertEquals(status, event.status)
             assertEquals(Instant.parse("2026-11-03T05:30:00Z").toEpochMilli(), event.startAt)
             assertEquals(Instant.parse("2026-11-03T08:30:00Z").toEpochMilli(), event.endAt)
+            assertEquals(Instant.parse("2026-11-03T05:00:00.123456Z").toEpochMilli(), event.registrationDeadline)
             assertEquals(100, event.capacity)
             assertEquals(19, event.registeredCount)
             assertEquals("33333333-3333-4333-8333-333333333333", event.id)
         }
+    }
+
+    @Test
+    fun noticeAndInboxTimestampsPreserveTheInstantAcrossOffsets() {
+        val notice = objectFromJson(
+            """
+            {
+              "id":"44444444-4444-4444-8444-444444444444",
+              "published_at":"2026-12-03T04:00:00.922239+00:00",
+              "created_at":"2026-12-03T10:30:00+07:00",
+              "recipient_id":"11111111-1111-4111-8111-111111111111",
+              "is_read":true
+            }
+            """,
+        ).toUniversityNotification()
+        val inbox = objectFromJson(
+            """
+            {
+              "id":"55555555-5555-4555-8555-555555555555",
+              "published_at":"2026-12-03T04:00:00.922239Z",
+              "read_at":"2026-12-03T11:30:00.123+07:00"
+            }
+            """,
+        ).toInboxNotification()
+
+        assertEquals(Instant.parse("2026-12-03T04:00:00.922239Z").toEpochMilli(), notice.publishedAt)
+        assertEquals(notice.publishedAt, inbox.publishedAt)
+        assertEquals(Instant.parse("2026-12-03T03:30:00Z").toEpochMilli(), notice.readAt)
+        assertEquals(Instant.parse("2026-12-03T04:30:00.123Z").toEpochMilli(), inbox.readAt)
     }
 
     /** Cột `campus` do quản trị nhập tay lộn xộn; mọi biến thể phải quy về nhãn chuẩn để bộ lọc khớp. */
@@ -206,6 +237,7 @@ class SupabaseMappersTest {
         assertEquals("23510001", ticket?.studentId)
         assertEquals("Hội thảo AI 2026", ticket?.eventTitle)
         assertEquals("Hội trường A", ticket?.eventLocation)
+        assertEquals("03/11/2026 · 12:30", ticket?.eventStartsAt)
         assertEquals("Đoàn Thanh niên", ticket?.organizerName)
         assertEquals(TicketStatus.VALID, ticket?.status)
         assertEquals("", ticket?.fallbackCode)

@@ -9,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 
 class ReelVideoDtoTest {
     private val json = Json { ignoreUnknownKeys = true }
@@ -36,6 +37,17 @@ class ReelVideoDtoTest {
         val dto = json.decodeFromString<ReelVideoDto>(row)
         assertFalse(dto.toDomain(null).isLiked)
         assertFalse(dto.toDomain("someone-else").isLiked)
+    }
+
+    @Test fun `created at preserves the instant for Supabase timestamps with offsets`() {
+        val dto = json.decodeFromString<ReelVideoDto>(row)
+        val expected = Instant.parse("2026-11-28T01:30:45.123456Z")
+
+        val utc = dto.copy(createdAt = "2026-11-28T01:30:45.123456+00:00").toDomain(null)
+        val local = dto.copy(createdAt = "2026-11-28T08:30:45.123456+07:00").toDomain(null)
+
+        assertEquals(expected, utc.createdAt)
+        assertEquals(expected, local.createdAt)
     }
 
     @Test fun `invalid video id cannot generate a URL`() {

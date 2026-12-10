@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.data.repository
 
+import com.giathinh.uthconnect.core.util.parseSupabaseTimestamp
 import com.giathinh.uthconnect.domain.model.Event
 import com.giathinh.uthconnect.domain.model.EventCategory
 import com.giathinh.uthconnect.domain.model.EventStatus
@@ -21,7 +22,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
-import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -75,14 +75,14 @@ internal fun JsonObject.toDomainEvent(): Event {
         orgName = string("organizer_name").orEmpty(),
         location = string("location").orEmpty(),
         campus = campusLabel,
-        startAt = Instant.parse(requireNotNull(string("start_at"))).toEpochMilli(),
-        endAt = Instant.parse(requireNotNull(string("end_at"))).toEpochMilli(),
+        startAt = parseSupabaseTimestamp(requireNotNull(string("start_at"))).toEpochMilli(),
+        endAt = parseSupabaseTimestamp(requireNotNull(string("end_at"))).toEpochMilli(),
         capacity = int("max_participants"),
         registeredCount = int("current_registered"),
         status = EventStatus.fromString(string("status")),
         coverUrl = string("banner_url"),
         points = int("points"),
-        registrationDeadline = string("registration_deadline")?.let { Instant.parse(it).toEpochMilli() },
+        registrationDeadline = string("registration_deadline")?.let { parseSupabaseTimestamp(it).toEpochMilli() },
         category = EventCategory.fromString(string("category")),
     )
 }
@@ -138,7 +138,7 @@ internal fun JsonObject.toDomainTicket(
         eventTitle = event.string("title").orEmpty(),
         eventLocation = event.string("location").orEmpty(),
         eventStartsAt = event.string("start_at")?.let {
-            runCatching { TICKET_DATE_FORMATTER.format(Instant.parse(it)) }.getOrNull()
+            runCatching { TICKET_DATE_FORMATTER.format(parseSupabaseTimestamp(it)) }.getOrNull()
         }.orEmpty(),
         status = when {
             statusStr == "CANCELLED" || eventStatus == "CANCELLED" -> TicketStatus.CANCELLED

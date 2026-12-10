@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.data.repository
 
+import com.giathinh.uthconnect.core.util.parseSupabaseTimestamp
 import com.giathinh.uthconnect.domain.model.Announcement
 import com.giathinh.uthconnect.domain.model.AnnouncementAttachment
 import com.giathinh.uthconnect.domain.model.AnnouncementBlock
@@ -183,7 +184,7 @@ internal fun JsonObject.toUniversityNotification(
         },
     ),
     author = string("author") ?: "UTH Connect",
-    publishedAt = Instant.parse(
+    publishedAt = parseSupabaseTimestamp(
         requireNotNull(string("published_at") ?: string("created_at")),
     ).toEpochMilli(),
     isPinned = bool("is_pinned"),
@@ -204,7 +205,7 @@ internal fun JsonObject.toUniversityNotification(
     },
     targetId = string("target_id"),
     readAt = if (bool("is_read") && (string("user_id") != null || string("recipient_id") != null)) {
-        string("created_at")?.let { Instant.parse(it).toEpochMilli() }
+        string("created_at")?.let { parseSupabaseTimestamp(it).toEpochMilli() }
     } else {
         null
     },
@@ -222,10 +223,10 @@ internal fun JsonObject.toInboxNotification(): PostNotification = PostNotificati
     content = string("content").orEmpty(),
     category = NotificationCategory.fromString(string("category")),
     author = string("author").orEmpty(),
-    publishedAt = Instant.parse(requireNotNull(string("published_at"))).toEpochMilli(),
+    publishedAt = parseSupabaseTimestamp(requireNotNull(string("published_at"))).toEpochMilli(),
     targetType = string("target_type"),
     targetId = string("target_id"),
-    readAt = string("read_at")?.let { Instant.parse(it).toEpochMilli() },
+    readAt = string("read_at")?.let { parseSupabaseTimestamp(it).toEpochMilli() },
     sourceTable = "notification_inbox",
     recipientId = string("recipient_id"),
     // Joined source rows replace this default when their audience is known.
@@ -462,7 +463,7 @@ class SupabaseNotificationRepository @Inject constructor(
             val row = element.jsonObject
             val id = row.string("notification_id") ?: return@mapNotNull null
             val readAt = row.string("read_at") ?: return@mapNotNull null
-            id to Instant.parse(readAt).toEpochMilli()
+            id to parseSupabaseTimestamp(readAt).toEpochMilli()
         }.toMap()
     }
 
@@ -799,7 +800,7 @@ class SupabaseAnnouncementRepository @Inject constructor(
         val next = if (rows.size > CAMPUS_ANNOUNCEMENT_PAGE_SIZE) {
             val last = page.last().jsonObject
             AnnouncementCursor(
-                publishedAt = Instant.parse(requireNotNull(last.string("published_at"))),
+                publishedAt = parseSupabaseTimestamp(requireNotNull(last.string("published_at"))),
                 id = requireNotNull(last.string("id")),
             )
         } else {

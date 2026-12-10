@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import com.giathinh.uthconnect.BuildConfig
+import com.giathinh.uthconnect.core.util.parseSupabaseTimestamp
 import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
 import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.model.BookCondition
@@ -174,7 +175,7 @@ class SupabaseBookListingRepository @Inject constructor(
             "${BuildConfig.SUPABASE_URL}/storage/v1/object/public/$BUCKET_NAME/$it"
         }
         val createdAtMillis = runCatching {
-            Instant.parse(string("created_at")).toEpochMilli()
+            parseSupabaseTimestamp(requireNotNull(string("created_at"))).toEpochMilli()
         }.getOrDefault(System.currentTimeMillis())
 
         return BookListing(

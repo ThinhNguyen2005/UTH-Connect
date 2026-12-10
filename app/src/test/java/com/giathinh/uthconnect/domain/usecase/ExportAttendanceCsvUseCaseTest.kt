@@ -39,4 +39,21 @@ class ExportAttendanceCsvUseCaseTest {
         val csv = ExportAttendanceCsvUseCase()(roster, labels, Instant.EPOCH)
         assertTrue(csv.contains("\"' =HYPERLINK(\"\"x\"\")\""))
     }
+
+    @Test fun `CSV converts check ins with different offsets to local time`() {
+        val roster = AttendanceRoster(
+            "e",
+            "Hội thao",
+            listOf(
+                AttendanceEntry("1", "01", "An", "a@ut.edu.vn", "2026-11-03T01:00:00+00:00", "organizer"),
+                AttendanceEntry("2", "02", "Bình", "b@ut.edu.vn", "2026-11-03T08:00:00+07:00", "organizer"),
+            ),
+        )
+
+        val csv = ExportAttendanceCsvUseCase()(roster, labels, Instant.EPOCH)
+
+        val studentRows = csv.lineSequence().drop(4).filter { it.isNotBlank() }.toList()
+        assertEquals(2, studentRows.size)
+        assertTrue(studentRows.all { it.contains("\"03/11/2026 08:00:00\"") })
+    }
 }
