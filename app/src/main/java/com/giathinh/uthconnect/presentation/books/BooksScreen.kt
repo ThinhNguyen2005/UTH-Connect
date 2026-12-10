@@ -73,6 +73,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -103,6 +104,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 private const val BOOKS_GRID_COLUMNS = 2
+internal const val BOOKS_GRID_TAG = "books_feed_grid"
 private const val BOOKS_SKELETON_ITEMS = 6
 private const val BOOKS_TITLE_LINES = 2
 private const val BOOKS_SKELETON_PRICE_FRACTION = 0.65f
@@ -378,7 +380,7 @@ private fun BooksFeedBody(
 
         else -> LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
-            modifier = modifier,
+            modifier = modifier.testTag(BOOKS_GRID_TAG),
             contentPadding = PaddingValues(
                 start = UthDimens.Spacing.Md,
                 end = UthDimens.Spacing.Md,
@@ -656,7 +658,9 @@ private fun BookGridCard(
                         IconButton(
                             enabled = !isMutating,
                             onClick = { menuExpanded = true },
-                            modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
+                            modifier = Modifier
+                                .size(UthDimens.Size.MinTouchTarget)
+                                .testTag("book_manage_${listing.id}"),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.MoreVert,

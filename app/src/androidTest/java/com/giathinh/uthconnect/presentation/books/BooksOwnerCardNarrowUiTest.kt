@@ -10,9 +10,10 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -35,9 +36,17 @@ class BooksOwnerCardNarrowUiTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun ownerCardActionsRemainAccessibleAt320dpAnd200PercentFontScaleForBothStatuses() {
+    fun ownerCardActionsRemainAccessibleInTwoColumnGridAt320dpUnderLargeTextThreshold() {
+        verifyOwnerCardActionsAt(widthDp = 320, fontScale = 1.3f)
+    }
+
+    @Test
+    fun ownerCardActionsRemainAccessibleAt320dpAnd200PercentFontScaleWithScrolling() {
+        verifyOwnerCardActionsAt(widthDp = 320, fontScale = 2.0f)
+    }
+
+    private fun verifyOwnerCardActionsAt(widthDp: Int, fontScale: Float) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val manageDesc = context.getString(R.string.books_manage_actions)
         val markSoldLabel = context.getString(R.string.books_mark_sold)
         val markAvailableLabel = context.getString(R.string.books_mark_available)
         val editLabel = context.getString(R.string.books_edit)
@@ -66,12 +75,12 @@ class BooksOwnerCardNarrowUiTest {
         composeRule.setContent {
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
             ) {
                 UTHConnectTheme {
                     Box(
                         modifier = Modifier
-                            .width(320.dp)
+                            .width(widthDp.dp)
                             .fillMaxHeight(),
                     ) {
                         BooksScreen(
@@ -96,8 +105,9 @@ class BooksOwnerCardNarrowUiTest {
 
         composeRule.waitForIdle()
 
-        val manageButtons = composeRule.onAllNodesWithContentDescription(manageDesc)
-        manageButtons[0]
+        composeRule.onNodeWithTag(BOOKS_GRID_TAG).performScrollToKey(availableBook.id)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("book_manage_${availableBook.id}")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
@@ -110,7 +120,9 @@ class BooksOwnerCardNarrowUiTest {
         composeRule.onNodeWithText(markSoldLabel).performClick()
         composeRule.waitForIdle()
 
-        manageButtons[1]
+        composeRule.onNodeWithTag(BOOKS_GRID_TAG).performScrollToKey(soldBook.id)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("book_manage_${soldBook.id}")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
