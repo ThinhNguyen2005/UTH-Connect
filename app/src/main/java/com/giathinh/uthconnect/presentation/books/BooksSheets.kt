@@ -265,7 +265,7 @@ internal fun BookDetailBottomSheet(
                         .fillMaxWidth()
                         .height(UthDimens.Size.BookFormImageHeight)
                         .clip(MaterialTheme.shapes.medium),
-                    contentScale = ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
                 )
             }
 
@@ -625,7 +625,7 @@ private fun ListingFormBottomSheet(
                     model = displayedPhoto,
                     contentDescription = stringResource(R.string.books_photo),
                     modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
                 )
             } else {
                 Box(contentAlignment = Alignment.Center) {
