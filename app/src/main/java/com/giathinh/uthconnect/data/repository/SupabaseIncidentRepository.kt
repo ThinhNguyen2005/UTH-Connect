@@ -15,6 +15,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -223,7 +224,9 @@ internal fun JsonObject.toIncidentSummary(): IncidentSummary = IncidentSummary(
     status = IncidentStatus.valueOf(requireNotNull(string("status"))),
     createdAt = requireNotNull(string("created_at")),
     confirmationCount = getValue("confirmation_count").jsonPrimitive.long,
-    imagePaths = (get("image_paths") as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty(),
+    imagePaths = (get("image_paths") as? JsonArray)
+        ?.mapNotNull { it.jsonPrimitive.contentOrNull }
+        .orEmpty(),
 )
 
 internal fun isMissingIncidentImagesRpc(error: SupabaseHttpException): Boolean = error.status == HTTP_NOT_FOUND ||

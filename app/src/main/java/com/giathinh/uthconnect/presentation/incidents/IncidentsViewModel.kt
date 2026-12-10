@@ -89,10 +89,7 @@ class IncidentsViewModel @Inject constructor(
 
     private fun dismissCreateSheet() {
         if (mutableState.value.form.isBusy || pendingImageUploads.isNotEmpty()) return
-        uploadJob?.cancel()
-        uploadJob = null
-        pendingImageUploads.clear()
-        mutableState.update { it.copy(showCreateSheet = false) }
+        mutableState.update { it.copy(showCreateSheet = false, error = null) }
     }
 
     private fun refresh(initial: Boolean) {
@@ -154,6 +151,7 @@ class IncidentsViewModel @Inject constructor(
                     val bytes = pendingImageUploads.removeFirstOrNull() ?: break
                     mutableState.update { state ->
                         state.copy(
+                            error = null,
                             form = state.form.copy(
                                 isUploadingImage = true,
                                 pendingUploadCount = pendingImageUploads.size,
