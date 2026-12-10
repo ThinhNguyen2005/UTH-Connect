@@ -44,3 +44,49 @@
 ### Lưu ý
 
 Các ví dụ trong manifest **không được nhập nguyên trạng lên production**. Thông tin chủ tin, ảnh, tọa độ, giá phòng thực tế và giáo trình/mã môn cần xác minh bằng nguồn và tài khoản được phép sử dụng. Mọi kết quả kiểm thử phải tách rõ PASS/FAIL/BLOCKED/NOT RUN.
+
+## Acceptance Criteria chính thức Issue #154 — bổ sung ngày 10/12/2026
+
+Nguồn yêu cầu: https://github.com/ThinhNguyen2005/UTH-Connect/issues/154 . Phần này **bắt buộc** và ưu tiên hơn số lượng tùy chọn của kế hoạch nội bộ.
+
+### Nội dung & dọn dữ liệu
+
+- [ ] Dữ liệu tiếng Việt có dấu đầy đủ, chính tả đúng, nội dung nghiêm túc, gần thực tế sinh viên UTH.
+- [ ] Không còn tin `ygjj` trong `public.book_listings`.
+- [ ] Đã xóa hoặc chỉnh sửa tin `CS1 uth` và `Phòng trọ gác lửng Thích Trọng Nghĩa` trong `public.housing_posts`, theo đúng ID đã xác minh, có bản sao lưu.
+- [ ] Không có tên cá nhân không phù hợp, lorem ipsum, ảnh meme, URL gãy hay dữ liệu placeholder.
+- [ ] Danh sách khu vực phủ cả **Bình Thạnh / Nguyễn Tất Thành, Quận 12 / Quang Trung và TP. Thủ Đức**, nhưng **không đánh đồng nhãn khu vực mô tả trong issue với enum campus trong database**. Đối chiếu các mapping mới nhất `CS1_QUANG_TRUNG`, `CS2_THU_DUC`, `CS3_TO_KY`, tên hiển thị UI, hồ sơ cơ sở UTH và địa chỉ thật. Tránh lỗi gán Quận 12 vào campus Thủ Đức hoặc ngược lại.
+
+### Book Market — public.book_listings
+
+- [ ] Có **8–10** tin sách được tạo và kiểm chứng bằng UUID thật; lựa chọn mục tiêu 10 tin.
+- [ ] Có cả `SALE` và `EXCHANGE`.
+- [ ] Giá bán `SALE` trong khoảng **35.000–150.000 VNĐ**. `EXCHANGE` bắt buộc `price_vnd = NULL`.
+- [ ] Có **6–8 tin AVAILABLE và đúng 2 SOLD**; mục tiêu 8 AVAILABLE / 2 SOLD.
+- [ ] Tên giáo trình, mã môn và mô tả được xác thực với thực tế UTH (gồm Cấu trúc dữ liệu và Giải thuật, Giải tích 1, Xác suất thống kê, Kinh tế vận tải biển, Quản trị chuỗi cung ứng & Logistics, Mạng máy tính, Anh văn chuyên ngành Hàng hải/CNTT hoặc môn thực tế khác).
+- [ ] Mỗi tin có **1–2 ảnh đúng sách**, bìa hoặc mục lục rõ chữ, có quyền sử dụng; kiểm tra nguồn và đúng phiên bản sách. Ảnh sách được lưu theo contract chính thức, không tạo ảnh bịa hoặc lấy ảnh của sách khác.
+- [ ] Bucket `book_listings`: mỗi ảnh **≤ 5MB**, MIME theo policy.
+- [ ] Có ảnh chụp màn danh sách, SALE, EXCHANGE, SOLD, chi tiết và URL ảnh tải thành công.
+
+### Housing — public.housing_posts
+
+- [ ] Có **6–8** tin trọ được tạo và kiểm chứng UUID thật; lựa chọn mục tiêu 8.
+- [ ] Có mặt cả ba khu vực Bình Thạnh, Quận 12 và TP. Thủ Đức.
+- [ ] Giá thuê **1.200.000–3.500.000 VNĐ/tháng** (giá từng tin phải tương ứng tài sản minh họa, không khẳng định tin đang được cho thuê thật nếu là demo).
+- [ ] Mỗi tin có giá cọc, đơn giá điện/nước, diện tích m², số chỗ trống, giới tính/giờ giấc ưu tiên và `amenities` hợp lệ.
+- [ ] `latitude` và `longitude` chỉ được ghi sau khi đối chiếu **địa chỉ thực tế của phòng trên OpenStreetMap**. Không dùng tọa độ trường làm tọa độ nhà trọ.
+- [ ] Có **5–6 OPEN và 1–2 PENDING**; mục tiêu 6 OPEN / 2 PENDING.
+- [ ] Có **2–3 ảnh thật đúng từng phòng** (toàn cảnh phòng, gác lửng/bếp/WC tương ứng), rõ, sạch, không ảnh cá nhân/meme và không URL hỏng.
+- [ ] Dùng bucket `housing-images` theo guard nếu DB đã triển khai contract hiện tại. Nếu quy trình ảnh đi qua `media_uploads` thì ảnh phải đúng `image/webp` ≤ **150KB**; không tự động áp giới hạn đó sang bucket khác.
+- [ ] Tạo tin bằng App Android/Web Portal theo ưu tiên của issue và duyệt qua `/admin/moderation` thật; không bypass trigger và không tự đổi trạng thái `OPEN`.
+- [ ] Giới hạn tối đa 2 tin `OPEN + PENDING` trên một chủ tin được kiểm tra, không dùng user giả hay service-role để né RLS.
+
+### Bằng chứng nghiệm thu và trạng thái
+
+- [ ] Lưu bằng chứng DB trước/sau cleanup, UUID 18 tin, đường dẫn ảnh, bảng trạng thái, ảnh OSM, screenshot Web/Android, moderation và log lỗi nếu có.
+- [ ] Kiểm tra `SELECT` với user công khai/chủ tin/admin để chứng minh `PENDING` không lên feed nhưng admin xem được.
+- [ ] Kiểm tra các tin `SOLD` vẫn hiển thị trạng thái đúng và `EXCHANGE` không có giá tiền.
+- [ ] Chạy test schema + RLS + UI + Android/Web E2E; kết quả thực tế PASS/FAIL/BLOCKED/NOT RUN, không ghi PASS bằng suy đoán.
+- [ ] Có báo cáo tổng kết, review, xác nhận các tiêu chí trước khi chuyển GitHub Issue #154 sang Done.
+
+**Hiện trạng:** mọi checkbox trên là **NOT VERIFIED** cho đến khi đọc được database đang chạy và có ảnh thật. Không được đồng nhất task Jira đã Done với Issue #154 đã Done.
