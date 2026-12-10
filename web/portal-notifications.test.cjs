@@ -9,6 +9,12 @@ const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
+const displaySource = fs.readFileSync(path.join(__dirname, "src/utils/announcement-display.ts"), "utf8");
+const display = {};
+new Function("exports", ts.transpileModule(displaySource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText)(display);
+
 const userId = "self";
 const campusId = "fce3b122-9d32-4dab-96d7-35773196394b";
 const filtersFor = (audience) => ({ audience, category: "ALL", search: "" });
@@ -40,7 +46,8 @@ function loadWithSupabase(respond) {
   };
   const exports = {};
   new Function("require", "exports", compiled)((name) =>
-    name === "@/utils/supabase-client" ? { supabaseBrowserClient: client } : require(name), exports);
+    name === "@/utils/supabase-client" ? { supabaseBrowserClient: client }
+      : name === "./announcement-display" ? display : require(name), exports);
   return exports;
 }
 
@@ -158,6 +165,8 @@ test("opening a second card during a pending read marks both and keeps retry sta
   const items = ["first", "second"].map((id) => ({
     ...content, id, table: "notifications", audience: "general", isRead: false, isPinned: false,
   }));
+  items.push({ ...content, id: "delivery-copy", table: "notification_inbox", audience: "general",
+    sourceId: campusId, isRead: true, isPinned: false });
   const calls = [];
   const hookValues = [];
   let hookIndex;
@@ -199,10 +208,12 @@ test("opening a second card during a pending read marks both and keeps retry sta
     if (name === "@tanstack/react-query") return query;
     if (name === "@/utils/portal-notifications") return notices;
     if (name === "@/utils/announcement-display") return {
-      announcementCategories: [], announcementCategoryLabel: (value) => value,
-      announcementLead: () => "", webMediaUrl: () => null,
+      ...display, announcementCategories: [],
     };
-    if (name === "lucide-react") return { Bell: "svg", ChevronDown: "svg", Pin: "svg", Plus: "svg", Search: "svg" };
+    if (name === "lucide-react") return { Bell: "svg", ChevronDown: "svg", ChevronRight: "svg", Pin: "svg", Plus: "svg", Search: "svg" };
+    if (name === "@/components/announcements/AnnouncementMedia") {
+      return { AnnouncementBody: "section", AnnouncementThumbnail: "img" };
+    }
     if (name.startsWith("@/") || name === "@refinedev/core") return {};
     return require(name);
   }, exports);
@@ -214,7 +225,7 @@ test("opening a second card during a pending read marks both and keeps retry sta
   }
   function card(id) {
     hookIndex = 0;
-    const inbox = exports.NotificationInbox({ account: userId, notice: "", canPin: false });
+    const inbox = exports.NotificationInbox({ account: userId });
     return find(inbox, (node) => node.props.item?.id === id);
   }
   function open(id) {
@@ -222,6 +233,11 @@ test("opening a second card during a pending read marks both and keeps retry sta
     const title = find(element.type(element.props), (node) => node.props["aria-expanded"] !== undefined);
     title.props.onClick();
   }
+
+  const campus = card("delivery-copy");
+  const campusCard = campus.type(campus.props);
+  assert.ok(find(campusCard, (node) => node.props.href === "/notifications/" + campusId));
+  assert.equal(find(campusCard, (node) => node.props["aria-expanded"] !== undefined), undefined);
 
   open("first");
   assert.equal(card("first").props.isMarking, true);

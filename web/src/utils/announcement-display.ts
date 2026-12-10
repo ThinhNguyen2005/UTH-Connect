@@ -10,8 +10,12 @@ export function announcementCategoryLabel(category: string | null) {
   return announcementCategories.find(({ value }) => value === category)?.label ?? "Thông báo";
 }
 
+export function isCampusNoticeId(id: string) {
+  return /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
+}
+
 export function campusNoticeHref(id: string) {
-  return "/notifications?notice=" + encodeURIComponent(id);
+  return "/notifications/" + encodeURIComponent(id);
 }
 
 export function webMediaUrl(value?: string | null) {

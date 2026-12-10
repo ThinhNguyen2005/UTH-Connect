@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
-import { Bell, X } from "lucide-react";
-import { webMediaUrl } from "@/utils/announcement-display";
+import { Bell, FileDown, X } from "lucide-react";
+import { announcementLead, webMediaUrl } from "@/utils/announcement-display";
 
 export function AnnouncementThumbnail({ url }: { url?: string | null }) {
   const src = webMediaUrl(url);
@@ -67,5 +67,29 @@ export function AnnouncementCover({ url, title }: { url?: string | null; title: 
         </AnnouncementDialog>
       )}
     </>
+  );
+}
+
+export function AnnouncementBody({ title, summary, content, coverUrl, attachmentUrl }: {
+  title: string;
+  summary?: string | null;
+  content?: string | null;
+  coverUrl?: string | null;
+  attachmentUrl?: string | null;
+}) {
+  const lead = announcementLead(summary ?? "", content ?? "");
+  const attachment = webMediaUrl(attachmentUrl);
+  return (
+    <div className="space-y-4">
+      <AnnouncementCover url={coverUrl} title={title} />
+      {lead && <p className="whitespace-pre-wrap break-words text-sm font-medium text-slate-900">{lead}</p>}
+      {content && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">{content}</p>}
+      {attachment && (
+        <a href={attachment} target="_blank" rel="noopener noreferrer"
+          className="inline-flex items-center gap-2 rounded-lg bg-[#EDF4F5] px-3 py-2 text-sm font-medium text-[#086F73]">
+          <FileDown aria-hidden="true" className="h-4 w-4" /> Mở tệp đính kèm
+        </a>
+      )}
+    </div>
   );
 }

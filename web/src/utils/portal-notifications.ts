@@ -1,3 +1,4 @@
+import { isCampusNoticeId } from "./announcement-display";
 import { useEffect, useState } from "react";
 import type { NotificationListItem } from "@/types/notifications";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
@@ -360,7 +361,7 @@ export async function loadPortalNotificationPage(
 }
 
 export async function loadCampusNotification(id: string, userId: string | null, signal?: AbortSignal) {
-  if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) return null;
+  if (!isCampusNoticeId(id)) return null;
   const authorization = userId ? await accountAuthorization(userId) : null;
   let query = supabaseBrowserClient.from("notifications").select(SOURCE_COLUMNS)
     .eq("id", id).is("user_id", null).is("recipient_id", null).lte("published_at", "now").limit(1);
