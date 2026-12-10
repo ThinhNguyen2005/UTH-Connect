@@ -7,6 +7,7 @@ import com.giathinh.uthconnect.domain.model.AnnouncementCoverImage
 import com.giathinh.uthconnect.domain.model.AnnouncementDraft
 import com.giathinh.uthconnect.domain.usecase.PublishAnnouncementUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,7 +88,7 @@ class PublishAnnouncementViewModel @Inject constructor(
         coverImageJob?.cancel()
         state.update { it.copy(isPreparingCover = true, coverImageFailed = false, published = false) }
         coverImageJob = viewModelScope.launch {
-            val image = compress()?.let(::AnnouncementCoverImage)
+            val image = readCoverImage(compress)
             ensureActive()
             state.update {
                 it.copy(
@@ -97,6 +98,16 @@ class PublishAnnouncementViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    // DocumentsProvider implementations can throw unchecked exceptions when reading external URIs.
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun readCoverImage(compress: suspend () -> ByteArray?): AnnouncementCoverImage? = try {
+        compress()?.let(::AnnouncementCoverImage)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     private fun removeCover() {

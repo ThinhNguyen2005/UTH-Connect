@@ -1160,7 +1160,7 @@
         <item quantity="other">%1$d weeks ago</item>
     </plurals>
     <string name="notification_section_today">Today</string>
-    <string name="notification_section_previous">Yesterday</string>
+    <string name="notification_section_previous">Earlier</string>
     <string name="notification_new_count">%1$d new</string>
     <string name="notification_read">Read</string>
     <string name="notification_unread">Unread</string>

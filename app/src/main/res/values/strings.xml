@@ -1162,7 +1162,7 @@
         <item quantity="other">%1$d tuần trước</item>
     </plurals>
     <string name="notification_section_today">Hôm nay</string>
-    <string name="notification_section_previous">Hôm qua</string>
+    <string name="notification_section_previous">Trước đó</string>
     <string name="notification_new_count">%1$d mới</string>
     <string name="notification_read">Đã đọc</string>
     <string name="notification_unread">Chưa đọc</string>
