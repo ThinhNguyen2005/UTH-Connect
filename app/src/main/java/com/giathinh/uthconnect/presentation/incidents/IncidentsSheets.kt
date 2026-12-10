@@ -17,6 +17,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
+import com.giathinh.uthconnect.core.designsystem.component.UthSnackbarHost
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.IncidentCategory
 import com.giathinh.uthconnect.domain.model.IncidentReport
@@ -40,6 +42,7 @@ internal fun IncidentCreateBottomSheet(
     form: IncidentFormState,
     onAction: (IncidentsAction) -> Unit,
     onPickPhotos: () -> Unit,
+    snackbarHostState: SnackbarHostState? = null,
 ) {
     UthFormBottomSheet(
         title = stringResource(R.string.incident_create_title),
@@ -79,6 +82,7 @@ internal fun IncidentCreateBottomSheet(
             onAction = onAction,
             onPickPhotos = onPickPhotos,
         )
+        snackbarHostState?.let { UthSnackbarHost(hostState = it) }
     }
 }
 
@@ -287,6 +291,7 @@ internal fun IncidentDetailBottomSheet(
     isTransitioning: Boolean,
     reopenNote: String,
     onAction: (IncidentsAction) -> Unit,
+    snackbarHostState: SnackbarHostState? = null,
 ) {
     UthFormBottomSheet(
         title = "${report.code} · ${report.title}",
@@ -312,6 +317,7 @@ internal fun IncidentDetailBottomSheet(
             reopenNote = reopenNote,
             onAction = onAction,
         )
+        snackbarHostState?.let { UthSnackbarHost(hostState = it) }
     }
 }
 

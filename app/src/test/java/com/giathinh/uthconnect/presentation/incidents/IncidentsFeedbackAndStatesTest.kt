@@ -12,6 +12,8 @@ import com.giathinh.uthconnect.domain.repository.IncidentRepository
 import com.giathinh.uthconnect.domain.usecase.CreateIncidentReportUseCase
 import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -106,7 +108,43 @@ class IncidentsFeedbackAndStatesTest {
 
         vm.onAction(IncidentsAction.CloseResolvedReport(sampleReport(status = IncidentStatus.RESOLVED)))
         advanceUntilIdle()
-        assertEquals(IncidentFeedbackKind.REPORT_CLOSED, vm.uiState.value.feedbackEvent?.kind)
+        val closeEvent = vm.uiState.value.feedbackEvent
+        assertEquals(IncidentFeedbackKind.REPORT_CLOSED, closeEvent?.kind)
+        vm.onAction(IncidentsAction.ConsumeFeedback(closeEvent!!.id))
+
+        vm.onAction(IncidentsAction.CancelReport(sampleReport(status = IncidentStatus.SUBMITTED)))
+        advanceUntilIdle()
+        val cancelEvent = vm.uiState.value.feedbackEvent
+        assertEquals(IncidentFeedbackKind.REPORT_CANCELLED, cancelEvent?.kind)
+        vm.onAction(IncidentsAction.ConsumeFeedback(cancelEvent!!.id))
+
+        vm.onAction(IncidentsAction.ReopenNoteChanged("Vẫn còn kẹt khóa sau sửa"))
+        vm.onAction(IncidentsAction.ReopenResolvedReport(sampleReport(status = IncidentStatus.RESOLVED)))
+        advanceUntilIdle()
+        val reopenEvent = vm.uiState.value.feedbackEvent
+        assertEquals(IncidentFeedbackKind.REPORT_REOPENED, reopenEvent?.kind)
+        vm.onAction(IncidentsAction.ConsumeFeedback(reopenEvent!!.id))
+    }
+
+    @Test
+    fun `retry from ERROR transitions into LOADING before settling and tabs track error independently`() = runTest {
+        val repo = StatefulFakeIncidentRepository(loadError = IllegalStateException("offline"))
+        val vm = IncidentsViewModel(repo, CreateIncidentReportUseCase(repo))
+        advanceUntilIdle()
+        assertEquals(IncidentListState.ERROR, vm.uiState.value.activeListState)
+
+        val observed = mutableListOf<IncidentListState>()
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect { observed.add(it.activeListState) }
+        }
+        vm.onAction(IncidentsAction.Refresh)
+        advanceUntilIdle()
+        collectJob.cancel()
+
+        assertTrue(
+            "Retry from ERROR must enter LOADING before settling, observed=$observed",
+            IncidentListState.LOADING in observed,
+        )
     }
 
     @Test

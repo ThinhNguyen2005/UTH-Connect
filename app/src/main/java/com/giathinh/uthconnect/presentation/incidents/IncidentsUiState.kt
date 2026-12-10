@@ -8,6 +8,11 @@ import com.giathinh.uthconnect.domain.model.IncidentStatusLog
 import com.giathinh.uthconnect.domain.model.IncidentSummary
 import com.giathinh.uthconnect.domain.usecase.InvalidIncidentReportException
 import com.giathinh.uthconnect.domain.validation.IncidentFieldError
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableList
 import java.util.UUID
 
 const val MAX_INCIDENT_IMAGES = 4
@@ -65,7 +70,7 @@ data class IncidentFormState(
     val severity: IncidentSeverity = IncidentSeverity.MEDIUM,
     val title: String = "",
     val description: String = "",
-    val imagePaths: List<String> = emptyList(),
+    val imagePaths: ImmutableList<String> = persistentListOf(),
     val isAnonymousPublic: Boolean = false,
     val isUploadingImage: Boolean = false,
     val isSubmitting: Boolean = false,
@@ -82,22 +87,36 @@ data class IncidentsUiState(
     val campusFilter: String? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
-    val hasLoadedOnce: Boolean = false,
-    val loadError: IncidentErrorCode? = null,
-    val myReports: List<IncidentReport> = emptyList(),
-    val openFeed: List<IncidentSummary> = emptyList(),
+    val myReportsLoaded: Boolean = false,
+    val myReportsError: IncidentErrorCode? = null,
+    val openFeedLoaded: Boolean = false,
+    val openFeedError: IncidentErrorCode? = null,
+    val myReports: ImmutableList<IncidentReport> = persistentListOf(),
+    val openFeed: ImmutableList<IncidentSummary> = persistentListOf(),
     val selectedReport: IncidentReport? = null,
-    val statusHistory: List<IncidentStatusLog> = emptyList(),
+    val statusHistory: ImmutableList<IncidentStatusLog> = persistentListOf(),
     val isLoadingDetail: Boolean = false,
     val isTransitioning: Boolean = false,
-    val confirmingIds: Set<String> = emptySet(),
-    val confirmedIds: Set<String> = emptySet(),
+    val confirmingIds: ImmutableSet<String> = persistentSetOf(),
+    val confirmedIds: ImmutableSet<String> = persistentSetOf(),
     val reopenNote: String = "",
     val showCreateSheet: Boolean = false,
     val form: IncidentFormState = IncidentFormState(),
     val error: IncidentErrorCode? = null,
     val feedbackEvent: IncidentFeedbackEvent? = null,
 ) {
+    val hasLoadedOnce: Boolean
+        get() = when (selectedTab) {
+            IncidentTab.MY_REPORTS -> myReportsLoaded
+            IncidentTab.CAMPUS_FEED -> openFeedLoaded
+        }
+
+    val loadError: IncidentErrorCode?
+        get() = when (selectedTab) {
+            IncidentTab.MY_REPORTS -> myReportsError
+            IncidentTab.CAMPUS_FEED -> openFeedError
+        }
+
     val activeListState: IncidentListState
         get() {
             val isEmpty = when (selectedTab) {
@@ -161,7 +180,7 @@ internal fun IncidentsUiState.nextStateFor(action: IncidentsAction): IncidentsUi
             is IncidentsAction.ImageCompressionFailed -> copy(error = action.error)
 
             IncidentsAction.DismissDetail ->
-                copy(selectedReport = null, statusHistory = emptyList(), reopenNote = "")
+                copy(selectedReport = null, statusHistory = persistentListOf(), reopenNote = "")
 
             is IncidentsAction.ReopenNoteChanged -> copy(reopenNote = action.note)
 
@@ -177,14 +196,24 @@ internal fun IncidentsUiState.nextStateFor(action: IncidentsAction): IncidentsUi
 
 private fun IncidentFormState.nextFormFor(action: IncidentsAction): IncidentFormState? = when (action) {
     is IncidentsAction.CampusChanged -> copy(campus = action.campus, campusError = null)
+
     is IncidentsAction.RoomCodeChanged -> copy(roomCode = action.roomCode, roomError = null)
+
     is IncidentsAction.LocationDetailChanged -> copy(locationDetail = action.detail)
+
     is IncidentsAction.CategoryChanged -> copy(category = action.category)
+
     is IncidentsAction.SeverityChanged -> copy(severity = action.severity)
+
     is IncidentsAction.TitleChanged -> copy(title = action.title, titleError = null)
+
     is IncidentsAction.DescriptionChanged -> copy(description = action.description, descriptionError = null)
+
     is IncidentsAction.AnonymousChanged -> copy(isAnonymousPublic = action.anonymous)
-    is IncidentsAction.RemoveImage -> copy(imagePaths = imagePaths - action.path, imageError = null)
+
+    is IncidentsAction.RemoveImage ->
+        copy(imagePaths = (imagePaths - action.path).toImmutableList(), imageError = null)
+
     else -> null
 }
 

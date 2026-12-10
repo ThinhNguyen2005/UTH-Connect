@@ -99,10 +99,10 @@ class BooksSnackbarInsetUiTest {
         val snackbarBottomPx = snackbarTextNode.fetchSemanticsNode().boundsInWindow.bottom
         val hostBottomPx = hostNode.fetchSemanticsNode().boundsInWindow.bottom
 
-        assertTrue(
-            "Snackbar bottom ($snackbarBottomPx) must stay above system bar top ($systemBottomBarTopPx, nav=$navBarBottomPx, ime=$imeBottomPx)",
-            snackbarBottomPx <= systemBottomBarTopPx + 1f,
-        )
+        val snackbarAssertionMessage =
+            "Snackbar bottom ($snackbarBottomPx) must stay above system bar top " +
+                "($systemBottomBarTopPx, nav=$navBarBottomPx, ime=$imeBottomPx)"
+        assertTrue(snackbarAssertionMessage, snackbarBottomPx <= systemBottomBarTopPx + 1f)
         assertTrue(
             "Snackbar host bottom ($hostBottomPx) must stay above system bar top ($systemBottomBarTopPx)",
             hostBottomPx <= systemBottomBarTopPx + 1f,

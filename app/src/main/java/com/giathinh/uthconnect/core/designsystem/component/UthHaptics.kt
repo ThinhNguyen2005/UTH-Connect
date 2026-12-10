@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Build
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.runtime.Composable
@@ -35,12 +34,9 @@ private fun Context.hasHardwareVibrator(): Boolean {
     return vibrator?.hasVibrator() == true
 }
 
-private fun Context.isSystemHapticEnabled(): Boolean = runCatching {
-    Settings.System.getInt(contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0
-}.getOrDefault(false)
-
 /**
  * Phản hồi rung nhẹ tuân thủ cài đặt hệ thống (không dùng cờ cưỡng bức).
+ * `View.performHapticFeedback(constant)` tự tôn trọng cài đặt rung hệ thống mà không cần IPC đồng bộ.
  * Luôn đi kèm thông báo chữ (snackbar/banner).
  */
 @Composable
@@ -52,9 +48,12 @@ fun rememberUthHapticPerformer(): UthHapticPerformer {
 private class AndroidViewHapticPerformer(
     private val view: View,
 ) : UthHapticPerformer {
+    private val hasVibrator: Boolean by lazy(LazyThreadSafetyMode.NONE) {
+        view.context.hasHardwareVibrator()
+    }
+
     override fun perform(event: UthHapticEvent): Boolean {
-        val context = view.context
-        if (!isDeviceHapticAllowed(context.hasHardwareVibrator(), context.isSystemHapticEnabled())) {
+        if (!isDeviceHapticAllowed(hasVibrator, view.isHapticFeedbackEnabled)) {
             return false
         }
         val constant = when (event) {

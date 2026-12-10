@@ -8,9 +8,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -65,10 +68,15 @@ fun IncidentsScreen(
     modifier: Modifier = Modifier,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
+    val hasOpenSheet = uiState.showCreateSheet || uiState.selectedReport != null
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0),
-        snackbarHost = { UthSnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            if (!hasOpenSheet) {
+                UthSnackbarHost(hostState = snackbarHostState)
+            }
+        },
         topBar = {
             UthBrandTopBar(
                 title = stringResource(R.string.incident_title),
@@ -90,6 +98,7 @@ fun IncidentsScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
+                modifier = Modifier.navigationBarsPadding(),
                 onClick = { onAction(IncidentsAction.OpenCreateSheet) },
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = { Text(stringResource(R.string.incident_create_action)) },
@@ -111,6 +120,7 @@ fun IncidentsScreen(
             form = uiState.form,
             onAction = onAction,
             onPickPhotos = onPickPhotos,
+            snackbarHostState = snackbarHostState,
         )
     }
 
@@ -122,6 +132,7 @@ fun IncidentsScreen(
             isTransitioning = uiState.isTransitioning,
             reopenNote = uiState.reopenNote,
             onAction = onAction,
+            snackbarHostState = snackbarHostState,
         )
     }
 }
@@ -168,7 +179,8 @@ private fun IncidentTopControls(
         }
     }
 
-    if (uiState.loadError != null && uiState.activeListState == IncidentListState.CONTENT) {
+    val activeLoadError = uiState.loadError
+    if (activeLoadError != null && uiState.activeListState == IncidentListState.CONTENT) {
         Surface(
             color = MaterialTheme.colorScheme.errorContainer,
             modifier = Modifier
@@ -184,7 +196,7 @@ private fun IncidentTopControls(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(uiState.loadError.messageRes()),
+                    text = stringResource(activeLoadError.messageRes()),
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f),
@@ -194,34 +206,6 @@ private fun IncidentTopControls(
                     enabled = !uiState.isRefreshing,
                 ) {
                     Text(stringResource(R.string.incident_retry_action))
-                }
-            }
-        }
-    }
-
-    uiState.error?.let { errorCode ->
-        Surface(
-            color = MaterialTheme.colorScheme.errorContainer,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Xs),
-            shape = MaterialTheme.shapes.small,
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = UthDimens.Spacing.Md, vertical = UthDimens.Spacing.Xs),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(errorCode.messageRes()),
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = { onAction(IncidentsAction.DismissError) }) {
-                    Text(stringResource(R.string.common_close))
                 }
             }
         }
@@ -279,9 +263,15 @@ private fun MyReportsList(
     reports: List<IncidentReport>,
     onOpenDetail: (String) -> Unit,
 ) {
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(UthDimens.Spacing.Lg),
+        contentPadding = PaddingValues(
+            start = UthDimens.Spacing.Lg,
+            top = UthDimens.Spacing.Lg,
+            end = UthDimens.Spacing.Lg,
+            bottom = UthDimens.Spacing.Lg + UthDimens.Size.FabBottomClearance + navBarBottom,
+        ),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
     ) {
         items(reports, key = IncidentReport::id) { report ->
@@ -334,9 +324,15 @@ private fun CampusOpenFeedList(
     confirmedIds: Set<String>,
     onConfirm: (String) -> Unit,
 ) {
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(UthDimens.Spacing.Lg),
+        contentPadding = PaddingValues(
+            start = UthDimens.Spacing.Lg,
+            top = UthDimens.Spacing.Lg,
+            end = UthDimens.Spacing.Lg,
+            bottom = UthDimens.Spacing.Lg + UthDimens.Size.FabBottomClearance + navBarBottom,
+        ),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
     ) {
         items(items, key = IncidentSummary::id) { item ->

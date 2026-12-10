@@ -30,7 +30,7 @@ class IncidentsFeedbackSnackbarUiTest {
         var uiState by mutableStateOf(
             IncidentsUiState(
                 isLoading = false,
-                hasLoadedOnce = true,
+                myReportsLoaded = true,
             ),
         )
 
