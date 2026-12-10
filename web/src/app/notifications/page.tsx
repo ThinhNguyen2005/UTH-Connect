@@ -30,7 +30,6 @@ const audiences = [
   { value: "general", label: "Thông báo chung" },
   { value: "personal", label: "Thông báo cá nhân" },
 ] as const;
-const otherAudience = { value: "other", label: "Thông báo khác" } as const;
 
 const categories = [{ label: "Tất cả", value: "ALL" }, ...announcementCategories];
 
@@ -165,7 +164,6 @@ function NotificationInbox({ account, notice, canPin }: { account: string | null
   if (showTarget && targetItem && !visible.has(notificationKey(targetItem.table, targetItem.id))) {
     filtered.unshift(targetItem);
   }
-  const visibleAudiences = account ? [...audiences, otherAudience] : audiences;
 
   function changeAudience(value: NotificationAudience) {
     setAudience(value);
@@ -185,7 +183,7 @@ function NotificationInbox({ account, notice, canPin }: { account: string | null
   return (
     <>
       <div role="group" aria-label="Loại hộp thư" className="mb-4 flex flex-wrap gap-2">
-        {visibleAudiences.map(({ value, label }) => (
+        {audiences.map(({ value, label }) => (
           <button key={value} type="button" aria-pressed={audience === value} className={filterClass(audience === value)}
             onClick={() => changeAudience(value)}>
             {label}
@@ -243,7 +241,7 @@ function NotificationInbox({ account, notice, canPin }: { account: string | null
               <p className="text-sm font-semibold text-slate-800">
                 {search || category !== "ALL" ? "Không có thông báo phù hợp."
                   : audience === "personal" ? "Bạn chưa có thông báo cá nhân."
-                    : audience === "other" ? "Bạn chưa có thông báo khác." : "Chưa có thông báo chung."}
+                    : "Chưa có thông báo chung."}
               </p>
             </div>
           )}

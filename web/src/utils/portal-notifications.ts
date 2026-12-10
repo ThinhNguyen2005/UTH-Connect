@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { NotificationListItem } from "@/types/notifications";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 
-export type NotificationAudience = "general" | "personal" | "other";
+export type NotificationAudience = "general" | "personal";
 type SourceTable = "notifications" | "notification_inbox";
 
 type NotificationContent = Pick<NotificationListItem, "id" | "title" | "summary" | "category" | "author" | "published_at"> & {
@@ -166,7 +166,7 @@ function toPortalNotifications(
       ...(source ?? row),
       id: row.id,
       table: "notification_inbox",
-      audience: source ? audience(source) : isBroadcast ? "general" : "other",
+      audience: source ? audience(source) : isBroadcast ? "general" : "personal",
       isRead: row.read_at !== null || (source ? sourceRead(source) : false),
       isPinned: source?.is_pinned ?? false,
       sourceId: source?.id ?? null,
@@ -323,14 +323,14 @@ export async function loadPortalNotificationPage(
   signal?: AbortSignal,
 ): Promise<PortalNotificationPage> {
   const authorization = userId ? await accountAuthorization(userId) : null;
-  const hasSource = filters.audience === "general" || (filters.audience === "personal" && userId !== null);
+  const hasSource = filters.audience === "general" || userId !== null;
   const [source, delivery] = await Promise.all([
     collectStream(
       hasSource ? position?.source ?? null : "end",
       (after) => readSourceBatch(filters, after, userId, authorization, signal),
       (row) => ({ id: row.id, publishedAt: row.published_at, pinned: row.is_pinned }),
     ),
-    userId && authorization && filters.audience !== "personal"
+    userId && authorization
       ? collectStream(
         position?.delivery ?? null,
         (after) => readDeliveryBatch(filters, after, userId, authorization, signal),

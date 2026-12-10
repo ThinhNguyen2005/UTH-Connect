@@ -44,7 +44,7 @@ function loadWithSupabase(respond) {
   return exports;
 }
 
-test("orphan deliveries remain readable and dismissed deliveries stay hidden", async () => {
+test("personal inbox includes recipient deliveries and hides dismissed entries", async () => {
   const { loadPortalNotificationPage, markPortalNotificationRead } = loadWithSupabase((table, filters) => {
     assert.deepEqual(filters.setHeader, [["Authorization", "Bearer fake-jwt"]]);
     if (filters.update) {
@@ -59,6 +59,7 @@ test("orphan deliveries remain readable and dismissed deliveries stay hidden", a
     if (table === "notification_inbox") {
       assert.deepEqual(filters.eq, [["recipient_id", userId]]);
       return [
+        { ...content, id: "incident", source_table: "incident_reports", source_id: "incident", read_at: null },
         { ...content, id: "orphan", source_table: "notifications", source_id: "deleted-source", read_at: null },
         { ...content, id: "suppressed", source_table: "notifications", source_id: "dismissed-source", read_at: null },
       ];
@@ -66,11 +67,12 @@ test("orphan deliveries remain readable and dismissed deliveries stay hidden", a
     if (table === "notification_dismissals") return [{ source_table: "notifications", source_id: "dismissed-source" }];
     return [];
   });
-  const { items } = await loadPortalNotificationPage(userId, filtersFor("other"));
+  const { items } = await loadPortalNotificationPage(userId, filtersFor("personal"));
   assert.deepEqual(items.map(({ id, audience, isRead }) => ({ id, audience, isRead })), [
-    { id: "orphan", audience: "other", isRead: false },
+    { id: "incident", audience: "personal", isRead: false },
+    { id: "orphan", audience: "personal", isRead: false },
   ]);
-  await markPortalNotificationRead(userId, items[0]);
+  await markPortalNotificationRead(userId, items[1]);
 });
 
 test("opening the campus link keeps cover, attachment and pin state when an inbox copy exists", async () => {
