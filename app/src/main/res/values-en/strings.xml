@@ -156,6 +156,8 @@
     <string name="utilities_grid_settings_desc">Notifications, language &amp; appearance</string>
     <string name="utilities_section_mine">My utilities</string>
     <string name="utilities_section_upcoming">Upcoming services</string>
+    <string name="utilities_section_academic">Academic &amp; Admin</string>
+    <string name="utilities_section_campus_life">Campus Life &amp; Support</string>
     <string name="utilities_loading">Loading modules.</string>
     <string name="utilities_error_title">Could not load the list</string>
     <string name="utilities_error_body">Check your connection and press Retry. This list holds no personal data.</string>
@@ -176,6 +178,12 @@
     <string name="tuition_payment_guide_header">Bank transfer information</string>
     <string name="tuition_bank_account_name">Account name: Ho Chi Minh City University of Transport</string>
     <string name="tuition_bank_account_number">Account number: 118000003666 - VietinBank (Gia Dinh branch)</string>
+    <string name="tuition_account_number_value">118000003666</string>
+    <string name="tuition_copy_account">Copy account</string>
+    <string name="tuition_copy_account_done">Account number copied</string>
+    <string name="tuition_course_meta">%1$s · %2$d credits</string>
+    <string name="tuition_empty_title">No enrolled courses</string>
+    <string name="tuition_empty_body">Enrolled courses and tuition fees for this term will appear once updated.</string>
     <string name="tuition_payment_syntax">Syntax: [StudentID] [Full Name] HP HK1</string>
 
     <!-- Training points -->
@@ -189,6 +197,8 @@
     <string name="training_point_total_label">Overall training score</string>
     <string name="training_point_max_score"> / %1$d points</string>
     <string name="training_point_criteria_score">%1$d/%2$d pts</string>
+    <string name="training_point_empty_title">No training point data</string>
+    <string name="training_point_empty_body">Evaluation criteria breakdown will appear once term results are published.</string>
 
     <!-- Campuses & Directory -->
     <string name="campuses_title">Campuses &amp; Directory</string>
@@ -197,6 +207,8 @@
     <string name="campuses_departments_header">Support departments</string>
     <string name="campuses_call_action">Call</string>
     <string name="campuses_email_action">Email</string>
+    <string name="campuses_location_format">Location: %1$s</string>
+    <string name="campuses_hotline_format">Hotline: %1$s</string>
 
     <!-- Settings -->
     <string name="settings_title">App Settings</string>

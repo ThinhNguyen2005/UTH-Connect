@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,37 +33,31 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
+import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
+import com.giathinh.uthconnect.core.designsystem.component.UthSectionHeader
+import com.giathinh.uthconnect.core.designsystem.component.UthSegmentedListItem
+import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
-import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.DeliveryPhase
 import com.giathinh.uthconnect.domain.model.UtilityModule
 import com.giathinh.uthconnect.domain.model.UtilityModuleId
 
 /**
- * Screen **stateless**: chỉ render [UtilitiesUiState] và phát [UtilitiesAction]
- * hoặc kích hoạt các callback điều hướng con.
- *
- * Bố cục hai khu vực theo ảnh tham chiếu của các super-app Việt:
- * - **"Tiện ích của tôi"**: tile lớn 2 cột (khung icon `Size.UtilityFeatureIconContainer`,
- *   glyph duotone `Size.UtilityFeatureIcon`, tiêu đề và mô tả) cho mọi dịch vụ mở được
- *   ngay — 4 tiện ích tra cứu của sinh viên cộng với module đã bật
- *   ([UtilityModule.enabled]) từ repository. Sau khi bottom nav rút còn 4 tab,
- *   đây là điểm vào duy nhất của Sự kiện và Đồ thất lạc.
- * - **"Dịch vụ đang phát triển"**: lưới nén 3 cột (icon + nhãn + lộ trình), không bấm được.
- *
- * Mật độ 3 cột chỉ dành cho mục **chưa mở được**: với lề `Spacing.Xl` thì trên màn hẹp nhất
- * mỗi ô còn hơn 80dp bề ngang, đủ cho khung icon dịch vụ nhưng không đủ cho badge màu, nên
- * trạng thái diễn đạt bằng chữ (`phase_*`)
- * thay vì chỉ bằng màu — đúng checklist `docs/UI-UX.md`.
+ * Màn hình Trung tâm Tiện ích (`docs/Design-system.md` mục 4.12):
+ * render đủ 4 trạng thái (Loading, Error, Empty, Content) và chia 2 nhóm chức năng chính
+ * (**Học tập & Hành chính**, **Đời sống & Hỗ trợ**) kèm danh sách dịch vụ sắp ra mắt.
  */
 @Composable
 fun UtilitiesScreen(
@@ -74,9 +71,6 @@ fun UtilitiesScreen(
     onNavigateToSchedule: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val openedModules = uiState.modules.filter { it.enabled }
-
-    /** Một lần bấm ô lưới luôn đi qua đây, nên tile không cần giữ lambda. */
     fun onTileTarget(target: UtilityTileTarget) {
         when (target) {
             UtilityTileTarget.Tuition -> onNavigateToTuition()
@@ -87,51 +81,6 @@ fun UtilitiesScreen(
             UtilityTileTarget.Schedule -> onNavigateToSchedule()
             is UtilityTileTarget.Module -> onAction(UtilitiesAction.OpenModule(target.moduleId))
         }
-    }
-
-    val myUtilities = buildList {
-        add(
-            UtilityTile(
-                icon = R.drawable.ic_profile_tickets,
-                title = stringResource(R.string.tab_tickets),
-                subtitle = stringResource(R.string.utilities_grid_tickets_desc),
-                target = UtilityTileTarget.Tickets,
-            ),
-        )
-        add(
-            UtilityTile(
-                icon = R.drawable.ic_utilities_timetable,
-                title = stringResource(R.string.timetable_title),
-                subtitle = stringResource(R.string.utilities_grid_schedule_desc),
-                target = UtilityTileTarget.Schedule,
-            ),
-        )
-        openedModules.forEach { module ->
-            add(
-                UtilityTile(
-                    icon = module.id.iconRes(),
-                    title = stringResource(module.id.titleRes()),
-                    subtitle = stringResource(module.id.descRes()),
-                    target = UtilityTileTarget.Module(module.id),
-                ),
-            )
-        }
-        add(
-            UtilityTile(
-                icon = R.drawable.ic_utilities_campuses,
-                title = stringResource(R.string.utilities_grid_campuses),
-                subtitle = stringResource(R.string.utilities_grid_campuses_desc),
-                target = UtilityTileTarget.Campuses,
-            ),
-        )
-        add(
-            UtilityTile(
-                icon = R.drawable.ic_utilities_settings,
-                title = stringResource(R.string.utilities_grid_settings),
-                subtitle = stringResource(R.string.utilities_grid_settings_desc),
-                target = UtilityTileTarget.Settings,
-            ),
-        )
     }
 
     val columns = if (LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale) {
@@ -154,51 +103,166 @@ fun UtilitiesScreen(
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.semantics { heading() },
         )
         Spacer(Modifier.height(UthDimens.Spacing.Xs))
         Text(
             text = stringResource(R.string.utilities_subtitle),
             style = MaterialTheme.typography.bodyMedium,
-            color = UthTheme.extendedColors.textSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(UthDimens.Spacing.Lg))
 
-        Column(
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            myUtilities.chunked(columns).forEach { rowTiles ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
-                ) {
-                    rowTiles.forEach { tile ->
-                        UtilityGridCard(
-                            tile = tile,
-                            onClick = { onTileTarget(tile.target) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                        )
-                    }
-                    if (rowTiles.size < columns) {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
+        UtilitiesContentSections(
+            modules = uiState.modules,
+            columns = columns,
+            onTileClick = ::onTileTarget,
+        )
+
+        when {
+            uiState.isLoading && uiState.modules.isEmpty() -> {
+                Spacer(Modifier.height(UthDimens.Spacing.Lg))
+                UthContentSkeleton()
+            }
+
+            uiState.failure != null -> {
+                Spacer(Modifier.height(UthDimens.Spacing.Lg))
+                UthEmptyState(
+                    title = stringResource(R.string.utilities_error_title),
+                    body = stringResource(R.string.utilities_error_body),
+                    icon = Icons.Filled.Warning,
+                    actionLabel = stringResource(R.string.common_retry),
+                    onAction = { onAction(UtilitiesAction.Retry) },
+                )
+            }
+
+            uiState.isEmpty -> {
+                Spacer(Modifier.height(UthDimens.Spacing.Lg))
+                UthEmptyState(
+                    title = stringResource(R.string.utilities_empty_title),
+                    body = stringResource(R.string.utilities_empty_body),
+                )
             }
         }
-
-        if (uiState.isLoading && uiState.modules.isEmpty()) UthContentSkeleton()
 
         Spacer(Modifier.height(UthDimens.Spacing.Xl + LocalUthBottomBarPadding.current))
     }
 }
 
-/**
- * Thẻ tiện ích dạng lưới 2 cột: khung icon Teal dịu ở trên, tiêu đề 2 dòng tối đa và mô tả 1 dòng.
- */
+@Composable
+private fun UtilitiesContentSections(
+    modules: List<UtilityModule>,
+    columns: Int,
+    onTileClick: (UtilityTileTarget) -> Unit,
+) {
+    val enabledModules = modules.filter { it.enabled }
+    val upcomingModules = modules.filterNot { it.enabled }
+
+    val academicTiles = buildList {
+        add(
+            UtilityTile(
+                icon = R.drawable.ic_utilities_tuition,
+                title = stringResource(R.string.utilities_grid_tuition),
+                subtitle = stringResource(R.string.utilities_grid_tuition_desc),
+                target = UtilityTileTarget.Tuition,
+            ),
+        )
+        add(
+            UtilityTile(
+                icon = R.drawable.ic_utilities_training_point,
+                title = stringResource(R.string.utilities_grid_training_point),
+                subtitle = stringResource(R.string.utilities_grid_training_point_desc),
+                target = UtilityTileTarget.TrainingPoint,
+            ),
+        )
+        add(
+            UtilityTile(
+                icon = R.drawable.ic_profile_tickets,
+                title = stringResource(R.string.tab_tickets),
+                subtitle = stringResource(R.string.utilities_grid_tickets_desc),
+                target = UtilityTileTarget.Tickets,
+            ),
+        )
+        add(
+            UtilityTile(
+                icon = R.drawable.ic_utilities_timetable,
+                title = stringResource(R.string.timetable_title),
+                subtitle = stringResource(R.string.utilities_grid_schedule_desc),
+                target = UtilityTileTarget.Schedule,
+            ),
+        )
+        enabledModules
+            .filter { it.id.isAcademicSection() }
+            .forEach { add(it.toTile()) }
+    }
+
+    val campusLifeTiles = buildList {
+        enabledModules
+            .filterNot { it.id.isAcademicSection() }
+            .forEach { add(it.toTile()) }
+        add(
+            UtilityTile(
+                icon = R.drawable.ic_utilities_campuses,
+                title = stringResource(R.string.utilities_grid_campuses),
+                subtitle = stringResource(R.string.utilities_grid_campuses_desc),
+                target = UtilityTileTarget.Campuses,
+            ),
+        )
+        add(
+            UtilityTile(
+                icon = R.drawable.ic_utilities_settings,
+                title = stringResource(R.string.utilities_grid_settings),
+                subtitle = stringResource(R.string.utilities_grid_settings_desc),
+                target = UtilityTileTarget.Settings,
+            ),
+        )
+    }
+
+    UthSectionHeader(title = stringResource(R.string.utilities_section_academic))
+    UtilityTileGrid(tiles = academicTiles, columns = columns, onTileClick = onTileClick)
+
+    UthSectionHeader(title = stringResource(R.string.utilities_section_campus_life))
+    UtilityTileGrid(tiles = campusLifeTiles, columns = columns, onTileClick = onTileClick)
+
+    if (upcomingModules.isNotEmpty()) {
+        UthSectionHeader(title = stringResource(R.string.utilities_section_upcoming))
+        UpcomingModulesList(modules = upcomingModules)
+    }
+}
+
+@Composable
+private fun UtilityTileGrid(
+    tiles: List<UtilityTile>,
+    columns: Int,
+    onTileClick: (UtilityTileTarget) -> Unit,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        tiles.chunked(columns).forEach { rowTiles ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+            ) {
+                rowTiles.forEach { tile ->
+                    UtilityGridCard(
+                        tile = tile,
+                        onClick = { onTileClick(tile.target) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                }
+                if (rowTiles.size < columns) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun UtilityGridCard(
     tile: UtilityTile,
@@ -210,13 +274,25 @@ private fun UtilityGridCard(
         onClick = onClick,
         contentPadding = true,
     ) {
-        UtilityIconFrame(
-            iconRes = tile.icon,
-            container = UthDimens.Size.UtilityIconContainer,
-            icon = UthDimens.Size.Icon,
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top,
+        ) {
+            UtilityIconFrame(
+                iconRes = tile.icon,
+                container = UthDimens.Size.UtilityIconContainer,
+                icon = UthDimens.Size.Icon,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(UthDimens.Size.IconInline),
+            )
+        }
 
         Spacer(Modifier.height(UthDimens.Spacing.Md))
 
@@ -233,18 +309,62 @@ private fun UtilityGridCard(
             Text(
                 text = tile.subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = UthTheme.extendedColors.textSecondary,
-                maxLines = 1,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
-/**
- * Khung vuông bo góc chứa glyph: kích thước, màu nền và màu icon đều lấy từ design
- * token.
- */
+@Composable
+private fun UpcomingModulesList(modules: List<UtilityModule>) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xxs),
+    ) {
+        modules.forEachIndexed { index, module ->
+            UthSegmentedListItem(
+                index = index,
+                count = modules.size,
+                headlineContent = {
+                    Text(
+                        text = stringResource(module.id.titleRes()),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        text = stringResource(module.id.descRes()),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                leadingContent = {
+                    UtilityIconFrame(
+                        iconRes = module.id.iconRes(),
+                        container = UthDimens.Size.UtilityServiceIconContainer,
+                        icon = UthDimens.Size.Icon,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                trailingContent = {
+                    UthStatusBadge(
+                        text = stringResource(module.phase.labelRes()),
+                        tone = BadgeTone.Neutral,
+                    )
+                },
+            )
+        }
+    }
+}
+
 @Composable
 private fun UtilityIconFrame(
     @DrawableRes iconRes: Int,
@@ -271,7 +391,17 @@ private fun UtilityIconFrame(
     }
 }
 
-/** Một ô dịch vụ, nhãn đã giải quyết thành chuỗi để [UtilityTileGrid] không cần biết resource id. */
+@Composable
+private fun UtilityModule.toTile(): UtilityTile = UtilityTile(
+    icon = id.iconRes(),
+    title = stringResource(id.titleRes()),
+    subtitle = stringResource(id.descRes()),
+    target = UtilityTileTarget.Module(id),
+)
+
+private fun UtilityModuleId.isAcademicSection(): Boolean = this == UtilityModuleId.PUBLISH_ANNOUNCEMENT ||
+    this == UtilityModuleId.TIMETABLE
+
 @Immutable
 private data class UtilityTile(
     @param:DrawableRes val icon: Int,
@@ -280,10 +410,6 @@ private data class UtilityTile(
     val target: UtilityTileTarget,
 )
 
-/**
- * Điểm đến của một ô lưới. Để [UtilityTile] thuần dữ liệu (không giữ lambda) — lambda
- * ở lại phía screen, xem [UtilitiesScreen.onTileTarget].
- */
 @Immutable
 private sealed interface UtilityTileTarget {
     data object Tuition : UtilityTileTarget
@@ -295,10 +421,6 @@ private sealed interface UtilityTileTarget {
     data class Module(val moduleId: UtilityModuleId) : UtilityTileTarget
 }
 
-/**
- * Ánh xạ module → glyph duotone trong `res/drawable` (nguồn: Material Icons
- * two-tone của Google, Apache-2.0; xem chú thích đầu mỗi file vector).
- */
 @DrawableRes
 private fun UtilityModuleId.iconRes(): Int = when (this) {
     UtilityModuleId.EVENTS -> R.drawable.ic_utilities_events
@@ -335,6 +457,14 @@ private fun UtilityModuleId.descRes(): Int = when (this) {
     UtilityModuleId.RIDE_SHARE -> R.string.module_rideshare_desc
 }
 
+@StringRes
+private fun DeliveryPhase.labelRes(): Int = when (this) {
+    DeliveryPhase.MVP -> R.string.phase_mvp
+    DeliveryPhase.PHASE_2 -> R.string.phase_2
+    DeliveryPhase.PHASE_3 -> R.string.phase_3
+    DeliveryPhase.BACKLOG -> R.string.phase_backlog
+}
+
 private val PreviewModules = listOf(
     UtilityModule(UtilityModuleId.EVENTS, DeliveryPhase.MVP, enabled = true),
     UtilityModule(UtilityModuleId.TIMETABLE, DeliveryPhase.PHASE_2, enabled = false),
@@ -360,14 +490,10 @@ private fun UtilitiesContentPreview() = UtilitiesStatePreview(UtilitiesUiState(i
 @Composable
 private fun UtilitiesContentDarkPreview() = UtilitiesStatePreview(UtilitiesUiState(isLoading = false, modules = PreviewModules), darkTheme = true)
 
-// Font scale 1.5: lưới 2 cột phải wrapping chứ không cắt nhãn (docs/UI-UX.md mục phóng to chữ);
-// khu 3 cột tự hạ về 2 cột theo Layout.ServiceGridColumnsLargeText.
 @Preview(name = "content large text", showBackground = true, fontScale = 1.5f)
 @Composable
 private fun UtilitiesContentLargeTextPreview() = UtilitiesStatePreview(UtilitiesUiState(isLoading = false, modules = PreviewModules))
 
-// Màn hẹp nhất còn hỗ trợ: bề ngang chữ của ô 3 cột xuống ~66dp, cả hai khu phải còn
-// đọc được (nhãn gãy dòng có dấu "…", hai card cùng hàng bằng đáy).
 @Preview(name = "content narrow", showBackground = true, widthDp = 320, heightDp = 640)
 @Composable
 private fun UtilitiesContentNarrowPreview() = UtilitiesStatePreview(UtilitiesUiState(isLoading = false, modules = PreviewModules))

@@ -1,5 +1,8 @@
 package com.giathinh.uthconnect.presentation.utilities.campuses
 
+import androidx.compose.runtime.Immutable
+
+@Immutable
 data class CampusInfo(
     val name: String,
     val address: String,
@@ -8,6 +11,7 @@ data class CampusInfo(
     val note: String,
 )
 
+@Immutable
 data class DepartmentInfo(
     val name: String,
     val hotline: String,
@@ -15,6 +19,7 @@ data class DepartmentInfo(
     val location: String,
 )
 
+@Immutable
 data class CampusesUiState(
     val campuses: List<CampusInfo> = listOf(
         CampusInfo(

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
@@ -26,10 +27,16 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
@@ -345,6 +352,147 @@ fun UthBrandTopBar(
         if (trailingAction != null) {
             trailingAction()
         }
+    }
+}
+
+/**
+ * Top bar tối giản theo Material 3 Expressive: nền `background` đồng màu với màn hình,
+ * nút quay lại chuẩn >= 48dp, tiêu đề `titleLarge` và status bar icons tự đồng bộ sáng/tối.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun UthMinimalTopBar(
+    title: String,
+    onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    trailingAction: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val isLight = UthTheme.extendedColors.isLight
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        DisposableEffect(view, isLight) {
+            val window = view.context.findActivity()?.window
+            val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+            val previousAppearance = controller?.isAppearanceLightStatusBars
+            controller?.isAppearanceLightStatusBars = isLight
+            onDispose {
+                if (previousAppearance != null) {
+                    controller.isAppearanceLightStatusBars = previousAppearance
+                }
+            }
+        }
+    }
+
+    TopAppBar(
+        modifier = modifier,
+        title = {
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
+        navigationIcon = {
+            IconButton(
+                onClick = onNavigateBack,
+                modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.nav_back),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        },
+        actions = {
+            if (trailingAction != null) {
+                trailingAction()
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.background,
+            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    )
+}
+
+/**
+ * Hàng trong nhóm danh sách phân đoạn kiểu Material 3 Expressive trên nền `surface`:
+ * đầu/cuối bo lớn (`Radius.Lg`), góc trong bo nhẹ (`Radius.Sm`), xếp cách nhau `Spacing.Xxs` (`2.dp`).
+ */
+// shortcut: Material 3 1.4.0 hides SegmentedListItem; migrate when Compose BOM ships stable 1.5+.
+@Composable
+fun UthSegmentedListItem(
+    index: Int,
+    count: Int,
+    headlineContent: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    supportingContent: (@Composable () -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    val outer = UthDimens.Radius.Lg
+    val inner = UthDimens.Radius.Sm
+    val shape = when {
+        count <= 1 -> RoundedCornerShape(outer)
+
+        index == 0 -> RoundedCornerShape(
+            topStart = outer,
+            topEnd = outer,
+            bottomStart = inner,
+            bottomEnd = inner,
+        )
+
+        index == count - 1 -> RoundedCornerShape(
+            topStart = inner,
+            topEnd = inner,
+            bottomStart = outer,
+            bottomEnd = outer,
+        )
+
+        else -> RoundedCornerShape(inner)
+    }
+    val itemBody: @Composable () -> Unit = {
+        ListItem(
+            headlineContent = headlineContent,
+            supportingContent = supportingContent,
+            leadingContent = leadingContent,
+            trailingContent = trailingContent,
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
+    }
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth(),
+            shape = shape,
+            color = MaterialTheme.colorScheme.surface,
+            content = itemBody,
+        )
+    } else {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            shape = shape,
+            color = MaterialTheme.colorScheme.surface,
+            content = itemBody,
+        )
     }
 }
 

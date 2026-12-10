@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,18 +33,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import com.giathinh.uthconnect.R
-import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
+import com.giathinh.uthconnect.core.designsystem.component.UthMinimalTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthSectionHeader
+import com.giathinh.uthconnect.core.designsystem.component.UthSegmentedListItem
 import com.giathinh.uthconnect.core.designsystem.component.uthTonalButtonColors
 import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
-import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
+import com.giathinh.uthconnect.core.designsystem.theme.tabular
 
 internal fun openDirections(context: Context, address: String, onUnavailable: (() -> Unit)? = null) {
     val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -94,8 +97,9 @@ fun CampusesScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            UthBrandTopBar(
+            UthMinimalTopBar(
                 title = stringResource(R.string.campuses_title),
                 onNavigateBack = onBack,
             )
@@ -113,131 +117,154 @@ fun CampusesScreen(
             Text(
                 text = stringResource(R.string.campuses_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
-                color = UthTheme.extendedColors.textSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            // Danh sách cơ sở
             UthSectionHeader(title = stringResource(R.string.campuses_list_header))
 
             uiState.campuses.forEach { campus ->
-                UthCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = UthDimens.Spacing.Md),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.Place,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(UthDimens.Size.Icon),
-                        )
-                        Spacer(Modifier.width(UthDimens.Spacing.Sm))
-                        Text(
-                            text = campus.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-
-                    Spacer(Modifier.height(UthDimens.Spacing.Sm))
-                    Text(
-                        text = campus.address,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-
-                    Spacer(Modifier.height(UthDimens.Spacing.Xs))
-                    Text(
-                        text = campus.note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = UthTheme.extendedColors.textSecondary,
-                    )
-
-                    Spacer(Modifier.height(UthDimens.Spacing.Md))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-                    ) {
-                        FilledTonalButton(
-                            onClick = { dialPhoneNumber(context, campus.hotline) },
-                            shape = MaterialTheme.shapes.small,
-                            colors = uthTonalButtonColors(),
-                            modifier = Modifier.weight(1f),
-                            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Phone,
-                                contentDescription = null,
-                                modifier = Modifier.size(UthDimens.Size.IconCompact),
-                            )
-                            Spacer(Modifier.width(UthDimens.Spacing.Xs))
-                            Text(campus.hotline, style = MaterialTheme.typography.bodySmall)
-                        }
-
-                        OutlinedButton(
-                            onClick = { openDirections(context, campus.address) },
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.weight(1f),
-                            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Place,
-                                contentDescription = null,
-                                modifier = Modifier.size(UthDimens.Size.IconCompact),
-                            )
-                            Spacer(Modifier.width(UthDimens.Spacing.Xs))
-                            Text(
-                                text = stringResource(R.string.campuses_directions_action),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                }
+                CampusCard(
+                    campus = campus,
+                    onCall = { dialPhoneNumber(context, campus.hotline) },
+                    onDirections = { openDirections(context, campus.address) },
+                )
             }
 
-            // Danh bạ phòng ban
             UthSectionHeader(title = stringResource(R.string.campuses_departments_header))
 
-            uiState.departments.forEach { dept ->
-                UthCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = UthDimens.Spacing.Sm),
-                ) {
-                    Text(
-                        text = dept.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xxs),
+            ) {
+                uiState.departments.forEachIndexed { index, dept ->
+                    UthSegmentedListItem(
+                        index = index,
+                        count = uiState.departments.size,
+                        headlineContent = {
+                            Text(
+                                text = dept.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        },
+                        supportingContent = {
+                            Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xxs)) {
+                                Text(
+                                    text = stringResource(R.string.campuses_location_format, dept.location),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = stringResource(R.string.campuses_hotline_format, dept.hotline),
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        },
+                        trailingContent = {
+                            OutlinedButton(
+                                onClick = { dialPhoneNumber(context, dept.hotline) },
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
+                            ) {
+                                Text(stringResource(R.string.campuses_call_action))
+                            }
+                        },
                     )
-                    Spacer(Modifier.height(UthDimens.Spacing.Xs))
-                    Text(
-                        text = "Vị trí: ${dept.location}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = UthTheme.extendedColors.textSecondary,
-                    )
-                    Spacer(Modifier.height(UthDimens.Spacing.Sm))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Hotline: ${dept.hotline}",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        OutlinedButton(
-                            onClick = { dialPhoneNumber(context, dept.hotline) },
-                            shape = MaterialTheme.shapes.small,
-                        ) {
-                            Text(stringResource(R.string.campuses_call_action))
-                        }
-                    }
                 }
             }
 
             Spacer(Modifier.height(UthDimens.Spacing.Xl + LocalUthBottomBarPadding.current))
+        }
+    }
+}
+
+@Composable
+private fun CampusCard(
+    campus: CampusInfo,
+    onCall: () -> Unit,
+    onDirections: () -> Unit,
+) {
+    UthCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = UthDimens.Spacing.Md),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Filled.Place,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(UthDimens.Size.Icon),
+            )
+            Spacer(Modifier.width(UthDimens.Spacing.Sm))
+            Text(
+                text = campus.name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        Spacer(Modifier.height(UthDimens.Spacing.Sm))
+        Text(
+            text = campus.address,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+
+        Spacer(Modifier.height(UthDimens.Spacing.Xs))
+        Text(
+            text = campus.note,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Spacer(Modifier.height(UthDimens.Spacing.Md))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+        ) {
+            FilledTonalButton(
+                onClick = onCall,
+                shape = MaterialTheme.shapes.small,
+                colors = uthTonalButtonColors(),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = UthDimens.Size.MinTouchTarget),
+                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Phone,
+                    contentDescription = null,
+                    modifier = Modifier.size(UthDimens.Size.IconCompact),
+                )
+                Spacer(Modifier.width(UthDimens.Spacing.Xs))
+                Text(
+                    text = campus.hotline,
+                    style = MaterialTheme.typography.labelLarge.tabular(),
+                )
+            }
+
+            OutlinedButton(
+                onClick = onDirections,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = UthDimens.Size.MinTouchTarget)
+                    .testTag("campus_directions_button"),
+                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Place,
+                    contentDescription = null,
+                    modifier = Modifier.size(UthDimens.Size.IconCompact),
+                )
+                Spacer(Modifier.width(UthDimens.Spacing.Xs))
+                Text(
+                    text = stringResource(R.string.campuses_directions_action),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
         }
     }
 }
