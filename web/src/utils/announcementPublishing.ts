@@ -12,6 +12,37 @@ export type AnnouncementDraft = {
   is_pinned: boolean;
 };
 
+type AnnouncementAudience = "general" | "personal";
+
+export type AnnouncementReceipt = { id: string; hasCover: boolean };
+
+function receiptKey(userId: string, audience: AnnouncementAudience) {
+  return "pending-announcement:" + userId + ":" + audience;
+}
+
+export function readAnnouncementReceipt(userId: string, audience: AnnouncementAudience): AnnouncementReceipt | null {
+  try {
+    const receipt = JSON.parse(localStorage.getItem(receiptKey(userId, audience)) ?? "null");
+    if (typeof receipt?.id === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(receipt.id)
+      && typeof receipt.hasCover === "boolean") {
+      return { id: receipt.id, hasCover: receipt.hasCover };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function clearAnnouncementReceipt(userId: string, audience: AnnouncementAudience, id: string) {
+  try {
+    if (readAnnouncementReceipt(userId, audience)?.id === id) {
+      localStorage.removeItem(receiptKey(userId, audience));
+    }
+  } catch {
+    // A later check can confirm the same ID again if browser storage is unavailable.
+  }
+}
+
 type AnnouncementAttempt = {
   row: AnnouncementDraft & { id: string; image_url: string | null; published_at: string };
 };
@@ -53,6 +84,25 @@ async function announcementAuthorization(userId: string) {
   return "Bearer " + session.access_token;
 }
 
+async function queryPublication(id: string, authorization: string) {
+  try {
+    const { data, error } = await supabaseBrowserClient.from("notifications").select("id")
+      .eq("id", id).setHeader("Authorization", authorization).maybeSingle();
+    if (error) return "unknown";
+    return data?.id === id ? "published" : "not-found";
+  } catch {
+    return "unknown";
+  }
+}
+
+export async function checkAnnouncementReceipt(
+  userId: string, audience: AnnouncementAudience, receipt: AnnouncementReceipt,
+) {
+  const result = await queryPublication(receipt.id, await announcementAuthorization(userId));
+  if (result === "published") clearAnnouncementReceipt(userId, audience, receipt.id);
+  return result;
+}
+
 async function removeRejectedCover(userId: string, path: string) {
   updateQueuedCovers(userId, path, true);
   try {
@@ -73,46 +123,63 @@ export async function publishAnnouncement(
   cover: File | null,
   userId: string,
   previous?: AnnouncementAttempt,
+  restored?: AnnouncementReceipt,
 ): Promise<PublishResult> {
   let authorization = await announcementAuthorization(userId);
-  const id = previous?.row.id ?? crypto.randomUUID();
+  const audience = draft.recipient_id ? "personal" : "general";
+  const stored = readAnnouncementReceipt(userId, audience);
+  const receipt = stored ?? restored;
+  const expectedId = previous?.row.id ?? restored?.id;
+  if (expectedId && stored && expectedId !== stored.id) {
+    throw new Error("Có lần gửi khác chưa xác nhận. Hãy tải lại trang để kiểm tra.");
+  }
+  const resuming = Boolean(receipt || previous);
+  const id = previous?.row.id ?? receipt?.id ?? crypto.randomUUID();
   const path = userId + "/announcement-" + id + ".webp";
-  let imageUrl: string | null = null;
 
-  if (!previous && cover) {
-    const blob = await prepareEventBanner(cover);
+  const published = () => {
+    clearAnnouncementReceipt(userId, audience, id);
+    return { status: "published" as const };
+  };
+  if (resuming && await queryPublication(id, authorization) === "published") return published();
+
+  const bucket = supabaseBrowserClient.storage.from(EVENT_IMAGE_BUCKET);
+  const newCover = !resuming && cover;
+  const imageUrl = previous?.row.image_url ?? (newCover || receipt?.hasCover ? bucket.getPublicUrl(path).data.publicUrl : null);
+
+  if (newCover) {
+    const blob = await prepareEventBanner(newCover);
     await announcementAuthorization(userId);
-    const bucket = supabaseBrowserClient.storage.from(EVENT_IMAGE_BUCKET);
-    imageUrl = bucket.getPublicUrl(path).data.publicUrl;
     const { error } = await bucket.upload(path, blob, { cacheControl: "3600", contentType: "image/webp", upsert: false });
     if (error) throw new Error("Không thể tải ảnh bìa lên máy chủ.");
-    try {
-      authorization = await announcementAuthorization(userId);
-    } catch (error) {
-      await removeRejectedCover(userId, path);
-      throw error;
-    }
   }
 
   const attempt = previous ?? { row: { ...draft, id, image_url: imageUrl, published_at: new Date().toISOString() } };
-  const findPublished = async () => {
-    try {
-      const { data, error } = await supabaseBrowserClient.from("notifications").select("id")
-        .eq("id", id).setHeader("Authorization", authorization).maybeSingle();
-      return !error && data?.id === id;
-    } catch {
-      return false;
-    }
-  };
 
-  if (previous && await findPublished()) return { status: "published" };
+  try {
+    authorization = await announcementAuthorization(userId);
+    const latestReceipt = readAnnouncementReceipt(userId, audience);
+    if (latestReceipt && latestReceipt.id !== id) {
+      throw new Error("Có lần gửi khác chưa xác nhận. Hãy tải lại trang để kiểm tra.");
+    }
+    try {
+      // Save the ID before sending so a page reload cannot lose an in-flight insert.
+      localStorage.setItem(receiptKey(userId, audience), JSON.stringify({ id, hasCover: imageUrl !== null }));
+    } catch {
+      throw new Error("Trình duyệt không lưu được mã lần gửi. Hãy bật bộ nhớ trang web rồi thử lại.");
+    }
+  } catch (error) {
+    if (newCover) await removeRejectedCover(userId, path);
+    throw error;
+  }
 
   try {
     const { error, status } = await supabaseBrowserClient.from("notifications").insert(attempt.row)
       .setHeader("Authorization", authorization);
-    if (!error) return { status: "published" };
+    if (!error) return published();
     // A previous request may still commit even if this particular request was rejected.
-    if (!previous && [400, 401, 403, 409, 422].includes(status)) {
+    if (!resuming && [400, 401, 403, 409, 422].includes(status)) {
+      clearAnnouncementReceipt(userId, audience, id);
       if (imageUrl) await removeRejectedCover(userId, path);
       return { status: "rejected" };
     }
@@ -120,5 +187,5 @@ export async function publishAnnouncement(
     // A transport error does not tell us whether Postgres committed the insert.
   }
 
-  return await findPublished() ? { status: "published" } : { status: "unknown", attempt };
+  return await queryPublication(id, authorization) === "published" ? published() : { status: "unknown", attempt };
 }

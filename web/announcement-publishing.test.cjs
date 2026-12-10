@@ -18,7 +18,7 @@ const success = { error: null, status: 201 };
 const rejected = { error: { code: "42501" }, status: 403 };
 const timeout = { error: { code: "57014" }, status: 504 };
 
-function setup(outcomes, cleanupErrors = []) {
+function setup(outcomes, cleanupErrors = [], lookupErrors = []) {
   const rows = new Map();
   const objects = new Set();
   const uploads = [];
@@ -53,6 +53,8 @@ function setup(outcomes, cleanupErrors = []) {
         insert: (row) => ({
           async setHeader(name, value) {
             assertAuth(name, value);
+            const audience = row.recipient_id ? "personal" : "general";
+            assert.equal(JSON.parse(values.get("pending-announcement:" + userId + ":" + audience)).id, row.id);
             requests.push(row);
             const result = outcomes.shift() ?? success;
             if (result.committed || !result.error) rows.set(row.id, row);
@@ -64,20 +66,26 @@ function setup(outcomes, cleanupErrors = []) {
           const query = {
             eq(column, id) { assert.equal(column, "id"); selectedId = id; return query; },
             setHeader(name, value) { assertAuth(name, value); return query; },
-            async maybeSingle() { return { data: rows.get(selectedId) ?? null, error: null }; },
+            async maybeSingle() {
+              const error = lookupErrors.shift() ?? null;
+              return { data: error ? null : rows.get(selectedId) ?? null, error };
+            },
           };
           return query;
         },
       };
     },
   };
-  const exports = {};
-  new Function("require", "exports", "localStorage", compiled)((name) => {
-    if (name === "./supabase-client") return { supabaseBrowserClient: client };
-    if (name === "./eventImages") return { EVENT_IMAGE_BUCKET: "media_uploads", prepareEventBanner: async () => new Blob() };
-    throw new Error("Unexpected dependency: " + name);
-  }, exports, localStorage);
-  return { ...exports, objects, uploads, deletions, requests, rows };
+  function reload() {
+    const exports = {};
+    new Function("require", "exports", "localStorage", compiled)((name) => {
+      if (name === "./supabase-client") return { supabaseBrowserClient: client };
+      if (name === "./eventImages") return { EVENT_IMAGE_BUCKET: "media_uploads", prepareEventBanner: async () => new Blob() };
+      throw new Error("Unexpected dependency: " + name);
+    }, exports, localStorage);
+    return exports;
+  }
+  return { ...reload(), reload, values, objects, uploads, deletions, requests, rows };
 }
 
 for (const nextCover of [{ name: "B" }, null]) {
@@ -122,4 +130,56 @@ test("cleanup that failed is retried when the same account reopens the composer"
   await cleanupRejectedAnnouncementCovers(userId);
   assert.equal(objects.size, 0);
   assert.deepEqual(deletions, [uploads[0], uploads[0]]);
+});
+
+test("lost insert and confirmation responses survive a reload without duplicating a published notice", async () => {
+  const { publishAnnouncement, reload, values, requests, uploads, rows } =
+    setup([{ ...timeout, committed: true }], [], [new Error("confirmation lost")]);
+  assert.equal((await publishAnnouncement(draft, { name: "A" }, userId)).status, "unknown");
+
+  const receipt = { id: requests[0].id, hasCover: true };
+  assert.deepEqual([...values.values()].map(JSON.parse), [receipt]);
+
+  const restored = reload();
+  assert.equal(restored.readAnnouncementReceipt("other-user", "general"), null);
+  assert.equal(restored.readAnnouncementReceipt(userId, "personal"), null);
+  assert.deepEqual(restored.readAnnouncementReceipt(userId, "general"), receipt);
+  assert.equal(await restored.checkAnnouncementReceipt(userId, "general", receipt), "published");
+  assert.equal(restored.readAnnouncementReceipt(userId, "general"), null);
+  assert.equal(rows.size, 1);
+  assert.equal(requests.length, 1);
+  assert.equal(uploads.length, 1);
+});
+
+test("retry after reload reuses the same ID and cover when the first request did not save", async () => {
+  const { publishAnnouncement, reload, requests, uploads, rows } = setup([timeout, success]);
+  assert.equal((await publishAnnouncement(draft, { name: "A" }, userId)).status, "unknown");
+
+  const restored = reload();
+  const receipt = restored.readAnnouncementReceipt(userId, "general");
+  assert.equal(await restored.checkAnnouncementReceipt(userId, "general", receipt), "not-found");
+  assert.equal((await restored.publishAnnouncement(draft, null, userId)).status, "published");
+
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].id, requests[0].id);
+  assert.equal(requests[1].image_url, requests[0].image_url);
+  assert.equal(uploads.length, 1);
+  assert.equal(rows.size, 1);
+  assert.equal(restored.readAnnouncementReceipt(userId, "general"), null);
+});
+
+test("retry from a restored form keeps the same ID when a second tab already confirmed it", async () => {
+  const { publishAnnouncement, reload, requests, uploads, rows } =
+    setup([{ ...timeout, committed: true }], [], [new Error("offline")]);
+  assert.equal((await publishAnnouncement(draft, { name: "A" }, userId)).status, "unknown");
+
+  const restored = reload();
+  const receipt = restored.readAnnouncementReceipt(userId, "general");
+  assert.equal(await reload().checkAnnouncementReceipt(userId, "general", receipt), "published");
+  assert.equal(restored.readAnnouncementReceipt(userId, "general"), null);
+
+  assert.equal((await restored.publishAnnouncement(draft, null, userId, undefined, receipt)).status, "published");
+  assert.equal(requests.length, 1);
+  assert.equal(uploads.length, 1);
+  assert.equal(rows.size, 1);
 });

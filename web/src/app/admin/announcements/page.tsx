@@ -9,7 +9,13 @@ import Image from "next/image";
 import { AnnouncementDialog } from "@/components/announcements/AnnouncementMedia";
 import { announcementSummary } from "@/utils/announcement-display";
 import { latestAnnouncementsKey, notificationInboxKey } from "@/utils/portal-notifications";
-import { cleanupRejectedAnnouncementCovers, publishAnnouncement } from "@/utils/announcementPublishing";
+import {
+  checkAnnouncementReceipt,
+  cleanupRejectedAnnouncementCovers,
+  publishAnnouncement,
+  readAnnouncementReceipt,
+  type AnnouncementReceipt,
+} from "@/utils/announcementPublishing";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
@@ -172,6 +178,14 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [pendingAttempt, setPendingAttempt] = useState<Parameters<typeof publishAnnouncement>[3]>();
+  const [restoredReceipt, setRestoredReceipt] = useState<AnnouncementReceipt | null>(null);
+  const [canReenter, setCanReenter] = useState(false);
+  const needsReceiptCheck = restoredReceipt !== null && !canReenter;
+
+  useEffect(() => {
+    setRestoredReceipt(userId ? readAnnouncementReceipt(userId, audience) : null);
+    setCanReenter(false);
+  }, [userId, audience]);
 
   useEffect(() => {
     if (!cover) {
@@ -218,15 +232,39 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
     }
   }
 
+  async function checkPreviousSubmission() {
+    if (sendInProgress.current || !userId || !restoredReceipt) return;
+    sendInProgress.current = true;
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const status = await checkAnnouncementReceipt(userId, audience, restoredReceipt);
+      if (status === "published") {
+        setRestoredReceipt(null);
+        setFeedback({ message: "Lần gửi trước đã lưu thành công." });
+        onPublished();
+      } else if (status === "not-found") {
+        setCanReenter(true);
+      } else {
+        setFeedback({ message: "Chưa kiểm tra được lần gửi trước. Hãy thử lại khi có kết nối.", error: true });
+      }
+    } catch (error) {
+      setFeedback({ message: error instanceof Error ? error.message : "Chưa kiểm tra được lần gửi trước.", error: true });
+    } finally {
+      sendInProgress.current = false;
+      setSubmitting(false);
+    }
+  }
+
   function requestConfirmation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!userId || !title.trim() || !content.trim() || (personal && !recipient)) return;
+    if (needsReceiptCheck || !userId || !title.trim() || !content.trim() || (personal && !recipient)) return;
     setFeedback(null);
     setConfirming(true);
   }
 
   async function handleCreate() {
-    if (sendInProgress.current || !userId || !title.trim() || !content.trim() || (personal && !recipient)) return;
+    if (sendInProgress.current || needsReceiptCheck || !userId || !title.trim() || !content.trim() || (personal && !recipient)) return;
     const recipientId = personal ? recipient?.id : null;
     sendInProgress.current = true;
     setSubmitting(true);
@@ -241,7 +279,7 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
         user_id: recipientId ?? null,
         recipient_id: recipientId ?? null,
         is_pinned: !personal && isPinned,
-      }, personal ? null : cover, userId, pendingAttempt);
+      }, personal ? null : cover, userId, pendingAttempt, restoredReceipt ?? undefined);
       if (result.status === "unknown") {
         setPendingAttempt(result.attempt);
         setFeedback({
@@ -255,6 +293,8 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
         return;
       }
       setPendingAttempt(undefined);
+      setRestoredReceipt(null);
+      setCanReenter(false);
       setFeedback({ message: personal ? "Đã gửi thông báo cá nhân." : "Đã phát hành thông báo chung." });
       setTitle("");
       setSummary("");
@@ -289,7 +329,7 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
               placeholder="MSSV hoặc email"
               value={lookup}
               required
-              disabled={submitting || Boolean(pendingAttempt)}
+              disabled={submitting || needsReceiptCheck || Boolean(pendingAttempt)}
               onChange={(event) => {
                 lookupVersion.current++;
                 setLookup(event.target.value);
@@ -298,7 +338,7 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
                 setLookupError(null);
               }}
             />
-            <button type="submit" disabled={searching || submitting || Boolean(pendingAttempt) || !lookup.trim()} className={secondaryButton}>
+            <button type="submit" disabled={searching || submitting || needsReceiptCheck || Boolean(pendingAttempt) || !lookup.trim()} className={secondaryButton}>
               <Search aria-hidden="true" className="size-4" />
               {searching ? "Đang tìm" : "Tìm"}
             </button>
@@ -324,6 +364,20 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
         </p>
       )}
 
+      {needsReceiptCheck && (
+        <div className="mb-4 space-y-2 rounded-lg bg-slate-100 p-3 text-sm text-slate-700">
+          <p>Có một lần gửi chưa xác nhận. Hãy kiểm tra trước khi gửi tiếp.</p>
+          <button type="button" disabled={submitting} className={secondaryButton} onClick={() => void checkPreviousSubmission()}>
+            {submitting ? "Đang kiểm tra…" : "Kiểm tra lần gửi trước"}
+          </button>
+        </div>
+      )}
+      {restoredReceipt && canReenter && !pendingAttempt && (
+        <p role="status" className="mb-4 rounded-lg bg-slate-100 p-3 text-sm text-slate-700">
+          Chưa tìm thấy tin đã lưu. Nhập lại nội dung{personal ? " và người nhận" : ""} để thử gửi tiếp bằng cùng mã tin.
+        </p>
+      )}
+
       {pendingAttempt && (
         <button type="button" disabled={submitting} className={primaryButton + " mb-4"} onClick={() => void handleCreate()}>
           {submitting ? "Đang kiểm tra…" : "Kiểm tra và thử gửi lại"}
@@ -331,7 +385,7 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
       )}
 
       <form onSubmit={requestConfirmation}>
-        <fieldset disabled={submitting || Boolean(pendingAttempt)} className="space-y-4">
+        <fieldset disabled={submitting || needsReceiptCheck || Boolean(pendingAttempt)} className="space-y-4">
           <div>
             <label className={labelClass} htmlFor={`${prefix}-title`}>Tiêu đề</label>
             <input id={`${prefix}-title`} className={fieldClass} required value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -359,7 +413,12 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
             <textarea id={prefix + "-content"} className={fieldClass} rows={5} required value={content}
               onChange={(event) => setContent(event.target.value)} />
           </div>
-          {!personal && (
+          {!personal && restoredReceipt && (
+            <p className="text-sm text-slate-600">
+              {restoredReceipt.hasCover ? "Lần gửi lại sẽ dùng ảnh bìa đã tải lên trước đó." : "Lần gửi trước không có ảnh bìa."}
+            </p>
+          )}
+          {!personal && !restoredReceipt && (
             <div>
               <p className={labelClass}>Ảnh bìa (không bắt buộc)</p>
               {coverPreview && (
@@ -389,7 +448,7 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
           )}
           <button type="submit" disabled={!title.trim() || !content.trim() || (personal && !recipient)} className={primaryButton}>
             <Send aria-hidden="true" className="size-4" />
-            {submitting ? "Đang gửi…" : personal ? "Gửi cá nhân" : "Phát hành toàn trường"}
+            {submitting ? "Đang gửi…" : restoredReceipt ? "Gửi lại thông báo" : personal ? "Gửi cá nhân" : "Phát hành toàn trường"}
           </button>
         </fieldset>
       </form>
