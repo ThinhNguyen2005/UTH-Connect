@@ -621,12 +621,12 @@ private fun NotificationCardItem(
     expandedContent: (@Composable () -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
-    val opensSource = item.sourceOnTap() != null
+    val opensDestination = item.destinationOnTap() != null
     val isExpanded = expandedContent != null
     val body = if (isExpanded) item.content.ifBlank { item.summary } else item.summary
     val typography = MaterialTheme.typography
     val readState = stringResource(if (isUnread) R.string.notification_unread else R.string.notification_read)
-    val accessibilityState = if (opensSource) {
+    val accessibilityState = if (opensDestination) {
         readState
     } else {
         val expansion = stringResource(
@@ -636,7 +636,7 @@ private fun NotificationCardItem(
     }
     val clickLabel = stringResource(
         when {
-            opensSource -> R.string.notification_open_source
+            opensDestination -> R.string.notification_open_source
             isExpanded -> R.string.notification_collapse
             else -> R.string.notification_expand
         },
@@ -677,7 +677,7 @@ private fun NotificationCardItem(
                     }
                     Icon(
                         imageVector = when {
-                            opensSource -> Icons.AutoMirrored.Filled.ArrowForward
+                            opensDestination -> Icons.AutoMirrored.Filled.ArrowForward
                             isExpanded -> Icons.Filled.KeyboardArrowUp
                             else -> Icons.Filled.KeyboardArrowDown
                         },

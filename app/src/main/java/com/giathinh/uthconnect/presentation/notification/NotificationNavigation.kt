@@ -6,6 +6,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import com.giathinh.uthconnect.presentation.announcement.AnnouncementDetailDestination
 import com.giathinh.uthconnect.presentation.eventdetail.EventDetailDestination
 import com.giathinh.uthconnect.presentation.housing.HousingDetailDestination
 import com.giathinh.uthconnect.presentation.incidents.IncidentsDestination
@@ -30,6 +31,7 @@ fun NavGraphBuilder.notificationGraph(
         NotificationRoute(
             onBack = { navController.popBackStack() },
             onOpenSource = { type, id -> navController.openNotificationSource(type, id) },
+            onOpenAnnouncement = { id -> navController.navigate(AnnouncementDetailDestination(id)) },
             notificationId = args.notificationId,
         )
     }

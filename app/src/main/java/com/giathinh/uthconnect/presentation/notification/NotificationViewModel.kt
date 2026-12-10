@@ -28,6 +28,7 @@ import javax.inject.Inject
 sealed interface NotificationNavigationEvent {
     data object Back : NotificationNavigationEvent
     data class OpenDetail(val notificationId: String) : NotificationNavigationEvent
+    data class OpenAnnouncement(val announcementId: String) : NotificationNavigationEvent
     data class OpenSource(val type: String, val id: String, val fromPush: Boolean = false) : NotificationNavigationEvent
 }
 
@@ -35,6 +36,20 @@ internal fun PostNotification.sourceOnTap(): NotificationNavigationEvent.OpenSou
     "EVENT", "HOUSING" -> targetId?.takeIf { it.isNotBlank() }?.let { NotificationNavigationEvent.OpenSource(type, it) }
     "INCIDENT" -> NotificationNavigationEvent.OpenSource(type, targetId.orEmpty())
     else -> null
+}
+
+internal fun PostNotification.destinationOnTap(): NotificationNavigationEvent? {
+    val announcementEvent = campusAnnouncementId()?.let { NotificationNavigationEvent.OpenAnnouncement(it) }
+    return announcementEvent ?: sourceOnTap()
+}
+
+private fun PostNotification.campusAnnouncementId(): String? {
+    if (inboxTab() != NotificationTab.GENERAL) return null
+    return when {
+        sourceTable == "notifications" -> id
+        sourceOriginTable == "notifications" -> sourceId?.takeIf { it.isNotBlank() }
+        else -> null
+    }
 }
 
 @HiltViewModel
@@ -166,8 +181,8 @@ class NotificationViewModel @Inject constructor(
                 startReadMutation(notificationId)
             }
         }
-        val sourceEvent = state.notifications.firstOrNull { it.id == notificationId }?.sourceOnTap()
-        val event = sourceEvent ?: NotificationNavigationEvent.OpenDetail(notificationId)
+        val event = state.notifications.firstOrNull { it.id == notificationId }?.destinationOnTap()
+            ?: NotificationNavigationEvent.OpenDetail(notificationId)
         viewModelScope.launch { _events.emit(event) }
     }
 
