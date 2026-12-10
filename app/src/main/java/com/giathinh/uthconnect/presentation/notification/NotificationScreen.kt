@@ -15,11 +15,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,7 +30,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,8 +56,6 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -82,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
@@ -209,26 +211,26 @@ private fun NotificationInboxMessages(uiState: NotificationUiState, onAction: (N
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotificationTopBar(onBack: () -> Unit, onMarkAllRead: () -> Unit, markAllEnabled: Boolean) {
     var showMarkAllConfirmation by rememberSaveable { mutableStateOf(false) }
-    TopAppBar(
-        title = { Text(stringResource(R.string.notification_title), style = MaterialTheme.typography.titleLarge) },
-        navigationIcon = {
-            IconButton(onClick = onBack, modifier = Modifier.size(UthDimens.Size.MinTouchTarget)) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.notification_back),
-                )
-            }
-        },
-        actions = {
-            TextButton(onClick = { showMarkAllConfirmation = true }, enabled = markAllEnabled) {
+    UthBrandTopBar(
+        title = stringResource(R.string.notification_title),
+        onNavigateBack = onBack,
+        trailingAction = {
+            TextButton(
+                onClick = { showMarkAllConfirmation = true },
+                enabled = markAllEnabled,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(
+                        alpha = UthDimens.Opacity.SubtleDivider,
+                    ),
+                ),
+            ) {
                 Text(stringResource(R.string.notification_mark_all_read))
             }
         },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
     )
     if (showMarkAllConfirmation) {
         AlertDialog(
@@ -424,10 +426,17 @@ private fun NotificationFeed(
         }
     }
 
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Sm),
+        contentPadding = PaddingValues(
+            start = UthDimens.Spacing.Lg,
+            end = UthDimens.Spacing.Lg,
+            top = UthDimens.Spacing.Sm,
+            bottom = UthDimens.Spacing.Sm + navBarBottom,
+        ),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
     ) {
         if (today.isNotEmpty()) {

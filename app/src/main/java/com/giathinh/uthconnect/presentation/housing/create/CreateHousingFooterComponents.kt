@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
+import com.giathinh.uthconnect.core.designsystem.component.uthTonalButtonColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.RoomAmenity
@@ -149,6 +150,7 @@ internal fun CreateBottomBar(
                         .weight(1f)
                         .heightIn(min = UthDimens.Size.ButtonHeight),
                     shape = MaterialTheme.shapes.small,
+                    colors = uthTonalButtonColors(),
                 ) {
                     Text(
                         text = stringResource(R.string.housing_create_save_draft),

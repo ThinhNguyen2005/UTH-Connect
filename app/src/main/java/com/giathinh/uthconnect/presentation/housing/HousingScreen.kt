@@ -10,11 +10,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -75,9 +79,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
+import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
-import com.giathinh.uthconnect.core.designsystem.component.UthFeatureHeader
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
@@ -135,10 +139,13 @@ fun HousingScreen(
     onCreatePost: () -> Unit = {},
     onMyListings: () -> Unit = {},
 ) {
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets(0),
         topBar = {
-            UthFeatureHeader(
+            UthBrandTopBar(
                 title = stringResource(R.string.housing_title),
                 onNavigateBack = onNavigateBack,
             )
@@ -146,9 +153,10 @@ fun HousingScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onCreatePost,
+                modifier = Modifier.navigationBarsPadding(),
                 shape = UthDimens.Radius.PillShape,
-                containerColor = MaterialTheme.colorScheme.secondary,
-                contentColor = MaterialTheme.colorScheme.onSecondary,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text(stringResource(R.string.housing_action_create), fontWeight = FontWeight.Bold) },
             )
@@ -237,7 +245,7 @@ fun HousingScreen(
                                 start = UthDimens.Spacing.Md,
                                 end = UthDimens.Spacing.Md,
                                 top = UthDimens.Spacing.Sm,
-                                bottom = UthDimens.Size.ButtonHeight + UthDimens.Spacing.Xl,
+                                bottom = UthDimens.Size.ButtonHeight + UthDimens.Spacing.Xl + navBarBottom,
                             ),
                             horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
                             verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),

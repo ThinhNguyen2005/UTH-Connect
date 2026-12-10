@@ -101,6 +101,7 @@ fun ReportItemBottomSheet(
             OutlinedButton(
                 onClick = onDismiss,
                 enabled = !form.isSubmitting,
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = UthDimens.Size.ButtonHeight),
@@ -110,6 +111,7 @@ fun ReportItemBottomSheet(
             Button(
                 onClick = { onAction(LostFoundAction.SubmitReport) },
                 enabled = !form.isSubmitting && !form.isProcessingImage,
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = UthDimens.Size.ButtonHeight),
