@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.presentation.publishannouncement
 
 import androidx.compose.runtime.Immutable
+import com.giathinh.uthconnect.domain.model.AnnouncementCoverImage
 import com.giathinh.uthconnect.domain.model.AnnouncementRecipient
 import com.giathinh.uthconnect.domain.model.NotificationCategory
 
@@ -14,6 +15,9 @@ data class PublishAnnouncementUiState(
     val scope: PublishAnnouncementScope = PublishAnnouncementScope.GENERAL,
     val title: String = "",
     val content: String = "",
+    val coverImage: AnnouncementCoverImage? = null,
+    val isPreparingCover: Boolean = false,
+    val coverImageFailed: Boolean = false,
     val category: NotificationCategory = NotificationCategory.GENERAL,
     val recipientQuery: String = "",
     val recipient: AnnouncementRecipient? = null,
@@ -28,7 +32,8 @@ data class PublishAnnouncementUiState(
         get() {
             val hasText = title.isNotBlank() && content.isNotBlank()
             val hasAudience = scope == PublishAnnouncementScope.GENERAL || recipient != null
-            return hasText && hasAudience && !isPublishing
+            val isBusy = isPublishing || isPreparingCover
+            return hasText && hasAudience && !isBusy
         }
 
     val recipientLabel: String

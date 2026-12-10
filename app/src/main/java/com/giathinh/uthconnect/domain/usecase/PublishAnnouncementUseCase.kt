@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.domain.usecase
 
+import com.giathinh.uthconnect.domain.model.AnnouncementAudience
 import com.giathinh.uthconnect.domain.model.AnnouncementDraft
 import com.giathinh.uthconnect.domain.model.AnnouncementRecipient
 import com.giathinh.uthconnect.domain.model.NotificationCategory
@@ -23,7 +24,8 @@ class PublishAnnouncementUseCase @Inject constructor(
         val author = publisher(publisherEmail) ?: return Result.failure(denied())
         val normalized = draft.copy(title = draft.title.trim(), content = draft.content.trim())
         val hasText = normalized.title.isNotEmpty() && normalized.content.isNotEmpty()
-        return if (hasText && normalized.category != NotificationCategory.ALL) {
+        val hasValidCoverScope = normalized.coverImage == null || normalized.audience == AnnouncementAudience.Campus
+        return if (hasText && hasValidCoverScope && normalized.category != NotificationCategory.ALL) {
             repository.publish(normalized, author.displayName.ifBlank { author.email })
         } else {
             Result.failure(IllegalArgumentException("Nội dung thông báo không hợp lệ"))

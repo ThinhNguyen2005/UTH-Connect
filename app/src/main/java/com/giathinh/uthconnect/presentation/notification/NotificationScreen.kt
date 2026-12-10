@@ -60,14 +60,17 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -90,9 +93,11 @@ import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.domain.model.NotificationCategory
 import com.giathinh.uthconnect.domain.model.PostNotification
-import java.util.Date
+import kotlinx.coroutines.flow.first
 import java.util.Locale
 
+private const val FIRST_NOTIFICATION_SECTION_KEY = "header_first"
+private const val NOTIFICATION_DISPLAY_PAGE_SIZE = 5
 private const val NOTIFICATION_IMAGE_ASPECT_RATIO = 16f / 9f
 
 private val categoryLabels = mapOf(
@@ -396,7 +401,7 @@ private fun NotificationInlineError(
 }
 
 /**
- * Danh sách thông báo chia 2 nhóm: "Hôm nay" và "Hôm qua & Trước đó".
+ * Danh sách thông báo chia hai nhóm: hôm nay và các ngày trước.
  */
 @Composable
 private fun NotificationFeed(
@@ -406,23 +411,40 @@ private fun NotificationFeed(
     onOpenSource: (String, String) -> Unit,
     focusedNotificationId: String?,
 ) {
-    val listState = rememberLazyListState()
+    val listState = key(uiState.selectedTab, uiState.selectedCategory) { rememberLazyListState() }
+    val clock = rememberNotificationClock()
     val today = uiState.todayNotifications
     val previous = uiState.previousNotifications
+    var displayedCount by rememberSaveable(uiState.selectedTab, uiState.selectedCategory) {
+        mutableIntStateOf(NOTIFICATION_DISPLAY_PAGE_SIZE)
+    }
     var didScrollToFocus by rememberSaveable(focusedNotificationId) { mutableStateOf(false) }
-    LaunchedEffect(focusedNotificationId, today, previous) {
-        if (focusedNotificationId != null && !didScrollToFocus) {
-            val todayIndex = today.indexOfFirst { it.id == focusedNotificationId }
-            val previousIndex = previous.indexOfFirst { it.id == focusedNotificationId }
-            val index = when {
-                todayIndex >= 0 -> todayIndex + 1
-                previousIndex >= 0 -> previousIndex + 1 + if (today.isEmpty()) 0 else today.size + 1
-                else -> -1
-            }
-            if (index >= 0) {
-                listState.scrollToItem(index)
-                didScrollToFocus = true
-            }
+    val focusIndex = focusedNotificationId?.takeUnless { didScrollToFocus }?.let { id ->
+        val todayIndex = today.indexOfFirst { it.id == id }
+        if (todayIndex >= 0) {
+            todayIndex
+        } else {
+            previous.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { today.size + it }
+        }
+    }
+    // Include a push target in the first layout even when it is past the first page.
+    val visibleLimit = maxOf(displayedCount, (focusIndex ?: -1) + 1)
+    val visibleToday = today.take(visibleLimit)
+    val visiblePrevious = previous.take((visibleLimit - today.size).coerceAtLeast(0))
+    LaunchedEffect(listState, focusedNotificationId, focusIndex) {
+        if (focusIndex != null) {
+            displayedCount = visibleLimit
+            val sectionHeaders = if (focusIndex >= today.size && today.isNotEmpty()) 2 else 1
+            listState.scrollToItem(focusIndex + sectionHeaders)
+            didScrollToFocus = true
+        }
+    }
+
+    val footerKey = "notification_page_$visibleLimit".takeIf { visibleLimit < today.size + previous.size }
+    if (footerKey != null) {
+        LaunchedEffect(listState, footerKey) {
+            snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.key == footerKey } }.first { it }
+            displayedCount = visibleLimit + NOTIFICATION_DISPLAY_PAGE_SIZE
         }
     }
 
@@ -440,7 +462,7 @@ private fun NotificationFeed(
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
     ) {
         if (today.isNotEmpty()) {
-            item(key = "header_today") {
+            item(key = FIRST_NOTIFICATION_SECTION_KEY) {
                 NotificationSectionHeader(
                     title = stringResource(R.string.notification_section_today),
                     badgeText = uiState.todayNewCount.takeIf { it > 0 }?.let {
@@ -448,25 +470,21 @@ private fun NotificationFeed(
                     },
                 )
             }
-            items(items = today, key = { "today_${it.id}" }) { item ->
-                NotificationFeedItem(item, uiState, onAction, onOpenAttachment, onOpenSource)
+            items(items = visibleToday, key = { "today_${it.id}" }) { item ->
+                NotificationFeedItem(item, uiState, clock, onAction, onOpenAttachment, onOpenSource)
             }
         }
-        if (previous.isNotEmpty()) {
-            item(key = "header_previous") {
-                NotificationSectionHeader(
-                    title = stringResource(R.string.notification_section_previous),
-                    badgeText = if (previous.all { it.id in uiState.readNotificationIds }) {
-                        stringResource(R.string.notification_viewed)
-                    } else {
-                        null
-                    },
-                    isMutedBadge = true,
-                )
+        if (visiblePrevious.isNotEmpty()) {
+            // Preserve the top of the list when today's section appears after the cached inbox.
+            item(key = if (today.isEmpty()) FIRST_NOTIFICATION_SECTION_KEY else "header_previous") {
+                NotificationSectionHeader(title = stringResource(R.string.notification_section_previous))
             }
-            items(items = previous, key = { "prev_${it.id}" }) { item ->
-                NotificationFeedItem(item, uiState, onAction, onOpenAttachment, onOpenSource)
+            items(items = visiblePrevious, key = { "prev_${it.id}" }) { item ->
+                NotificationFeedItem(item, uiState, clock, onAction, onOpenAttachment, onOpenSource)
             }
+        }
+        if (footerKey != null) {
+            item(key = footerKey) { Spacer(Modifier.height(UthDimens.Spacing.Sm)) }
         }
     }
 }
@@ -476,6 +494,7 @@ private fun NotificationFeed(
 private fun NotificationFeedItem(
     item: PostNotification,
     uiState: NotificationUiState,
+    clock: State<Long>,
     onAction: (NotificationAction) -> Unit,
     onOpenAttachment: (String) -> Unit,
     onOpenSource: (String, String) -> Unit,
@@ -508,6 +527,7 @@ private fun NotificationFeedItem(
         NotificationCardItem(
             item = item,
             isUnread = item.id !in uiState.readNotificationIds,
+            clock = clock,
             onClick = { onAction(NotificationAction.ClickNotification(item.id)) },
             expandedContent = if (isExpanded) {
                 {
@@ -551,13 +571,12 @@ private fun NotificationSwipeBackground() {
 }
 
 /**
- * Header tiêu đề nhóm ("HÔM NAY", "HÔM QUA & TRƯỚC ĐÓ") kèm badge phụ.
+ * Tiêu đề nhóm thông báo kèm badge phụ.
  */
 @Composable
 private fun NotificationSectionHeader(
     title: String,
-    badgeText: String?,
-    isMutedBadge: Boolean = false,
+    badgeText: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -576,12 +595,8 @@ private fun NotificationSectionHeader(
         if (badgeText != null) {
             Surface(
                 shape = UthDimens.Radius.PillShape,
-                color = if (isMutedBadge) Color.Transparent else MaterialTheme.colorScheme.primaryContainer,
-                contentColor = if (isMutedBadge) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                },
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
                 Text(
                     text = badgeText,
@@ -601,12 +616,15 @@ private fun NotificationSectionHeader(
 private fun NotificationCardItem(
     item: PostNotification,
     isUnread: Boolean,
+    clock: State<Long>,
     onClick: () -> Unit,
     expandedContent: (@Composable () -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val opensSource = item.sourceOnTap() != null
     val isExpanded = expandedContent != null
+    val body = if (isExpanded) item.content.ifBlank { item.summary } else item.summary
+    val typography = MaterialTheme.typography
     val readState = stringResource(if (isUnread) R.string.notification_unread else R.string.notification_read)
     val accessibilityState = if (opensSource) {
         readState
@@ -627,10 +645,6 @@ private fun NotificationCardItem(
     Surface(
         shape = UthDimens.Radius.LgShape,
         color = if (isUnread) colors.primaryContainer else colors.surface,
-        border = androidx.compose.foundation.BorderStroke(
-            width = UthDimens.Size.Stroke,
-            color = if (isUnread) colors.primary else colors.outline,
-        ),
         modifier = Modifier.fillMaxWidth()
             .clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onClick)
             .semantics { stateDescription = accessibilityState },
@@ -672,11 +686,6 @@ private fun NotificationCardItem(
                         modifier = Modifier.size(UthDimens.Size.IconInline),
                     )
                 }
-                Text(
-                    text = formatNotificationTime(item.publishedAt),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
-                )
                 if (item.author.isNotBlank()) {
                     Text(item.author, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 }
@@ -687,17 +696,17 @@ private fun NotificationCardItem(
                         color = colors.primary,
                     )
                 }
-                if (expandedContent != null) {
-                    expandedContent()
-                } else if (item.summary.isNotBlank()) {
+                if (body.isNotBlank()) {
                     Text(
-                        text = item.summary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 2,
+                        text = body,
+                        style = if (isExpanded) typography.bodyMedium else typography.bodySmall,
+                        color = if (isUnread) colors.onPrimaryContainer else colors.onSurface,
+                        maxLines = if (isExpanded) Int.MAX_VALUE else 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                NotificationTimestamp(item.publishedAt, clock)
+                expandedContent?.invoke()
             }
         }
     }
@@ -709,15 +718,13 @@ private fun NotificationExpandedContent(
     onOpenAttachment: (String) -> Unit,
     onOpenSource: (String, String) -> Unit,
 ) {
-    val body = item.content.ifBlank { item.summary }
-    if (body.isNotBlank()) Text(body, style = MaterialTheme.typography.bodyMedium)
     item.imageUrl?.let { imageUrl ->
         AsyncImage(
             model = imageUrl,
             contentDescription = item.title,
             modifier = Modifier.fillMaxWidth().aspectRatio(NOTIFICATION_IMAGE_ASPECT_RATIO)
                 .clip(UthDimens.Radius.LgShape),
-            contentScale = ContentScale.Crop,
+            contentScale = ContentScale.Fit,
         )
     }
     item.attachmentUrl?.let { attachmentUrl ->
@@ -806,15 +813,6 @@ private fun NotificationEmptyState(tab: NotificationTab, isCategoryEmpty: Boolea
         }
     }
 }
-
-/**
- * Định dạng thời gian hiển thị: "08:30 hôm nay", "Hôm qua", hoặc "dd/MM/yyyy".
- */
-private fun formatNotificationTime(timestampMs: Long): String = java.text.DateFormat.getDateTimeInstance(
-    java.text.DateFormat.MEDIUM,
-    java.text.DateFormat.SHORT,
-    Locale.getDefault(),
-).format(Date(timestampMs))
 
 @Preview(name = "Light")
 @Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)

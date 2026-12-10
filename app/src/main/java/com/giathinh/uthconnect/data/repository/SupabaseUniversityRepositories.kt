@@ -739,7 +739,7 @@ class SupabaseNotificationRepository @Inject constructor(
     }
 }
 
-private fun PostNotification.asAnnouncement() = Announcement(
+internal fun PostNotification.asAnnouncement() = Announcement(
     id = id,
     category = when (category) {
         NotificationCategory.ACADEMIC, NotificationCategory.EXAMINATION -> AnnouncementCategory.TRAINING

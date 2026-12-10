@@ -1,9 +1,13 @@
 package com.giathinh.uthconnect.data.repository
 
+import com.giathinh.uthconnect.BuildConfig
+import com.giathinh.uthconnect.core.util.ImageCompressor
 import com.giathinh.uthconnect.domain.model.AnnouncementAudience
+import com.giathinh.uthconnect.domain.model.AnnouncementCoverImage
 import com.giathinh.uthconnect.domain.model.AnnouncementDraft
 import com.giathinh.uthconnect.domain.model.AnnouncementRecipient
 import com.giathinh.uthconnect.domain.repository.AnnouncementPublishingRepository
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -11,6 +15,11 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import javax.inject.Inject
+
+private const val SUMMARY_LENGTH = 240
+private const val MEDIA_UPLOADS_BUCKET = "media_uploads"
+private const val STORAGE_BAD_REQUEST = 400
+private const val STORAGE_CONFLICT = 409
 
 class SupabaseAnnouncementPublishingRepository @Inject constructor(
     private val client: SupabaseRestClient,
@@ -34,26 +43,52 @@ class SupabaseAnnouncementPublishingRepository @Inject constructor(
 
     override suspend fun publish(draft: AnnouncementDraft, author: String): Result<Unit> = suspendResult {
         val expectedUserId = client.userId
-        val recipient = when (val audience = draft.audience) {
-            AnnouncementAudience.Campus -> JsonNull
-            is AnnouncementAudience.Personal -> JsonPrimitive(uuid(audience.recipient.id))
-        }
+        require(draft.coverImage == null || draft.audience == AnnouncementAudience.Campus)
+        val imageUrl = draft.coverImage?.let { uploadCover(it, expectedUserId) }
         client.insertTableMinimal(
             "notifications",
-            buildJsonObject {
-                put("title", draft.title)
-                put("summary", draft.content.take(SUMMARY_LENGTH))
-                put("content", draft.content)
-                put("category", draft.category.name)
-                put("author", author)
-                put("user_id", recipient)
-                put("recipient_id", recipient)
-            },
+            announcementInsertBody(draft, author, imageUrl),
             expectedUserId = expectedUserId,
         )
     }
 
-    private companion object {
-        const val SUMMARY_LENGTH = 240
+    private suspend fun uploadCover(cover: AnnouncementCoverImage, expectedUserId: String): String {
+        require(cover.bytes.size <= ImageCompressor.MAX_BYTES && isValidWebpImage(cover.bytes))
+        val path = "${uuid(expectedUserId)}/${cover.id}.webp"
+        try {
+            client.uploadStorageObject(
+                bucket = MEDIA_UPLOADS_BUCKET,
+                path = path,
+                bytes = cover.bytes,
+                contentType = "image/webp",
+                expectedUserId = expectedUserId,
+            )
+        } catch (error: SupabaseHttpException) {
+            // A retry after a failed insert reuses the object for this exact cover selection.
+            if (!error.isDuplicateCover()) throw error
+        }
+        return "${BuildConfig.SUPABASE_URL.trimEnd('/')}/storage/v1/object/public/$MEDIA_UPLOADS_BUCKET/$path"
     }
+}
+
+internal fun announcementInsertBody(draft: AnnouncementDraft, author: String, imageUrl: String?) = buildJsonObject {
+    val recipient = when (val audience = draft.audience) {
+        AnnouncementAudience.Campus -> JsonNull
+        is AnnouncementAudience.Personal -> JsonPrimitive(uuid(audience.recipient.id))
+    }
+    put("title", draft.title)
+    put("summary", draft.content.take(SUMMARY_LENGTH))
+    put("content", draft.content)
+    put("category", draft.category.name)
+    put("author", author)
+    put("user_id", recipient)
+    put("recipient_id", recipient)
+    if (imageUrl != null) put("image_url", imageUrl)
+}
+
+private fun SupabaseHttpException.isDuplicateCover(): Boolean {
+    if (status != STORAGE_BAD_REQUEST && status != STORAGE_CONFLICT) return false
+    val details = runCatching { Json.parseToJsonElement(message.orEmpty()).jsonObject }.getOrNull()
+    return (details?.string("code") ?: details?.string("error")) in
+        setOf("Duplicate", "ResourceAlreadyExists", "KeyAlreadyExists")
 }

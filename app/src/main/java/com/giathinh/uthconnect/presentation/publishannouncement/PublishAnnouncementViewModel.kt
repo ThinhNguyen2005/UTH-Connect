@@ -3,10 +3,13 @@ package com.giathinh.uthconnect.presentation.publishannouncement
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.domain.model.AnnouncementAudience
+import com.giathinh.uthconnect.domain.model.AnnouncementCoverImage
 import com.giathinh.uthconnect.domain.model.AnnouncementDraft
 import com.giathinh.uthconnect.domain.usecase.PublishAnnouncementUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -23,6 +26,7 @@ class PublishAnnouncementViewModel @Inject constructor(
     val uiState = state.asStateFlow()
     private var publisherEmail: String? = null
     private var lookupJob: Job? = null
+    private var coverImageJob: Job? = null
     private var publishJob: Job? = null
 
     init {
@@ -32,6 +36,7 @@ class PublishAnnouncementViewModel @Inject constructor(
                 session.isRestoring to email
             }.distinctUntilChanged().collect { (restoring, email) ->
                 lookupJob?.cancel()
+                coverImageJob?.cancel()
                 publishJob?.cancel()
                 publisherEmail = email.takeUnless { restoring }
                 val access = when {
@@ -62,6 +67,8 @@ class PublishAnnouncementViewModel @Inject constructor(
 
             is PublishAnnouncementAction.EditRecipient -> editRecipient(action.value)
 
+            PublishAnnouncementAction.RemoveCover -> removeCover()
+
             PublishAnnouncementAction.FindRecipient -> findRecipient()
 
             PublishAnnouncementAction.RequestConfirmation -> state.update {
@@ -74,12 +81,50 @@ class PublishAnnouncementViewModel @Inject constructor(
         }
     }
 
+    fun prepareCoverImage(compress: suspend () -> ByteArray?) {
+        val current = state.value
+        if (current.access != PublishAnnouncementAccess.ALLOWED) return
+        if (current.scope != PublishAnnouncementScope.GENERAL || current.isPublishing) return
+        coverImageJob?.cancel()
+        state.update { it.copy(isPreparingCover = true, coverImageFailed = false, published = false) }
+        coverImageJob = viewModelScope.launch {
+            val image = readCoverImage(compress)
+            ensureActive()
+            state.update {
+                it.copy(
+                    coverImage = image ?: it.coverImage,
+                    isPreparingCover = false,
+                    coverImageFailed = image == null,
+                )
+            }
+        }
+    }
+
+    // DocumentsProvider implementations can throw unchecked exceptions when reading external URIs.
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun readCoverImage(compress: suspend () -> ByteArray?): AnnouncementCoverImage? = try {
+        compress()?.let(::AnnouncementCoverImage)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun removeCover() {
+        coverImageJob?.cancel()
+        state.update { it.copy(coverImage = null, isPreparingCover = false, coverImageFailed = false) }
+    }
+
     private fun selectScope(scope: PublishAnnouncementScope) {
         if (state.value.scope == scope) return
         lookupJob?.cancel()
+        coverImageJob?.cancel()
         state.update {
             it.copy(
                 scope = scope,
+                coverImage = null,
+                isPreparingCover = false,
+                coverImageFailed = false,
                 isLookingUp = false,
                 lookupFailure = null,
                 showConfirmation = false,
@@ -128,7 +173,7 @@ class PublishAnnouncementViewModel @Inject constructor(
             PublishAnnouncementScope.GENERAL -> AnnouncementAudience.Campus
             PublishAnnouncementScope.PERSONAL -> AnnouncementAudience.Personal(requireNotNull(current.recipient))
         }
-        val draft = AnnouncementDraft(current.title, current.content, current.category, audience)
+        val draft = AnnouncementDraft(current.title, current.content, current.category, audience, current.coverImage)
         state.update { it.copy(showConfirmation = false, isPublishing = true, publishFailed = false) }
         publishJob = viewModelScope.launch {
             publishing.publish(email, draft).fold(

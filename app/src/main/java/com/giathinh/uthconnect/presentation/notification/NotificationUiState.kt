@@ -52,7 +52,7 @@ data class NotificationUiState(
         get() = filteredNotifications.filter { isToday(it.publishedAt) }
 
     /**
-     * Danh sách thông báo nhóm "Hôm qua & Trước đó".
+     * Danh sách thông báo từ những ngày trước hôm nay.
      */
     val previousNotifications: List<PostNotification>
         get() = filteredNotifications.filterNot { isToday(it.publishedAt) }

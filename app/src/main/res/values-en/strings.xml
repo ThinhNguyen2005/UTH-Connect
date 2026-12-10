@@ -89,7 +89,6 @@
     <string name="home_archive_clear_search">Clear search</string>
     <string name="home_archive_no_results">No announcements found</string>
     <string name="home_archive_no_results_body">Try a different search term.</string>
-    <string name="home_archive_load_more">Load more</string>
     <string name="home_empty_category_title">No notices in this category</string>
     <string name="home_empty_category_body">Select All to see campus announcements.</string>
     <string name="home_loading">Loading the feed…</string>
@@ -239,6 +238,13 @@
     <string name="publish_announcement_access_roles">This tool is available to lecturers and administrators.</string>
     <string name="publish_announcement_title">Title</string>
     <string name="publish_announcement_content">Message</string>
+    <string name="publish_announcement_cover">Cover image (optional)</string>
+    <string name="publish_announcement_cover_preview">Cover image preview</string>
+    <string name="publish_announcement_cover_choose">Choose image</string>
+    <string name="publish_announcement_cover_change">Change image</string>
+    <string name="publish_announcement_cover_remove">Remove image</string>
+    <string name="publish_announcement_cover_preparing">Preparing image…</string>
+    <string name="publish_announcement_cover_error">Couldn’t read this image. Choose another one.</string>
     <string name="publish_announcement_submit">Publish announcement</string>
     <string name="publish_announcement_success">Announcement published.</string>
     <string name="publish_announcement_failure">Could not publish the announcement. Check your connection and try again.</string>
@@ -254,8 +260,8 @@
     <string name="publish_announcement_category_activities">Student activities</string>
     <string name="publish_announcement_category_general">General announcements</string>
     <string name="publish_announcement_confirm_title">Confirm announcement</string>
-    <string name="publish_announcement_confirm_general">This announcement will be published campus-wide.</string>
-    <string name="publish_announcement_confirm_personal">This announcement will be sent only to %1$s.</string>
+    <string name="publish_announcement_confirm_scope">Scope: %1$s</string>
+    <string name="publish_announcement_confirm_campus">Entire campus</string>
     <string name="module_rideshare_desc">Share rides between campuses or home for holidays.</string>
     <string name="phase_mvp">MVP</string>
     <string name="phase_2">Phase 2</string>
@@ -267,7 +273,7 @@
 
     <!-- Notice detail (presentation/announcement). Category labels reuse home_category_*
          because they belong to AnnouncementCategory itself, not to one screen. -->
-    <string name="announcement_detail_title">Notice details</string>
+    <string name="announcement_detail_title">Details</string>
     <string name="announcement_back">Back</string>
     <string name="announcement_share">Share this notice</string>
     <string name="announcement_share_chooser">Share this notice via</string>
@@ -1132,10 +1138,30 @@
     <string name="notification_category_tuition">Tuition</string>
     <string name="notification_category_filter">Type: %1$s</string>
     <string name="notification_category_option">%1$s (%2$d)</string>
+    <string name="notification_time_just_now">Just now</string>
+    <plurals name="notification_time_seconds_ago">
+        <item quantity="one">%1$d second ago</item>
+        <item quantity="other">%1$d seconds ago</item>
+    </plurals>
+    <plurals name="notification_time_minutes_ago">
+        <item quantity="one">%1$d minute ago</item>
+        <item quantity="other">%1$d minutes ago</item>
+    </plurals>
+    <plurals name="notification_time_hours_ago">
+        <item quantity="one">%1$d hour ago</item>
+        <item quantity="other">%1$d hours ago</item>
+    </plurals>
+    <plurals name="notification_time_days_ago">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+    <plurals name="notification_time_weeks_ago">
+        <item quantity="one">%1$d week ago</item>
+        <item quantity="other">%1$d weeks ago</item>
+    </plurals>
     <string name="notification_section_today">Today</string>
-    <string name="notification_section_previous">Yesterday &amp; Earlier</string>
+    <string name="notification_section_previous">Earlier</string>
     <string name="notification_new_count">%1$d new</string>
-    <string name="notification_viewed">Read</string>
     <string name="notification_read">Read</string>
     <string name="notification_unread">Unread</string>
     <string name="notification_empty_title">No notifications</string>

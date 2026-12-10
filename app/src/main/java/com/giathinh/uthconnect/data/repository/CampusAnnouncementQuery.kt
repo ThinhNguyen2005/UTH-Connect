@@ -2,7 +2,7 @@ package com.giathinh.uthconnect.data.repository
 
 import com.giathinh.uthconnect.domain.model.AnnouncementCursor
 
-internal const val CAMPUS_ANNOUNCEMENT_PAGE_SIZE = 20
+internal const val CAMPUS_ANNOUNCEMENT_PAGE_SIZE = 5
 private const val MAX_SEARCH_LENGTH = 100
 
 internal fun campusAnnouncementPath(query: String, after: AnnouncementCursor?): String = buildString {

@@ -6,6 +6,7 @@ sealed interface PublishAnnouncementAction {
     data class SelectScope(val scope: PublishAnnouncementScope) : PublishAnnouncementAction
     data class EditTitle(val value: String) : PublishAnnouncementAction
     data class EditContent(val value: String) : PublishAnnouncementAction
+    data object RemoveCover : PublishAnnouncementAction
     data class SelectCategory(val category: NotificationCategory) : PublishAnnouncementAction
     data class EditRecipient(val value: String) : PublishAnnouncementAction
     data object FindRecipient : PublishAnnouncementAction
