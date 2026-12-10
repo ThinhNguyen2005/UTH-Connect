@@ -894,7 +894,19 @@ test("Issue #166: tách lỗi tải khỏi rỗng thật, thử lại thành cô
   assert.match(html, /INC-2026-000166/);
   assert.doesNotMatch(html, /Không tải được báo cáo sự cố/);
 
-  // 3) Refresh fails while data exists -> keeps existing row + shows retry banner
+  // 2b) Trigger a quick action to seed action notice before testing refresh error & retry
+  const quickBtn = findElements(
+    tree,
+    (el) => el.type === "button" && el.props.children === "Tiếp nhận"
+  )[0];
+  assert.ok(quickBtn);
+  quickBtn.props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+  tree = render();
+  html = renderToStaticMarkup(tree);
+  assert.match(html, /Đã chuyển phiếu INC-2026-000166 sang &quot;Đã tiếp nhận&quot;/);
+
+  // 3) Refresh fails while data exists -> keeps existing row + preserves notice + shows retry banner
   mode = "fail";
   const refreshBtn = findElements(
     tree,
@@ -906,10 +918,11 @@ test("Issue #166: tách lỗi tải khỏi rỗng thật, thử lại thành cô
   tree = render();
   html = renderToStaticMarkup(tree);
   assert.match(html, /INC-2026-000166/);
+  assert.match(html, /Đã chuyển phiếu INC-2026-000166 sang &quot;Đã tiếp nhận&quot;/);
   assert.match(html, /Không tải được báo cáo sự cố/);
   assert.match(html, /Thử lại/);
 
-  // 4) Load succeeds with 0 rows -> shows true empty state
+  // 4) Load succeeds with 0 rows -> shows true empty state, clears loadError, still preserves notice
   mode = "empty";
   const retryBannerBtn = findElements(
     tree,
@@ -920,6 +933,7 @@ test("Issue #166: tách lỗi tải khỏi rỗng thật, thử lại thành cô
   tree = render();
   html = renderToStaticMarkup(tree);
   assert.match(html, /Hiện chưa có báo cáo sự cố nào/);
+  assert.match(html, /Đã chuyển phiếu INC-2026-000166 sang &quot;Đã tiếp nhận&quot;/);
   assert.doesNotMatch(html, /Không tải được báo cáo sự cố/);
 });
 

@@ -134,6 +134,9 @@ function IncidentsContent() {
 
   useEffect(() => {
     void load();
+    return () => {
+      loadSeq.current += 1;
+    };
   }, [load]);
 
   const hasActiveFilter =
@@ -363,10 +366,10 @@ function IncidentsContent() {
         <div
           role={notice.kind === "error" ? "alert" : "status"}
           aria-live={notice.kind === "error" ? "assertive" : "polite"}
-          className={`fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] inset-x-4 md:sticky md:top-3 md:bottom-auto md:inset-x-auto z-40 rounded-xl p-3.5 flex items-center gap-2.5 text-xs shadow-lg md:shadow-sm ${
+          className={`fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] inset-x-4 md:sticky md:top-[4.25rem] md:bottom-auto md:inset-x-auto z-20 rounded-xl p-3.5 flex items-center gap-2.5 text-xs shadow-ambient md:shadow-subtle ${
             notice.kind === "success"
-              ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
-              : "bg-red-50 text-red-800 border border-red-200"
+              ? "bg-emerald-50 text-emerald-900"
+              : "bg-red-50 text-red-800"
           }`}
         >
           {notice.kind === "success" ? (
@@ -389,17 +392,17 @@ function IncidentsContent() {
       {loadError && items.length > 0 && (
         <div
           role="alert"
-          className="rounded-xl p-3.5 bg-red-50 text-red-800 border border-red-200 flex flex-wrap items-center gap-2.5 text-xs"
+          className="rounded-xl p-3.5 bg-red-50 text-red-800 shadow-subtle flex flex-wrap items-center gap-2.5 text-xs"
         >
           <AlertCircle className="w-4 h-4 text-red-600 stroke-[1.75] shrink-0" aria-hidden="true" />
           <span className="leading-relaxed flex-1">{loadError}</span>
           <button
             type="button"
             onClick={() => void load()}
-            disabled={loading}
+            disabled={loading || busyId !== null}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+            <RefreshCw className={`w-3.5 h-3.5 stroke-[1.5] ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
             <span>Thử lại</span>
           </button>
         </div>
@@ -573,10 +576,10 @@ function IncidentsContent() {
             <button
               type="button"
               onClick={() => void load()}
-              disabled={loading}
+              disabled={loading || busyId !== null}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+              <RefreshCw className={`w-3.5 h-3.5 stroke-[1.5] ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
               <span>Thử lại</span>
             </button>
           </div>
