@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.presentation.lostfound
 
+import com.giathinh.uthconnect.domain.model.ItemCategory
 import com.giathinh.uthconnect.domain.model.LostFoundListing
 import com.giathinh.uthconnect.domain.model.ServerErrorCode
 import com.giathinh.uthconnect.domain.repository.HttpStatusError
@@ -32,6 +33,53 @@ internal fun validateReportForm(form: ReportFormState): ValidatedReportForm {
         locationError = locationError,
         phoneError = phoneError,
     )
+}
+
+internal fun LostFoundUiState.applySimpleAction(action: LostFoundAction): LostFoundUiState = applyFilterAction(action) ?: applyDialogOrMessageAction(action)
+
+private fun LostFoundUiState.applyFilterAction(action: LostFoundAction): LostFoundUiState? = when (action) {
+    is LostFoundAction.SelectKind -> copy(selectedKind = action.kind)
+
+    is LostFoundAction.SelectCategory -> copy(selectedCategory = action.category)
+
+    is LostFoundAction.UpdateSearchQuery -> copy(searchQuery = action.query)
+
+    is LostFoundAction.SetOnlyMine -> copy(onlyMine = action.onlyMine)
+
+    is LostFoundAction.SetShowResolved -> copy(showResolved = action.showResolved)
+
+    LostFoundAction.ResetFilters -> copy(
+        selectedCategory = ItemCategory.ALL,
+        searchQuery = "",
+        onlyMine = false,
+        showResolved = true,
+    )
+
+    LostFoundAction.OpenFilters -> copy(isFilterDialogOpen = true)
+
+    LostFoundAction.CloseFilters -> copy(isFilterDialogOpen = false)
+
+    else -> null
+}
+
+private fun LostFoundUiState.applyDialogOrMessageAction(action: LostFoundAction): LostFoundUiState = when (action) {
+    LostFoundAction.OpenReportDialog -> copy(
+        isReportDialogOpen = true,
+        reportForm = ReportFormState(kind = selectedKind),
+    )
+
+    is LostFoundAction.OpenEditDialog -> copy(
+        isReportDialogOpen = true,
+        reportForm = action.listing.toEditFormState(),
+    )
+
+    is LostFoundAction.RequestDeleteListing -> copy(pendingDeleteListing = action.listing)
+
+    LostFoundAction.DismissMessage -> copy(userMessage = null)
+
+    LostFoundAction.ShowDialerUnavailable -> copy(userMessage = UserMessage.DialerUnavailable)
+
+    else -> copy(reportForm = reportForm.applyFormFieldAction(action))
 }
 
 internal fun ReportFormState.applyFormFieldAction(action: LostFoundAction): ReportFormState = when (action) {

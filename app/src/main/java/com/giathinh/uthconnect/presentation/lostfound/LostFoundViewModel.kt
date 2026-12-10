@@ -50,95 +50,49 @@ class LostFoundViewModel @Inject constructor(
     /**
      * Dispatches user actions to state reducers and background use cases.
      */
-    @Suppress("CyclomaticComplexMethod")
     fun onAction(action: LostFoundAction) {
         when (action) {
-            is LostFoundAction.SelectKind -> _uiState.update { it.copy(selectedKind = action.kind) }
-
-            is LostFoundAction.SelectCategory -> _uiState.update { it.copy(selectedCategory = action.category) }
-
-            is LostFoundAction.UpdateSearchQuery -> _uiState.update { it.copy(searchQuery = action.query) }
-
-            is LostFoundAction.SetOnlyMine -> _uiState.update { it.copy(onlyMine = action.onlyMine) }
-
-            is LostFoundAction.SetShowResolved -> _uiState.update { it.copy(showResolved = action.showResolved) }
-
-            LostFoundAction.ResetFilters -> resetFilters()
-
-            LostFoundAction.OpenFilters -> _uiState.update { it.copy(isFilterDialogOpen = true) }
-
-            LostFoundAction.CloseFilters -> _uiState.update { it.copy(isFilterDialogOpen = false) }
-
             LostFoundAction.Refresh -> loadListings(isRefresh = true)
 
             LostFoundAction.SilentRefresh -> {
+                if (isDialogOrMutationActive()) return
                 val state = _uiState.value
-                val isBusy = loadJob?.isActive == true || state.isLoading || state.isRefreshing
-                if (!isBusy && !isDialogOrMutationActive()) {
-                    pendingSilentRefresh = false
-                    loadListings(isRefresh = true, showRefreshIndicator = false)
-                } else if (loadJob?.isActive == true && !isDialogOrMutationActive()) {
-                    pendingSilentRefresh = true
+                when {
+                    loadJob?.isActive == true -> pendingSilentRefresh = true
+
+                    !state.isLoading && !state.isRefreshing -> {
+                        pendingSilentRefresh = false
+                        loadListings(isRefresh = true, showRefreshIndicator = false)
+                    }
                 }
             }
 
             is LostFoundAction.ToggleResolveListing -> toggleResolveListing(action.id)
 
-            LostFoundAction.OpenReportDialog -> _uiState.update {
-                it.copy(
-                    isReportDialogOpen = true,
-                    reportForm = ReportFormState(kind = it.selectedKind),
-                )
+            LostFoundAction.CloseReportDialog -> {
+                _uiState.update { it.copy(isReportDialogOpen = false, reportForm = ReportFormState()) }
+                flushPendingSilentRefresh()
             }
 
-            is LostFoundAction.OpenEditDialog -> _uiState.update {
-                it.copy(
-                    isReportDialogOpen = true,
-                    reportForm = action.listing.toEditFormState(),
-                )
-            }
-
-            LostFoundAction.CloseReportDialog -> _uiState.update {
-                it.copy(
-                    isReportDialogOpen = false,
-                    reportForm = ReportFormState(),
-                )
-            }
-
-            is LostFoundAction.RequestDeleteListing -> _uiState.update {
-                it.copy(pendingDeleteListing = action.listing)
-            }
-
-            LostFoundAction.CancelDeleteListing -> _uiState.update {
-                it.copy(pendingDeleteListing = null)
+            LostFoundAction.CancelDeleteListing -> {
+                _uiState.update { it.copy(pendingDeleteListing = null) }
+                flushPendingSilentRefresh()
             }
 
             LostFoundAction.ConfirmDeleteListing -> confirmDeleteListing()
 
             LostFoundAction.SubmitReport -> submitReport()
 
-            LostFoundAction.DismissMessage -> _uiState.update { it.copy(userMessage = null) }
-
-            LostFoundAction.ShowDialerUnavailable -> _uiState.update {
-                it.copy(userMessage = UserMessage.DialerUnavailable)
-            }
-
             LostFoundAction.Retry -> loadListings()
 
-            else -> _uiState.update { state ->
-                state.copy(reportForm = state.reportForm.applyFormFieldAction(action))
-            }
+            else -> _uiState.update { it.applySimpleAction(action) }
         }
     }
 
-    private fun resetFilters() {
-        _uiState.update {
-            it.copy(
-                selectedCategory = ItemCategory.ALL,
-                searchQuery = "",
-                onlyMine = false,
-                showResolved = true,
-            )
+    private fun flushPendingSilentRefresh() {
+        if (pendingSilentRefresh && !isDialogOrMutationActive() && loadJob?.isActive != true) {
+            pendingSilentRefresh = false
+            loadListings(isRefresh = true, showRefreshIndicator = false)
         }
     }
 
@@ -189,7 +143,7 @@ class LostFoundViewModel @Inject constructor(
                         it.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            isError = if (isRefresh) it.isError else true,
+                            isError = if (isRefresh && hasCompletedInitialLoad) it.isError else true,
                         )
                     }
                 },
@@ -231,6 +185,7 @@ class LostFoundViewModel @Inject constructor(
                 }
             } finally {
                 inFlightResolvingIds.remove(id)
+                flushPendingSilentRefresh()
             }
         }
     }
@@ -265,6 +220,7 @@ class LostFoundViewModel @Inject constructor(
                     }
                 },
             )
+            flushPendingSilentRefresh()
         }
     }
 
@@ -342,6 +298,8 @@ class LostFoundViewModel @Inject constructor(
             if (cancelledInitialLoad) {
                 cancelledInitialLoad = false
                 loadListings(isRefresh = true, showRefreshIndicator = false)
+            } else {
+                flushPendingSilentRefresh()
             }
         }
     }
@@ -396,6 +354,7 @@ class LostFoundViewModel @Inject constructor(
                     }
                 },
             )
+            flushPendingSilentRefresh()
         }
     }
 }

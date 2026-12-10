@@ -958,4 +958,107 @@ class LostFoundViewModelTest {
         viewModel.onAction(LostFoundAction.SilentRefresh)
         assertEquals(callsBeforeDialog + 1, loadCalls)
     }
+
+    @Test
+    fun `pending silent refresh queued while loading runs once report dialog closes`() {
+        val delegate = InMemoryLostFoundRepository()
+        val firstRefresh = CompletableDeferred<Result<List<LostFoundListing>>>()
+        var loadCalls = 0
+        val repository = object : LostFoundRepository {
+            override fun currentUserId(): String? = delegate.currentUserId()
+            override suspend fun getListings(): Result<List<LostFoundListing>> {
+                loadCalls++
+                return if (loadCalls == 2) firstRefresh.await() else delegate.getListings()
+            }
+
+            override suspend fun reportItem(
+                item: LostFoundListing,
+                imageBytes: ByteArray?,
+                imageMimeType: String?,
+            ): Result<LostFoundListing> = delegate.reportItem(item, imageBytes, imageMimeType)
+
+            override suspend fun updateItem(
+                item: LostFoundListing,
+                imageBytes: ByteArray?,
+                imageMimeType: String?,
+                removeExistingImage: Boolean,
+            ): Result<LostFoundListing> = delegate.updateItem(item, imageBytes, imageMimeType, removeExistingImage)
+
+            override suspend fun deleteItem(id: String, imageUrl: String?): Result<Unit> {
+                val result = delegate.deleteItem(id, imageUrl)
+                return result
+            }
+
+            override suspend fun toggleResolved(id: String, isResolved: Boolean): Result<Unit> {
+                val result = delegate.toggleResolved(id, isResolved)
+                return result
+            }
+        }
+        val viewModel = createViewModel(repository)
+        assertEquals(1, loadCalls)
+
+        // Start GET A, queue SilentRefresh, then open report dialog before GET A completes.
+        viewModel.onAction(LostFoundAction.Refresh)
+        assertEquals(2, loadCalls)
+        viewModel.onAction(LostFoundAction.SilentRefresh)
+        viewModel.onAction(LostFoundAction.OpenReportDialog)
+        firstRefresh.complete(Result.success(emptyList()))
+
+        // Dialog is still open, so queued silent refresh must wait.
+        assertEquals(2, loadCalls)
+
+        // Closing the dialog must flush the pending silent refresh automatically.
+        viewModel.onAction(LostFoundAction.CloseReportDialog)
+        assertEquals(3, loadCalls)
+    }
+
+    @Test
+    fun `recovery GET failure after cancelled initial load sets isError true and keeps submitError`() {
+        val initialLoad = CompletableDeferred<Result<List<LostFoundListing>>>()
+        var loadCalls = 0
+        val repository = object : LostFoundRepository {
+            override fun currentUserId(): String? = "u_test"
+            override suspend fun getListings(): Result<List<LostFoundListing>> {
+                loadCalls++
+                return if (loadCalls == 1) {
+                    initialLoad.await()
+                } else {
+                    Result.failure(IllegalStateException("offline"))
+                }
+            }
+
+            override suspend fun reportItem(
+                item: LostFoundListing,
+                imageBytes: ByteArray?,
+                imageMimeType: String?,
+            ): Result<LostFoundListing> = Result.failure(IllegalStateException("post failed"))
+
+            override suspend fun updateItem(
+                item: LostFoundListing,
+                imageBytes: ByteArray?,
+                imageMimeType: String?,
+                removeExistingImage: Boolean,
+            ): Result<LostFoundListing> = Result.success(item)
+
+            override suspend fun deleteItem(id: String, imageUrl: String?): Result<Unit> = Result.success(Unit)
+
+            override suspend fun toggleResolved(id: String, isResolved: Boolean): Result<Unit> = Result.success(Unit)
+        }
+        val viewModel = createViewModel(repository)
+        assertEquals(1, loadCalls)
+        assertTrue(viewModel.uiState.value.isLoading)
+
+        viewModel.onAction(LostFoundAction.OpenReportDialog)
+        viewModel.onAction(LostFoundAction.UpdateReportTitle("Ví da đen"))
+        viewModel.onAction(LostFoundAction.UpdateReportLocation("Cơ sở 1"))
+        viewModel.onAction(LostFoundAction.UpdateReportContactPhone("0901234567"))
+        viewModel.onAction(LostFoundAction.SubmitReport)
+
+        assertEquals(2, loadCalls)
+        assertTrue(
+            "Recovery GET failure before any successful load must set isError = true",
+            viewModel.uiState.value.isError,
+        )
+        assertEquals(UserMessage.PostFailed, viewModel.uiState.value.reportForm.submitError)
+    }
 }

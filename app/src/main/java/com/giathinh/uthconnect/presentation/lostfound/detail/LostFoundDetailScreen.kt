@@ -72,6 +72,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -474,6 +476,7 @@ private fun LostFoundImageLightboxDialog(
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    var imageIntrinsicSize by remember { mutableStateOf(Size.Unspecified) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -503,8 +506,12 @@ private fun LostFoundImageLightboxDialog(
                         if (newScale <= 1f) {
                             offset = Offset.Zero
                         } else {
-                            val maxX = (containerSize.width * (newScale - 1f)) / 2f
-                            val maxY = (containerSize.height * (newScale - 1f)) / 2f
+                            val (fittedWidth, fittedHeight) = fittedLightboxImageSize(
+                                containerSize = containerSize,
+                                intrinsicSize = imageIntrinsicSize,
+                            )
+                            val maxX = ((fittedWidth * newScale - containerSize.width) / 2f).coerceAtLeast(0f)
+                            val maxY = ((fittedHeight * newScale - containerSize.height) / 2f).coerceAtLeast(0f)
                             offset = Offset(
                                 x = (offset.x + pan.x).coerceIn(-maxX, maxX),
                                 y = (offset.y + pan.y).coerceIn(-maxY, maxY),
@@ -517,6 +524,9 @@ private fun LostFoundImageLightboxDialog(
                 model = imageUrl,
                 contentDescription = title,
                 contentScale = ContentScale.Fit,
+                onSuccess = { state ->
+                    imageIntrinsicSize = state.painter.intrinsicSize
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer(
@@ -545,6 +555,24 @@ private fun LostFoundImageLightboxDialog(
             }
         }
     }
+}
+
+private fun fittedLightboxImageSize(
+    containerSize: IntSize,
+    intrinsicSize: Size,
+): Pair<Float, Float> {
+    val hasValidIntrinsic = intrinsicSize.isSpecified &&
+        intrinsicSize.width > 0f &&
+        intrinsicSize.height > 0f
+    val hasValidContainer = containerSize.width > 0 && containerSize.height > 0
+    if (!hasValidIntrinsic || !hasValidContainer) {
+        return containerSize.width.toFloat() to containerSize.height.toFloat()
+    }
+    val fitScale = minOf(
+        containerSize.width / intrinsicSize.width,
+        containerSize.height / intrinsicSize.height,
+    )
+    return (intrinsicSize.width * fitScale) to (intrinsicSize.height * fitScale)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
