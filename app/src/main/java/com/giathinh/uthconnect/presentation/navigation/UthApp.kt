@@ -72,6 +72,7 @@ import com.giathinh.uthconnect.presentation.housing.housingGraph
 import com.giathinh.uthconnect.presentation.incidents.IncidentsDestination
 import com.giathinh.uthconnect.presentation.incidents.incidentsGraph
 import com.giathinh.uthconnect.presentation.lostfound.LostFoundDestination
+import com.giathinh.uthconnect.presentation.lostfound.LostFoundDetailDestination
 import com.giathinh.uthconnect.presentation.lostfound.lostFoundGraph
 import com.giathinh.uthconnect.presentation.notification.NotificationBadgeViewModel
 import com.giathinh.uthconnect.presentation.notification.NotificationDestination
@@ -166,6 +167,7 @@ private fun SignedInUthApp(
             destination.hasRoute<HousingDetailDestination>() ||
             destination.hasRoute<BooksDestination>() ||
             destination.hasRoute<LostFoundDestination>() ||
+            destination.hasRoute<LostFoundDetailDestination>() ||
             destination.hasRoute<EventsDestination>() ||
             destination.hasRoute<EventDetailDestination>() ||
             destination.hasRoute<TicketsDestination>() ||
@@ -383,8 +385,8 @@ private fun UthNavHost(
                 onOpenAllBooks = {
                     navController.navigate(BooksDestination)
                 },
-                onOpenLostFoundDetail = {
-                    navController.navigate(LostFoundDestination)
+                onOpenLostFoundDetail = { listingId ->
+                    navController.navigate(LostFoundDetailDestination(listingId = listingId))
                 },
                 onOpenAllLostFound = {
                     navController.navigate(LostFoundDestination)

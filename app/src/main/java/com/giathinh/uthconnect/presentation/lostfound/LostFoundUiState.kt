@@ -170,6 +170,7 @@ data class LostFoundUiState(
     val searchQuery: String = "",
     val onlyMine: Boolean = false,
     val showResolved: Boolean = true,
+    val isFilterDialogOpen: Boolean = false,
     val listings: List<LostFoundListing> = emptyList(),
     val isReportDialogOpen: Boolean = false,
     val reportForm: ReportFormState = ReportFormState(),
@@ -195,11 +196,12 @@ data class LostFoundUiState(
 
     val lostCount: Int get() = listings.count { it.kind == ListingKind.LOST }
     val foundCount: Int get() = listings.count { it.kind == ListingKind.FOUND }
-    val hasActiveFilters: Boolean
+    val hasSheetFilters: Boolean
         get() = selectedCategory != ItemCategory.ALL ||
-            searchQuery.isNotBlank() ||
             onlyMine ||
             !showResolved
+    val hasActiveFilters: Boolean
+        get() = hasSheetFilters || searchQuery.isNotBlank()
     val isEmpty: Boolean get() = !isLoading && !isError && filteredListings.isEmpty()
 }
 

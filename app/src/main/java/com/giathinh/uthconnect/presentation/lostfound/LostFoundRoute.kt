@@ -6,9 +6,13 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
@@ -18,29 +22,26 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 fun LostFoundRoute(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onListingClick: (String) -> Unit = {},
     viewModel: LostFoundViewModel = hiltViewModel(),
-    onCallContact: ((String) -> Unit)? = null,
 ) {
-    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var hasResumedOnce by rememberSaveable { mutableStateOf(false) }
+
+    // Cập nhật lại feed khi quay về từ màn chi tiết (sau sửa / xóa / đổi trạng thái).
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (hasResumedOnce) {
+            viewModel.onAction(LostFoundAction.SilentRefresh)
+        } else {
+            hasResumedOnce = true
+        }
+    }
 
     LostFoundScreen(
         uiState = uiState,
         onAction = viewModel::onAction,
         onNavigateBack = onNavigateBack,
-        onCallClick = { phone ->
-            if (onCallContact != null) {
-                onCallContact(phone)
-            } else {
-                dialPhoneNumberSafely(
-                    context = context,
-                    phoneNumber = phone,
-                    onDialerUnavailable = {
-                        viewModel.onAction(LostFoundAction.ShowDialerUnavailable)
-                    },
-                )
-            }
-        },
+        onListingClick = onListingClick,
         modifier = modifier,
     )
 }

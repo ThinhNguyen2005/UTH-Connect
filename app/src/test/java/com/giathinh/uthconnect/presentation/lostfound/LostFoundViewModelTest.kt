@@ -861,4 +861,86 @@ class LostFoundViewModelTest {
         assertFalse(viewModel.uiState.value.isRefreshing)
         assertEquals(9, viewModel.uiState.value.listings.size)
     }
+
+    @Test
+    fun `filterSheet_toggleAndHasSheetFilters_andSilentRefresh`() {
+        val viewModel = createViewModel()
+        assertFalse(viewModel.uiState.value.isFilterDialogOpen)
+        assertFalse(viewModel.uiState.value.hasSheetFilters)
+
+        viewModel.onAction(LostFoundAction.OpenFilters)
+        assertTrue(viewModel.uiState.value.isFilterDialogOpen)
+
+        viewModel.onAction(LostFoundAction.UpdateSearchQuery("Ví"))
+        assertFalse(
+            "Search query alone must not highlight sheet filter trigger",
+            viewModel.uiState.value.hasSheetFilters,
+        )
+        assertTrue(viewModel.uiState.value.hasActiveFilters)
+
+        viewModel.onAction(LostFoundAction.SelectCategory(ItemCategory.WALLET_PAPERS))
+        assertTrue(viewModel.uiState.value.hasSheetFilters)
+
+        viewModel.onAction(LostFoundAction.CloseFilters)
+        assertFalse(viewModel.uiState.value.isFilterDialogOpen)
+
+        viewModel.onAction(LostFoundAction.SilentRefresh)
+        assertFalse(viewModel.uiState.value.isRefreshing)
+        assertEquals(8, viewModel.uiState.value.listings.size)
+    }
+
+    @Test
+    fun `mutationCancelsInFlightRefresh_clearsRefreshing_andSilentRefreshSkipsOpenDialog`() {
+        val refreshGate = CompletableDeferred<Unit>()
+        var loadCalls = 0
+        val delegate = InMemoryLostFoundRepository()
+        val repository = object : LostFoundRepository {
+            override fun currentUserId(): String? = delegate.currentUserId()
+
+            override suspend fun getListings(): Result<List<LostFoundListing>> {
+                loadCalls++
+                if (loadCalls == 2) refreshGate.await()
+                return delegate.getListings()
+            }
+
+            override suspend fun reportItem(
+                item: LostFoundListing,
+                imageBytes: ByteArray?,
+                imageMimeType: String?,
+            ): Result<LostFoundListing> = delegate.reportItem(item, imageBytes, imageMimeType)
+
+            override suspend fun updateItem(
+                item: LostFoundListing,
+                imageBytes: ByteArray?,
+                imageMimeType: String?,
+                removeExistingImage: Boolean,
+            ): Result<LostFoundListing> = delegate.updateItem(item, imageBytes, imageMimeType, removeExistingImage)
+
+            override suspend fun deleteItem(id: String, imageUrl: String?): Result<Unit> {
+                val result = delegate.deleteItem(id, imageUrl)
+                return result
+            }
+
+            override suspend fun toggleResolved(id: String, isResolved: Boolean): Result<Unit> {
+                val result = delegate.toggleResolved(id, isResolved)
+                return result
+            }
+        }
+        val viewModel = createViewModel(repository)
+        assertEquals(1, loadCalls)
+
+        // Start a hanging pull-to-refresh then trigger a mutation; isRefreshing must clear cleanly.
+        viewModel.onAction(LostFoundAction.Refresh)
+        assertTrue(viewModel.uiState.value.isRefreshing)
+        val firstId = viewModel.uiState.value.listings.first().id
+        viewModel.onAction(LostFoundAction.ToggleResolveListing(firstId))
+        assertFalse("Cancelling refresh on mutation must reset isRefreshing", viewModel.uiState.value.isRefreshing)
+        assertFalse(viewModel.uiState.value.isLoading)
+
+        // While report dialog is open (e.g., returning from photo picker), SilentRefresh must be skipped.
+        val callsBeforeDialog = loadCalls
+        viewModel.onAction(LostFoundAction.OpenReportDialog)
+        viewModel.onAction(LostFoundAction.SilentRefresh)
+        assertEquals(callsBeforeDialog, loadCalls)
+    }
 }
