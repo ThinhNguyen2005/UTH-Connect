@@ -547,6 +547,8 @@
     <string name="auth_lecturer_badge">Lecturer</string>
     <string name="auth_student_badge">Student</string>
     <string name="auth_admin_badge">Administrator</string>
+    <string name="profile_subtitle">Student profile and account settings</string>
+    <string name="profile_section_account">Account &amp; Security</string>
     <string name="profile_section_role_scope">Role &amp; permissions</string>
     <string name="profile_role_title_student">UTH Student</string>
     <string name="profile_role_scope_student">Register for events, use personal QR tickets &amp; self check-in; manage timetable, deadlines, and personal community posts.</string>

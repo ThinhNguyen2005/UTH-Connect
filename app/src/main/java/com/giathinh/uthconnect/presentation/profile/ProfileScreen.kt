@@ -1,52 +1,77 @@
 package com.giathinh.uthconnect.presentation.profile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
-import com.giathinh.uthconnect.core.designsystem.component.UthSectionHeader
+import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
+import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.model.UserRole
 import com.giathinh.uthconnect.domain.validation.ContactFieldError
@@ -59,207 +84,216 @@ fun ProfileScreen(
     modifier: Modifier = Modifier,
     onOpenTickets: () -> Unit = {},
 ) {
-    Column(
-        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = UthDimens.Spacing.Xl),
-    ) {
-        Spacer(Modifier.height(UthDimens.Spacing.Xl))
-        when (uiState.page) {
-            ProfilePage.ChangePassword -> PasswordChangeContent(uiState, onAction)
+    when (uiState.page) {
+        ProfilePage.ChangePassword -> PasswordChangePage(
+            state = uiState,
+            onAction = onAction,
+            modifier = modifier,
+        )
 
-            ProfilePage.EditContact -> ContactEditContent(uiState, onAction)
+        ProfilePage.EditContact -> ContactEditPage(
+            state = uiState,
+            onAction = onAction,
+            modifier = modifier,
+        )
 
-            ProfilePage.Overview -> {
-                when {
-                    uiState.isLoading && uiState.student == null -> UthContentSkeleton(detail = true)
-
-                    uiState.failure == ProfileFailure.LoadFailed -> UthEmptyState(
-                        stringResource(R.string.auth_profile_error),
-                        stringResource(R.string.auth_profile_try_again),
-                        actionLabel = stringResource(R.string.auth_profile_retry),
-                        onAction = { onAction(ProfileAction.RetryLoad) },
-                    )
-
-                    uiState.student == null -> UthEmptyState(
-                        stringResource(R.string.auth_profile_empty),
-                        stringResource(R.string.auth_profile_empty_body),
-                    )
-
-                    else -> ProfileOverview(uiState, onAction, onOpenTickets)
-                }
-            }
-        }
-        Spacer(Modifier.height(UthDimens.Spacing.Xl + LocalUthBottomBarPadding.current))
+        ProfilePage.Overview -> ProfileOverviewPage(
+            uiState = uiState,
+            onAction = onAction,
+            onOpenTickets = onOpenTickets,
+            modifier = modifier,
+        )
     }
     if (uiState.confirmLogout) {
-        AlertDialog(
-            onDismissRequest = { onAction(ProfileAction.CancelLogout) },
-            title = { Text(stringResource(R.string.auth_logout_confirm_title)) },
-            text = {
-                Column {
-                    Text(stringResource(R.string.auth_logout_confirm_body))
-                    if (uiState.failure == ProfileFailure.LogoutFailed) {
-                        Spacer(Modifier.height(UthDimens.Spacing.Sm))
-                        Text(
-                            stringResource(R.string.auth_logout_failed),
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.testTag("logout_retry_error"),
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onAction(
-                            if (uiState.failure == ProfileFailure.LogoutFailed) {
-                                ProfileAction.RetryLogout
-                            } else {
-                                ProfileAction.ConfirmLogout
-                            },
-                        )
-                    },
-                    enabled = !uiState.isLoggingOut,
-                    modifier = Modifier.testTag("logout_retry_or_confirm"),
-                ) {
-                    Text(
-                        stringResource(
-                            if (uiState.failure == ProfileFailure.LogoutFailed) {
-                                R.string.auth_logout_retry
-                            } else {
-                                R.string.auth_logout
-                            },
-                        ),
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { onAction(ProfileAction.CancelLogout) }, enabled = !uiState.isLoggingOut) {
-                    Text(stringResource(R.string.auth_cancel))
-                }
-            },
-        )
+        LogoutConfirmationDialog(uiState = uiState, onAction = onAction)
     }
 }
 
 @Composable
-private fun ProfileOverview(
+private fun ProfileOverviewPage(
+    uiState: ProfileUiState,
+    onAction: (ProfileAction) -> Unit,
+    onOpenTickets: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = UthDimens.Spacing.Xl),
+    ) {
+        Spacer(Modifier.height(UthDimens.Spacing.Lg))
+        Text(
+            text = stringResource(R.string.auth_profile_title),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Spacer(Modifier.height(UthDimens.Spacing.Xs))
+        Text(
+            text = stringResource(R.string.profile_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = UthTheme.extendedColors.textSecondary,
+        )
+        Spacer(Modifier.height(UthDimens.Spacing.Lg))
+
+        when {
+            uiState.isLoading && uiState.student == null -> UthContentSkeleton(detail = true)
+
+            uiState.failure == ProfileFailure.LoadFailed -> UthEmptyState(
+                title = stringResource(R.string.auth_profile_error),
+                body = stringResource(R.string.auth_profile_try_again),
+                actionLabel = stringResource(R.string.auth_profile_retry),
+                onAction = { onAction(ProfileAction.RetryLoad) },
+            )
+
+            uiState.student == null -> UthEmptyState(
+                title = stringResource(R.string.auth_profile_empty),
+                body = stringResource(R.string.auth_profile_empty_body),
+            )
+
+            else -> ProfileOverviewContent(uiState, onAction, onOpenTickets)
+        }
+        Spacer(Modifier.height(UthDimens.Spacing.Xl + LocalUthBottomBarPadding.current))
+    }
+}
+
+@Composable
+private fun ProfileOverviewContent(
     state: ProfileUiState,
     onAction: (ProfileAction) -> Unit,
     onOpenTickets: () -> Unit,
 ) {
     val student = state.student ?: return
-    UserProfileHeader(student)
-    Spacer(Modifier.height(UthDimens.Spacing.Lg))
+    UserProfileIdentityCard(student)
+    Spacer(Modifier.height(UthDimens.Spacing.Md))
     CompactTicketsRow(
         onClick = onOpenTickets,
         modifier = Modifier.testTag("profile_open_tickets"),
     )
     RoleScopeSection(student.role)
-    PersonalInfoSection(student)
     SchoolInfoSection(student)
     ContactInfoSection(student)
-    ProfileActions(state, onAction)
+    ProfileActionsSection(state, onAction)
 }
 
 @Composable
-private fun UserProfileHeader(
+private fun UserProfileIdentityCard(
     student: StudentProfile,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        StudentAvatar(student)
-        Spacer(Modifier.width(UthDimens.Spacing.Lg))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+    val extended = UthTheme.extendedColors
+    UthCard(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = student.displayName,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.testTag("profile_name"),
-            )
-            val studentDesc = listOf(student.studentId, student.className)
-                .filter { it.isNotBlank() }
-                .joinToString(" · ")
-            if (studentDesc.isNotBlank()) {
+            StudentAvatar(student)
+            Spacer(Modifier.width(UthDimens.Spacing.Lg))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xxs),
+            ) {
                 Text(
-                    text = studentDesc,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = student.displayName,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("profile_name"),
                 )
+                val studentDesc = listOf(student.studentId, student.className)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+                if (studentDesc.isNotBlank()) {
+                    Text(
+                        text = studentDesc,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = extended.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (student.major.isNotBlank()) {
+                    Text(
+                        text = student.major,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extended.textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (student.email.isNotBlank()) {
+                    Text(
+                        text = student.email,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extended.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            if (student.major.isNotBlank()) {
-                Text(
-                    text = student.major,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            ProfileBadges(student)
         }
+        Spacer(Modifier.height(UthDimens.Spacing.Md))
+        ProfileDivider()
+        Spacer(Modifier.height(UthDimens.Spacing.Md))
+        ProfileBadges(student)
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProfileBadges(student: StudentProfile) {
-    Row(
+    val colors = MaterialTheme.colorScheme
+    val extended = UthTheme.extendedColors
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
     ) {
         if (student.uthVerified) {
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.testTag("profile_verified_badge"),
-            ) {
-                Text(
-                    stringResource(R.string.auth_verified_demo_badge),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(
-                        horizontal = UthDimens.Spacing.Sm,
-                        vertical = UthDimens.Spacing.Xs,
-                    ),
-                )
-            }
+            ProfileBadge(
+                label = stringResource(R.string.auth_verified_demo_badge),
+                containerColor = colors.primaryContainer,
+                contentColor = colors.onPrimaryContainer,
+                testTag = "profile_verified_badge",
+            )
         } else {
-            Text(
-                stringResource(R.string.auth_unverified_badge),
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.testTag("profile_unverified_badge"),
+            ProfileBadge(
+                label = stringResource(R.string.auth_unverified_badge),
+                containerColor = extended.surfaceSubtle,
+                contentColor = extended.textSecondary,
+                testTag = "profile_unverified_badge",
             )
         }
         when (student.role) {
-            UserRole.ADMIN -> RoleBadge(
+            UserRole.ADMIN -> ProfileBadge(
                 label = stringResource(R.string.auth_admin_badge),
-                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                containerColor = colors.tertiaryContainer,
+                contentColor = colors.onTertiaryContainer,
                 testTag = "profile_admin_badge",
             )
 
-            UserRole.ORGANIZER -> RoleBadge(
+            UserRole.ORGANIZER -> ProfileBadge(
                 label = stringResource(R.string.auth_organizer_demo_badge),
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                containerColor = colors.secondaryContainer,
+                contentColor = colors.onSecondaryContainer,
                 testTag = "profile_organizer_badge",
             )
 
-            UserRole.LECTURER -> RoleBadge(
+            UserRole.LECTURER -> ProfileBadge(
                 label = stringResource(R.string.auth_lecturer_badge),
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                containerColor = colors.primaryContainer,
+                contentColor = colors.onPrimaryContainer,
                 testTag = "profile_lecturer_badge",
             )
 
-            UserRole.STUDENT -> RoleBadge(
+            UserRole.STUDENT -> ProfileBadge(
                 label = stringResource(R.string.auth_student_badge),
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                containerColor = extended.surfaceSubtle,
+                contentColor = extended.textSecondary,
                 testTag = "profile_student_badge",
             )
         }
@@ -267,7 +301,7 @@ private fun ProfileBadges(student: StudentProfile) {
 }
 
 @Composable
-private fun RoleBadge(
+private fun ProfileBadge(
     label: String,
     containerColor: Color,
     contentColor: Color,
@@ -275,19 +309,46 @@ private fun RoleBadge(
 ) {
     Surface(
         color = containerColor,
-        shape = MaterialTheme.shapes.small,
+        shape = UthDimens.Radius.PillShape,
         modifier = Modifier.testTag(testTag),
     ) {
         Text(
-            label,
+            text = label,
             color = contentColor,
             style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(
-                horizontal = UthDimens.Spacing.Sm,
+                horizontal = UthDimens.Spacing.Md,
                 vertical = UthDimens.Spacing.Xs,
             ),
         )
     }
+}
+
+@Composable
+private fun ProfileSectionLabel(
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = UthTheme.extendedColors.textSecondary,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = UthDimens.Spacing.Xl, bottom = UthDimens.Spacing.Sm),
+    )
+}
+
+@Composable
+private fun ProfileDivider(modifier: Modifier = Modifier) {
+    HorizontalDivider(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = UthDimens.Opacity.SubtleDivider),
+    )
 }
 
 @Composable
@@ -298,19 +359,19 @@ private fun RoleScopeSection(role: UserRole) {
         UserRole.LECTURER -> R.string.profile_role_title_lecturer to R.string.profile_role_scope_lecturer
         UserRole.ADMIN -> R.string.profile_role_title_admin to R.string.profile_role_scope_admin
     }
-    UthSectionHeader(stringResource(R.string.profile_section_role_scope))
+    ProfileSectionLabel(stringResource(R.string.profile_section_role_scope))
     UthCard(modifier = Modifier.fillMaxWidth().testTag("profile_role_scope_card")) {
         Text(
             text = stringResource(titleRes),
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.height(UthDimens.Spacing.Xs))
         Text(
             text = stringResource(scopeRes),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = UthTheme.extendedColors.textSecondary,
         )
     }
 }
@@ -320,6 +381,7 @@ private fun CompactTicketsRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
     UthCard(
         modifier = modifier.fillMaxWidth().heightIn(min = UthDimens.Size.MinTouchTarget),
         onClick = onClick,
@@ -331,13 +393,13 @@ private fun CompactTicketsRow(
             Box(
                 modifier = Modifier
                     .size(UthDimens.Size.UtilityIconContainer)
-                    .background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.small),
+                    .background(colors.primaryContainer, UthDimens.Radius.UtilityIconShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_profile_tickets),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = colors.onPrimaryContainer,
                     modifier = Modifier.size(UthDimens.Size.Icon),
                 )
             }
@@ -345,47 +407,47 @@ private fun CompactTicketsRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.tab_tickets),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(UthDimens.Spacing.Xxs))
                 Text(
                     text = stringResource(R.string.profile_tickets_desc),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = UthTheme.extendedColors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = UthTheme.extendedColors.textTertiary,
             )
         }
     }
 }
 
 @Composable
-private fun PersonalInfoSection(student: StudentProfile) {
-    UthSectionHeader(stringResource(R.string.profile_section_personal))
-    UthCard(modifier = Modifier.fillMaxWidth()) {
-        ProfileRow(stringResource(R.string.auth_profile_name), student.displayName)
-        ProfileRow(stringResource(R.string.auth_profile_email), student.email)
-    }
-}
-
-@Composable
 private fun SchoolInfoSection(student: StudentProfile, showNote: Boolean = false) {
-    UthSectionHeader(stringResource(R.string.profile_section_school))
+    ProfileSectionLabel(stringResource(R.string.profile_section_school))
     UthCard(modifier = Modifier.fillMaxWidth()) {
         ProfileRow(stringResource(R.string.auth_profile_student_id), student.studentId)
+        ProfileDivider()
         ProfileRow(stringResource(R.string.auth_profile_class), student.className)
+        ProfileDivider()
         ProfileRow(stringResource(R.string.auth_profile_major), student.major)
+        ProfileDivider()
         ProfileRow(stringResource(R.string.auth_profile_faculty), student.faculty)
         if (showNote) {
             Spacer(Modifier.height(UthDimens.Spacing.Xs))
             Text(
-                stringResource(R.string.profile_school_info_note),
+                text = stringResource(R.string.profile_school_info_note),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = UthTheme.extendedColors.textSecondary,
             )
         }
     }
@@ -393,48 +455,156 @@ private fun SchoolInfoSection(student: StudentProfile, showNote: Boolean = false
 
 @Composable
 private fun ContactInfoSection(student: StudentProfile) {
-    UthSectionHeader(stringResource(R.string.profile_section_contact))
+    val notSet = stringResource(R.string.auth_contact_not_set)
+    ProfileSectionLabel(stringResource(R.string.profile_section_contact))
     UthCard(modifier = Modifier.fillMaxWidth()) {
         ProfileRow(
-            stringResource(R.string.auth_contact_phone),
-            if (student.phoneNumber.isBlank()) stringResource(R.string.auth_contact_not_set) else student.phoneNumber,
+            label = stringResource(R.string.auth_contact_phone),
+            value = student.phoneNumber.ifBlank { notSet },
+            isPlaceholder = student.phoneNumber.isBlank(),
         )
+        ProfileDivider()
         ProfileRow(
-            stringResource(R.string.auth_contact_email),
-            if (student.personalEmail.isBlank()) stringResource(R.string.auth_contact_not_set) else student.personalEmail,
+            label = stringResource(R.string.auth_contact_email),
+            value = student.personalEmail.ifBlank { notSet },
+            isPlaceholder = student.personalEmail.isBlank(),
         )
+        ProfileDivider()
         ProfileRow(
-            stringResource(R.string.auth_contact_address),
-            if (student.currentAddress.isBlank()) stringResource(R.string.auth_contact_not_set) else student.currentAddress,
+            label = stringResource(R.string.auth_contact_address),
+            value = student.currentAddress.ifBlank { notSet },
+            isPlaceholder = student.currentAddress.isBlank(),
         )
     }
 }
 
 @Composable
-private fun ProfileActions(state: ProfileUiState, onAction: (ProfileAction) -> Unit) {
-    Spacer(Modifier.height(UthDimens.Spacing.Lg))
-    OutlinedButton(
-        onClick = { onAction(ProfileAction.OpenContact) },
-        modifier = Modifier.fillMaxWidth().testTag("profile_edit_contact"),
-    ) { Text(stringResource(R.string.auth_contact_edit_title)) }
-    Spacer(Modifier.height(UthDimens.Spacing.Sm))
-    OutlinedButton(
-        onClick = { onAction(ProfileAction.OpenPassword) },
-        modifier = Modifier.fillMaxWidth().testTag("profile_change_password"),
-    ) { Text(stringResource(R.string.auth_password_change_title)) }
-    Spacer(Modifier.height(UthDimens.Spacing.Lg))
+private fun ProfileActionsSection(state: ProfileUiState, onAction: (ProfileAction) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val extended = UthTheme.extendedColors
+
+    ProfileSectionLabel(stringResource(R.string.profile_section_account))
+    UthCard(modifier = Modifier.fillMaxWidth(), contentPadding = false) {
+        ProfileActionRow(
+            icon = Icons.Filled.Edit,
+            title = stringResource(R.string.auth_contact_edit_title),
+            containerColor = colors.primaryContainer,
+            iconTint = colors.onPrimaryContainer,
+            titleColor = colors.onSurface,
+            onClick = { onAction(ProfileAction.OpenContact) },
+            modifier = Modifier.testTag("profile_edit_contact"),
+        )
+        ProfileDivider(modifier = Modifier.padding(horizontal = UthDimens.Spacing.Lg))
+        ProfileActionRow(
+            icon = Icons.Filled.Lock,
+            title = stringResource(R.string.auth_password_change_title),
+            containerColor = colors.primaryContainer,
+            iconTint = colors.onPrimaryContainer,
+            titleColor = colors.onSurface,
+            onClick = { onAction(ProfileAction.OpenPassword) },
+            modifier = Modifier.testTag("profile_change_password"),
+        )
+    }
+
+    Spacer(Modifier.height(UthDimens.Spacing.Md))
     DisplayFeedback(state)
-    OutlinedButton(
-        onClick = { onAction(ProfileAction.RequestLogout) },
-        enabled = !state.isLoggingOut,
-        modifier = Modifier.fillMaxWidth().height(UthDimens.Size.ButtonHeight).testTag("logout_button"),
+
+    UthCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = UthDimens.Size.MinTouchTarget)
+            .testTag("logout_button"),
+        onClick = if (state.isLoggingOut) null else ({ onAction(ProfileAction.RequestLogout) }),
+        contentPadding = false,
     ) {
-        Text(stringResource(R.string.auth_logout))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(UthDimens.Spacing.Lg),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(UthDimens.Size.UtilityIconContainer)
+                    .background(extended.dangerContainer, UthDimens.Radius.UtilityIconShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                    contentDescription = null,
+                    tint = extended.onDangerContainer,
+                    modifier = Modifier.size(UthDimens.Size.Icon),
+                )
+            }
+            Spacer(Modifier.width(UthDimens.Spacing.Md))
+            Text(
+                text = stringResource(R.string.auth_logout),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = extended.onDangerContainer,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = extended.onDangerContainer,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileActionRow(
+    icon: ImageVector,
+    title: String,
+    containerColor: Color,
+    iconTint: Color,
+    titleColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = UthDimens.Size.MinTouchTarget)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(UthDimens.Spacing.Lg),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(UthDimens.Size.UtilityIconContainer)
+                .background(containerColor, UthDimens.Radius.UtilityIconShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(UthDimens.Size.Icon),
+            )
+        }
+        Spacer(Modifier.width(UthDimens.Spacing.Md))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = titleColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = UthTheme.extendedColors.textTertiary,
+        )
     }
 }
 
 @Composable
 private fun DisplayFeedback(state: ProfileUiState) {
+    val extended = UthTheme.extendedColors
     val noticeRes = when (state.notice) {
         ProfileNotice.PasswordChanged -> R.string.auth_password_changed
         ProfileNotice.ContactSaved -> R.string.auth_contact_saved
@@ -443,12 +613,22 @@ private fun DisplayFeedback(state: ProfileUiState) {
         null -> null
     }
     noticeRes?.let {
-        Text(
-            stringResource(it),
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.testTag("profile_notice"),
-        )
-        Spacer(Modifier.height(UthDimens.Spacing.Sm))
+        Surface(
+            color = extended.successContainer,
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = stringResource(it),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = extended.onSuccessContainer,
+                modifier = Modifier
+                    .padding(UthDimens.Spacing.Md)
+                    .testTag("profile_notice"),
+            )
+        }
+        Spacer(Modifier.height(UthDimens.Spacing.Md))
     }
     val errorRes = when (state.failure) {
         ProfileFailure.LogoutFailed -> R.string.auth_logout_failed
@@ -458,81 +638,106 @@ private fun DisplayFeedback(state: ProfileUiState) {
         null -> null
     }
     errorRes?.let {
-        Text(
-            stringResource(it),
-            color = MaterialTheme.colorScheme.onErrorContainer,
-            modifier = Modifier.testTag("profile_error"),
-        )
-        Spacer(Modifier.height(UthDimens.Spacing.Sm))
+        Surface(
+            color = extended.dangerContainer,
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = stringResource(it),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = extended.onDangerContainer,
+                modifier = Modifier
+                    .padding(UthDimens.Spacing.Md)
+                    .testTag("profile_error"),
+            )
+        }
+        Spacer(Modifier.height(UthDimens.Spacing.Md))
     }
 }
 
 @Composable
-private fun PasswordChangeContent(state: ProfileUiState, onAction: (ProfileAction) -> Unit) {
+private fun PasswordChangePage(
+    state: ProfileUiState,
+    onAction: (ProfileAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val form = state.passwordForm
-    Text(stringResource(R.string.auth_password_change_title), style = MaterialTheme.typography.headlineMedium)
-    Spacer(Modifier.height(UthDimens.Spacing.Sm))
-    Text(stringResource(R.string.auth_password_policy), style = MaterialTheme.typography.bodyMedium)
-    Spacer(Modifier.height(UthDimens.Spacing.Lg))
-    UthCard(modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
-            value = form.current,
-            onValueChange = { onAction(ProfileAction.OldPasswordChanged(it)) },
-            label = { Text(stringResource(R.string.auth_password_current)) },
-            modifier = Modifier.fillMaxWidth().testTag("password_current"),
-            enabled = !state.isSaving,
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            isError = form.errors.oldError != null || form.incorrectCurrent,
-            supportingText = {
-                if (form.incorrectCurrent) {
-                    Text(stringResource(R.string.auth_password_wrong_current))
-                } else {
-                    form.errors.oldError?.let { Text(stringResource(passwordErrorRes(it))) }
-                }
-            },
-        )
-        Spacer(Modifier.height(UthDimens.Spacing.Sm))
-        OutlinedTextField(
-            value = form.updated,
-            onValueChange = { onAction(ProfileAction.NewPasswordChanged(it)) },
-            label = { Text(stringResource(R.string.auth_password_new)) },
-            modifier = Modifier.fillMaxWidth().testTag("password_new"),
-            enabled = !state.isSaving,
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            isError = form.errors.newError != null,
-            supportingText = { form.errors.newError?.let { Text(stringResource(passwordErrorRes(it))) } },
-        )
-        Spacer(Modifier.height(UthDimens.Spacing.Sm))
-        OutlinedTextField(
-            value = form.confirmed,
-            onValueChange = { onAction(ProfileAction.ConfirmPasswordChanged(it)) },
-            label = { Text(stringResource(R.string.auth_password_confirm)) },
-            modifier = Modifier.fillMaxWidth().testTag("password_confirm"),
-            enabled = !state.isSaving,
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            isError = form.errors.confirmationError != null,
-            supportingText = { form.errors.confirmationError?.let { Text(stringResource(passwordErrorRes(it))) } },
-        )
-    }
-    Spacer(Modifier.height(UthDimens.Spacing.Lg))
-    DisplayFeedback(state)
-    UthPrimaryButton(
-        text = stringResource(R.string.auth_save),
-        onClick = { onAction(ProfileAction.SubmitPassword) },
-        enabled = !state.isSaving,
-        loading = state.isSaving,
-        modifier = Modifier.fillMaxWidth().testTag("password_save"),
-    )
-    Spacer(Modifier.height(UthDimens.Spacing.Sm))
-    OutlinedButton(
-        onClick = { onAction(ProfileAction.Back) },
-        enabled = !state.isSaving,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(stringResource(R.string.auth_back))
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0),
+        topBar = {
+            UthBrandTopBar(
+                title = stringResource(R.string.auth_password_change_title),
+                onNavigateBack = { if (!state.isSaving) onAction(ProfileAction.Back) },
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = UthDimens.Spacing.Xl),
+        ) {
+            Spacer(Modifier.height(UthDimens.Spacing.Lg))
+            Text(
+                text = stringResource(R.string.auth_password_policy),
+                style = MaterialTheme.typography.bodyMedium,
+                color = UthTheme.extendedColors.textSecondary,
+            )
+            Spacer(Modifier.height(UthDimens.Spacing.Lg))
+            val currentError = when {
+                form.incorrectCurrent -> stringResource(R.string.auth_password_wrong_current)
+                else -> form.errors.oldError?.let { stringResource(passwordErrorRes(it)) }
+            }
+            val newError = form.errors.newError?.let { stringResource(passwordErrorRes(it)) }
+            val confirmError = form.errors.confirmationError?.let { stringResource(passwordErrorRes(it)) }
+            UthCard(modifier = Modifier.fillMaxWidth()) {
+                ProfilePasswordField(
+                    value = form.current,
+                    onValueChange = { onAction(ProfileAction.OldPasswordChanged(it)) },
+                    label = stringResource(R.string.auth_password_current),
+                    enabled = !state.isSaving,
+                    errorText = currentError,
+                    imeAction = ImeAction.Next,
+                    modifier = Modifier.fillMaxWidth().testTag("password_current"),
+                )
+                Spacer(Modifier.height(UthDimens.Spacing.Md))
+                ProfilePasswordField(
+                    value = form.updated,
+                    onValueChange = { onAction(ProfileAction.NewPasswordChanged(it)) },
+                    label = stringResource(R.string.auth_password_new),
+                    enabled = !state.isSaving,
+                    errorText = newError,
+                    imeAction = ImeAction.Next,
+                    modifier = Modifier.fillMaxWidth().testTag("password_new"),
+                )
+                Spacer(Modifier.height(UthDimens.Spacing.Md))
+                ProfilePasswordField(
+                    value = form.confirmed,
+                    onValueChange = { onAction(ProfileAction.ConfirmPasswordChanged(it)) },
+                    label = stringResource(R.string.auth_password_confirm),
+                    enabled = !state.isSaving,
+                    errorText = confirmError,
+                    imeAction = ImeAction.Done,
+                    modifier = Modifier.fillMaxWidth().testTag("password_confirm"),
+                )
+            }
+            Spacer(Modifier.height(UthDimens.Spacing.Lg))
+            DisplayFeedback(state)
+            UthPrimaryButton(
+                text = stringResource(R.string.auth_save),
+                onClick = { onAction(ProfileAction.SubmitPassword) },
+                enabled = !state.isSaving,
+                loading = state.isSaving,
+                modifier = Modifier.fillMaxWidth().testTag("password_save"),
+            )
+            Spacer(Modifier.height(UthDimens.Spacing.Xl + LocalUthBottomBarPadding.current))
+        }
     }
 }
 
@@ -544,33 +749,50 @@ private fun passwordErrorRes(error: PasswordError): Int = when (error) {
 }
 
 @Composable
-private fun ContactEditContent(state: ProfileUiState, onAction: (ProfileAction) -> Unit) {
+private fun ContactEditPage(
+    state: ProfileUiState,
+    onAction: (ProfileAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val form = state.contactForm
     val student = state.student
-    Text(stringResource(R.string.auth_contact_edit_title), style = MaterialTheme.typography.headlineMedium)
-    Spacer(Modifier.height(UthDimens.Spacing.Sm))
-    if (student != null) {
-        PersonalInfoSection(student)
-        SchoolInfoSection(student, showNote = true)
-    }
-    UthSectionHeader(stringResource(R.string.profile_section_contact))
-    ContactEditFields(form = form, isSaving = state.isSaving, onAction = onAction)
-    Spacer(Modifier.height(UthDimens.Spacing.Lg))
-    DisplayFeedback(state)
-    UthPrimaryButton(
-        text = stringResource(R.string.auth_save),
-        onClick = { onAction(ProfileAction.SubmitContact) },
-        enabled = !state.isSaving,
-        loading = state.isSaving,
-        modifier = Modifier.fillMaxWidth().testTag("contact_save"),
-    )
-    Spacer(Modifier.height(UthDimens.Spacing.Sm))
-    OutlinedButton(
-        onClick = { onAction(ProfileAction.Back) },
-        enabled = !state.isSaving,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(stringResource(R.string.auth_back))
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0),
+        topBar = {
+            UthBrandTopBar(
+                title = stringResource(R.string.auth_contact_edit_title),
+                onNavigateBack = { if (!state.isSaving) onAction(ProfileAction.Back) },
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = UthDimens.Spacing.Xl),
+        ) {
+            if (student != null) {
+                Spacer(Modifier.height(UthDimens.Spacing.Lg))
+                UserProfileIdentityCard(student)
+                SchoolInfoSection(student, showNote = true)
+            }
+            ProfileSectionLabel(stringResource(R.string.profile_section_contact))
+            ContactEditFields(form = form, isSaving = state.isSaving, onAction = onAction)
+            Spacer(Modifier.height(UthDimens.Spacing.Lg))
+            DisplayFeedback(state)
+            UthPrimaryButton(
+                text = stringResource(R.string.auth_save),
+                onClick = { onAction(ProfileAction.SubmitContact) },
+                enabled = !state.isSaving,
+                loading = state.isSaving,
+                modifier = Modifier.fillMaxWidth().testTag("contact_save"),
+            )
+            Spacer(Modifier.height(UthDimens.Spacing.Xl + LocalUthBottomBarPadding.current))
+        }
     }
 }
 
@@ -580,49 +802,211 @@ private fun ContactEditFields(
     isSaving: Boolean,
     onAction: (ProfileAction) -> Unit,
 ) {
+    val phoneError = form.errors.phoneError?.let { stringResource(contactErrorRes(it)) }
+    val emailError = form.errors.emailError?.let { stringResource(contactErrorRes(it)) }
+    val addressError = form.errors.addressError?.let { stringResource(contactErrorRes(it)) }
     UthCard(modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
+        ProfileInputField(
             value = form.phone,
             onValueChange = { onAction(ProfileAction.PhoneChanged(it)) },
-            label = { Text(stringResource(R.string.auth_contact_phone)) },
-            modifier = Modifier.fillMaxWidth().testTag("contact_phone"),
+            label = stringResource(R.string.auth_contact_phone),
+            leadingIcon = Icons.Filled.Phone,
             enabled = !isSaving,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            isError = form.errors.phoneError != null,
-            supportingText = { form.errors.phoneError?.let { Text(stringResource(contactErrorRes(it))) } },
+            errorText = phoneError,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Phone,
+                imeAction = ImeAction.Next,
+            ),
+            modifier = Modifier.fillMaxWidth().testTag("contact_phone"),
         )
-        Spacer(Modifier.height(UthDimens.Spacing.Sm))
-        OutlinedTextField(
+        Spacer(Modifier.height(UthDimens.Spacing.Md))
+        ProfileInputField(
             value = form.email,
             onValueChange = { onAction(ProfileAction.EmailChanged(it)) },
-            label = { Text(stringResource(R.string.auth_contact_email)) },
-            modifier = Modifier.fillMaxWidth().testTag("contact_email"),
+            label = stringResource(R.string.auth_contact_email),
+            leadingIcon = Icons.Filled.Email,
             enabled = !isSaving,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-            isError = form.errors.emailError != null,
-            supportingText = { form.errors.emailError?.let { Text(stringResource(contactErrorRes(it))) } },
+            errorText = emailError,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Email,
+                imeAction = ImeAction.Next,
+            ),
+            modifier = Modifier.fillMaxWidth().testTag("contact_email"),
         )
-        Spacer(Modifier.height(UthDimens.Spacing.Sm))
-        OutlinedTextField(
+        Spacer(Modifier.height(UthDimens.Spacing.Md))
+        ProfileInputField(
             value = form.address,
             onValueChange = { onAction(ProfileAction.AddressChanged(it)) },
-            label = { Text(stringResource(R.string.auth_contact_address)) },
-            modifier = Modifier.fillMaxWidth().testTag("contact_address"),
+            label = stringResource(R.string.auth_contact_address),
+            leadingIcon = Icons.Filled.Place,
             enabled = !isSaving,
+            singleLine = false,
             minLines = 2,
             maxLines = 3,
-            isError = form.errors.addressError != null,
-            supportingText = { form.errors.addressError?.let { Text(stringResource(contactErrorRes(it))) } },
+            errorText = addressError,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            modifier = Modifier.fillMaxWidth().testTag("contact_address"),
         )
     }
+}
+
+@Composable
+private fun ProfileInputField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    leadingIcon: ImageVector,
+    enabled: Boolean,
+    errorText: String?,
+    keyboardOptions: KeyboardOptions,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = 1,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        leadingIcon = {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                modifier = Modifier.size(UthDimens.Size.IconInline),
+            )
+        },
+        modifier = modifier,
+        enabled = enabled,
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = maxLines,
+        shape = UthDimens.Radius.LgShape,
+        colors = uthInputFieldColors(),
+        keyboardOptions = keyboardOptions,
+        isError = errorText != null,
+        supportingText = errorText?.let { message -> { Text(message) } },
+    )
+}
+
+@Composable
+private fun ProfilePasswordField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    enabled: Boolean,
+    errorText: String?,
+    imeAction: ImeAction,
+    modifier: Modifier = Modifier,
+) {
+    var visible by rememberSaveable { mutableStateOf(false) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Filled.Lock,
+                contentDescription = null,
+                modifier = Modifier.size(UthDimens.Size.IconInline),
+            )
+        },
+        trailingIcon = {
+            IconButton(
+                onClick = { visible = !visible },
+                enabled = enabled,
+                modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (visible) R.drawable.ic_auth_eye else R.drawable.ic_auth_eye_off,
+                    ),
+                    contentDescription = stringResource(
+                        if (visible) R.string.auth_hide else R.string.auth_show,
+                    ),
+                    tint = UthTheme.extendedColors.textSecondary,
+                    modifier = Modifier.size(UthDimens.Size.IconInline),
+                )
+            }
+        },
+        modifier = modifier,
+        enabled = enabled,
+        singleLine = true,
+        shape = UthDimens.Radius.LgShape,
+        colors = uthInputFieldColors(),
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Password,
+            imeAction = imeAction,
+        ),
+        isError = errorText != null,
+        supportingText = errorText?.let { message -> { Text(message) } },
+    )
 }
 
 private fun contactErrorRes(error: ContactFieldError): Int = when (error) {
     ContactFieldError.InvalidPhone -> R.string.auth_contact_invalid_phone
     ContactFieldError.InvalidEmail -> R.string.auth_contact_invalid_email
     ContactFieldError.AddressTooLong -> R.string.auth_contact_invalid_address
+}
+
+@Composable
+private fun LogoutConfirmationDialog(
+    uiState: ProfileUiState,
+    onAction: (ProfileAction) -> Unit,
+) {
+    val extended = UthTheme.extendedColors
+    AlertDialog(
+        onDismissRequest = { onAction(ProfileAction.CancelLogout) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = extended.textSecondary,
+        title = { Text(stringResource(R.string.auth_logout_confirm_title)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.auth_logout_confirm_body))
+                if (uiState.failure == ProfileFailure.LogoutFailed) {
+                    Spacer(Modifier.height(UthDimens.Spacing.Sm))
+                    Text(
+                        text = stringResource(R.string.auth_logout_failed),
+                        color = extended.onDangerContainer,
+                        modifier = Modifier.testTag("logout_retry_error"),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onAction(
+                        if (uiState.failure == ProfileFailure.LogoutFailed) {
+                            ProfileAction.RetryLogout
+                        } else {
+                            ProfileAction.ConfirmLogout
+                        },
+                    )
+                },
+                enabled = !uiState.isLoggingOut,
+                modifier = Modifier.testTag("logout_retry_or_confirm"),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (uiState.failure == ProfileFailure.LogoutFailed) {
+                            R.string.auth_logout_retry
+                        } else {
+                            R.string.auth_logout
+                        },
+                    ),
+                    color = extended.onDangerContainer,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onAction(ProfileAction.CancelLogout) }, enabled = !uiState.isLoggingOut) {
+                Text(stringResource(R.string.auth_cancel))
+            }
+        },
+    )
 }
 
 @Composable
@@ -645,17 +1029,26 @@ private fun StudentAvatar(student: StudentProfile, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun ProfileRow(label: String, value: String) {
+private fun ProfileRow(
+    label: String,
+    value: String,
+    isPlaceholder: Boolean = false,
+) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = UthDimens.Spacing.Sm),
-        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xxs),
     ) {
         Text(
-            label,
+            text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = UthTheme.extendedColors.textSecondary,
         )
-        Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = if (isPlaceholder) FontWeight.Normal else FontWeight.Medium,
+            color = if (isPlaceholder) UthTheme.extendedColors.textTertiary else MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 
@@ -707,6 +1100,11 @@ private fun ProfileContactDark() = PreviewProfile(ProfileUiState(false, PreviewS
 @Preview(name = "Profile empty light", showBackground = true)
 @Composable
 private fun ProfileEmptyLight() = PreviewProfile(ProfileUiState(false))
+
+@Suppress("UnusedPrivateMember")
+@Preview(name = "Profile empty dark", showBackground = true)
+@Composable
+private fun ProfileEmptyDark() = PreviewProfile(ProfileUiState(false), true)
 
 @Preview(name = "Profile logout confirmation", showBackground = true)
 @Composable

@@ -553,6 +553,8 @@
     <string name="auth_lecturer_badge">Giảng viên</string>
     <string name="auth_student_badge">Sinh viên</string>
     <string name="auth_admin_badge">Quản trị viên</string>
+    <string name="profile_subtitle">Hồ sơ sinh viên và thiết lập tài khoản</string>
+    <string name="profile_section_account">Tài khoản &amp; Bảo mật</string>
     <string name="profile_section_role_scope">Vai trò &amp; phạm vi quyền hạn</string>
     <string name="profile_role_title_student">Sinh viên UTH</string>
     <string name="profile_role_scope_student">Đăng ký sự kiện, mở vé QR &amp; tự điểm danh sự kiện; xem thời khóa biểu, deadline và đăng tin cộng đồng cá nhân.</string>

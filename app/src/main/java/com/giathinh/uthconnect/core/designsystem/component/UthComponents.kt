@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -206,6 +207,25 @@ fun uthTonalButtonColors() = ButtonDefaults.filledTonalButtonColors(
 )
 
 /**
+ * Màu chuẩn cho `OutlinedTextField` hiện đại: nền `surfaceSubtle` dịu, viền mảnh khi chưa
+ * focus và nổi `primary` khi đang nhập (đồng bộ màn Đăng nhập, Hồ sơ và Đăng tin).
+ */
+@Composable
+fun uthInputFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = UthTheme.extendedColors.surfaceSubtle,
+    unfocusedContainerColor = UthTheme.extendedColors.surfaceSubtle,
+    disabledContainerColor = UthTheme.extendedColors.surfaceSubtle.copy(
+        alpha = UthDimens.Opacity.SubtleDivider,
+    ),
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(
+        alpha = UthDimens.Opacity.AuthInputUnfocusedBorder,
+    ),
+    focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
+    unfocusedLeadingIconColor = UthTheme.extendedColors.textSecondary,
+)
+
+/**
  * Trạng thái rỗng / lỗi tải. Luôn kèm đúng một CTA khi người dùng còn lối thoát
  * (không dùng toast cho lỗi chặn luồng).
  */
@@ -238,7 +258,12 @@ fun UthEmptyState(
             }
             Spacer(Modifier.height(UthDimens.Spacing.Lg))
         }
-        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+        )
         Spacer(Modifier.height(UthDimens.Spacing.Sm))
         Text(
             text = body,
