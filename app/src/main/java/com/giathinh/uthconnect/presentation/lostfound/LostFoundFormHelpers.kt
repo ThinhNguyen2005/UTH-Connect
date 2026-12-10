@@ -35,7 +35,10 @@ internal fun validateReportForm(form: ReportFormState): ValidatedReportForm {
     )
 }
 
-internal fun LostFoundUiState.applySimpleAction(action: LostFoundAction): LostFoundUiState = applyFilterAction(action) ?: applyDialogOrMessageAction(action)
+internal fun LostFoundUiState.applySimpleAction(action: LostFoundAction): LostFoundUiState {
+    val filterUpdated = applyFilterAction(action)
+    return filterUpdated ?: applyDialogOrMessageAction(action)
+}
 
 private fun LostFoundUiState.applyFilterAction(action: LostFoundAction): LostFoundUiState? = when (action) {
     is LostFoundAction.SelectKind -> copy(selectedKind = action.kind)
