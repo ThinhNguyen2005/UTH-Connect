@@ -27,7 +27,7 @@
 3. Lấy ảnh bản quyền/được phép dùng và xác thực sách/phòng; mẫu trong `kan154-dataset-draft.json` chỉ là **kế hoạch** với nhiều trường NULL/ảnh trống có chủ đích.
 4. Nhập trước qua Android/Web bằng tài khoản demo hợp lệ, lưu UUID trả về; dùng công cụ seed đặc biệt chỉ nếu UI không hỗ trợ và có kiểm soát quyền/migration.
 5. Thử moderation trên admin bằng RPC; giữ lại 2 tin PENDING. Xác minh trạng thái bất biến và ownership.
-6. Chạy `kan154_db_readonly_audit.sql` trên **staging** để chụp inventory, rồi đối chiếu danh sách UUID demo với 18 bản ghi; query toàn bảng không tự chứng minh số lượng demo.
+6. Chạy `supabase/tests/kan154_demo_db_audit.sql` trên **staging** để chụp inventory, rồi đối chiếu danh sách UUID demo với 18 bản ghi; query toàn bảng không tự chứng minh số lượng demo.
 7. Chụp: database trước/sau dọn, 10 sách, ảnh sách, 8 tin trọ, ba khu vực trên map, moderation, hai PENDING, Android emulator chạy app, portal web, network/RLS và log test.
 8. Chỉ đóng Issue #154 khi các acceptance criteria có bằng chứng thật, ảnh URL hợp lệ, test Android/Web và review/CI đạt.
 

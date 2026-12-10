@@ -12,7 +12,11 @@ union all select 'prohibited_book_title',count(*)::text from public.book_listing
 union all select 'prohibited_housing_title',count(*)::text from public.housing_posts where title ilike '%cs1 uth%' or title ilike '%thích trọng nghĩa%' or title ilike '%lorem ipsum%';
 -- JSON inspection survives an images/image_urls column mismatch; verify against DB's current contract.
 select id,title,status,campus,address_label,latitude,longitude,
-  coalesce(to_jsonb(h)->'image_urls',to_jsonb(h)->'images','[]'::jsonb) as housing_images,
+  case
+    when jsonb_array_length(coalesce(to_jsonb(h)->'images','[]'::jsonb)) > 0
+      then to_jsonb(h)->'images'
+    else coalesce(to_jsonb(h)->'image_urls','[]'::jsonb)
+  end as housing_images,
   to_jsonb(h)->>'electricity_price' as electricity_price,
   to_jsonb(h)->>'water_price' as water_price
 from public.housing_posts h order by created_at desc;
