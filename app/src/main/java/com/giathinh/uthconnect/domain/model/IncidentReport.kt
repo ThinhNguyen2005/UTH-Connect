@@ -56,7 +56,7 @@ data class IncidentReport(
     val severity: IncidentSeverity,
     val title: String,
     val description: String,
-    val imagePaths: List<String>,
+    val imageUrls: List<String>,
     val isAnonymousPublic: Boolean,
     val status: IncidentStatus,
     val createdAt: String,

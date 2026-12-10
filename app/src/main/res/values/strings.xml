@@ -1273,6 +1273,8 @@
     <string name="incident_images_count">Ảnh hiện trạng: %1$d/%2$d</string>
     <string name="incident_add_image">Thêm ảnh</string>
     <string name="incident_uploading_image">Đang tải ảnh…</string>
+    <string name="incident_attachments">Ảnh đính kèm</string>
+    <string name="incident_attachment_error">Không tải được ảnh đính kèm</string>
     <string name="incident_image_item">Ảnh đính kèm #%1$d</string>
     <string name="incident_cancel_report_action">Hủy phiếu báo cáo</string>
     <string name="incident_close_report_action">Xác nhận đã khắc phục (Đóng phiếu)</string>

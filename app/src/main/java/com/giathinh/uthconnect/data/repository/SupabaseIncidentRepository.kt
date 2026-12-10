@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.data.repository
 
+import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.core.util.ImageCompressor
 import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
 import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
@@ -32,6 +33,7 @@ private const val RIFF_MAGIC_END = 4
 private const val WEBP_MAGIC_OFFSET = 8
 private val RIFF_BYTES = "RIFF".encodeToByteArray()
 private val WEBP_BYTES = "WEBP".encodeToByteArray()
+private val incidentImageKey = Regex("""[A-Za-z0-9_-]+/[A-Za-z0-9_-]+\.webp""")
 
 @Singleton
 class SupabaseIncidentRepository @Inject constructor(
@@ -183,7 +185,9 @@ class SupabaseIncidentRepository @Inject constructor(
     }
 }
 
-internal fun JsonObject.toIncidentReport(): IncidentReport = IncidentReport(
+internal fun JsonObject.toIncidentReport(
+    storageBaseUrl: String = BuildConfig.SUPABASE_URL,
+): IncidentReport = IncidentReport(
     id = requireNotNull(string("id")),
     code = requireNotNull(string("code")),
     campus = requireNotNull(string("campus")),
@@ -193,7 +197,10 @@ internal fun JsonObject.toIncidentReport(): IncidentReport = IncidentReport(
     severity = IncidentSeverity.valueOf(requireNotNull(string("severity"))),
     title = requireNotNull(string("title")),
     description = requireNotNull(string("description")),
-    imagePaths = getValue("image_paths").jsonArray.map { it.jsonPrimitive.content },
+    imageUrls = getValue("image_paths").jsonArray
+        .map { it.jsonPrimitive.content }
+        .filter(incidentImageKey::matches)
+        .map { "${storageBaseUrl.trimEnd('/')}/storage/v1/object/public/$MEDIA_UPLOADS_BUCKET/$it" },
     isAnonymousPublic = bool("is_anonymous_public"),
     status = IncidentStatus.valueOf(requireNotNull(string("status"))),
     createdAt = requireNotNull(string("created_at")),

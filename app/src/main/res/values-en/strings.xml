@@ -1271,6 +1271,8 @@
     <string name="incident_images_count">Photos: %1$d/%2$d</string>
     <string name="incident_add_image">Add photo</string>
     <string name="incident_uploading_image">Uploading…</string>
+    <string name="incident_attachments">Attachments</string>
+    <string name="incident_attachment_error">Unable to load the attached photo</string>
     <string name="incident_image_item">Attached photo #%1$d</string>
     <string name="incident_cancel_report_action">Cancel report</string>
     <string name="incident_close_report_action">Confirm resolved (Close report)</string>

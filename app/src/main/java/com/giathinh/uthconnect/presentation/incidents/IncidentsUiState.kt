@@ -57,6 +57,8 @@ data class IncidentsUiState(
     val myReports: List<IncidentReport> = emptyList(),
     val openFeed: List<IncidentSummary> = emptyList(),
     val selectedReport: IncidentReport? = null,
+    val selectedCampusReportId: String? = null,
+    val campusReportDetail: IncidentReport? = null,
     val statusHistory: List<IncidentStatusLog> = emptyList(),
     val isLoadingDetail: Boolean = false,
     val isTransitioning: Boolean = false,
@@ -66,7 +68,10 @@ data class IncidentsUiState(
     val showCreateSheet: Boolean = false,
     val form: IncidentFormState = IncidentFormState(),
     val error: IncidentErrorCode? = null,
-)
+) {
+    val selectedCampusSummary: IncidentSummary?
+        get() = openFeed.firstOrNull { it.id == selectedCampusReportId }
+}
 
 sealed interface IncidentsAction {
     data object Refresh : IncidentsAction
@@ -89,6 +94,7 @@ sealed interface IncidentsAction {
     data class RemoveImage(val path: String) : IncidentsAction
     data object SubmitReport : IncidentsAction
     data class OpenDetail(val reportId: String) : IncidentsAction
+    data class OpenCampusDetail(val reportId: String) : IncidentsAction
     data object DismissDetail : IncidentsAction
     data class ReopenNoteChanged(val note: String) : IncidentsAction
     data class CancelReport(val report: IncidentReport) : IncidentsAction

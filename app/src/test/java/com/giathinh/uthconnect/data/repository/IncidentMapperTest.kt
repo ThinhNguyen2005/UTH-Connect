@@ -16,16 +16,20 @@ class IncidentMapperTest {
         "code":"INC-2026-000001","campus":"CS1","room_code":"H001",
         "location_detail":null,"category":"DOOR_LOCK","severity":"HIGH",
         "title":"Broken door","description":"Door cannot close",
-        "image_paths":["owner/photo.webp"],"is_anonymous_public":true,
+        "image_paths":["owner/photo.webp","https://elsewhere.invalid/photo.webp","owner/../photo.webp"],
+        "is_anonymous_public":true,
         "status":"SUBMITTED","created_at":"2026-11-28T00:00:00Z",
         "updated_at":"2026-11-28T00:00:00Z","row_version":1
     }
     """.trimIndent()
 
-    @Test fun `maps incident fields and storage paths`() {
-        val report = Json.parseToJsonElement(record).jsonObject.toIncidentReport()
+    @Test fun `maps incident fields and only accepts attachment keys in the project's bucket`() {
+        val report = Json.parseToJsonElement(record).jsonObject.toIncidentReport("https://example.org/")
         assertEquals(IncidentStatus.SUBMITTED, report.status)
-        assertEquals(listOf("owner/photo.webp"), report.imagePaths)
+        assertEquals(
+            listOf("https://example.org/storage/v1/object/public/media_uploads/owner/photo.webp"),
+            report.imageUrls,
+        )
         assertEquals(true, report.isAnonymousPublic)
         assertEquals(1L, report.rowVersion)
     }

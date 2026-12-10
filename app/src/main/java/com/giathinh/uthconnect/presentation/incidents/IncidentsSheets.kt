@@ -338,6 +338,7 @@ private fun IncidentDetailBody(
             Text(text = detail, style = MaterialTheme.typography.bodySmall)
         }
         Text(text = report.description, style = MaterialTheme.typography.bodyMedium)
+        IncidentAttachments(report)
 
         if (report.status == IncidentStatus.SUBMITTED) {
             OutlinedButton(

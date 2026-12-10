@@ -11,7 +11,9 @@ import com.giathinh.uthconnect.domain.usecase.CreateIncidentReportUseCase
 import com.giathinh.uthconnect.domain.usecase.InvalidIncidentReportException
 import com.giathinh.uthconnect.domain.validation.IncidentFieldError
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +29,7 @@ class IncidentsViewModel @Inject constructor(
 
     private val mutableState = MutableStateFlow(IncidentsUiState())
     val uiState: StateFlow<IncidentsUiState> = mutableState.asStateFlow()
+    private var detailJob: Job? = null
 
     init {
         refresh(initial = true)
@@ -51,6 +54,22 @@ class IncidentsViewModel @Inject constructor(
             IncidentsAction.SubmitReport -> submitReport()
 
             is IncidentsAction.OpenDetail -> openDetail(action.reportId)
+
+            is IncidentsAction.OpenCampusDetail -> openCampusDetail(action.reportId)
+
+            IncidentsAction.DismissDetail -> {
+                detailJob?.cancel()
+                mutableState.update {
+                    it.copy(
+                        selectedReport = null,
+                        selectedCampusReportId = null,
+                        campusReportDetail = null,
+                        isLoadingDetail = false,
+                        statusHistory = emptyList(),
+                        reopenNote = "",
+                    )
+                }
+            }
 
             is IncidentsAction.CancelReport -> transitionSelected(action.report, IncidentStatus.CANCELLED, null)
 
@@ -201,17 +220,21 @@ class IncidentsViewModel @Inject constructor(
         mutableState.update {
             it.copy(
                 selectedReport = cached,
+                selectedCampusReportId = null,
+                campusReportDetail = null,
                 statusHistory = emptyList(),
                 isLoadingDetail = true,
                 reopenNote = "",
                 error = null,
             )
         }
-        viewModelScope.launch {
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch {
             val reportDeferred = async { repository.getReport(reportId) }
             val historyDeferred = async { repository.getStatusHistory(reportId) }
             val reportResult = reportDeferred.await()
             val historyResult = historyDeferred.await()
+            ensureActive()
             val failure = reportResult.exceptionOrNull() ?: historyResult.exceptionOrNull()
             mutableState.update { state ->
                 val loaded = reportResult.getOrNull() ?: state.selectedReport
@@ -221,6 +244,26 @@ class IncidentsViewModel @Inject constructor(
                     isLoadingDetail = false,
                     error = failure?.let { mapIncidentError(it, IncidentErrorCode.DETAIL_LOAD_FAILED) },
                 )
+            }
+        }
+    }
+
+    private fun openCampusDetail(reportId: String) {
+        val state = mutableState.value
+        if (state.openFeed.none { it.id == reportId }) return
+        if (state.myReports.any { it.id == reportId }) {
+            openDetail(reportId)
+            return
+        }
+        detailJob?.cancel()
+        mutableState.update {
+            it.copy(selectedReport = null, selectedCampusReportId = reportId, campusReportDetail = null)
+        }
+        detailJob = viewModelScope.launch {
+            val detail = repository.getReport(reportId).getOrNull() ?: return@launch
+            ensureActive()
+            if (detail.id == reportId) {
+                mutableState.update { it.copy(campusReportDetail = detail) }
             }
         }
     }
@@ -317,9 +360,6 @@ private fun IncidentsUiState.nextStateFor(action: IncidentsAction): IncidentsUiS
                 if (!form.isSubmitting && !form.isUploadingImage) copy(showCreateSheet = false) else this
 
             is IncidentsAction.ImageCompressionFailed -> copy(error = action.error)
-
-            IncidentsAction.DismissDetail ->
-                copy(selectedReport = null, statusHistory = emptyList(), reopenNote = "")
 
             is IncidentsAction.ReopenNoteChanged -> copy(reopenNote = action.note)
 

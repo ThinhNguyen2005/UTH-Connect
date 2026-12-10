@@ -127,6 +127,14 @@ fun IncidentsScreen(
             onAction = onAction,
         )
     }
+
+    uiState.selectedCampusSummary?.let { summary ->
+        CampusIncidentDetails(
+            summary = summary,
+            report = uiState.campusReportDetail,
+            onDismiss = { onAction(IncidentsAction.DismissDetail) },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -219,6 +227,7 @@ private fun IncidentBodyContent(
             items = uiState.openFeed,
             confirmingIds = uiState.confirmingIds,
             confirmedIds = uiState.confirmedIds,
+            onOpenDetail = { onAction(IncidentsAction.OpenCampusDetail(it)) },
             onConfirm = { onAction(IncidentsAction.ConfirmOpenIncident(it)) },
         )
     }
@@ -289,6 +298,7 @@ private fun CampusOpenFeedList(
     items: List<IncidentSummary>,
     confirmingIds: Set<String>,
     confirmedIds: Set<String>,
+    onOpenDetail: (String) -> Unit,
     onConfirm: (String) -> Unit,
 ) {
     if (items.isEmpty()) {
@@ -306,7 +316,7 @@ private fun CampusOpenFeedList(
         items(items, key = IncidentSummary::id) { item ->
             val isConfirming = item.id in confirmingIds
             val isConfirmed = item.id in confirmedIds
-            UthCard(modifier = Modifier.fillMaxWidth()) {
+            UthCard(modifier = Modifier.fillMaxWidth(), onClick = { onOpenDetail(item.id) }) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

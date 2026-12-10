@@ -139,6 +139,56 @@ class IncidentsViewModelTest {
         assertEquals(IncidentStatus.REOPENED, vm.uiState.value.selectedReport?.status)
     }
 
+    @Test
+    fun `campus cards open the existing details for own reports`() = runTest {
+        val repo = FakeIncidentRepository()
+        val vm = IncidentsViewModel(repo, CreateIncidentReportUseCase(repo))
+        advanceUntilIdle()
+
+        vm.onAction(IncidentsAction.OpenCampusDetail(repo.sampleReport.id))
+        advanceUntilIdle()
+
+        assertEquals(repo.sampleReport, vm.uiState.value.selectedReport)
+        assertNull(vm.uiState.value.selectedCampusSummary)
+    }
+
+    @Test
+    fun `campus cards still show the summary when private detail is inaccessible`() = runTest {
+        val repo = FakeIncidentRepository()
+        val other = repo.sampleSummary.copy(id = "another-report")
+        repo.openSummaries = listOf(other)
+        repo.detailError = IllegalStateException("Not accessible")
+        val vm = IncidentsViewModel(repo, CreateIncidentReportUseCase(repo))
+        advanceUntilIdle()
+
+        vm.onAction(IncidentsAction.OpenCampusDetail(other.id))
+        advanceUntilIdle()
+
+        assertEquals(other, vm.uiState.value.selectedCampusSummary)
+        assertNull(vm.uiState.value.selectedReport)
+        assertNull(vm.uiState.value.campusReportDetail)
+        assertNull(vm.uiState.value.error)
+
+        vm.onAction(IncidentsAction.DismissDetail)
+        assertNull(vm.uiState.value.selectedCampusSummary)
+    }
+
+    @Test
+    fun authorizedCampusDetailRemainsReadOnly() = runTest {
+        val repo = FakeIncidentRepository()
+        val other = repo.sampleSummary.copy(id = "another-report")
+        repo.openSummaries = listOf(other)
+        val vm = IncidentsViewModel(repo, CreateIncidentReportUseCase(repo))
+        advanceUntilIdle()
+
+        vm.onAction(IncidentsAction.OpenCampusDetail(other.id))
+        advanceUntilIdle()
+
+        assertEquals(other, vm.uiState.value.selectedCampusSummary)
+        assertEquals(other.id, vm.uiState.value.campusReportDetail?.id)
+        assertNull(vm.uiState.value.selectedReport)
+    }
+
     private class FakeIncidentRepository : IncidentRepository {
         val sampleReport = IncidentReport(
             id = "inc-1",
@@ -150,7 +200,7 @@ class IncidentsViewModelTest {
             severity = IncidentSeverity.HIGH,
             title = "Khóa cửa phòng H001 bị kẹt",
             description = "Không thể khóa cửa sau giờ học ca chiều",
-            imagePaths = emptyList(),
+            imageUrls = emptyList(),
             isAnonymousPublic = false,
             status = IncidentStatus.SUBMITTED,
             createdAt = "2026-11-28T01:00:00Z",
@@ -175,7 +225,8 @@ class IncidentsViewModelTest {
         var transitionError: Throwable? = null
 
         private val uploadedKey = "user-1/photo-1.webp"
-        private val openSummaries = listOf(sampleSummary)
+        var openSummaries = listOf(sampleSummary)
+        var detailError: Throwable? = null
 
         override suspend fun uploadIncidentImage(bytes: ByteArray): Result<String> = Result.success(uploadedKey)
 
@@ -190,7 +241,7 @@ class IncidentsViewModelTest {
                     roomCode = draft.roomCode,
                     title = draft.title,
                     description = draft.description,
-                    imagePaths = draft.imagePaths,
+                    imageUrls = draft.imagePaths.map { "https://example.org/$it" },
                 ),
             )
         }
@@ -201,6 +252,7 @@ class IncidentsViewModelTest {
         }
 
         override suspend fun getReport(id: String): Result<IncidentReport> {
+            detailError?.let { return Result.failure(it) }
             val found = currentReport.copy(id = id)
             return Result.success(found)
         }
