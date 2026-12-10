@@ -23,6 +23,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Install Android SDK command-line tools
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
       - name: Boot Android emulator
         timeout-minutes: 12
         run: |
@@ -30,6 +32,7 @@ jobs:
           test -c /dev/kvm
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           sdkmanager "emulator" "platform-tools" "$IMAGE"
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           echo no | avdmanager create avd --force -n uth-pilot -k "$IMAGE"
           emulator -avd uth-pilot -no-window -no-audio -no-snapshot -gpu swiftshader -accel on > "$RUNNER_TEMP/uth-emulator.log" 2>&1 &
           adb start-server
