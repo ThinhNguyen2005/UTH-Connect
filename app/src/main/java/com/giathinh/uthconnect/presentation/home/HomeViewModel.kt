@@ -44,6 +44,8 @@ class HomeViewModel @Inject constructor(
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     private var feedJob: Job? = null
+    private var lostFoundJob: Job? = null
+    private var lostFoundRequestId = 0L
 
     init {
         load()
@@ -175,15 +177,18 @@ class HomeViewModel @Inject constructor(
                     _uiState.update { it.copy(bookListings = listings) }
                 }
         }
-
-        refreshLostFound()
     }
 
     private fun refreshLostFound() {
-        viewModelScope.launch {
-            lostFoundRepository?.getListings()?.fold(
+        val repo = lostFoundRepository ?: return
+        lostFoundJob?.cancel()
+        val requestId = ++lostFoundRequestId
+        lostFoundJob = viewModelScope.launch {
+            repo.getListings().fold(
                 onSuccess = { listings ->
-                    _uiState.update { it.copy(lostFoundListings = listings) }
+                    if (requestId == lostFoundRequestId) {
+                        _uiState.update { it.copy(lostFoundListings = listings) }
+                    }
                 },
                 onFailure = {
                     // Non-fatal
