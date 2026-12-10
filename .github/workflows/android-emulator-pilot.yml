@@ -23,16 +23,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Install Android SDK command-line tools
-        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
       - name: Boot Android emulator
         timeout-minutes: 12
         run: |
           test "$(git rev-parse HEAD)" = "$TEST_HEAD"
           test -c /dev/kvm
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          sdkmanager "emulator" "platform-tools" "$IMAGE"
-          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          tools_bin="$sdk_root/cmdline-tools/latest/bin"
+          test -x "$tools_bin/sdkmanager"
+          export ANDROID_HOME="$sdk_root"
+          export PATH="$tools_bin:$sdk_root/emulator:$sdk_root/platform-tools:$PATH"
+          "$tools_bin/sdkmanager" --sdk_root="$sdk_root" "emulator" "platform-tools" "$IMAGE"
           echo no | avdmanager create avd --force -n uth-pilot -k "$IMAGE"
           emulator -avd uth-pilot -no-window -no-audio -no-snapshot -gpu swiftshader -accel on > "$RUNNER_TEMP/uth-emulator.log" 2>&1 &
           adb start-server
