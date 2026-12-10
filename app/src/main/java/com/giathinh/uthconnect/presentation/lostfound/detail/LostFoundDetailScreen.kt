@@ -486,7 +486,15 @@ private fun LostFoundImageLightboxDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.scrim)
-                .onSizeChanged { containerSize = it }
+                .onSizeChanged { newSize ->
+                    containerSize = newSize
+                    offset = clampLightboxOffset(
+                        offset = offset,
+                        scale = scale,
+                        containerSize = newSize,
+                        intrinsicSize = imageIntrinsicSize,
+                    )
+                }
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onDoubleTap = {
@@ -503,20 +511,12 @@ private fun LostFoundImageLightboxDialog(
                     detectTransformGestures { _, pan, zoom, _ ->
                         val newScale = (scale * zoom).coerceIn(1f, 4f)
                         scale = newScale
-                        if (newScale <= 1f) {
-                            offset = Offset.Zero
-                        } else {
-                            val (fittedWidth, fittedHeight) = fittedLightboxImageSize(
-                                containerSize = containerSize,
-                                intrinsicSize = imageIntrinsicSize,
-                            )
-                            val maxX = ((fittedWidth * newScale - containerSize.width) / 2f).coerceAtLeast(0f)
-                            val maxY = ((fittedHeight * newScale - containerSize.height) / 2f).coerceAtLeast(0f)
-                            offset = Offset(
-                                x = (offset.x + pan.x).coerceIn(-maxX, maxX),
-                                y = (offset.y + pan.y).coerceIn(-maxY, maxY),
-                            )
-                        }
+                        offset = clampLightboxOffset(
+                            offset = offset + pan,
+                            scale = newScale,
+                            containerSize = containerSize,
+                            intrinsicSize = imageIntrinsicSize,
+                        )
                     }
                 },
         ) {
@@ -525,7 +525,14 @@ private fun LostFoundImageLightboxDialog(
                 contentDescription = title,
                 contentScale = ContentScale.Fit,
                 onSuccess = { state ->
-                    imageIntrinsicSize = state.painter.intrinsicSize
+                    val intrinsic = state.painter.intrinsicSize
+                    imageIntrinsicSize = intrinsic
+                    offset = clampLightboxOffset(
+                        offset = offset,
+                        scale = scale,
+                        containerSize = containerSize,
+                        intrinsicSize = intrinsic,
+                    )
                 },
                 modifier = Modifier
                     .fillMaxSize()
@@ -555,6 +562,25 @@ private fun LostFoundImageLightboxDialog(
             }
         }
     }
+}
+
+private fun clampLightboxOffset(
+    offset: Offset,
+    scale: Float,
+    containerSize: IntSize,
+    intrinsicSize: Size,
+): Offset {
+    if (scale <= 1f) return Offset.Zero
+    val (fittedWidth, fittedHeight) = fittedLightboxImageSize(
+        containerSize = containerSize,
+        intrinsicSize = intrinsicSize,
+    )
+    val maxX = ((fittedWidth * scale - containerSize.width) / 2f).coerceAtLeast(0f)
+    val maxY = ((fittedHeight * scale - containerSize.height) / 2f).coerceAtLeast(0f)
+    return Offset(
+        x = offset.x.coerceIn(-maxX, maxX),
+        y = offset.y.coerceIn(-maxY, maxY),
+    )
 }
 
 private fun fittedLightboxImageSize(
