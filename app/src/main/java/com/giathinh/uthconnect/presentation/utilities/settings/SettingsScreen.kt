@@ -265,7 +265,7 @@ private fun SettingsAppInfoGroup(uiState: SettingsUiState) {
             },
             trailingContent = {
                 Text(
-                    text = uiState.developer.ifBlank { stringResource(R.string.settings_team_value) },
+                    text = stringResource(R.string.settings_team_value),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                 )

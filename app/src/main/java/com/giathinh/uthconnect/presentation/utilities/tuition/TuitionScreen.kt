@@ -3,6 +3,7 @@ package com.giathinh.uthconnect.presentation.utilities.tuition
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ fun TuitionScreen(
 ) {
     val context = LocalContext.current
     val accountNumber = stringResource(R.string.tuition_account_number_value)
+    val copyLabel = stringResource(R.string.tuition_copy_account)
     val copyDoneMessage = stringResource(R.string.tuition_copy_account_done)
 
     Scaffold(
@@ -142,7 +144,14 @@ fun TuitionScreen(
                 )
                 Spacer(Modifier.height(UthDimens.Spacing.Md))
                 FilledTonalButton(
-                    onClick = { copyAccountNumber(context, accountNumber, copyDoneMessage) },
+                    onClick = {
+                        copyAccountNumber(
+                            context = context,
+                            label = copyLabel,
+                            accountNumber = accountNumber,
+                            confirmationMessage = copyDoneMessage,
+                        )
+                    },
                     colors = uthTonalButtonColors(),
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
@@ -249,12 +258,15 @@ private fun TuitionSummaryCard(uiState: TuitionUiState) {
 
 private fun copyAccountNumber(
     context: Context,
+    label: String,
     accountNumber: String,
     confirmationMessage: String,
 ) {
-    val clipboard = context.getSystemService(ClipboardManager::class.java)
-    clipboard?.setPrimaryClip(ClipData.newPlainText(accountNumber, accountNumber))
-    Toast.makeText(context, confirmationMessage, Toast.LENGTH_SHORT).show()
+    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+    clipboard.setPrimaryClip(ClipData.newPlainText(label, accountNumber))
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        Toast.makeText(context, confirmationMessage, Toast.LENGTH_SHORT).show()
+    }
 }
 
 @Preview(name = "TuitionScreen Light", showBackground = true)

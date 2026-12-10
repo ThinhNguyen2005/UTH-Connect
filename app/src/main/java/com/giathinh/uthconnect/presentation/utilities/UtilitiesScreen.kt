@@ -112,6 +112,12 @@ fun UtilitiesScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        UtilitiesContentSections(
+            modules = uiState.modules,
+            columns = columns,
+            onTileClick = ::onTileTarget,
+        )
+
         when {
             uiState.isLoading && uiState.modules.isEmpty() -> {
                 Spacer(Modifier.height(UthDimens.Spacing.Lg))
@@ -134,14 +140,6 @@ fun UtilitiesScreen(
                 UthEmptyState(
                     title = stringResource(R.string.utilities_empty_title),
                     body = stringResource(R.string.utilities_empty_body),
-                )
-            }
-
-            else -> {
-                UtilitiesContentSections(
-                    modules = uiState.modules,
-                    columns = columns,
-                    onTileClick = ::onTileTarget,
                 )
             }
         }
