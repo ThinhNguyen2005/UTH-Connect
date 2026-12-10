@@ -288,6 +288,18 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
         });
         return;
       }
+      if (result.status === "editable") {
+        setPendingAttempt(undefined);
+        setRestoredReceipt(result.receipt);
+        setCanReenter(true);
+        setFeedback({
+          message: personal
+            ? "Lần gửi lại bị từ chối. Hãy chỉnh nội dung hoặc người nhận rồi gửi tiếp bằng cùng mã tin."
+            : "Lần gửi lại bị từ chối. Hãy chỉnh nội dung rồi gửi tiếp bằng cùng mã tin.",
+          error: true,
+        });
+        return;
+      }
       if (result.status === "rejected") {
         setFeedback({ message: "Không gửi được thông báo. Hãy kiểm tra quyền và thử lại.", error: true });
         return;
@@ -295,7 +307,11 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
       setPendingAttempt(undefined);
       setRestoredReceipt(null);
       setCanReenter(false);
-      setFeedback({ message: personal ? "Đã gửi thông báo cá nhân." : "Đã phát hành thông báo chung." });
+      setFeedback({
+        message: result.status === "already-published"
+          ? "Lần gửi trước đã lưu thành công."
+          : personal ? "Đã gửi thông báo cá nhân." : "Đã phát hành thông báo chung.",
+      });
       setTitle("");
       setSummary("");
       setContent("");
@@ -374,7 +390,7 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
       )}
       {restoredReceipt && canReenter && !pendingAttempt && (
         <p role="status" className="mb-4 rounded-lg bg-slate-100 p-3 text-sm text-slate-700">
-          Chưa tìm thấy tin đã lưu. Nhập lại nội dung{personal ? " và người nhận" : ""} để thử gửi tiếp bằng cùng mã tin.
+          Nhập hoặc chỉnh nội dung{personal ? " và người nhận" : ""} để tiếp tục lần gửi trước bằng cùng mã tin.
         </p>
       )}
 

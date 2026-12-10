@@ -48,7 +48,8 @@ type AnnouncementAttempt = {
 };
 
 type PublishResult =
-  | { status: "published" | "rejected" }
+  | { status: "published" | "already-published" | "rejected" }
+  | { status: "editable"; receipt: AnnouncementReceipt }
   | { status: "unknown"; attempt: AnnouncementAttempt };
 
 function cleanupKey(userId: string) {
@@ -137,11 +138,11 @@ export async function publishAnnouncement(
   const id = previous?.row.id ?? receipt?.id ?? crypto.randomUUID();
   const path = userId + "/announcement-" + id + ".webp";
 
-  const published = () => {
+  const published = (status: "published" | "already-published" = "published"): PublishResult => {
     clearAnnouncementReceipt(userId, audience, id);
-    return { status: "published" as const };
+    return { status };
   };
-  if (resuming && await queryPublication(id, authorization) === "published") return published();
+  if (resuming && await queryPublication(id, authorization) === "published") return published("already-published");
 
   const bucket = supabaseBrowserClient.storage.from(EVENT_IMAGE_BUCKET);
   const newCover = !resuming && cover;
@@ -155,6 +156,7 @@ export async function publishAnnouncement(
   }
 
   const attempt = previous ?? { row: { ...draft, id, image_url: imageUrl, published_at: new Date().toISOString() } };
+  const attemptReceipt = { id, hasCover: imageUrl !== null };
 
   try {
     authorization = await announcementAuthorization(userId);
@@ -164,7 +166,7 @@ export async function publishAnnouncement(
     }
     try {
       // Save the ID before sending so a page reload cannot lose an in-flight insert.
-      localStorage.setItem(receiptKey(userId, audience), JSON.stringify({ id, hasCover: imageUrl !== null }));
+      localStorage.setItem(receiptKey(userId, audience), JSON.stringify(attemptReceipt));
     } catch {
       throw new Error("Trình duyệt không lưu được mã lần gửi. Hãy bật bộ nhớ trang web rồi thử lại.");
     }
@@ -177,8 +179,12 @@ export async function publishAnnouncement(
     const { error, status } = await supabaseBrowserClient.from("notifications").insert(attempt.row)
       .setHeader("Authorization", authorization);
     if (!error) return published();
-    // A previous request may still commit even if this particular request was rejected.
-    if (!resuming && [400, 401, 403, 409, 422].includes(status)) {
+    if ([400, 401, 403, 409, 422].includes(status)) {
+      if (resuming) {
+        // The rejection only settles this request. Editing must retain the original ID and cover.
+        if (await queryPublication(id, authorization) === "published") return published("already-published");
+        return { status: "editable", receipt: attemptReceipt };
+      }
       clearAnnouncementReceipt(userId, audience, id);
       if (imageUrl) await removeRejectedCover(userId, path);
       return { status: "rejected" };

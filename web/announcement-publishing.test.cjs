@@ -178,8 +178,31 @@ test("retry from a restored form keeps the same ID when a second tab already con
   assert.equal(await reload().checkAnnouncementReceipt(userId, "general", receipt), "published");
   assert.equal(restored.readAnnouncementReceipt(userId, "general"), null);
 
-  assert.equal((await restored.publishAnnouncement(draft, null, userId, undefined, receipt)).status, "published");
+  assert.equal((await restored.publishAnnouncement(draft, null, userId, undefined, receipt)).status, "already-published");
   assert.equal(requests.length, 1);
   assert.equal(uploads.length, 1);
   assert.equal(rows.size, 1);
+});
+
+test("a rejected retry after reload allows an edited draft with the same ID and cover", async () => {
+  const validationError = { error: { code: "23514" }, status: 422 };
+  const { publishAnnouncement, reload, requests, uploads, rows, deletions } = setup([timeout, validationError, success]);
+  assert.equal((await publishAnnouncement(draft, { name: "A" }, userId)).status, "unknown");
+
+  const restored = reload();
+  const receipt = restored.readAnnouncementReceipt(userId, "general");
+  assert.equal(await restored.checkAnnouncementReceipt(userId, "general", receipt), "not-found");
+  const willEdit = await restored.publishAnnouncement(draft, null, userId, undefined, receipt);
+  assert.deepEqual(willEdit, { status: "editable", receipt });
+  assert.deepEqual(restored.readAnnouncementReceipt(userId, "general"), receipt);
+  assert.deepEqual(deletions, []);
+
+  const revisedDraft = { ...draft, content: "Corrected details" };
+  assert.equal((await restored.publishAnnouncement(revisedDraft, null, userId, undefined, willEdit.receipt)).status, "published");
+  assert.deepEqual(requests.map(({ id }) => id), [receipt.id, receipt.id, receipt.id]);
+  assert.deepEqual(requests.map(({ image_url }) => image_url), Array(3).fill(requests[0].image_url));
+  assert.equal(rows.get(receipt.id).content, revisedDraft.content);
+  assert.equal(rows.size, 1);
+  assert.equal(uploads.length, 1);
+  assert.equal(restored.readAnnouncementReceipt(userId, "general"), null);
 });
