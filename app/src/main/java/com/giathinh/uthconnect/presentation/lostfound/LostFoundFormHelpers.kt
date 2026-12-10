@@ -35,19 +35,31 @@ internal fun validateReportForm(form: ReportFormState): ValidatedReportForm {
 }
 
 internal fun ReportFormState.applyFormFieldAction(action: LostFoundAction): ReportFormState = when (action) {
-    is LostFoundAction.UpdateReportTitle -> copy(title = action.title, titleError = null)
+    is LostFoundAction.UpdateReportTitle -> copy(title = action.title, titleError = null, submitError = null)
 
-    is LostFoundAction.UpdateReportDescription -> copy(description = action.description, descriptionError = null)
+    is LostFoundAction.UpdateReportDescription -> copy(
+        description = action.description,
+        descriptionError = null,
+        submitError = null,
+    )
 
-    is LostFoundAction.UpdateReportKind -> copy(kind = action.kind)
+    is LostFoundAction.UpdateReportKind -> copy(kind = action.kind, submitError = null)
 
-    is LostFoundAction.UpdateReportCategory -> copy(category = action.category)
+    is LostFoundAction.UpdateReportCategory -> copy(category = action.category, submitError = null)
 
-    is LostFoundAction.UpdateReportLocation -> copy(location = action.location, locationError = null)
+    is LostFoundAction.UpdateReportLocation -> copy(
+        location = action.location,
+        locationError = null,
+        submitError = null,
+    )
 
-    is LostFoundAction.UpdateReportContactName -> copy(contactName = action.contactName)
+    is LostFoundAction.UpdateReportContactName -> copy(contactName = action.contactName, submitError = null)
 
-    is LostFoundAction.UpdateReportContactPhone -> copy(contactPhone = action.contactPhone, phoneError = null)
+    is LostFoundAction.UpdateReportContactPhone -> copy(
+        contactPhone = action.contactPhone,
+        phoneError = null,
+        submitError = null,
+    )
 
     is LostFoundAction.UpdateReportImage -> copy(
         imageBytes = action.bytes,
@@ -55,6 +67,7 @@ internal fun ReportFormState.applyFormFieldAction(action: LostFoundAction): Repo
         imagePreviewUri = action.previewUri,
         removeExistingImage = false,
         isProcessingImage = false,
+        submitError = null,
     )
 
     is LostFoundAction.SetReportImageProcessing -> copy(isProcessingImage = action.isProcessing)
@@ -66,6 +79,7 @@ internal fun ReportFormState.applyFormFieldAction(action: LostFoundAction): Repo
         existingImageUrl = null,
         removeExistingImage = true,
         isProcessingImage = false,
+        submitError = null,
     )
 
     else -> this

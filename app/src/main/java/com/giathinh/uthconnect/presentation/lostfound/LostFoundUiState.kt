@@ -99,6 +99,7 @@ data class ReportFormState(
     val descriptionError: FormValidationError? = null,
     val locationError: FormValidationError? = null,
     val phoneError: FormValidationError? = null,
+    val submitError: UserMessage? = null,
     val isSubmitting: Boolean = false,
     val isProcessingImage: Boolean = false,
 ) {
@@ -126,6 +127,7 @@ data class ReportFormState(
             descriptionError == other.descriptionError &&
             locationError == other.locationError &&
             phoneError == other.phoneError &&
+            submitError == other.submitError &&
             isSubmitting == other.isSubmitting &&
             isProcessingImage == other.isProcessingImage
     }
@@ -151,6 +153,7 @@ data class ReportFormState(
         result = 31 * result + (descriptionError?.hashCode() ?: 0)
         result = 31 * result + (locationError?.hashCode() ?: 0)
         result = 31 * result + (phoneError?.hashCode() ?: 0)
+        result = 31 * result + (submitError?.hashCode() ?: 0)
         result = 31 * result + isSubmitting.hashCode()
         result = 31 * result + isProcessingImage.hashCode()
         return result

@@ -297,7 +297,7 @@ class LostFoundDetailViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 isActionLoading = true,
-                reportForm = it.reportForm.copy(isSubmitting = true),
+                reportForm = it.reportForm.copy(isSubmitting = true, submitError = null),
             )
         }
         viewModelScope.launch {
@@ -335,11 +335,12 @@ class LostFoundDetailViewModel @Inject constructor(
                     }
                 },
                 onFailure = { error ->
+                    val message = error.toLostFoundMutationMessage(UserMessage.PostFailed)
                     _uiState.update { state ->
                         state.copy(
                             isActionLoading = false,
-                            reportForm = state.reportForm.copy(isSubmitting = false),
-                            userMessage = error.toLostFoundMutationMessage(UserMessage.PostFailed),
+                            reportForm = state.reportForm.copy(isSubmitting = false, submitError = message),
+                            userMessage = message,
                         )
                     }
                 },

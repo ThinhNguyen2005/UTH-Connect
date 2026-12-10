@@ -275,7 +275,7 @@ class LostFoundViewModel @Inject constructor(
 
         cancelLoadJob()
         // Mark submitting before scheduling the coroutine so repeated taps cannot enqueue two requests.
-        _uiState.update { it.copy(reportForm = it.reportForm.copy(isSubmitting = true)) }
+        _uiState.update { it.copy(reportForm = it.reportForm.copy(isSubmitting = true, submitError = null)) }
         val editingId = form.editingListingId
         if (editingId == null) {
             submitCreate(form = form, normalizedPhone = validated.normalizedPhone)
@@ -316,10 +316,11 @@ class LostFoundViewModel @Inject constructor(
                     }
                 },
                 onFailure = { error ->
+                    val message = error.toLostFoundMutationMessage(UserMessage.PostFailed)
                     _uiState.update {
                         it.copy(
-                            reportForm = it.reportForm.copy(isSubmitting = false),
-                            userMessage = error.toLostFoundMutationMessage(UserMessage.PostFailed),
+                            reportForm = it.reportForm.copy(isSubmitting = false, submitError = message),
+                            userMessage = message,
                         )
                     }
                 },
@@ -368,10 +369,11 @@ class LostFoundViewModel @Inject constructor(
                     }
                 },
                 onFailure = { error ->
+                    val message = error.toLostFoundMutationMessage(UserMessage.PostFailed)
                     _uiState.update {
                         it.copy(
-                            reportForm = it.reportForm.copy(isSubmitting = false),
-                            userMessage = error.toLostFoundMutationMessage(UserMessage.PostFailed),
+                            reportForm = it.reportForm.copy(isSubmitting = false, submitError = message),
+                            userMessage = message,
                         )
                     }
                 },

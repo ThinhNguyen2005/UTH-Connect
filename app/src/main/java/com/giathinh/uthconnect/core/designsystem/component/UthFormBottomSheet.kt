@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.core.designsystem.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -54,6 +55,7 @@ fun UthFormBottomSheet(
     subtitle: String? = null,
     dismissEnabled: Boolean = true,
     closeContentDescription: String = stringResource(R.string.common_close),
+    footerBanner: (@Composable () -> Unit)? = null,
     footer: @Composable RowScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -124,6 +126,20 @@ fun UthFormBottomSheet(
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            if (footerBanner != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = UthDimens.Spacing.Xl,
+                            end = UthDimens.Spacing.Xl,
+                            top = UthDimens.Spacing.Sm,
+                        ),
+                ) {
+                    footerBanner()
+                }
+            }
 
             Row(
                 modifier = Modifier

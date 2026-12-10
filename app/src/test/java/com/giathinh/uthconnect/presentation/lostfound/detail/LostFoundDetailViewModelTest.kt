@@ -248,12 +248,18 @@ class LostFoundDetailViewModelTest {
         val viewModel = createViewModel(target.id, repository)
 
         viewModel.onAction(LostFoundDetailAction.OpenEditDialog)
+        viewModel.onAction(LostFoundDetailAction.EditFormAction(LostFoundAction.UpdateReportTitle("Tiêu đề đã sửa")))
         viewModel.onAction(LostFoundDetailAction.EditFormAction(LostFoundAction.SubmitReport))
 
         assertTrue(viewModel.uiState.value.isEditDialogOpen)
         assertFalse(viewModel.uiState.value.isActionLoading)
         assertFalse(viewModel.uiState.value.reportForm.isSubmitting)
+        assertEquals("Tiêu đề đã sửa", viewModel.uiState.value.reportForm.title)
+        assertEquals(UserMessage.PostFailed, viewModel.uiState.value.reportForm.submitError)
         assertEquals(UserMessage.PostFailed, viewModel.uiState.value.userMessage)
+
+        viewModel.onAction(LostFoundDetailAction.EditFormAction(LostFoundAction.UpdateReportTitle("Tiêu đề thử lại")))
+        assertNull(viewModel.uiState.value.reportForm.submitError)
     }
 
     @Test
