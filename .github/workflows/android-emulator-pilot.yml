@@ -1,0 +1,68 @@
+name: Android emulator pilot
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/android-emulator-pilot.yml'
+permissions:
+  contents: read
+jobs:
+  compose-edit-failure:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TEST_HEAD: 3abae128bd6d8d564b08b05c9937d35206833fd5
+      IMAGE: system-images;android-35;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: '3abae128bd6d8d564b08b05c9937d35206833fd5'
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Boot Android emulator
+        timeout-minutes: 12
+        run: |
+          test "$(git rev-parse HEAD)" = "$TEST_HEAD"
+          test -c /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          sdkmanager "emulator" "platform-tools" "$IMAGE"
+          echo no | avdmanager create avd --force -n uth-pilot -k "$IMAGE"
+          emulator -avd uth-pilot -no-window -no-audio -no-snapshot -gpu swiftshader -accel on > "$RUNNER_TEMP/uth-emulator.log" 2>&1 &
+          adb start-server
+          if ! timeout 300 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'; then
+            tail -60 "$RUNNER_TEMP/uth-emulator.log"
+            exit 1
+          fi
+          adb shell input keyevent 82
+      - name: Run Compose edit failure test
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:connectedDebugAndroidTest \
+            -Pandroid.testInstrumentationRunnerArguments.class=com.giathinh.uthconnect.presentation.lostfound.LostFoundDetailEditFailureUiTest
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree
+          results = Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml")
+          cases = [case for file in results for case in ElementTree.parse(file).iter("testcase")]
+          passed = [
+              case for case in cases
+              if case.get("name") == "editUpdateFailure_keepsSheetOpenPreservesInputShowsInlineErrorAndReEnablesSave"
+              and all(case.find(tag) is None for tag in ("failure", "error", "skipped"))
+          ]
+          if not passed:
+              raise SystemExit("Expected Compose case did not report a passing result.")
+          print("Confirmed Compose edit failure scenario passed.")
+          PY
+      - name: Preserve Android test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uth-android-emulator-pilot
+          path: |
+            app/build/outputs/androidTest-results/
+            app/build/reports/androidTests/
+          if-no-files-found: ignore
