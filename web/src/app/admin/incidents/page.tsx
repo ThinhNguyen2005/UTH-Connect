@@ -312,7 +312,13 @@ function IncidentsContent() {
   });
 
   return (
-    <div className="space-y-5">
+    <div
+      className={
+        notice
+          ? "space-y-5 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0"
+          : "space-y-5"
+      }
+    >
       {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
@@ -357,7 +363,7 @@ function IncidentsContent() {
         <div
           role={notice.kind === "error" ? "alert" : "status"}
           aria-live={notice.kind === "error" ? "assertive" : "polite"}
-          className={`fixed bottom-4 inset-x-4 md:sticky md:top-3 md:inset-x-auto z-40 rounded-xl p-3.5 flex items-center gap-2.5 text-xs shadow-lg md:shadow-sm ${
+          className={`fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] inset-x-4 md:sticky md:top-3 md:bottom-auto md:inset-x-auto z-40 rounded-xl p-3.5 flex items-center gap-2.5 text-xs shadow-lg md:shadow-sm ${
             notice.kind === "success"
               ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
               : "bg-red-50 text-red-800 border border-red-200"
@@ -431,15 +437,7 @@ function IncidentsContent() {
               const meta = getIncidentSeverityMeta(sev);
               const active = severityFilter === sev;
               const count = severityCounts[sev];
-              const viewState = resolveIncidentListViewState({
-    loading,
-    hasLoadedOnce,
-    totalCount: items.length,
-    filteredCount: filtered.length,
-    loadError,
-  });
-
-  return (
+              return (
                 <button
                   key={sev}
                   type="button"
@@ -495,15 +493,7 @@ function IncidentsContent() {
           >
             {STATUS_TABS.map((tab) => {
               const active = statusGroup === tab.value;
-              const viewState = resolveIncidentListViewState({
-    loading,
-    hasLoadedOnce,
-    totalCount: items.length,
-    filteredCount: filtered.length,
-    loadError,
-  });
-
-  return (
+              return (
                 <button
                   key={tab.value}
                   type="button"
@@ -630,15 +620,7 @@ function IncidentsContent() {
               const quickAction = getQuickIncidentAction(item.status);
               const isBusy = busyId === item.id;
 
-              const viewState = resolveIncidentListViewState({
-    loading,
-    hasLoadedOnce,
-    totalCount: items.length,
-    filteredCount: filtered.length,
-    loadError,
-  });
-
-  return (
+              return (
                 <div
                   key={item.id}
                   className="bg-white rounded-xl p-4 shadow-subtle space-y-3"
@@ -747,15 +729,7 @@ function IncidentsContent() {
                     const quickAction = getQuickIncidentAction(item.status);
                     const isBusy = busyId === item.id;
 
-                    const viewState = resolveIncidentListViewState({
-    loading,
-    hasLoadedOnce,
-    totalCount: items.length,
-    filteredCount: filtered.length,
-    loadError,
-  });
-
-  return (
+                    return (
                       <tr
                         key={item.id}
                         className="odd:bg-white even:bg-[#F8FAFC]/60 hover:bg-[#F1F5F9]/70 transition align-middle"
