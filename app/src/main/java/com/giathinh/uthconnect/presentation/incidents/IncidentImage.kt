@@ -26,7 +26,10 @@ import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 private val SAFE_OWNER_SEGMENT_REGEX = Regex("^[A-Za-z0-9._-]+$")
 private val SAFE_IMAGE_FILE_REGEX = Regex("^[A-Za-z0-9._-]+\\.(webp|png|jpe?g)$", RegexOption.IGNORE_CASE)
 
-private fun isSafePathSegment(segment: String, regex: Regex): Boolean = segment != "." && !segment.contains("..") && regex.matches(segment)
+private fun isSafePathSegment(segment: String, regex: Regex): Boolean {
+    val noTraversal = segment != "." && !segment.contains("..")
+    return noTraversal && regex.matches(segment)
+}
 
 internal fun buildSafeIncidentImageUrl(baseUrl: String, path: String): String? {
     val cleanBase = baseUrl.trim().trimEnd('/')

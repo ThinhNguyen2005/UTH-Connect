@@ -184,20 +184,21 @@ internal fun mapIncidentError(error: Throwable, fallback: IncidentErrorCode): In
     }
 }
 
-internal fun IncidentsUiState.withCreateFailure(error: Throwable): IncidentsUiState = if (error is InvalidIncidentReportException) {
-    val v = error.validation
-    copy(
-        form = form.copy(
-            isSubmitting = false,
-            campusError = v.campusError,
-            roomError = v.roomError,
-            titleError = v.titleError,
-            descriptionError = v.descriptionError,
-            imageError = v.imageError,
-        ),
-    )
-} else {
-    copy(
+internal fun IncidentsUiState.withCreateFailure(error: Throwable): IncidentsUiState {
+    if (error is InvalidIncidentReportException) {
+        val v = error.validation
+        return copy(
+            form = form.copy(
+                isSubmitting = false,
+                campusError = v.campusError,
+                roomError = v.roomError,
+                titleError = v.titleError,
+                descriptionError = v.descriptionError,
+                imageError = v.imageError,
+            ),
+        )
+    }
+    return copy(
         form = form.copy(isSubmitting = false),
         error = mapIncidentError(error, IncidentErrorCode.CREATE_FAILED),
     )
