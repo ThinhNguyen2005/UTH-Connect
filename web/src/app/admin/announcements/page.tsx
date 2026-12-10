@@ -9,7 +9,7 @@ import Image from "next/image";
 import { AnnouncementDialog } from "@/components/announcements/AnnouncementMedia";
 import { announcementSummary } from "@/utils/announcement-display";
 import { latestAnnouncementsKey, notificationInboxKey } from "@/utils/portal-notifications";
-import { uploadEventBanner } from "@/utils/eventImages";
+import { cleanupRejectedAnnouncementCovers, publishAnnouncement } from "@/utils/announcementPublishing";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
@@ -70,6 +70,9 @@ function AnnouncementsWorkspace() {
   const queryClient = useQueryClient();
   const [audience, setAudience] = useState<Audience>("general");
   const [historyVersion, setHistoryVersion] = useState(0);
+  useEffect(() => {
+    if (user?.id) void cleanupRejectedAnnouncementCovers(user.id);
+  }, [user?.id]);
   const tabRefs = useRef<Partial<Record<Audience, HTMLButtonElement | null>>>({});
 
   function handleTabKey(event: KeyboardEvent<HTMLButtonElement>) {
@@ -168,12 +171,11 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
   const [cover, setCover] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const uploadedCover = useRef<{ file: File; url: string } | null>(null);
+  const [pendingAttempt, setPendingAttempt] = useState<Parameters<typeof publishAnnouncement>[3]>();
 
   useEffect(() => {
     if (!cover) {
       setCoverPreview(null);
-      uploadedCover.current = null;
       return;
     }
     const url = URL.createObjectURL(cover);
@@ -230,35 +232,29 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
     setSubmitting(true);
     setFeedback(null);
     try {
-      const { data: { session } } = await supabaseBrowserClient.auth.getSession();
-      if (session?.user.id !== userId) throw new Error("Phiên đăng nhập đã thay đổi.");
-      let imageUrl: string | null = null;
-      if (!personal && cover) {
-        if (uploadedCover.current?.file === cover) {
-          imageUrl = uploadedCover.current.url;
-        } else {
-          imageUrl = await uploadEventBanner(cover, userId);
-          uploadedCover.current = { file: cover, url: imageUrl };
-        }
-      }
-      const { data: { session: activeSession } } = await supabaseBrowserClient.auth.getSession();
-      if (activeSession?.user.id !== userId) throw new Error("Phiên đăng nhập đã thay đổi.");
-      const { error } = await supabaseBrowserClient.from("notifications").insert({
+      const result = await publishAnnouncement({
         title: title.trim(),
         summary: announcementSummary(personal ? "" : summary, content),
         content: content.trim(),
         category,
         author: author.trim(),
-        user_id: recipientId,
-        recipient_id: recipientId,
-        image_url: imageUrl,
+        user_id: recipientId ?? null,
+        recipient_id: recipientId ?? null,
         is_pinned: !personal && isPinned,
-        published_at: new Date().toISOString(),
-      }).setHeader("Authorization", "Bearer " + activeSession.access_token);
-      if (error) {
+      }, personal ? null : cover, userId, pendingAttempt);
+      if (result.status === "unknown") {
+        setPendingAttempt(result.attempt);
+        setFeedback({
+          message: "Chưa xác định được tin đã gửi hay chưa. Thử lại để kiểm tra và tiếp tục chính lần gửi này.",
+          error: true,
+        });
+        return;
+      }
+      if (result.status === "rejected") {
         setFeedback({ message: "Không gửi được thông báo. Hãy kiểm tra quyền và thử lại.", error: true });
         return;
       }
+      setPendingAttempt(undefined);
       setFeedback({ message: personal ? "Đã gửi thông báo cá nhân." : "Đã phát hành thông báo chung." });
       setTitle("");
       setSummary("");
@@ -293,7 +289,7 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
               placeholder="MSSV hoặc email"
               value={lookup}
               required
-              disabled={submitting}
+              disabled={submitting || Boolean(pendingAttempt)}
               onChange={(event) => {
                 lookupVersion.current++;
                 setLookup(event.target.value);
@@ -302,7 +298,7 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
                 setLookupError(null);
               }}
             />
-            <button type="submit" disabled={searching || submitting || !lookup.trim()} className={secondaryButton}>
+            <button type="submit" disabled={searching || submitting || Boolean(pendingAttempt) || !lookup.trim()} className={secondaryButton}>
               <Search aria-hidden="true" className="size-4" />
               {searching ? "Đang tìm" : "Tìm"}
             </button>
@@ -328,8 +324,14 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
         </p>
       )}
 
+      {pendingAttempt && (
+        <button type="button" disabled={submitting} className={primaryButton + " mb-4"} onClick={() => void handleCreate()}>
+          {submitting ? "Đang kiểm tra…" : "Kiểm tra và thử gửi lại"}
+        </button>
+      )}
+
       <form onSubmit={requestConfirmation}>
-        <fieldset disabled={submitting} className="space-y-4">
+        <fieldset disabled={submitting || Boolean(pendingAttempt)} className="space-y-4">
           <div>
             <label className={labelClass} htmlFor={`${prefix}-title`}>Tiêu đề</label>
             <input id={`${prefix}-title`} className={fieldClass} required value={title} onChange={(e) => setTitle(e.target.value)} />
