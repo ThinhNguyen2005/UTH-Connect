@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.presentation.utilities
 
+import androidx.compose.runtime.Immutable
 import com.giathinh.uthconnect.domain.model.UtilityModule
 
 /**
@@ -12,6 +13,7 @@ import com.giathinh.uthconnect.domain.model.UtilityModule
  * - Thất bại được mô tả bằng enum; UI map enum đó sang chuỗi trong `strings.xml`.
  * - Không thêm trường dẫn đường (`navigatedTo`) vào UiState.
  */
+@Immutable
 data class UtilitiesUiState(
     val isLoading: Boolean = true,
     val modules: List<UtilityModule> = emptyList(),

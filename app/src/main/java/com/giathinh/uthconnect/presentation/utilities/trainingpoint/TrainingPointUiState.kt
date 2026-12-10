@@ -1,8 +1,11 @@
 package com.giathinh.uthconnect.presentation.utilities.trainingpoint
 
+import androidx.compose.runtime.Immutable
+
 /**
  * Một tiêu chí đánh giá điểm rèn luyện.
  */
+@Immutable
 data class TrainingCriteria(
     val title: String,
     val score: Int,
@@ -13,6 +16,7 @@ data class TrainingCriteria(
 /**
  * Trạng thái giao diện màn hình Tra cứu điểm rèn luyện.
  */
+@Immutable
 data class TrainingPointUiState(
     val semester: String = "Học kỳ 1 (Năm học 2025 - 2026)",
     val totalScore: Int = 88,

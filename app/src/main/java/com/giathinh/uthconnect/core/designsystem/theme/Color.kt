@@ -54,8 +54,15 @@ val UthBackgroundLight = Color(0xFFF7FAFA)
 /** Card / BottomSheet / Dialog — trắng tinh khiết nổi bật trên nền Cool Mist. */
 val UthSurfaceLight = Color(0xFFFFFFFF)
 
+/** 5-step Material 3 Expressive tonal surface ramp (Light: Cool Mist -> White). */
+val UthSurfaceContainerLowestLight = Color(0xFFFFFFFF)
+val UthSurfaceContainerLowLight = Color(0xFFF3F8F9)
+val UthSurfaceContainerLight = Color(0xFFEDF4F5)
+val UthSurfaceContainerHighLight = Color(0xFFE4EFF1)
+val UthSurfaceContainerHighestLight = Color(0xFFDCE9EC)
+
 /** List item xen kẽ, vùng inactive, skeleton — Cool Mist nhạt. */
-val UthSurfaceSubtleLight = Color(0xFFEDF4F5)
+val UthSurfaceSubtleLight = UthSurfaceContainerLight
 
 /** Viền control tương tác (TextField, Chip, Checkbox): đạt 4.81:1 non-text AA trên Surface. */
 val UthOutlineLight = Color(0xFF5F767B)
@@ -85,7 +92,12 @@ val UthTextTertiaryLight = Color(0xFF64748B)
 
 val UthBackgroundDark = Color(0xFF0B1618)
 val UthSurfaceDark = Color(0xFF122225)
-val UthSurfaceSubtleDark = Color(0xFF1A2F33)
+val UthSurfaceContainerLowestDark = Color(0xFF091315)
+val UthSurfaceContainerLowDark = Color(0xFF122225)
+val UthSurfaceContainerDark = Color(0xFF16292D)
+val UthSurfaceContainerHighDark = Color(0xFF1D3439)
+val UthSurfaceContainerHighestDark = Color(0xFF254046)
+val UthSurfaceSubtleDark = UthSurfaceContainerDark
 
 /** Viền control tương tác dark: đạt 4.60:1 trên Surface. */
 val UthOutlineDark = Color(0xFF6E8D93)

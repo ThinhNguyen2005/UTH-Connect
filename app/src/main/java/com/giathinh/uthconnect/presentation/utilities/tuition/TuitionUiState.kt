@@ -1,8 +1,11 @@
 package com.giathinh.uthconnect.presentation.utilities.tuition
 
+import androidx.compose.runtime.Immutable
+
 /**
  * Một học phần đăng ký trong kỳ học.
  */
+@Immutable
 data class TuitionCourse(
     val code: String,
     val name: String,
@@ -13,6 +16,7 @@ data class TuitionCourse(
 /**
  * Trạng thái giao diện màn hình Tra cứu học phí.
  */
+@Immutable
 data class TuitionUiState(
     val semester: String = "Học kỳ 1 (Năm học 2025 - 2026)",
     val isPaid: Boolean = true,

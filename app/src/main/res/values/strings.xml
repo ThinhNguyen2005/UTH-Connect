@@ -162,6 +162,8 @@
     <string name="utilities_grid_settings_desc">Thông báo, Ngôn ngữ &amp; Giao diện</string>
     <string name="utilities_section_mine">Tiện ích của tôi</string>
     <string name="utilities_section_upcoming">Dịch vụ đang phát triển</string>
+    <string name="utilities_section_academic">Học tập &amp; Hành chính</string>
+    <string name="utilities_section_campus_life">Đời sống &amp; Hỗ trợ</string>
     <string name="utilities_loading">Đang tải danh sách module…</string>
     <string name="utilities_error_title">Không tải được danh sách</string>
     <string name="utilities_error_body">Kiểm tra kết nối rồi bấm Thử lại. Danh sách này không chứa dữ liệu của bạn.</string>
@@ -182,6 +184,12 @@
     <string name="tuition_payment_guide_header">Thông tin tài khoản đóng học phí</string>
     <string name="tuition_bank_account_name">Chủ TK: Trường Đại học Giao thông vận tải TP.HCM</string>
     <string name="tuition_bank_account_number">Số TK: 118000003666 - Ngân hàng VietinBank (Chi nhánh Gia Định)</string>
+    <string name="tuition_account_number_value">118000003666</string>
+    <string name="tuition_copy_account">Sao chép STK</string>
+    <string name="tuition_copy_account_done">Đã sao chép số tài khoản</string>
+    <string name="tuition_course_meta">%1$s · %2$d tín chỉ</string>
+    <string name="tuition_empty_title">Chưa có học phần nào</string>
+    <string name="tuition_empty_body">Danh sách học phần và học phí kỳ này sẽ hiển thị khi phòng Đào tạo cập nhật.</string>
     <string name="tuition_payment_syntax">Cú pháp: [MSSV] [Họ tên] HP HK1</string>
 
     <!-- Điểm rèn luyện -->
@@ -195,6 +203,8 @@
     <string name="training_point_total_label">Điểm rèn luyện tổng kết</string>
     <string name="training_point_max_score"> / %1$d điểm</string>
     <string name="training_point_criteria_score">%1$d/%2$d đ</string>
+    <string name="training_point_empty_title">Chưa có dữ liệu điểm rèn luyện</string>
+    <string name="training_point_empty_body">Chi tiết tiêu chí đánh giá sẽ hiển thị khi có kết quả của học kỳ.</string>
 
     <!-- Cơ sở & Danh bạ UTH -->
     <string name="campuses_title">Cơ sở &amp; Danh bạ UTH</string>
@@ -203,6 +213,8 @@
     <string name="campuses_departments_header">Danh bạ phòng ban hỗ trợ</string>
     <string name="campuses_call_action">Gọi ngay</string>
     <string name="campuses_email_action">Gửi email</string>
+    <string name="campuses_location_format">Vị trí: %1$s</string>
+    <string name="campuses_hotline_format">Hotline: %1$s</string>
 
     <!-- Cài đặt -->
     <string name="settings_title">Cài đặt ứng dụng</string>

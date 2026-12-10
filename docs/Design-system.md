@@ -1,9 +1,9 @@
 # UTH Connect — Design System
 
-> **Phiên bản:** v1.0.0 · **Trạng thái:** đã chốt hệ màu UTH Teal (`#15BEC3` / `#086F73`) và quy chuẩn đơn giản hóa layout Material 3 — chuẩn bị áp dụng đồng bộ vào `core/designsystem/theme/` và các màn hình
+> **Phiên bản:** v2.0.0 · **Trạng thái:** nâng cấp từ v1.0.0 UTH Teal (`#15BEC3` / `#086F73`) lên chuẩn **Material 3 Expressive trên Compose BOM `2026.09.00` (`material3:1.4.0`)** với thang Surface Container 5 bậc, `UthSegmentedListItem`, `UthMinimalTopBar` và `tabular()` — áp dụng đồng bộ tại `core/designsystem/` và `presentation/utilities/`
 > **Phạm vi:** token màu, chữ, khoảng cách, bo góc, component, dark mode, đơn giản hóa layout, khả năng truy cập.
 > **Không chứa:** quy ước viết code (xem `docs/CODING_STANDARDS.md`), mô tả nghiệp vụ (xem `docs/Design.md`).
-> **Nguồn:** chuyển thể từ spec *CampusHub Design System* + nhận diện mới UTH Connect (**UTH Teal `#15BEC3`**, Deep Teal `#086F73`, Trắng `#FFFFFF`).
+> **Nguồn:** UTH Teal v1.0.0 (`#15BEC3` / `#086F73`) + Android Jetpack Compose Material 3 (`material3:1.4.0`) và Material 3 Expressive Guidelines (`m3.material.io`).
 
 ---
 
@@ -39,6 +39,11 @@
 | `UthGoldText` → `onSecondaryContainer` | `#92400E` | Chữ amber đậm trên container — **6.37:1 (AA)** |
 | `Background` | `#F7FAFA` | Nền màn hình Cool Mist nhẹ, đồng tông Teal, chống mỏi mắt |
 | `Surface` | `#FFFFFF` | Card, BottomSheet, Dialog, Bottom bar |
+| `SurfaceContainerLowest` | `#FFFFFF` | Card trắng / item nổi bật trên Cool Mist |
+| `SurfaceContainerLow` | `#F3F8F9` | Vùng gom nhóm phụ / card nền nhẹ |
+| `SurfaceContainer` | `#EDF4F5` | Surface chứa mặc định cho khối nội dung gom nhóm |
+| `SurfaceContainerHigh` | `#E4EFF1` | Container nhấn vừa cho filter, summary chip |
+| `SurfaceContainerHighest` | `#DCE9EC` | Filled container nhấn rõ / track tiến độ |
 | `SurfaceSubtle` | `#EDF4F5` | List item xen kẽ, ô nhập Auth, vùng inactive, skeleton |
 | `Outline` | `#5F767B` | Viền control tương tác (TextField, Chip, Checkbox), **4.81:1** trên Surface |
 | `OutlineVariant` | `#DCE8EA` | Viền Card mảnh (hairline) và divider phân tách nhẹ |
@@ -58,6 +63,7 @@
 |---|---|---|---|---|
 | `Background` | `#0B1618` | | `Primary` (Teal sáng hoá) | `#4DD8DC` |
 | `Surface` | `#122225` | | `OnPrimary` | `#042F2E` |
+| `SurfaceContainerLowest..High` | `#091315` / `#122225` / `#16292D` / `#1D3439` / `#254046` | Tách lớp Tonal Depth trên Dark | `PrimaryContainer` | `#0D383B` |
 | `SurfaceSubtle` | `#1A2F33` | | `PrimaryContainer` | `#0D383B` |
 | `Outline` | `#6E8D93` | **4.60:1** trên Surface | `OnPrimaryContainer` | `#B2F0F2` |
 | `OutlineVariant` | `#264147` | | `UthTealBrand` (QR FAB / nhấn) | `#15BEC3` |
@@ -304,35 +310,34 @@ Màn hình đăng nhập áp dụng triết lý Modern Minimalist ("Hello Again"
 - Màn hình Auth **không** chứa tab hoặc pill chuyển đổi giữa Mật khẩu và Sinh trắc học.
 - Đăng nhập chỉ gồm 2 phương thức: Mật khẩu (luồng thông minh Identifier -> Password) và Google SSO (@ut.edu.vn).
 
-### 4.12. Utility tile (lưới Tiện ích — `presentation/utilities/UtilitiesScreen.kt`)
+### 4.12. Utility Hub (`presentation/utilities/UtilitiesScreen.kt`)
 
-Trang Tiện ích là **lưới**, không phải danh sách dạng hàng. Hai mật độ, một template:
+Trang Tiện ích là trung tâm điều hướng theo **2 nhóm ngữ nghĩa rõ ràng** (học vụ & đời sống/hệ thống), không dồn phẳng thành một lưới đơn lẻ:
 
-| Khu vực | Mật độ | Nội dung một ô | Khung icon | Nền/không bấm được |
-|---|---|---|---|---|
-| "Tiện ích của tôi" (`utilities_section_mine`) | 2 cột | icon + `titleMedium` + `bodySmall` mô tả | `Size.UtilityFeatureIconContainer` (56.dp), glyph `Size.UtilityFeatureIcon` (32.dp) | `UthCard(onClick = …)`, nền `primaryContainer` / glyph `onPrimaryContainer` — **12.3:1 (AAA)** |
-| "Dịch vụ đang phát triển" (`utilities_section_upcoming`) | 3 cột | icon + `labelLarge` + lộ trình `labelSmall` | `Size.UtilityServiceIconContainer` (44.dp), glyph `Size.Icon` (24.dp) | `UthCard(onClick = null)` — không ripple, không phải control |
+- **Header tối giản (`background`):** tiêu đề `headlineSmall` + mô tả ngắn `textSecondary`, không phủ banner màu đặc.
+- **2 nhóm chức năng (`UthSectionHeader`):**
+  1. **"Học tập & Hành chính"** (*Học phí*, *Điểm rèn luyện*, *Thời khóa biểu*, *Vé & QR của tôi*, *Đăng thông báo* nếu có quyền).
+  2. **"Đời sống & Hỗ trợ"** (*Sự kiện*, *Đồ thất lạc*, *Chợ sách*, *Ghép trọ*, *Báo cáo sự cố*, *Cơ sở & Danh bạ UTH*, *Cài đặt*).
+- **Thẻ ô lưới M3 Expressive:** dùng `UthCard` (`surfaceContainerLowest` + bóng mềm `uthCardShadow`), khung icon `Size.UtilityIconContainer` (`44.dp`, bo `12.dp`, nền `primaryContainer` / `onPrimaryContainer`), tiêu đề tối đa 2 dòng + mô tả ngắn 1 dòng + icon chevron mở nhẹ ở góc trên phải để tăng affordance bấm.
+- **Responsive theo font scale:** mặc định **2 cột** (`FeatureGridColumns = 2`); khi `LocalDensity.current.fontScale >= Layout.LargeTextScale` (1.5f) tự gộp về **1 cột**; mỗi hàng đặt `height(IntrinsicSize.Min)` + `weight(1f).fillMaxHeight()` để các thẻ ngang hàng bằng đáy và chèn `Spacer(weight(1f))` khi hàng lẻ.
+- **Đủ 4 trạng thái:** Loading (`UthContentSkeleton`), Error (`UthEmptyState` + nút `Thử lại`), Empty (`UthEmptyState`), Content.
+- `data class UtilityTile` là **`@Immutable` và không giữ lambda**: ý định bấm đi ra ngoài qua `onTileClick(target: UtilityTileTarget)`.
 
-- Ô 2 cột gộp **cả 4 tiện ích tra cứu tĩnh lẫn module đã bật** (`UtilityModule.enabled`) trong một hàng đợi: sau khi bottom nav rút còn 4 tab, đây là điểm vào duy nhất của *Sự kiện* và *Đồ thất lạc*.
-- Ô 3 cột dùng `contentPadding = false` và padding `Spacing.Sm`/`Spacing.Md` riêng: với lề `Spacing.Xl` của màn hình, mỗi ô chỉ còn hơn 80dp bề ngang, padding chuẩn `Lg` sẽ bóp nhãn thành 3 dòng.
-- **Chữ trong ô luôn có đường lui**: mọi `Text` của tile đặt `maxLines` (title 2, subtitle 2, nhãn 2, lộ trình 1) **kèm `overflow = TextOverflow.Ellipsis`**. Không có `overflow`, M3 cắt kiểu `Clip` — người dùng mất chữ mà không thấy dấu "…", chính xác là lỗi đã phá lưới hôm 05/11.
-- **Đáy card cùng hàng**: `Row` của mỗi hàng grid mang `height(IntrinsicSize.Min)`, mỗi ô `weight(1f).fillMaxHeight()` (khuôn của `TicketsScreen`). `Spacer(weight(1f))` chèn ở hàng lẻ chỉ để độn chỗ trống — ô thật không bị kéo giãn, khoảng trống bên phải là chủ đích.
-- **Lưới co theo font scale**: `Layout.ServiceGridColumns` = 3, hạ về `Layout.ServiceGridColumnsLargeText` = 2 khi `LocalDensity.current.fontScale >= Layout.LargeTextScale`; hàng 2 cột giữ nguyên `Layout.FeatureGridColumns`. Ôm cả hai con số trong token, không viết `chunked(3)` cứng.
-- `data class UtilityTile` là **`@Immutable` và không giữ lambda**: ý định bấm đi ra ngoài qua `onTileClick(target: UtilityTileTarget)`, nếu không mọi ô recompose mỗi lần state đổi.
-- **Không badge màu trong ô 3 cột**: trạng thái lộ trình diễn đạt bằng chữ `phase_*` màu `textSecondary` (**5.5:1 (AA)** trên Surface; `textTertiary` chỉ đạt ~2.9:1 nên bị loại cho chữ nhỏ) — đúng mục 6 "không truyền trạng thái chỉ bằng màu".
-- Grid tự cân hàng lẻ: mỗi ô `weight(1f)`, hàng thiếu ô chèn `Spacer(weight(1f))` để ô cuối không bị kéo giãn.
-- Glyph là **vector duotone chính chủ** (xem mục 7); `Icon(tint = …)` giữ `fillAlpha` từng lớp của file vector nên duotone không bị ép về flat.
-- `@Preview` đủ 4 trạng thái × light/dark, thêm một preview `fontScale = 1.5f` cho lưới.
+### 4.13. Cài đặt, Danh bạ & Màn hình Tiện ích con (Material 3 Expressive `UthSegmentedListItem`)
 
-### 4.13. Choice row (hàng chọn phân đoạn — `presentation/utilities/settings/SettingsScreen.kt`)
+Các màn hình con trong `presentation/utilities/` (`SettingsScreen`, `CampusesScreen`, `TuitionScreen`, `TrainingPointScreen`) áp dụng các mẫu **Material 3 Expressive** trên `compose-bom:2026.09.00` (`material3:1.4.0`):
 
-Dùng cho **Ngôn ngữ** (2 lựa chọn) và **Giao diện Hệ thống/Sáng/Tối** (3 lựa chọn) trong màn Cài đặt. Đây là control tự chứa trong package settings, **không** nâng lên `UthComponents.kt` (file nóng — mục 12 DoD) cho tới khi có màn thứ hai cần.
-
-- Một `UthCard` chứa các `SettingsChoiceRow`: `Column(weight(1f))` (title `titleMedium` + desc `bodySmall` `textSecondary`) rồi hàng nút; các row phân cách bằng `HorizontalDivider`.
-- Nút chọn là `Surface(onClick = …)` cao `Size.SegmentedControlHeight` (= `Size.MinTouchTarget` 48.dp), `widthIn(min = Size.MinTouchTarget)`, `shapes.small`, viền `Size.Stroke`: nền `primaryContainer`/`onPrimaryContainer` khi đang chọn, `surfaceSubtle`/`onSurfaceVariant` khi không.
-- **Trạng thái chọn không chỉ bằng màu**: nút đang chọn thêm `Icons.Filled.Check` (`Size.IconBadge`) và `Modifier.semantics { selected = … }` để TalkBack đọc "đã chọn".
-- Chọn lại đúng giá trị đang bật thì **không** phát hiệu ứng phụ: `UtilitiesViewModel.selectLanguage()` chặn `recreate()` thừa để tránh trắng màn hình.
-- Đổi ngôn ngữ là hành vi toàn app: chuỗi mới bắt buộc có mặt ở **cả** `values/` và `values-en/` trước khi merged, nếu không người dùng English gặp key trống.
+- **Top Bar nhẹ (`UthMinimalTopBar`):** dùng `TopAppBar` nền `MaterialTheme.colorScheme.background` (thay thế `UthBrandTopBar` màu đặc cũ trên nhóm Tiện ích), nút Back `>= 48.dp`, tiêu đề `titleLarge` tương phản AAA (`17.01:1` Light / `17.10:1` Dark).
+- **Gom nhóm bằng `UthSegmentedListItem`:** thay thế kiểu xếp nhiều card rời rạc từng dòng hoặc row viền `1.dp` kiểu Material 2 *(chuyển sang `SegmentedListItem` gốc khi Compose BOM nâng lên `material3:1.5.0+` stable)*:
+  - Bọc trong `Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xxs))` (`2.dp`).
+  - Mỗi item truyền `index` và `count`: item đầu/cuối bo góc ngoài `16.dp` (`UthDimens.Radius.Lg`), góc tiếp giáp và item giữa bo `4.dp` (`UthDimens.Radius.Sm`).
+  - Màu nền dùng `MaterialTheme.colorScheme.surface` (`#FFFFFF` Light / `#122225` Dark).
+- **Chọn Ngôn ngữ / Giao diện (`SettingsScreen`):** dùng `UthPillTab` (không viền ngoài, cao `36.dp` + vùng chạm `48.dp`, icon `Icons.Filled.Check` + `semantics { selected }`) đặt trong `FlowRow` để tự xuống dòng gọn gàng ở `fontScale >= 1.5f` / 200%.
+- **Số liệu thẳng cột (`.tabular()` / `tabularFigures`):** toàn bộ điểm rèn luyện, số tiền `đ`, số tín chỉ, số điện thoại hotline, số tài khoản, phiên bản build phải bật `fontFeatureSettings = "tnum"`.
+- **Chi tiết Tiện ích con:**
+  - `TuitionScreen`: Hero summary dùng `uiState.isPaid` (không so sánh chuỗi `"0 VNĐ"`), bảng kê học phần dùng `UthSegmentedListItem`, khung chuyển khoản có nút **Sao chép số tài khoản** `>= 48.dp`.
+  - `TrainingPointScreen`: bảo vệ chia cho `0` (`maxScore > 0`), màu thanh tiến độ theo ngưỡng (`Success >= 80`, `Primary >= 65`, `Warning >= 50`, `Danger < 50`), 5 tiêu chí xếp bằng `UthSegmentedListItem`.
+  - `CampusesScreen`: 3 thẻ Cơ sở nâng độ thoáng + nút gọi/chỉ đường `>= 48.dp` (`testTag("campus_directions_button")`), toàn bộ Danh bạ phòng ban dùng `UthSegmentedListItem` kèm nút gọi `>= 48.dp`.
 
 ### 4.14. Tab Thời khóa biểu (`presentation/schedule/ScheduleScreen.kt`)
 
@@ -359,7 +364,8 @@ Loại bỏ bố cục cũ nặng nề (header xanh đặc tràn toàn phần + 
 
 | Loại | Duration | Easing |
 |---|---|---|
-| Route fade | 200 ms (`UthDimens.Motion.RouteFadeMillis`) | `tween` mặc định của Compose |
+| `UthDimens.Motion` + `spring` Compose | Token thời lượng chuẩn (`200–280ms`, `180ms` Pill, `150/200ms` Nav) | Chuyển sang `MotionScheme.expressive()` mặc định trên `MaterialTheme` khi Compose BOM nâng lên `material3:1.5.0+` stable |
+| Route fade / Horizontal slide | 200–280 ms (`UthDimens.Motion.RouteFadeMillis`) | `tween` / `slideIntoContainer` + Predictive Back parallax (`UthNavTransitions.kt`) |
 | Navigation Bar Active Indicator | Alpha `150 ms` (`NavIndicatorAlphaMillis`), màu `200 ms` (`NavContentColorMillis`), độ rộng `scaleX` (`spring(DampingRatioNoBouncy, StiffnessMedium)`) | `FastOutSlowInEasing` + `graphicsLayer` (chỉ co giãn 1 trục X, giữ ripple trong viên thuốc `56×32.dp`) |
 | Home loading shimmer | 1200 ms (`UthDimens.Motion.ShimmerMillis`) | `LinearEasing`; dừng khi hệ thống tắt animator |
 | Press/focus state và ModalBottomSheet | Mặc định Material 3 | Không khai báo duration token riêng |
@@ -389,16 +395,15 @@ Loại bỏ bố cục cũ nặng nề (header xanh đặc tràn toàn phần + 
 
 | Token | File | Trạng thái |
 |---|---|---|
-| Bảng màu light/dark | `core/designsystem/theme/Color.kt` | ⏳ chuẩn v1.0.0 (`#15BEC3` / `#086F73`) đã chốt trong spec — cần đồng bộ từ bản Cobalt `#0F5FC2` hiện tại |
-| `Typography` 11 role | `core/designsystem/theme/Type.kt` → `UthTypography` | ✅ Roboto, có `Typography.tabularFigures` cho MSSV/giờ/số liệu |
+| Bảng màu light/dark + Surface Container 5 bậc | `core/designsystem/theme/Color.kt` | ✅ v2.0.0 UTH Teal (`#15BEC3` / `#086F73`) + Cool Mist `SurfaceContainer*` |
+| `Typography` + `.tabular()` | `core/designsystem/theme/Type.kt` → `UthTypography` | ✅ Roboto + `tabularFigures` / `TextStyle.tabular()` cho số liệu thẳng cột |
 | Spacing / radius / kích thước / motion / opacity / tỷ lệ | `core/designsystem/theme/Dimens.kt` → `UthDimens.Spacing·Radius·Size·Motion·Opacity·Layout` | ✅ các giá trị dùng trong Compose tập trung tại token; `UthShapes` được đưa vào `MaterialTheme.shapes` |
-| `lightColorScheme` / `darkColorScheme` | `core/designsystem/theme/Theme.kt` | ⏳ `dynamicColor = false` mặc định; cần đồng bộ token Teal v1.0.0 theo `Color.kt` |
-| Màu mở rộng (surfaceSubtle, textSecondary/Tertiary, 4 nhóm trạng thái, accent) | `Theme.kt` → `UthExtendedColors` + `LocalUthExtendedColors`, đọc qua `UthTheme.extendedColors` | ⏳ cần bổ sung `brandVibrant`/`brandInk` và cặp Teal v1.0.0 khi cập nhật code |
-| Component dùng chung | `core/designsystem/component/UthComponents.kt` (`UthCard`, `uthCardShadow`, `UthSectionHeader`, `UthPrimaryButton`, `UthEmptyState`) · `UthFormBottomSheet.kt` (`UthFormBottomSheet`) · `UthPillTab.kt` (`UthPillTab`) | ✅ |
+| `lightColorScheme` / `darkColorScheme` + 5 bậc `surfaceContainer*` | `core/designsystem/theme/Theme.kt` | ✅ `dynamicColor = false` mặc định; gán đủ 5 vai trò `surfaceContainerLowest..Highest` trên `material3:1.4.0` |
+| Màu mở rộng (surfaceSubtle, textSecondary/Tertiary, 4 nhóm trạng thái, accent) | `Theme.kt` → `UthExtendedColors` + `LocalUthExtendedColors`, đọc qua `UthTheme.extendedColors` | ✅ đã có `brandVibrant`/`brandInk`, gradient hero và semantic pairs |
+| Component dùng chung | `core/designsystem/component/UthComponents.kt` (`UthCard`, `uthCardShadow`, `UthMinimalTopBar`, `UthSegmentedListItem`, `UthSectionHeader`, `UthPrimaryButton`, `UthEmptyState`) · `UthFormBottomSheet.kt` · `UthPillTab.kt` | ✅ |
 | Badge trạng thái | `core/designsystem/component/UthStatusBadge.kt` — `enum BadgeTone` | ✅ 6 tone theo mục 1.3 |
-| Đơn giản hóa Trang chủ (4 vùng thoáng) | `presentation/home/HomeScreen.kt` | ⏳ chuẩn mục 4.15 đã chốt trong spec — chờ refactor từ bố cục 5 khối cũ |
-| Skeleton + shimmer (mục 4.2) | `presentation/home/HomeScreen.kt` | ✅ Home loading, vô hiệu hoá shimmer khi duration scale = 0; chưa trích thành component chung vì hiện chỉ một nơi dùng |
-| Bản mẫu một màn hình đạt checklist mục 8 | `presentation/utilities/` — `UtilitiesScreen` stateless nhận `UiState`, `UtilitiesRoute` nối `UtilitiesViewModel` | ✅ 8 `@Preview` (4 trạng thái × light/dark) + 4 unit test; `:app:assembleDebug`/`testDebugUnitTest` xanh. Màn hình mới copy cấu trúc này, không tự bày lại |
+| Đơn giản hóa Trang chủ (4 vùng thoáng) | `presentation/home/HomeScreen.kt` | ✅ 4 vùng thoáng + Light Minimal Top Bar |
+| Bản mẫu Material 3 Expressive | `presentation/utilities/` (`UtilitiesScreen`, `CampusesScreen`, `SettingsScreen`, `TrainingPointScreen`, `TuitionScreen`) | ✅ `UthMinimalTopBar`, `UthSegmentedListItem`, `tabular()`, `UthPillTab` + `FlowRow` (font scale 200%), 4 trạng thái |
 | Icon | `androidx.compose.material:material-icons-core:1.7.8` | ⚠ thư viện đã đóng băng (không cập nhật nữa); chỉ dùng cho khung nav + badge. Icon nghiệp vụ là **vector duotone gốc của Material Icons** (`materialiconstwotone`) copy vào `res/drawable/ic_*.xml`, gọi qua `painterResource` — không thêm dependency icon, không tự vẽ path |
 
 Toàn bộ màu phải đi qua `MaterialTheme.colorScheme.*`; token chưa có chỗ trong `ColorScheme` (VD `surfaceSubtle`, `textSecondary`, `successContainer`) lấy từ `UthTheme.extendedColors`. **Không rải hex, không tạo `Color(0x…)` trong Composable.**
@@ -463,6 +468,16 @@ Checklist dưới đây kiểm tra **kết quả thị giác**; cách viết cod
 | Navy `#003366` (tài liệu) lệch Cobalt `#0F5FC2` (code) | **UTH Teal `#15BEC3`** (`UthTealBrand`) + **Deep Teal `#086F73`** (`Primary`) | Thống nhất một nguồn sự thật cho toàn đội; chữ trắng trên `#15BEC3` chỉ 2.29:1 nên tách `#086F73` cho nút chữ trắng (5.95:1 AA) và `#062426` trên `#15BEC3` (7.13:1 AAA) |
 | Trang chủ 5 tầng cuộn dài + header xanh đặc tràn đỉnh | **4 vùng thoáng mắt** (mục 4.15): Light Top Bar + 1 Hero Card + 4 Quick Actions + Bảng tin gọn | Giảm quá tải thị giác, đưa hành động ưu tiên theo 4 vai trò RBAC lên ngay màn hình đầu |
 | Thanh đáy 4 tab | **Khung 5 vị trí** (`Trang chủ`, `Lịch`, nút giữa `#15BEC3` `Quét QR`, `Tiện ích`, `Cá nhân`) | Khớp `UthDestination.kt` thực tế, giữ chuẩn 3–5 điểm đến ngang hàng của Google |
+
+---
+
+### 9.4. Nâng cấp lên v2.0.0 (2026-12-10 — Material 3 Expressive trên `material3:1.4.0` & Thiết kế lại nhóm Tiện ích)
+
+| Trước (`v1.0.0`) | Chuẩn mới (`v2.0.0` M3 Expressive) | Lý do |
+|---|---|---|
+| Chưa khai báo thang `surfaceContainerLowest..Highest` trong `ColorScheme` | Đủ **5 bậc `surfaceContainer*`** cho cả Cool Mist (Light) và Deep Teal Night (Dark) | Tách lớp theo chiều sâu sắc độ tự nhiên (Tonal Layering), giảm phụ thuộc shadow hoặc viền dày |
+| Nhóm danh sách/cài đặt xếp card rời từng dòng hoặc row viền `1.dp` (`SettingsChoiceRow`) | **`UthSegmentedListItem`** (`16.dp`/`4.dp`, `Spacing.Xxs = 2.dp`, `surface`) + `UthPillTab` trong `FlowRow` | Đồng bộ mẫu Segmented List M3 Expressive trên `compose-bom:2026.09.00` (`material3:1.4.0`), không tràn chữ ở `fontScale = 200%` *(sẽ nâng lên `SegmentedListItem` / `MotionScheme.expressive()` khi BOM hỗ trợ `1.5.0+`)* |
+| Các màn Tiện ích dùng header màu đặc `UthBrandTopBar` nặng nề | **`UthMinimalTopBar`** trên nền `background` (`#F7FAFA` / `#0B1618`) | Nhẹ mắt, đồng nhất phong cách tối giản của Trang chủ & Auth |
 
 ---
 

@@ -56,7 +56,7 @@ Khi được giao **thiết kế màn hình, sửa UI, kiểm tra UX, viết Com
 | Primary | Deep Teal `#086F73` (Light) / `#4DD8DC` (Dark) | Nút chính nền đậm chữ trắng (**5.95:1 AA**), tab điều hướng đang chọn, liên kết, viền focus Input. Dark mode dùng `#4DD8DC` kèm chữ `#042F2E` (**8.39:1 AAA**). |
 | Primary Container | `#E0F7F8` / `#064E51` (Light) · `#0D383B` / `#B2F0F2` (Dark) | Pill vai trò RBAC, ô icon Tiện ích, indicator thanh đáy (**8.50:1 AAA** Light / **10.11:1 AAA** Dark). |
 | Secondary / Warm Accent | Amber `#F59E0B` (`#FEF3C7` / `#92400E`) | Huy hiệu MVP / nhắc deadline tiết chế (**6.37:1 AA** trên container); không dùng làm nút chính toàn màn. |
-| Background / Surface | `#F7FAFA` / `#FFFFFF` (Light) · `#0B1618` / `#122225` (Dark) | Tạo tầng nền Cool Mist thoáng mắt; card dùng nền `Surface` + viền mảnh `OutlineVariant` `#DCE8EA`. |
+| Background / Surface Container Ramp | `#F7FAFA` / `#FFFFFF` / `#F3F8F9..#DCE9EC` (Light) · `#0B1618` / `#122225` / `#091315..#254046` (Dark) | Phân tầng bằng **5 bậc `surfaceContainerLowest..Highest`** (M3 Expressive); card ưu tiên không viền trên nền Cool Mist, nhóm danh sách dùng `UthSegmentedListItem`. |
 | Nội dung / Viền | `onSurface`, `outline` (`#5F767B`), `UthTheme.extendedColors` | Màu theo **vai trò ngữ nghĩa**, không lấy màu trực tiếp từ `Color.kt` trong từng màn. |
 | Success / Warning / Error / Info | `UthTheme.extendedColors.*Container` + `on*Container` | Ghép icon và chữ; không dùng màu thuần có độ tương phản kém cho body text. |
 
@@ -168,7 +168,9 @@ Mọi component tương tác cần định nghĩa ít nhất: **default, pressed
 | Text fields | Label/hint/helper phân cấp rõ; bàn phím và IME action đúng; lỗi tại chỗ, giữ dữ liệu đã nhập; không validate gây gián đoạn khi người dùng chưa xong. |
 | Chips/filters (Pill Tabs) | Dùng `UthPillTab`: cao hiển thị `36dp`, vùng chạm `48dp` trong suốt qua `minimumInteractiveComponentSize()`, không viền ngoài, cuộn ngang edge-to-edge bằng `LazyRow(contentPadding = ...)`, selected có icon `✓` + `SemiBold` + `semantics { selected }`. |
 | Status badges | Dùng `UthStatusBadge(text, tone)`; ngữ nghĩa nhất quán; không biến badge thành nút nếu thiếu affordance. |
-| Bottom sheet/dialog | Focus, dismiss và back handling rõ; action phá hủy tách khỏi action thường; không che nội dung thiết yếu hoặc phím hệ thống. |
+| Top Bar màn chi tiết | Ưu tiên **`UthMinimalTopBar`** trên nền `background` (`#F7FAFA` / `#0B1618`) với nút Back `≥ 48dp` và `titleLarge`; tránh lạm dụng header màu đậm toàn phần làm nặng màn hình nhỏ. |
+| Grouped Lists & Settings | Nhóm danh sách dày (Cài đặt, Danh bạ, Bảng kê học phí, Tiêu chí rèn luyện) dùng **`UthSegmentedListItem`** (góc ngoài `16.dp`, góc trong `4.dp`, khe `2.dp` trên nền `surface`) thay cho card rời từng dòng; sẽ nâng lên `SegmentedListItem` gốc khi BOM có `material3:1.5+`. |
+| Segmented Choices (Ngôn ngữ/Theme) | Dùng `UthPillTab` đặt trong `FlowRow` (chọn có icon `✓` + `semantics { selected }`, `≥ 48dp` hitbox) để tự xuống dòng khi `fontScale = 200%`, bỏ khung viền `1.dp` kiểu Material 2. |
 | Empty state | Nói vì sao chưa có nội dung + bước tiếp theo, không chỉ ghi "Không có dữ liệu". Tái sử dụng `UthEmptyState`. |
 | Error state | Mô tả lỗi hữu ích + `Thử lại` hoặc phương án thay thế; giữ phần dữ liệu trước đó nếu vẫn hợp lệ. |
 | Loading | Chỗ tải có skeleton phù hợp cấu trúc; không phủ modal blocking toàn màn hình khi chỉ đang refresh danh sách. |
@@ -264,7 +266,8 @@ Không coi UI là hoàn tất cho đến khi kiểm tra được các điều sa
 - W3C WCAG 2.2: https://www.w3.org/TR/WCAG22/ — contrast, non-text contrast, focus, dragging alternative, accessible authentication, target size (web).
 - Android Accessibility: https://developer.android.com/develop/ui/compose/accessibility — semantics, TalkBack, touch targets ≥48dp và kiểm tra thực tế.
 - Android adaptive apps: https://developer.android.com/develop/adaptive-apps — window size classes, layout theo kích thước cửa sổ.
-- AndroidX Material 3 Compose API: https://developer.android.com/reference/kotlin/androidx/compose/material3/package-summary — `MaterialTheme`, `Surface`, `Card`, semantics và elevation.
+- AndroidX Material 3 Compose API (`material3:1.4.0` hiện dùng; `1.5.0+` cho Expressive native): https://developer.android.com/reference/kotlin/androidx/compose/material3/package-summary — `MaterialTheme`, `SurfaceContainer*`, `ListItem`, `Card`, semantics và elevation (`MotionScheme.expressive()` và `SegmentedListItem` khả dụng khi nâng lên 1.5+).
+- Material 3 Expressive Guidelines: https://m3.material.io/ — Tonal Surface Containers, Segmented Lists, Emphasized Typography & Expressive Motion.
 
 **Diễn giải nguồn:** hai sách dạy nguyên tắc thiết kế, **không mặc nhiên là tiêu chuẩn kỹ thuật mới nhất**. Giá trị số và lựa chọn implementation được chốt bằng design system hiện có, hướng dẫn Android và quy chuẩn accessibility cập nhật; không chép nguyên layout, asset hoặc mã nguồn bản quyền của sách.
 

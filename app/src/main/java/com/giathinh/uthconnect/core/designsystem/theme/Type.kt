@@ -136,3 +136,6 @@ val UthTypography = Typography(
  */
 val Typography.tabularFigures: TextStyle
     get() = bodyMedium.copy(fontFeatureSettings = "tnum")
+
+/** Áp dụng tabular numerals (`tnum`) lên bất kỳ `TextStyle` nào cho số tiền, điểm, số điện thoại. */
+fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")

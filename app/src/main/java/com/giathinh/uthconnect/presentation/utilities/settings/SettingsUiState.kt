@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.presentation.utilities.settings
 
+import androidx.compose.runtime.Immutable
 import com.giathinh.uthconnect.domain.model.LANGUAGE_TAG_VIETNAMESE
 import com.giathinh.uthconnect.domain.model.ThemeMode
 
@@ -9,6 +10,7 @@ import com.giathinh.uthconnect.domain.model.ThemeMode
  * `languageTag` là BCP-47 ("vi"/"en") — đúng dạng đã lưu, không phải nhãn "VI"/"EN"
  * hiển thị trên nút; Screen tự map tag sang nhãn đã dịch.
  */
+@Immutable
 data class SettingsUiState(
     val tuitionReminderEnabled: Boolean = true,
     val trainingPointNotifEnabled: Boolean = true,
