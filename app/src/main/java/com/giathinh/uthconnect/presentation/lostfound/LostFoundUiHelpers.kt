@@ -77,9 +77,19 @@ internal fun lostFoundInitialsOf(name: String): String {
     val parts = name.trim().split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
     return when {
         parts.isEmpty() -> "?"
-        parts.size == 1 -> parts.first().take(2).uppercase()
-        else -> (parts.first().take(1) + parts.last().take(1)).uppercase()
+        parts.size == 1 -> parts.first().takeCodePoints(2).uppercase()
+        else -> (parts.first().takeCodePoints(1) + parts.last().takeCodePoints(1)).uppercase()
     }
+}
+
+private fun String.takeCodePoints(count: Int): String {
+    var index = 0
+    var taken = 0
+    while (index < length && taken < count) {
+        index += Character.charCount(Character.codePointAt(this, index))
+        taken++
+    }
+    return substring(0, index)
 }
 
 internal fun copyTextToClipboard(context: Context, label: String, text: String) {

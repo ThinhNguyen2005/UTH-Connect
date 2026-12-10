@@ -105,6 +105,7 @@ class HomeViewModel @Inject constructor(
     }
 
     fun refreshFeed() {
+        refreshLostFound()
         if (feedJob?.isActive == true) return
         _uiState.update { it.copy(isLoading = true, failure = null) }
         feedJob = viewModelScope.launch {
@@ -175,6 +176,10 @@ class HomeViewModel @Inject constructor(
                 }
         }
 
+        refreshLostFound()
+    }
+
+    private fun refreshLostFound() {
         viewModelScope.launch {
             lostFoundRepository?.getListings()?.fold(
                 onSuccess = { listings ->

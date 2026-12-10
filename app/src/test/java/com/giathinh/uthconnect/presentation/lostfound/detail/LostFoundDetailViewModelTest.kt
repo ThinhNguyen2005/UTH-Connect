@@ -255,8 +255,8 @@ class LostFoundDetailViewModelTest {
         assertFalse(viewModel.uiState.value.isActionLoading)
         assertFalse(viewModel.uiState.value.reportForm.isSubmitting)
         assertEquals("Tiêu đề đã sửa", viewModel.uiState.value.reportForm.title)
-        assertEquals(UserMessage.PostFailed, viewModel.uiState.value.reportForm.submitError)
-        assertEquals(UserMessage.PostFailed, viewModel.uiState.value.userMessage)
+        assertEquals(UserMessage.UpdateFailed, viewModel.uiState.value.reportForm.submitError)
+        assertEquals(UserMessage.UpdateFailed, viewModel.uiState.value.userMessage)
 
         viewModel.onAction(LostFoundDetailAction.EditFormAction(LostFoundAction.UpdateReportTitle("Tiêu đề thử lại")))
         assertNull(viewModel.uiState.value.reportForm.submitError)

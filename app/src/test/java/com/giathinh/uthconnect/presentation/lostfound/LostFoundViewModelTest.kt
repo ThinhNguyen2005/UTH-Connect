@@ -11,6 +11,7 @@ import com.giathinh.uthconnect.domain.usecase.ReportLostFoundItemUseCase
 import com.giathinh.uthconnect.domain.usecase.ToggleResolveListingUseCase
 import com.giathinh.uthconnect.domain.usecase.UpdateLostFoundItemUseCase
 import com.giathinh.uthconnect.testing.MainDispatcherRule
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.Assert.assertEquals
@@ -893,13 +894,21 @@ class LostFoundViewModelTest {
     fun `mutationCancelsInFlightRefresh_clearsRefreshing_andSilentRefreshSkipsOpenDialog`() {
         val refreshGate = CompletableDeferred<Unit>()
         var loadCalls = 0
+        var refreshWasCancelled = false
         val delegate = InMemoryLostFoundRepository()
         val repository = object : LostFoundRepository {
             override fun currentUserId(): String? = delegate.currentUserId()
 
             override suspend fun getListings(): Result<List<LostFoundListing>> {
                 loadCalls++
-                if (loadCalls == 2) refreshGate.await()
+                if (loadCalls == 2) {
+                    try {
+                        refreshGate.await()
+                    } catch (e: CancellationException) {
+                        refreshWasCancelled = true
+                        throw e
+                    }
+                }
                 return delegate.getListings()
             }
 
@@ -929,18 +938,24 @@ class LostFoundViewModelTest {
         val viewModel = createViewModel(repository)
         assertEquals(1, loadCalls)
 
-        // Start a hanging pull-to-refresh then trigger a mutation; isRefreshing must clear cleanly.
+        // Start a hanging pull-to-refresh then trigger a mutation; GET must be cancelled and isRefreshing cleared.
         viewModel.onAction(LostFoundAction.Refresh)
         assertTrue(viewModel.uiState.value.isRefreshing)
         val firstId = viewModel.uiState.value.listings.first().id
         viewModel.onAction(LostFoundAction.ToggleResolveListing(firstId))
+        assertTrue("In-flight GET coroutine must be cancelled on mutation", refreshWasCancelled)
         assertFalse("Cancelling refresh on mutation must reset isRefreshing", viewModel.uiState.value.isRefreshing)
         assertFalse(viewModel.uiState.value.isLoading)
 
-        // While report dialog is open (e.g., returning from photo picker), SilentRefresh must be skipped.
+        // With no GET active, SilentRefresh must be skipped while report dialog is open...
         val callsBeforeDialog = loadCalls
         viewModel.onAction(LostFoundAction.OpenReportDialog)
         viewModel.onAction(LostFoundAction.SilentRefresh)
         assertEquals(callsBeforeDialog, loadCalls)
+
+        // ...and must run once the dialog is closed.
+        viewModel.onAction(LostFoundAction.CloseReportDialog)
+        viewModel.onAction(LostFoundAction.SilentRefresh)
+        assertEquals(callsBeforeDialog + 1, loadCalls)
     }
 }

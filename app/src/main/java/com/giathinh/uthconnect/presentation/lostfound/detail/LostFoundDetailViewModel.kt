@@ -74,6 +74,7 @@ class LostFoundDetailViewModel @Inject constructor(
                 val state = _uiState.value
                 val listing = state.listing ?: return
                 if (!state.isActionLoading) {
+                    cancelLoadJob()
                     _uiState.update { it.copy(isEditDialogOpen = true, reportForm = listing.toEditFormState()) }
                 }
             }
@@ -164,6 +165,7 @@ class LostFoundDetailViewModel @Inject constructor(
             }
             getListingsUseCase().fold(
                 onSuccess = { items ->
+                    if (_uiState.value.isEditDialogOpen) return@fold
                     val found = items.find { it.id == listingId }
                     val uid = getListingsUseCase.currentUserId()
                     if (found != null) {
@@ -312,8 +314,8 @@ class LostFoundDetailViewModel @Inject constructor(
                 date = existing.date.ifBlank { today },
                 contactName = form.contactName.trim(),
                 contactPhone = normalizedPhone,
-                // Giữ URL cũ để tầng repository xóa tệp Storage cũ khi người dùng xóa hoặc thay ảnh.
-                imageUrl = existing.imageUrl,
+                // Giữ URL gốc đang hiển thị trên biểu mẫu để xóa đúng tệp Storage đó khi xóa/thay ảnh.
+                imageUrl = form.originalImageUrl,
                 isResolved = existing.isResolved,
                 userId = existing.userId ?: getListingsUseCase.currentUserId(),
             )
@@ -335,7 +337,7 @@ class LostFoundDetailViewModel @Inject constructor(
                     }
                 },
                 onFailure = { error ->
-                    val message = error.toLostFoundMutationMessage(UserMessage.PostFailed)
+                    val message = error.toLostFoundMutationMessage(UserMessage.UpdateFailed)
                     _uiState.update { state ->
                         state.copy(
                             isActionLoading = false,

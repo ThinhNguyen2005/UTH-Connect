@@ -39,6 +39,9 @@ class LostFoundViewModel @Inject constructor(
 
     private val inFlightResolvingIds = mutableSetOf<String>()
     private var loadJob: Job? = null
+    private var pendingSilentRefresh = false
+    private var hasCompletedInitialLoad = false
+    private var cancelledInitialLoad = false
 
     init {
         loadListings()
@@ -69,8 +72,13 @@ class LostFoundViewModel @Inject constructor(
             LostFoundAction.Refresh -> loadListings(isRefresh = true)
 
             LostFoundAction.SilentRefresh -> {
-                if (canRunSilentRefresh()) {
+                val state = _uiState.value
+                val isBusy = loadJob?.isActive == true || state.isLoading || state.isRefreshing
+                if (!isBusy && !isDialogOrMutationActive()) {
+                    pendingSilentRefresh = false
                     loadListings(isRefresh = true, showRefreshIndicator = false)
+                } else if (loadJob?.isActive == true && !isDialogOrMutationActive()) {
+                    pendingSilentRefresh = true
                 }
             }
 
@@ -134,18 +142,18 @@ class LostFoundViewModel @Inject constructor(
         }
     }
 
-    private fun canRunSilentRefresh(): Boolean {
+    private fun isDialogOrMutationActive(): Boolean {
         val state = _uiState.value
-        val isLoadingOrRefreshing = loadJob?.isActive == true || state.isLoading || state.isRefreshing
         val isDialogActive = state.isReportDialogOpen || state.pendingDeleteListing != null
         val hasInFlightMutation = state.reportForm.isSubmitting ||
             state.deletingIds.isNotEmpty() ||
             inFlightResolvingIds.isNotEmpty()
-        return !isLoadingOrRefreshing && !isDialogActive && !hasInFlightMutation
+        return isDialogActive || hasInFlightMutation
     }
 
     private fun cancelLoadJob() {
         if (loadJob?.isActive == true) {
+            if (!hasCompletedInitialLoad) cancelledInitialLoad = true
             loadJob?.cancel()
             _uiState.update { it.copy(isLoading = false, isRefreshing = false) }
         }
@@ -164,6 +172,8 @@ class LostFoundViewModel @Inject constructor(
             }
             getListingsUseCase().fold(
                 onSuccess = { items ->
+                    hasCompletedInitialLoad = true
+                    cancelledInitialLoad = false
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -184,6 +194,10 @@ class LostFoundViewModel @Inject constructor(
                     }
                 },
             )
+            if (pendingSilentRefresh && !isDialogOrMutationActive()) {
+                pendingSilentRefresh = false
+                loadListings(isRefresh = true, showRefreshIndicator = false)
+            }
         }
     }
 
@@ -325,6 +339,10 @@ class LostFoundViewModel @Inject constructor(
                     }
                 },
             )
+            if (cancelledInitialLoad) {
+                cancelledInitialLoad = false
+                loadListings(isRefresh = true, showRefreshIndicator = false)
+            }
         }
     }
 
@@ -342,7 +360,7 @@ class LostFoundViewModel @Inject constructor(
                 date = existing?.date ?: today,
                 contactName = form.contactName.trim(),
                 contactPhone = normalizedPhone,
-                imageUrl = existing?.imageUrl ?: form.existingImageUrl,
+                imageUrl = form.originalImageUrl ?: existing?.imageUrl,
                 isResolved = existing?.isResolved ?: false,
                 userId = existing?.userId ?: _uiState.value.currentUserId,
             )
@@ -369,7 +387,7 @@ class LostFoundViewModel @Inject constructor(
                     }
                 },
                 onFailure = { error ->
-                    val message = error.toLostFoundMutationMessage(UserMessage.PostFailed)
+                    val message = error.toLostFoundMutationMessage(UserMessage.UpdateFailed)
                     _uiState.update {
                         it.copy(
                             reportForm = it.reportForm.copy(isSubmitting = false, submitError = message),

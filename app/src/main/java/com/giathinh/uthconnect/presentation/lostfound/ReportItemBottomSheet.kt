@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -80,6 +81,7 @@ private const val MAX_IMAGE_BYTES = 15 * 1024 * 1024
 private const val READ_BUFFER_SIZE = 8192
 private const val DESCRIPTION_MIN_LINES = 3
 private const val PICKER_SURFACE_ALPHA = 0.4f
+internal const val REPORT_SUBMIT_ERROR_TAG = "lostfound_report_submit_error"
 
 /**
  * Modal bottom sheet for creating or editing a Lost & Found listing.
@@ -108,6 +110,7 @@ fun ReportItemBottomSheet(
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .testTag(REPORT_SUBMIT_ERROR_TAG)
                         .semantics(mergeDescendants = true) {
                             liveRegion = LiveRegionMode.Polite
                         },

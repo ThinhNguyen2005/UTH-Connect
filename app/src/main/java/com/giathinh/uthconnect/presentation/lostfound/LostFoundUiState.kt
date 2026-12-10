@@ -53,6 +53,10 @@ sealed interface UserMessage {
         override val messageRes: Int = R.string.lostfound_msg_update_success
     }
 
+    data object UpdateFailed : UserMessage {
+        override val messageRes: Int = R.string.lostfound_msg_update_failed
+    }
+
     data object DeleteSuccess : UserMessage {
         override val messageRes: Int = R.string.lostfound_msg_delete_success
     }
@@ -94,6 +98,7 @@ data class ReportFormState(
     val imageMimeType: String? = null,
     val imagePreviewUri: String? = null,
     val existingImageUrl: String? = null,
+    val originalImageUrl: String? = null,
     val removeExistingImage: Boolean = false,
     val titleError: FormValidationError? = null,
     val descriptionError: FormValidationError? = null,
@@ -122,6 +127,7 @@ data class ReportFormState(
             imageMimeType == other.imageMimeType &&
             imagePreviewUri == other.imagePreviewUri &&
             existingImageUrl == other.existingImageUrl &&
+            originalImageUrl == other.originalImageUrl &&
             removeExistingImage == other.removeExistingImage &&
             titleError == other.titleError &&
             descriptionError == other.descriptionError &&
@@ -148,6 +154,7 @@ data class ReportFormState(
         result = 31 * result + (imageMimeType?.hashCode() ?: 0)
         result = 31 * result + (imagePreviewUri?.hashCode() ?: 0)
         result = 31 * result + (existingImageUrl?.hashCode() ?: 0)
+        result = 31 * result + (originalImageUrl?.hashCode() ?: 0)
         result = 31 * result + removeExistingImage.hashCode()
         result = 31 * result + (titleError?.hashCode() ?: 0)
         result = 31 * result + (descriptionError?.hashCode() ?: 0)

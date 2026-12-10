@@ -2,6 +2,7 @@ package com.giathinh.uthconnect.presentation.lostfound.detail
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +38,17 @@ fun LostFoundDetailRoute(
     val snackbarHostState = remember { SnackbarHostState() }
     val latestOnNavigateBack by rememberUpdatedState(onNavigateBack)
     var hasResumedOnce by rememberSaveable { mutableStateOf(false) }
+    var hasExited by rememberSaveable { mutableStateOf(false) }
+    val navigateBackOnce: () -> Unit = {
+        if (!hasExited) {
+            hasExited = true
+            latestOnNavigateBack()
+        }
+    }
+
+    BackHandler(enabled = !hasExited) {
+        navigateBackOnce()
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (hasResumedOnce) {
@@ -110,7 +122,7 @@ fun LostFoundDetailRoute(
                     }
                 }
 
-                LostFoundDetailEvent.Deleted -> latestOnNavigateBack()
+                LostFoundDetailEvent.Deleted -> navigateBackOnce()
             }
         }
     }
@@ -118,7 +130,7 @@ fun LostFoundDetailRoute(
     LostFoundDetailScreen(
         uiState = uiState,
         onAction = viewModel::onAction,
-        onNavigateBack = onNavigateBack,
+        onNavigateBack = navigateBackOnce,
         snackbarHostState = snackbarHostState,
         modifier = modifier,
     )

@@ -95,6 +95,7 @@ internal fun LostFoundListing.toEditFormState(): ReportFormState = ReportFormSta
     contactName = contactName,
     contactPhone = contactPhone,
     existingImageUrl = imageUrl,
+    originalImageUrl = imageUrl,
     removeExistingImage = false,
 )
 

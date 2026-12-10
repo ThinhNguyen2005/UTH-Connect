@@ -667,6 +667,7 @@
     <string name="lostfound_msg_post_success">Đăng tin thành công!</string>
     <string name="lostfound_msg_post_failed">Đăng tin thất bại</string>
     <string name="lostfound_msg_update_success">Đã cập nhật bài đăng!</string>
+    <string name="lostfound_msg_update_failed">Không thể lưu thay đổi. Vui lòng thử lại.</string>
     <string name="lostfound_msg_delete_success">Đã xóa bài đăng</string>
     <string name="lostfound_msg_delete_failed">Không xóa được bài đăng</string>
     <string name="lostfound_edit_title">Sửa tin đồ thất lạc</string>
@@ -693,7 +694,7 @@
     <string name="lostfound_filter_section_kind">Loại tin</string>
     <string name="lostfound_filter_section_category">Danh mục đồ vật</string>
     <string name="lostfound_filter_section_scope">Trạng thái &amp; Phạm vi</string>
-    <string name="lostfound_filter_apply">Áp dụng</string>
+    <string name="lostfound_filter_apply">Xong</string>
     <string name="lostfound_owner_badge">Của tôi</string>
     <string name="lostfound_detail_share">Chia sẻ tin</string>
     <string name="lostfound_detail_share_prefix">[UTH Connect - Đồ thất lạc] %1$s</string>

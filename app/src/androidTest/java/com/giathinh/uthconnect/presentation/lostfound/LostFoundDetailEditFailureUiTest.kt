@@ -3,6 +3,9 @@ package com.giathinh.uthconnect.presentation.lostfound
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -100,14 +103,16 @@ class LostFoundDetailEditFailureUiTest {
         rule.onNodeWithText(editSheetTitle).assertIsDisplayed()
 
         val editedTitle = "Thẻ sinh viên UTH kèm móc khóa"
-        rule.onNodeWithText(ownedListing.title).performTextReplacement(editedTitle)
+        rule.onNode(hasSetTextAction() and hasText(ownedListing.title)).performTextReplacement(editedTitle)
 
         val saveLabel = string(R.string.lostfound_btn_save_edit)
         rule.onNodeWithText(saveLabel).performClick()
 
         rule.onNodeWithText(editSheetTitle).assertIsDisplayed()
-        rule.onNodeWithText(editedTitle).assertIsDisplayed()
-        rule.onNodeWithText(string(R.string.lostfound_msg_post_failed)).assertIsDisplayed()
+        rule.onNode(hasSetTextAction() and hasText(editedTitle)).assertIsDisplayed()
+        rule.onNode(
+            hasTestTag(REPORT_SUBMIT_ERROR_TAG) and hasText(string(R.string.lostfound_msg_update_failed)),
+        ).assertIsDisplayed()
         rule.onNodeWithText(saveLabel).assertIsEnabled()
     }
 }

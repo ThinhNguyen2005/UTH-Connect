@@ -639,6 +639,7 @@
     <string name="lostfound_msg_post_success">Item posted successfully!</string>
     <string name="lostfound_msg_post_failed">Failed to post item</string>
     <string name="lostfound_msg_update_success">Listing updated!</string>
+    <string name="lostfound_msg_update_failed">Failed to save changes. Please try again.</string>
     <string name="lostfound_msg_delete_success">Listing deleted</string>
     <string name="lostfound_msg_delete_failed">Failed to delete listing</string>
     <string name="lostfound_edit_title">Edit Lost / Found Item</string>
@@ -669,7 +670,7 @@
     <string name="lostfound_filter_section_kind">Listing type</string>
     <string name="lostfound_filter_section_category">Item category</string>
     <string name="lostfound_filter_section_scope">Status &amp; Scope</string>
-    <string name="lostfound_filter_apply">Apply</string>
+    <string name="lostfound_filter_apply">Done</string>
     <string name="lostfound_owner_badge">Mine</string>
     <string name="lostfound_detail_share">Share listing</string>
     <string name="lostfound_detail_share_prefix">[UTH Connect - Lost &amp; Found] %1$s</string>
