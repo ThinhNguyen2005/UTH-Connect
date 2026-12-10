@@ -31,7 +31,6 @@ fun NavGraphBuilder.notificationGraph(
         NotificationRoute(
             onBack = { navController.popBackStack() },
             onOpenSource = { type, id -> navController.openNotificationSource(type, id) },
-            onOpenAnnouncement = { id -> navController.navigate(AnnouncementDetailDestination(id)) },
             notificationId = args.notificationId,
         )
     }
@@ -39,6 +38,7 @@ fun NavGraphBuilder.notificationGraph(
 
 private fun NavHostController.openNotificationSource(type: String, id: String) {
     when (type) {
+        "ANNOUNCEMENT" -> navigate(AnnouncementDetailDestination(id))
         "EVENT" -> navigate(EventDetailDestination(id))
         "HOUSING" -> navigate(HousingDetailDestination(listingId = id))
         "INCIDENT" -> navigate(IncidentsDestination)

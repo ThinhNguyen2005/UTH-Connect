@@ -29,7 +29,6 @@ fun NotificationRoute(
     onBack: () -> Unit,
     notificationId: String? = null,
     onOpenSource: (String, String) -> Unit = { _, _ -> },
-    onOpenAnnouncement: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: NotificationViewModel = hiltViewModel(),
 ) {
@@ -66,8 +65,6 @@ fun NotificationRoute(
                         if (event.fromPush) incidentPushOpened = true
                         onOpenSource(event.type, event.id)
                     }
-
-                    is NotificationNavigationEvent.OpenAnnouncement -> onOpenAnnouncement(event.announcementId)
 
                     is NotificationNavigationEvent.OpenDetail -> {
                         if (viewModel.uiState.value.detailId == event.notificationId) {

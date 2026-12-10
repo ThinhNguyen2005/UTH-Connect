@@ -55,6 +55,7 @@ class SupabaseNotificationBadgeChanges @Inject constructor(private val client: S
             launch(start = CoroutineStart.UNDISPATCHED) {
                 channel.status.collect {
                     if (it == RealtimeChannel.Status.SUBSCRIBED) {
+                        // Catch up any writes between the last REST snapshot and the channel joining.
                         if (client.userIdOrNull == userId) mutableCampusAnnouncementChanges.tryEmit(Unit)
                         send(Unit)
                     }
@@ -117,7 +118,9 @@ class SupabaseNotificationBadgeChanges @Inject constructor(private val client: S
 
     private fun publishCampusChange(userId: String, tableName: String, row: JsonObject) {
         if (tableName != "notifications" || client.userIdOrNull != userId) return
-        if (row["user_id"] == JsonNull && row["recipient_id"] == JsonNull) {
+        val user = row["user_id"] ?: JsonNull
+        val recipient = row["recipient_id"] ?: JsonNull
+        if (user == JsonNull && recipient == JsonNull) {
             mutableCampusAnnouncementChanges.tryEmit(Unit)
         }
     }

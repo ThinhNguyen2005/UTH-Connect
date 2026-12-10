@@ -45,6 +45,8 @@ class HomeViewModel @Inject constructor(
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     private val feedRefreshes = Channel<Unit>(Channel.CONFLATED)
+    private var showLoadingOnNextRefresh = false
+    private var hasResumedHome = false
 
     init {
         load()
@@ -83,10 +85,14 @@ class HomeViewModel @Inject constructor(
     private fun load() {
         observeSession()
         viewModelScope.launch {
-            feedRefreshes.receiveAsFlow().collect { loadFeed() }
+            feedRefreshes.receiveAsFlow().collect {
+                val showLoading = showLoadingOnNextRefresh
+                showLoadingOnNextRefresh = false
+                loadFeed(showLoading)
+            }
         }
         viewModelScope.launch {
-            getHomeFeed.campusAnnouncementChanges.collect { refreshFeed() }
+            getHomeFeed.campusAnnouncementChanges.collect { refreshFeed(silent = true) }
         }
         refreshFeed()
         loadEvents()
@@ -111,12 +117,18 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun refreshFeed() {
+    fun onHomeResumed() {
+        if (hasResumedHome) refreshFeed(silent = true)
+        hasResumedHome = true
+    }
+
+    fun refreshFeed(silent: Boolean = false) {
+        if (!silent) showLoadingOnNextRefresh = true
         feedRefreshes.trySend(Unit)
     }
 
-    private suspend fun loadFeed() {
-        _uiState.update { it.copy(isLoading = true, failure = null) }
+    private suspend fun loadFeed(showLoading: Boolean) {
+        if (showLoading) _uiState.update { it.copy(isLoading = true, failure = null) }
         getHomeFeed().fold(
             onSuccess = { feed ->
                 _uiState.update {
@@ -129,7 +141,7 @@ class HomeViewModel @Inject constructor(
                 }
             },
             onFailure = {
-                _uiState.update { it.copy(isLoading = false, failure = HomeFailure.LoadFailed) }
+                if (showLoading) _uiState.update { it.copy(isLoading = false, failure = HomeFailure.LoadFailed) }
             },
         )
     }

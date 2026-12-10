@@ -183,13 +183,25 @@ class NotificationViewModelTest {
 
         assertEquals(
             listOf(
-                NotificationNavigationEvent.OpenAnnouncement(source.id),
-                NotificationNavigationEvent.OpenAnnouncement("original-announcement"),
+                NotificationNavigationEvent.OpenSource("ANNOUNCEMENT", source.id),
+                NotificationNavigationEvent.OpenSource("ANNOUNCEMENT", "original-announcement"),
                 NotificationNavigationEvent.OpenDetail(personal.id),
             ),
             events,
         )
         assertEquals(listOf(source.id, copy.id, personal.id), repository.markedIds)
+    }
+
+    @Test
+    fun `explicit targets win over campus announcement details`() {
+        val campus = notification("campus").copy(sourceTable = "notifications")
+        val targets = listOf("EVENT" to "event-1", "HOUSING" to "housing-1", "INCIDENT" to "incident-1")
+        targets.forEach { (type, id) ->
+            assertEquals(
+                NotificationNavigationEvent.OpenSource(type, id),
+                campus.copy(targetType = type, targetId = id).destinationOnTap(),
+            )
+        }
     }
 
     @Test

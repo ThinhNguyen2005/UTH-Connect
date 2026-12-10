@@ -732,7 +732,7 @@ private fun NotificationExpandedContent(
             Text(stringResource(R.string.notification_open_attachment))
         }
     }
-    item.sourceOnTap()?.let { source ->
+    item.destinationOnTap()?.let { source ->
         TextButton(onClick = { onOpenSource(source.type, source.id) }) {
             Text(stringResource(R.string.notification_open_source))
         }

@@ -28,7 +28,6 @@ import javax.inject.Inject
 sealed interface NotificationNavigationEvent {
     data object Back : NotificationNavigationEvent
     data class OpenDetail(val notificationId: String) : NotificationNavigationEvent
-    data class OpenAnnouncement(val announcementId: String) : NotificationNavigationEvent
     data class OpenSource(val type: String, val id: String, val fromPush: Boolean = false) : NotificationNavigationEvent
 }
 
@@ -38,9 +37,10 @@ internal fun PostNotification.sourceOnTap(): NotificationNavigationEvent.OpenSou
     else -> null
 }
 
-internal fun PostNotification.destinationOnTap(): NotificationNavigationEvent? {
-    val announcementEvent = campusAnnouncementId()?.let { NotificationNavigationEvent.OpenAnnouncement(it) }
-    return announcementEvent ?: sourceOnTap()
+internal fun PostNotification.destinationOnTap(): NotificationNavigationEvent.OpenSource? {
+    val source = sourceOnTap()
+    if (source != null) return source
+    return campusAnnouncementId()?.let { NotificationNavigationEvent.OpenSource("ANNOUNCEMENT", it) }
 }
 
 private fun PostNotification.campusAnnouncementId(): String? {
