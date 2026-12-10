@@ -2,7 +2,6 @@
 
 import { getErrorMessage } from "@/utils/errorMessage";
 import React, { useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
@@ -18,7 +17,6 @@ import {
 } from "lucide-react";
 
 export default function CreateBookListingPage() {
-  const router = useRouter();
   const inFlight = useRef(false);
   const { data: user } = useGetIdentity<AppUserIdentity>();
 
@@ -147,8 +145,7 @@ export default function CreateBookListingPage() {
       if (insertError) throw insertError;
 
       // Thành công: chuyển hướng về danh sách sách
-      router.refresh();
-      router.push("/books");
+      window.location.assign("/books");
     } catch (err: unknown) {
       if (uploadedImagePath) await deleteBookImage(uploadedImagePath);
       setErrorMsg(getErrorMessage(err, "Không thể đăng bài. Vui lòng kiểm tra lại thông tin."));
