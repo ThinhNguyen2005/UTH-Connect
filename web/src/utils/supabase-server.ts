@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import type { User } from "@supabase/supabase-js";
 
 export function createClient() {
   const cookieStore = cookies();
@@ -32,4 +33,29 @@ export function createClient() {
       },
     },
   });
+}
+
+export type ServerAuthContext =
+  | { status: "authenticated"; client: ReturnType<typeof createClient>; user: User }
+  | { status: "guest"; client: ReturnType<typeof createClient>; user: null }
+  | { status: "error"; client: ReturnType<typeof createClient>; user: null };
+
+export async function getServerAuthContext(
+  client: ReturnType<typeof createClient> = createClient(),
+): Promise<ServerAuthContext> {
+  try {
+    const { data, error } = await client.auth.getUser();
+    if (error?.name === "AuthSessionMissingError") {
+      return { status: "guest", client, user: null };
+    }
+    if (error) return { status: "error", client, user: null };
+    return data.user
+      ? { status: "authenticated", client, user: data.user }
+      : { status: "guest", client, user: null };
+  } catch (error) {
+    if (error instanceof Error && error.name === "AuthSessionMissingError") {
+      return { status: "guest", client, user: null };
+    }
+    return { status: "error", client, user: null };
+  }
 }

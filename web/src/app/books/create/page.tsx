@@ -1,13 +1,13 @@
 "use client";
 
 import { getErrorMessage } from "@/utils/errorMessage";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
-import { uploadBookImage } from "@/utils/bookImages";
+import { uploadBookImage, deleteBookImage } from "@/utils/bookImages";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import {
   ArrowLeft,
@@ -19,6 +19,7 @@ import {
 
 export default function CreateBookListingPage() {
   const router = useRouter();
+  const inFlight = useRef(false);
   const { data: user } = useGetIdentity<AppUserIdentity>();
 
   const [title, setTitle] = useState("");
@@ -72,6 +73,7 @@ export default function CreateBookListingPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (inFlight.current) return;
     setErrorMsg(null);
 
     if (!user?.id) {
@@ -112,11 +114,12 @@ export default function CreateBookListingPage() {
       }
     }
 
+    inFlight.current = true;
     setLoading(true);
+    let uploadedImagePath: string | null = null;
 
     try {
       const listingId = crypto.randomUUID();
-      let uploadedImagePath: string | null = null;
 
       // 1. Upload ảnh nếu có
       if (selectedFile) {
@@ -144,10 +147,13 @@ export default function CreateBookListingPage() {
       if (insertError) throw insertError;
 
       // Thành công: chuyển hướng về danh sách sách
+      router.refresh();
       router.push("/books");
     } catch (err: unknown) {
+      if (uploadedImagePath) await deleteBookImage(uploadedImagePath);
       setErrorMsg(getErrorMessage(err, "Không thể đăng bài. Vui lòng kiểm tra lại thông tin."));
       setLoading(false);
+      inFlight.current = false;
     }
   };
 

@@ -25,6 +25,11 @@ export async function updateSession(request: NextRequest) {
 
   let response = NextResponse.next({ request });
   const pendingCookies: Parameters<SetAllCookies>[0] = [];
+  const preventSharedCache = (target: NextResponse) => {
+    target.headers.set("Cache-Control", "private, no-store, max-age=0");
+    target.headers.set("Expires", "0");
+    target.headers.set("Pragma", "no-cache");
+  };
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -36,12 +41,14 @@ export async function updateSession(request: NextRequest) {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
           response = NextResponse.next({ request });
           pendingCookies.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+          preventSharedCache(response);
         },
       },
     },
   );
 
   const { data: { user } } = await supabase.auth.getUser();
+  if (user || pendingCookies.length) preventSharedCache(response);
   if (!isProtectedAuthPath(pathname)) return response;
 
   const profile = user
@@ -63,5 +70,6 @@ export async function updateSession(request: NextRequest) {
   }
   const redirect = NextResponse.redirect(new URL(redirectTarget, siteOrigin));
   pendingCookies.forEach(({ name, value, options }) => redirect.cookies.set(name, value, options));
+  if (user || pendingCookies.length) preventSharedCache(redirect);
   return redirect;
 }

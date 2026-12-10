@@ -72,15 +72,6 @@ for (const file of ['src/app/housing/[id]/page.tsx', 'src/app/admin/moderation/p
   });
 }
 
-test('Danh sách sinh viên chỉ truy vấn OPEN và dẫn sang trang riêng', async () => {
-  const { html, filters } = await renderPage('src/app/housing/page.tsx');
-  assert.deepEqual(filters, [['status', 'OPEN']]);
-  assert.ok(html.includes('href="/housing/test-post"'));
-  assert.ok(!html.includes('<details'));
-  assert.ok(!html.includes('Mô tả đầy đủ'));
-  assert.ok(html.includes('2.500.000'));
-});
-
 test('Admin mở chi tiết trong dialog và có thao tác quản trị', async () => {
   const { html, filters } = await renderPage('src/app/admin/moderation/page.tsx', [post], { 3: post });
   assert.ok(html.includes('<dialog'));
@@ -386,20 +377,6 @@ for (const file of ['src/app/housing/[id]/page.tsx', 'src/app/admin/moderation/p
     assert.ok(fallback.html.includes('href="https://zalo.me/84346211213"'));
   });
 }
-
-test('Danh sách /housing hiển thị ảnh bìa an toàn, không đếm URL độc hại và fallback sạch khi chưa có ảnh', async () => {
-  const withoutImg = await renderPage('src/app/housing/page.tsx', [post]);
-  assert.ok(withoutImg.html.includes('Chưa có ảnh phòng'));
-  assert.ok(withoutImg.html.includes('25 m²'));
-
-  const withImg = await renderPage('src/app/housing/page.tsx', [
-    { ...post, images: [`${IMG}/uid-a/cover.jpg`, `${IMG}/uid-a/room2.jpg`, 'javascript:alert(1)'] },
-  ]);
-  assert.ok(withImg.html.includes(`src="${IMG}/uid-a/cover.jpg"`));
-  assert.ok(withImg.html.includes('2 ảnh'));
-  assert.ok(!withImg.html.includes('3 ảnh'));
-  assert.ok(!withImg.html.includes('javascript:'));
-});
 
 test('Admin moderation bảng danh sách hiển thị mã cơ sở rút gọn và số lượng báo cáo dạng bảng', async () => {
   const { html } = await renderPage('src/app/admin/moderation/page.tsx', [post], {

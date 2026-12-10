@@ -1,15 +1,17 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { BookListingCard } from "@/components/books/BookListingCard";
-import type { BookListingItem } from "@/types/books";
+import type { BookListingSummary } from "@/types/books";
 import { getErrorMessage } from "@/utils/errorMessage";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
-import { deleteBookImage } from "@/utils/bookImages";
+import { deleteUnreferencedBookImage } from "@/utils/bookImages";
 import type { AppUserIdentity } from "@/providers/auth-provider";
+import { useBrowserSessionUserId } from "@/utils/browserSession";
 import {
   Plus,
   Search,
@@ -31,12 +33,18 @@ const POPULAR_SUBJECTS = [
   "Giáo trình Đại cương",
 ];
 
-export default function BookMarket() {
+export default function BookMarket({ initialListings, initialError, initialUserId }: {
+  initialListings: BookListingSummary[];
+  initialError: boolean;
+  initialUserId: string | null;
+}) {
+  const router = useRouter();
+  const browserUserId = useBrowserSessionUserId();
+  const sessionMismatch = !initialError && browserUserId !== undefined && browserUserId !== initialUserId;
+  const [refreshing, startRefresh] = useTransition();
+  const inFlight = useRef(false);
   const { data: user } = useGetIdentity<AppUserIdentity>();
-
-  const [listings, setListings] = useState<BookListingItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const listings = initialListings;
 
   // Filters & State
   const [searchQuery, setSearchQuery] = useState("");
@@ -49,83 +57,67 @@ export default function BookMarket() {
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  async function fetchListings() {
-    setLoading(true);
-    setError(null);
-    try {
-      const { data, error: fetchErr } = await supabaseBrowserClient
-        .from("book_listings")
-        .select("*, profiles:owner_user_id(display_name, email, student_id)")
-        .order("created_at", { ascending: false }).returns<BookListingItem[]>();
-
-      if (fetchErr) throw fetchErr;
-      setListings(data || []);
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, "Không thể tải danh sách sách giáo trình. Vui lòng thử lại."));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    fetchListings();
-  }, []);
-
   // Toggle status AVAILABLE <-> SOLD for owner
-  const handleToggleStatus = async (item: BookListingItem) => {
-    if (togglingId) return;
+  const handleToggleStatus = async (item: BookListingSummary) => {
+    if (inFlight.current || refreshing || !user?.id || user.id !== item.owner_user_id) return;
+    inFlight.current = true;
     const nextStatus = item.status === "AVAILABLE" ? "SOLD" : "AVAILABLE";
     setTogglingId(item.id);
 
     try {
-      const { error: updateErr } = await supabaseBrowserClient
+      const { data, error: updateErr } = await supabaseBrowserClient
         .from("book_listings")
         .update({
           status: nextStatus,
           updated_at: new Date().toISOString(),
         })
-        .eq("id", item.id);
+        .eq("id", item.id)
+        .eq("owner_user_id", user.id)
+        .select("id")
+        .maybeSingle();
 
       if (updateErr) throw updateErr;
-
-      setListings((prev) =>
-        prev.map((l) => (l.id === item.id ? { ...l, status: nextStatus } : l))
-      );
+      if (!data) throw new Error("Tin không còn tồn tại hoặc bạn không có quyền sửa.");
+      startRefresh(() => router.refresh());
     } catch (err: unknown) {
       alert("Không thể cập nhật trạng thái: " + getErrorMessage(err, "Đã xảy ra lỗi"));
     } finally {
       setTogglingId(null);
+      inFlight.current = false;
     }
   };
 
   // Delete listing for owner
-  const handleDeleteListing = async (item: BookListingItem) => {
-    if (deletingId) return;
+  const handleDeleteListing = async (item: BookListingSummary) => {
+    if (inFlight.current || refreshing || !user?.id || user.id !== item.owner_user_id) return;
     const confirmDelete = window.confirm(
       `Bạn có chắc chắn muốn xóa tin sách "${item.title}" không? Thao tác này không thể hoàn tác.`
     );
     if (!confirmDelete) return;
 
+    inFlight.current = true;
     setDeletingId(item.id);
     try {
-      // 1. Dọn dẹp ảnh storage trước nếu có
-      if (item.image_path) {
-        await deleteBookImage(item.image_path);
-      }
-
-      // 2. Xóa bản ghi database
-      const { error: delErr } = await supabaseBrowserClient
+      const { data, error: delErr } = await supabaseBrowserClient
         .from("book_listings")
         .delete()
-        .eq("id", item.id);
+        .eq("id", item.id)
+        .eq("owner_user_id", user.id)
+        .select("id")
+        .maybeSingle();
 
       if (delErr) throw delErr;
-
-      setListings((prev) => prev.filter((l) => l.id !== item.id));
+      if (!data) throw new Error("Tin không còn tồn tại hoặc bạn không có quyền xóa.");
+      startRefresh(() => router.refresh());
+      if (item.image_path?.startsWith(`${user.id}/${item.id}/`) &&
+          !(await deleteUnreferencedBookImage(item.image_path))) {
+        alert("Đã xóa tin, nhưng chưa dọn được ảnh. Vui lòng liên hệ quản trị viên.");
+      }
     } catch (err: unknown) {
       alert("Không thể xóa tin sách: " + getErrorMessage(err, "Đã xảy ra lỗi"));
     } finally {
       setDeletingId(null);
+      inFlight.current = false;
     }
   };
 
@@ -203,6 +195,14 @@ export default function BookMarket() {
     if (!user?.id) return 0;
     return listings.filter((l) => l.owner_user_id === user.id).length;
   }, [listings, user?.id]);
+
+  useEffect(() => {
+    if (sessionMismatch) router.refresh();
+  }, [router, sessionMismatch]);
+
+  if (sessionMismatch) {
+    return <PortalLayout><p role="status" className="py-12 text-center text-slate-500">Đang xác minh phiên...</p></PortalLayout>;
+  }
 
   return (
     <PortalLayout>
@@ -372,11 +372,11 @@ export default function BookMarket() {
         )}
 
         {/* State 1: Error State */}
-        {error && (
+        {initialError && (
           <div className="bg-red-50 rounded-xl p-5 text-center space-y-2">
-            <p className="text-sm font-semibold text-red-800">{error}</p>
+            <p className="text-sm font-semibold text-red-800">Không tải được danh sách sách. Vui lòng thử lại.</p>
             <button
-              onClick={fetchListings}
+              onClick={() => router.refresh()}
               className="px-3 py-1.5 bg-red-100 hover:bg-red-200 text-red-800 text-xs font-semibold rounded-lg transition"
             >
               Tải lại danh sách
@@ -385,21 +385,8 @@ export default function BookMarket() {
         )}
 
         {/* State 2: Loading Skeleton Grid */}
-        {loading && !error && (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-            {[1, 2, 3, 4, 5, 6].map((k) => (
-              <div key={k} className="bg-white rounded-xl p-4 shadow-subtle space-y-3 animate-pulse">
-                <div className="w-full aspect-[16/10] bg-slate-100 rounded-lg" />
-                <div className="h-4 bg-slate-100 rounded w-3/4" />
-                <div className="h-3 bg-slate-100 rounded w-1/2" />
-                <div className="h-6 bg-slate-100 rounded w-1/3" />
-              </div>
-            ))}
-          </div>
-        )}
-
         {/* State 3: Empty State */}
-        {!loading && !error && filteredListings.length === 0 && (
+        {!initialError && filteredListings.length === 0 && (
           <div className="bg-white rounded-xl p-12 text-center shadow-subtle space-y-3 max-w-lg mx-auto">
             <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
               <BookMarked className="w-6 h-6 stroke-[1.5]" />
@@ -425,11 +412,11 @@ export default function BookMarket() {
         )}
 
         {/* State 4: Content Grid */}
-        {!loading && !error && filteredListings.length > 0 && (
+        {!initialError && filteredListings.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
             {filteredListings.map((item) => (
               <BookListingCard key={item.id} item={item} isOwner={user?.id === item.owner_user_id}
-                togglingId={togglingId} deletingId={deletingId}
+                togglingId={togglingId} deletingId={deletingId} refreshing={refreshing}
                 handleToggleStatus={handleToggleStatus} handleDeleteListing={handleDeleteListing} />
             ))}
           </div>
