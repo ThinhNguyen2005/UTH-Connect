@@ -42,7 +42,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -245,30 +244,18 @@ private fun AnnouncementArticle(
     }
 }
 
-/** Nhóm, thời lượng đọc, tiêu đề, dòng meta và (nếu có) mốc cập nhật. */
+/** Nhóm, tiêu đề, dòng meta và (nếu có) mốc cập nhật. */
 @Composable
 private fun AnnouncementHeader(
     detail: AnnouncementDetail,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            UthStatusBadge(
-                text = stringResource(detail.category.labelRes()).uppercase(),
-                tone = BadgeTone.Accent,
-                icon = null,
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = pluralStringResource(
-                    id = R.plurals.announcement_read_minutes,
-                    count = detail.readMinutes,
-                    detail.readMinutes,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = UthTheme.extendedColors.textSecondary,
-            )
-        }
+        UthStatusBadge(
+            text = stringResource(detail.category.labelRes()).uppercase(),
+            tone = BadgeTone.Accent,
+            icon = null,
+        )
         Spacer(Modifier.height(UthDimens.Spacing.Lg))
         Text(
             text = detail.title,
