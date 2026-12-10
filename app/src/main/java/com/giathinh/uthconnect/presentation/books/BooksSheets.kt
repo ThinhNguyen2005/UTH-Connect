@@ -66,6 +66,7 @@ import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.component.uthTonalButtonColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
+import com.giathinh.uthconnect.core.designsystem.theme.tabular
 import com.giathinh.uthconnect.domain.model.BookCondition
 import com.giathinh.uthconnect.domain.model.BookDealType
 import com.giathinh.uthconnect.domain.model.BookListing
@@ -108,6 +109,30 @@ internal fun BooksFilterBottomSheet(
             }
         },
     ) {
+        Text(
+            text = stringResource(R.string.books_deal_type),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics { heading() },
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+        ) {
+            BooksFilter.entries.forEach { filter ->
+                val labelRes = when (filter) {
+                    BooksFilter.ALL -> R.string.books_filter_all
+                    BooksFilter.SALE -> R.string.books_filter_sale
+                    BooksFilter.EXCHANGE -> R.string.books_filter_exchange
+                }
+                UthPillTab(
+                    label = stringResource(labelRes),
+                    selected = uiState.filter == filter,
+                    onClick = { onAction(BooksAction.SetFilter(filter)) },
+                )
+            }
+        }
+
         Text(
             text = stringResource(R.string.books_condition),
             style = MaterialTheme.typography.labelLarge,
@@ -257,16 +282,24 @@ internal fun BookDetailBottomSheet(
                 }
             }
 
-            listing.photoUrl?.let { photo ->
-                AsyncImage(
-                    model = photo,
-                    contentDescription = listing.title,
+            listing.photoUrl?.takeIf { it.isNotBlank() }?.let { photo ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(UthDimens.Size.BookFormImageHeight)
-                        .clip(MaterialTheme.shapes.medium),
-                    contentScale = ContentScale.Fit,
-                )
+                        .height(UthDimens.Size.BookFormImageHeight),
+                ) {
+                    AsyncImage(
+                        model = photo,
+                        contentDescription = listing.title,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(UthDimens.Size.BookFormImageHeight)
+                            .clip(MaterialTheme.shapes.medium),
+                        contentScale = ContentScale.Fit,
+                    )
+                }
             }
 
             Text(
@@ -286,7 +319,7 @@ internal fun BookDetailBottomSheet(
                 } else {
                     stringResource(R.string.books_exchange)
                 },
-                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.titleLarge.tabular(),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
             )

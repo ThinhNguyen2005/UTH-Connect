@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,11 +25,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
@@ -67,6 +70,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -84,12 +88,14 @@ import com.giathinh.uthconnect.core.designsystem.component.UthBrandMark
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
+import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
+import com.giathinh.uthconnect.core.designsystem.theme.tabular
 import com.giathinh.uthconnect.domain.model.BookDealType
 import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
@@ -182,6 +188,8 @@ fun BooksScreen(
             }
         },
     ) { innerPadding ->
+        val visibleListings = remember(uiState) { uiState.visibleListings }
+        val activeFilterCount = uiState.activeFilterCount + if (uiState.filter != BooksFilter.ALL) 1 else 0
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -189,17 +197,25 @@ fun BooksScreen(
         ) {
             BooksSearchBar(
                 query = uiState.query,
-                hasActiveFilters = uiState.activeFilterCount > 0 || uiState.filter != BooksFilter.ALL,
+                activeFilterCount = activeFilterCount,
                 onQueryChange = { onAction(BooksAction.Search(it)) },
                 onOpenFilters = { showFilterSheet = true },
             )
             BooksFeedHeader(
                 uiState = uiState,
+                resultCount = visibleListings.size,
                 onAction = onAction,
             )
+            if (uiState.saveFailure != null && !showForm) {
+                BooksSaveFailureBanner(
+                    failure = uiState.saveFailure,
+                    onDismiss = { onAction(BooksAction.DismissError) },
+                    modifier = Modifier.padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Xs),
+                )
+            }
             BooksFeedBody(
                 uiState = uiState,
-                showForm = showForm,
+                visibleListings = visibleListings,
                 navBarBottom = navBarBottom,
                 onAction = onAction,
                 onOpenDetail = { details = it },
@@ -315,7 +331,7 @@ fun BooksScreen(
 @Composable
 private fun BooksFeedBody(
     uiState: BooksUiState,
-    showForm: Boolean,
+    visibleListings: List<BookListing>,
     navBarBottom: androidx.compose.ui.unit.Dp,
     onAction: (BooksAction) -> Unit,
     onOpenDetail: (BookListing) -> Unit,
@@ -323,6 +339,11 @@ private fun BooksFeedBody(
     onDelete: (BookListing) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val columns = if (LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale) {
+        1
+    } else {
+        BOOKS_GRID_COLUMNS
+    }
     when {
         uiState.isLoading && uiState.listings.isEmpty() -> BooksSkeletonGrid(modifier = modifier)
 
@@ -338,11 +359,11 @@ private fun BooksFeedBody(
                 icon = Icons.Filled.Warning,
                 actionLabel = if (isAuthRequired) null else stringResource(R.string.common_retry),
                 onAction = if (isAuthRequired) null else ({ onAction(BooksAction.Retry) }),
-                modifier = modifier,
+                modifier = modifier.verticalScroll(rememberScrollState()),
             )
         }
 
-        uiState.visibleListings.isEmpty() -> UthEmptyState(
+        visibleListings.isEmpty() -> UthEmptyState(
             title = stringResource(
                 if (uiState.listings.isEmpty()) R.string.books_empty_title else R.string.books_no_results_title,
             ),
@@ -352,11 +373,11 @@ private fun BooksFeedBody(
             icon = Icons.Filled.Search,
             actionLabel = if (uiState.listings.isEmpty()) null else stringResource(R.string.books_clear_filters),
             onAction = if (uiState.listings.isEmpty()) null else ({ onAction(BooksAction.ResetFilters) }),
-            modifier = modifier,
+            modifier = modifier.verticalScroll(rememberScrollState()),
         )
 
         else -> LazyVerticalGrid(
-            columns = GridCells.Fixed(BOOKS_GRID_COLUMNS),
+            columns = GridCells.Fixed(columns),
             modifier = modifier,
             contentPadding = PaddingValues(
                 start = UthDimens.Spacing.Md,
@@ -367,15 +388,7 @@ private fun BooksFeedBody(
             horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
             verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
         ) {
-            if (uiState.saveFailure != null && !showForm) {
-                item(span = { GridItemSpan(BOOKS_GRID_COLUMNS) }) {
-                    BooksSaveFailureBanner(
-                        failure = uiState.saveFailure,
-                        onDismiss = { onAction(BooksAction.DismissError) },
-                    )
-                }
-            }
-            items(items = uiState.visibleListings, key = { it.id }) { listing ->
+            items(items = visibleListings, key = { it.id }) { listing ->
                 BookGridCard(
                     listing = listing,
                     canManage = listing.ownerUid == uiState.currentUserUid,
@@ -393,11 +406,12 @@ private fun BooksFeedBody(
 @Composable
 private fun BooksSearchBar(
     query: String,
-    hasActiveFilters: Boolean,
+    activeFilterCount: Int,
     onQueryChange: (String) -> Unit,
     onOpenFilters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val hasActiveFilters = activeFilterCount > 0
     val keyboardController = LocalSoftwareKeyboardController.current
     Row(
         modifier = modifier
@@ -458,14 +472,32 @@ private fun BooksSearchBar(
                     },
                     modifier = Modifier.size(UthDimens.Size.Icon),
                 )
+                if (activeFilterCount > 0) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = UthDimens.Radius.PillShape,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(UthDimens.Spacing.Xxs),
+                    ) {
+                        Text(
+                            text = activeFilterCount.toString(),
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(horizontal = UthDimens.Spacing.Xxs),
+                        )
+                    }
+                }
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BooksFeedHeader(
     uiState: BooksUiState,
+    resultCount: Int,
     onAction: (BooksAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -474,17 +506,19 @@ private fun BooksFeedHeader(
         uiState.filter != BooksFilter.ALL ||
         uiState.query.isNotBlank()
 
-    Row(
+    FlowRow(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = UthDimens.Spacing.Lg),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Xxs),
+        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.books_result_count, uiState.visibleListings.size),
-            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            text = stringResource(R.string.books_result_count, resultCount),
+            style = MaterialTheme.typography.labelMedium.tabular(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f, fill = true),
         )
         if (hasAnyFilter) {
             TextButton(onClick = { onAction(BooksAction.ResetFilters) }) {
@@ -492,12 +526,11 @@ private fun BooksFeedHeader(
             }
         }
         if (uiState.currentUserUid != null) {
-            TextButton(onClick = { onAction(BooksAction.SetOnlyMine(!uiState.onlyMine)) }) {
-                Text(
-                    text = stringResource(R.string.books_filter_only_mine),
-                    fontWeight = if (uiState.onlyMine) FontWeight.Bold else FontWeight.Medium,
-                )
-            }
+            UthPillTab(
+                label = stringResource(R.string.books_filter_only_mine),
+                selected = uiState.onlyMine,
+                onClick = { onAction(BooksAction.SetOnlyMine(!uiState.onlyMine)) },
+            )
         }
     }
 }
@@ -568,7 +601,7 @@ private fun BookGridCard(
                 } else {
                     stringResource(R.string.books_exchange)
                 },
-                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.titleSmall.tabular(),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
@@ -611,21 +644,12 @@ private fun BookGridCard(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.End,
                 ) {
                     if (isMutating) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(UthDimens.Size.IconCompact),
                             strokeWidth = UthDimens.Size.ProgressInlineStroke,
-                        )
-                    } else {
-                        Text(
-                            text = stringResource(R.string.books_filter_only_mine),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
                         )
                     }
                     Box {
@@ -712,9 +736,10 @@ private fun BookCoverMedia(
                 ),
             ),
     ) {
-        if (listing.photoUrl != null) {
+        val coverUrl = listing.photoUrl?.takeIf { it.isNotBlank() }
+        if (coverUrl != null) {
             AsyncImage(
-                model = listing.photoUrl,
+                model = coverUrl,
                 contentDescription = listing.title,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
