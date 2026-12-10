@@ -7,6 +7,8 @@ export interface HomeNotification {
   category: string | null;
   published_at: string;
   is_pinned: boolean;
+  summary: string;
+  image_url: string | null;
 }
 
 export interface HomeData {
