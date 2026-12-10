@@ -27,16 +27,22 @@ fun IncidentsRoute(
         contract = ActivityResultContracts.PickMultipleVisualMedia(MAX_INCIDENT_IMAGES),
     ) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        val remaining = (MAX_INCIDENT_IMAGES - uiState.form.imagePaths.size).coerceAtLeast(0)
-        uris.take(remaining).forEach { uri ->
-            scope.launch {
-                when (val compressed = ImageCompressor.compress(context.contentResolver, uri)) {
-                    is ImageCompressor.Result.Success ->
-                        viewModel.onAction(IncidentsAction.UploadCompressedImage(compressed.bytes))
+        val remaining = (MAX_INCIDENT_IMAGES - uiState.form.activeImageSlots).coerceAtLeast(0)
+        if (remaining == 0) return@rememberLauncherForActivityResult
+        viewModel.onAction(IncidentsAction.ImagePreparationChanged(true))
+        scope.launch {
+            try {
+                uris.take(remaining).forEach { uri ->
+                    when (val compressed = ImageCompressor.compress(context.contentResolver, uri)) {
+                        is ImageCompressor.Result.Success ->
+                            viewModel.onAction(IncidentsAction.UploadCompressedImage(compressed.bytes))
 
-                    is ImageCompressor.Result.Failure ->
-                        viewModel.onAction(IncidentsAction.ImageCompressionFailed())
+                        is ImageCompressor.Result.Failure ->
+                            viewModel.onAction(IncidentsAction.ImageCompressionFailed())
+                    }
                 }
+            } finally {
+                viewModel.onAction(IncidentsAction.ImagePreparationChanged(false))
             }
         }
     }
