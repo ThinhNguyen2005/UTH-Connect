@@ -96,6 +96,7 @@ data class IncidentsUiState(
     val selectedReport: IncidentReport? = null,
     val statusHistory: ImmutableList<IncidentStatusLog> = persistentListOf(),
     val isLoadingDetail: Boolean = false,
+    val detailError: IncidentErrorCode? = null,
     val isTransitioning: Boolean = false,
     val confirmingIds: ImmutableSet<String> = persistentSetOf(),
     val confirmedIds: ImmutableSet<String> = persistentSetOf(),
@@ -175,12 +176,10 @@ internal fun IncidentsUiState.nextStateFor(action: IncidentsAction): IncidentsUi
             IncidentsAction.OpenCreateSheet -> copy(showCreateSheet = true, error = null)
 
             IncidentsAction.DismissCreateSheet ->
-                if (!form.isSubmitting && !form.isUploadingImage) copy(showCreateSheet = false) else this
-
-            is IncidentsAction.ImageCompressionFailed -> copy(error = action.error)
+                if (!form.isSubmitting && !form.isUploadingImage) copy(showCreateSheet = false, error = null) else this
 
             IncidentsAction.DismissDetail ->
-                copy(selectedReport = null, statusHistory = persistentListOf(), reopenNote = "")
+                copy(selectedReport = null, statusHistory = persistentListOf(), detailError = null, reopenNote = "")
 
             is IncidentsAction.ReopenNoteChanged -> copy(reopenNote = action.note)
 

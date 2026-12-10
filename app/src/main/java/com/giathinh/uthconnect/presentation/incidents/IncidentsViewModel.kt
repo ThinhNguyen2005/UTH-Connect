@@ -63,6 +63,18 @@ class IncidentsViewModel @Inject constructor(
 
             is IncidentsAction.UploadCompressedImage -> uploadImage(action.bytes)
 
+            is IncidentsAction.ImageCompressionFailed -> {
+                mutableState.update {
+                    it.copy(
+                        error = action.error,
+                        feedbackEvent = IncidentFeedbackEvent(
+                            id = feedbackIdGenerator.incrementAndGet(),
+                            errorCode = action.error,
+                        ),
+                    )
+                }
+            }
+
             IncidentsAction.SubmitReport -> submitReport()
 
             is IncidentsAction.OpenDetail -> openDetail(action.reportId)
@@ -159,10 +171,15 @@ class IncidentsViewModel @Inject constructor(
                     }
                 }
                 .onFailure { error ->
+                    val code = mapIncidentError(error, IncidentErrorCode.UPLOAD_FAILED)
                     mutableState.update { state ->
                         state.copy(
                             form = state.form.copy(isUploadingImage = false),
-                            error = mapIncidentError(error, IncidentErrorCode.UPLOAD_FAILED),
+                            error = code,
+                            feedbackEvent = IncidentFeedbackEvent(
+                                id = feedbackIdGenerator.incrementAndGet(),
+                                errorCode = code,
+                            ),
                         )
                     }
                 }
@@ -228,6 +245,7 @@ class IncidentsViewModel @Inject constructor(
                 selectedReport = cached,
                 statusHistory = persistentListOf(),
                 isLoadingDetail = true,
+                detailError = null,
                 reopenNote = "",
                 error = null,
             )
@@ -239,13 +257,21 @@ class IncidentsViewModel @Inject constructor(
             val reportResult = reportDeferred.await()
             val historyResult = historyDeferred.await()
             val failure = reportResult.exceptionOrNull() ?: historyResult.exceptionOrNull()
+            val errorCode = failure?.let { mapIncidentError(it, IncidentErrorCode.DETAIL_LOAD_FAILED) }
             mutableState.update { state ->
                 val loaded = reportResult.getOrNull() ?: state.selectedReport
                 state.copy(
                     selectedReport = loaded,
                     statusHistory = historyResult.getOrDefault(emptyList()).toImmutableList(),
                     isLoadingDetail = false,
-                    error = failure?.let { mapIncidentError(it, IncidentErrorCode.DETAIL_LOAD_FAILED) },
+                    detailError = errorCode,
+                    error = errorCode,
+                    feedbackEvent = errorCode?.let {
+                        IncidentFeedbackEvent(
+                            id = feedbackIdGenerator.incrementAndGet(),
+                            errorCode = it,
+                        )
+                    } ?: state.feedbackEvent,
                 )
             }
         }

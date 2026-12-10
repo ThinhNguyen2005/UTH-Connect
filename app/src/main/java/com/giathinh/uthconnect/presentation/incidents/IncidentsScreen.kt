@@ -118,6 +118,7 @@ fun IncidentsScreen(
     if (uiState.showCreateSheet) {
         IncidentCreateBottomSheet(
             form = uiState.form,
+            error = uiState.error,
             onAction = onAction,
             onPickPhotos = onPickPhotos,
             snackbarHostState = snackbarHostState,
@@ -129,6 +130,7 @@ fun IncidentsScreen(
             report = report,
             history = uiState.statusHistory,
             isLoadingHistory = uiState.isLoadingDetail,
+            detailError = uiState.detailError,
             isTransitioning = uiState.isTransitioning,
             reopenNote = uiState.reopenNote,
             onAction = onAction,
