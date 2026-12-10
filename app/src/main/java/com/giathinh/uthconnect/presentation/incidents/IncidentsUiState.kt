@@ -126,15 +126,10 @@ internal fun IncidentsUiState.nextStateFor(action: IncidentsAction): IncidentsUi
     } else {
         when (action) {
             is IncidentsAction.SelectTab -> copy(selectedTab = action.tab)
-
             IncidentsAction.OpenCreateSheet -> copy(showCreateSheet = true, error = null)
-
             is IncidentsAction.ImageCompressionFailed -> copy(error = action.error)
-
             is IncidentsAction.ReopenNoteChanged -> copy(reopenNote = action.note)
-
             IncidentsAction.DismissError -> copy(error = null)
-
             else -> null
         }
     }
@@ -142,18 +137,28 @@ internal fun IncidentsUiState.nextStateFor(action: IncidentsAction): IncidentsUi
 
 private fun IncidentFormState.nextFormFor(action: IncidentsAction): IncidentFormState? = when (action) {
     is IncidentsAction.CampusChanged -> copy(campus = action.campus, campusError = null)
+
     is IncidentsAction.RoomCodeChanged -> copy(roomCode = action.roomCode, roomError = null)
+
     is IncidentsAction.LocationDetailChanged -> copy(locationDetail = action.detail)
+
     is IncidentsAction.CategoryChanged -> copy(category = action.category)
+
     is IncidentsAction.SeverityChanged -> copy(severity = action.severity)
+
     is IncidentsAction.TitleChanged -> copy(title = action.title, titleError = null)
+
     is IncidentsAction.DescriptionChanged -> copy(description = action.description, descriptionError = null)
+
     is IncidentsAction.AnonymousChanged -> copy(isAnonymousPublic = action.anonymous)
+
     is IncidentsAction.ImagePreparationChanged -> copy(isPreparingImage = action.isPreparing)
+
     is IncidentsAction.RemoveImage -> copy(
         imagePaths = imagePaths.filterNot { it == action.path }.toImmutableList(),
         imageError = null,
     )
+
     else -> null
 }
 
@@ -161,33 +166,39 @@ internal fun mapIncidentError(error: Throwable, fallback: IncidentErrorCode): In
     val message = error.message.orEmpty()
     return when {
         "INCIDENT_RATE_LIMIT" in message -> IncidentErrorCode.RATE_LIMIT
+
         "INCIDENT_INVALID_IMAGE" in message -> IncidentErrorCode.INVALID_IMAGE
+
         "INCIDENT_CONFLICT" in message -> IncidentErrorCode.CONFLICT
+
         "INCIDENT_SELF_CONFIRM" in message -> IncidentErrorCode.SELF_CONFIRM
+
         "INCIDENT_NOTE_REQUIRED" in message -> IncidentErrorCode.NOTE_REQUIRED
+
         "INCIDENT_INVALID_TRANSITION" in message -> IncidentErrorCode.INVALID_TRANSITION
+
         "INCIDENT_UNAUTHENTICATED" in message || "sign-in required" in message ->
             IncidentErrorCode.AUTH_REQUIRED
+
         else -> fallback
     }
 }
 
-internal fun IncidentsUiState.withCreateFailure(error: Throwable): IncidentsUiState =
-    if (error is InvalidIncidentReportException) {
-        val v = error.validation
-        copy(
-            form = form.copy(
-                isSubmitting = false,
-                campusError = v.campusError,
-                roomError = v.roomError,
-                titleError = v.titleError,
-                descriptionError = v.descriptionError,
-                imageError = v.imageError,
-            ),
-        )
-    } else {
-        copy(
-            form = form.copy(isSubmitting = false),
-            error = mapIncidentError(error, IncidentErrorCode.CREATE_FAILED),
-        )
-    }
+internal fun IncidentsUiState.withCreateFailure(error: Throwable): IncidentsUiState = if (error is InvalidIncidentReportException) {
+    val v = error.validation
+    copy(
+        form = form.copy(
+            isSubmitting = false,
+            campusError = v.campusError,
+            roomError = v.roomError,
+            titleError = v.titleError,
+            descriptionError = v.descriptionError,
+            imageError = v.imageError,
+        ),
+    )
+} else {
+    copy(
+        form = form.copy(isSubmitting = false),
+        error = mapIncidentError(error, IncidentErrorCode.CREATE_FAILED),
+    )
+}

@@ -195,6 +195,7 @@ class IncidentsViewModel @Inject constructor(
         if (form.isBusy || pendingImageUploads.isNotEmpty()) return
         mutableState.update {
             it.copy(
+                error = null,
                 form = form.copy(
                     isSubmitting = true,
                     campusError = null,

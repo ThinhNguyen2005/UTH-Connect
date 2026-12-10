@@ -226,10 +226,9 @@ internal fun JsonObject.toIncidentSummary(): IncidentSummary = IncidentSummary(
     imagePaths = (get("image_paths") as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty(),
 )
 
-internal fun isMissingIncidentImagesRpc(error: SupabaseHttpException): Boolean =
-    error.status == HTTP_NOT_FOUND ||
-        error.errorCode.equals("PGRST202", ignoreCase = true) ||
-        error.message.orEmpty().contains("PGRST202", ignoreCase = true)
+internal fun isMissingIncidentImagesRpc(error: SupabaseHttpException): Boolean = error.status == HTTP_NOT_FOUND ||
+    error.errorCode.equals("PGRST202", ignoreCase = true) ||
+    error.message.orEmpty().contains("PGRST202", ignoreCase = true)
 
 internal fun isValidWebpImage(bytes: ByteArray): Boolean {
     if (bytes.size !in WEBP_HEADER_MIN_BYTES..ImageCompressor.MAX_BYTES) return false

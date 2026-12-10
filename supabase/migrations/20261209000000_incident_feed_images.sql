@@ -17,7 +17,7 @@ begin
       select r.id, r.code, r.campus, r.room_code, r.category, r.severity,
              r.title, r.status, r.created_at,
              1 + (select count(*) from public.incident_confirmations c where c.incident_id = r.id),
-             r.image_paths
+             case when r.is_anonymous_public then '{}'::text[] else r.image_paths end as image_paths
       from public.incident_reports r
       where r.status in ('SUBMITTED', 'ACKNOWLEDGED', 'IN_PROGRESS', 'REOPENED')
         and (p_campus is null or r.campus = btrim(p_campus))

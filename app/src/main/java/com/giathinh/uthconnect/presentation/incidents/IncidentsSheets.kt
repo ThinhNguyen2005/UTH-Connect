@@ -284,7 +284,10 @@ private fun IncidentPhotosSection(
                     .weight(1f)
                     .padding(start = UthDimens.Spacing.Sm),
             )
-            TextButton(onClick = { onAction(IncidentsAction.RemoveImage(path)) }) {
+            TextButton(
+                onClick = { onAction(IncidentsAction.RemoveImage(path)) },
+                enabled = !form.isSubmitting,
+            ) {
                 Text(stringResource(R.string.books_remove_photo))
             }
         }
