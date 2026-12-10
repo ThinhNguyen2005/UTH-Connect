@@ -1373,4 +1373,13 @@
     <string name="home_quick_lost_found">Đồ thất lạc</string>
     <string name="utilities_grid_tickets_desc">Mã động &amp; mã dự phòng</string>
     <string name="utilities_grid_schedule_desc">Xem lịch sự kiện tuần và theo dõi mốc thời gian.</string>
+
+    <string name="incident_header_subtitle">Phản ánh và theo dõi xử lý cơ sở vật chất</string>
+    <string name="incident_load_error_title">Không thể tải danh sách báo cáo</string>
+    <string name="incident_retry_action">Thử lại</string>
+    <string name="incident_feedback_submitted">Đã gửi báo cáo sự cố thành công.</string>
+    <string name="incident_feedback_confirmed">Đã xác nhận cùng gặp sự cố này.</string>
+    <string name="incident_feedback_cancelled">Đã hủy báo cáo sự cố.</string>
+    <string name="incident_feedback_closed">Đã xác nhận đóng báo cáo sự cố.</string>
+    <string name="incident_feedback_reopened">Đã gửi yêu cầu mở lại báo cáo sự cố.</string>
 </resources>

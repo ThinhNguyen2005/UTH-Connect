@@ -8,15 +8,16 @@ import com.giathinh.uthconnect.domain.model.IncidentReport
 import com.giathinh.uthconnect.domain.model.IncidentStatus
 import com.giathinh.uthconnect.domain.repository.IncidentRepository
 import com.giathinh.uthconnect.domain.usecase.CreateIncidentReportUseCase
-import com.giathinh.uthconnect.domain.usecase.InvalidIncidentReportException
 import com.giathinh.uthconnect.domain.validation.IncidentFieldError
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 @HiltViewModel
@@ -26,6 +27,10 @@ class IncidentsViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow(IncidentsUiState())
+    private val feedbackIdGenerator = AtomicLong(0L)
+    private var refreshJob: Job? = null
+    private var detailJob: Job? = null
+
     val uiState: StateFlow<IncidentsUiState> = mutableState.asStateFlow()
 
     init {
@@ -72,10 +77,10 @@ class IncidentsViewModel @Inject constructor(
             it.copy(
                 isLoading = initial && !hasExisting,
                 isRefreshing = !initial || hasExisting,
-                error = null,
             )
         }
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             val myDeferred = async { repository.getMyReports() }
             val openDeferred = async { repository.getOpenReports(currentCampus) }
             val myResult = myDeferred.await()
@@ -85,12 +90,14 @@ class IncidentsViewModel @Inject constructor(
                 AppErrorReporter.warn("IncidentsViewModel", "Failed to load incidents", failure)
             }
             mutableState.update { state ->
+                val loadError = failure?.let { mapIncidentError(it, IncidentErrorCode.LOAD_FAILED) }
                 state.copy(
                     isLoading = false,
                     isRefreshing = false,
+                    hasLoadedOnce = state.hasLoadedOnce || failure == null,
+                    loadError = loadError,
                     myReports = myResult.getOrElse { state.myReports },
                     openFeed = openResult.getOrElse { state.openFeed },
-                    error = failure?.let { mapIncidentError(it, IncidentErrorCode.LOAD_FAILED) },
                 )
             }
         }
@@ -132,6 +139,7 @@ class IncidentsViewModel @Inject constructor(
         if (form.isSubmitting || form.isUploadingImage) return
         mutableState.update {
             it.copy(
+                error = null,
                 form = form.copy(
                     isSubmitting = true,
                     campusError = null,
@@ -163,36 +171,17 @@ class IncidentsViewModel @Inject constructor(
                             form = IncidentFormState(),
                             myReports = listOf(created) + state.myReports.filterNot { it.id == created.id },
                             error = null,
+                            feedbackEvent = IncidentFeedbackEvent(
+                                id = feedbackIdGenerator.incrementAndGet(),
+                                kind = IncidentFeedbackKind.REPORT_SUBMITTED,
+                            ),
                         )
                     }
                     refresh(initial = false)
                 }
-                .onFailure { error -> handleCreateFailure(error) }
-        }
-    }
-
-    private fun handleCreateFailure(error: Throwable) {
-        if (error is InvalidIncidentReportException) {
-            val v = error.validation
-            mutableState.update { state ->
-                state.copy(
-                    form = state.form.copy(
-                        isSubmitting = false,
-                        campusError = v.campusError,
-                        roomError = v.roomError,
-                        titleError = v.titleError,
-                        descriptionError = v.descriptionError,
-                        imageError = v.imageError,
-                    ),
-                )
-            }
-            return
-        }
-        mutableState.update { state ->
-            state.copy(
-                form = state.form.copy(isSubmitting = false),
-                error = mapIncidentError(error, IncidentErrorCode.CREATE_FAILED),
-            )
+                .onFailure { error ->
+                    mutableState.update { it.withCreateFailure(error, feedbackIdGenerator.incrementAndGet()) }
+                }
         }
     }
 
@@ -207,7 +196,8 @@ class IncidentsViewModel @Inject constructor(
                 error = null,
             )
         }
-        viewModelScope.launch {
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch {
             val reportDeferred = async { repository.getReport(reportId) }
             val historyDeferred = async { repository.getStatusHistory(reportId) }
             val reportResult = reportDeferred.await()
@@ -228,7 +218,15 @@ class IncidentsViewModel @Inject constructor(
     private fun reopenReport(report: IncidentReport) {
         val note = mutableState.value.reopenNote.trim()
         if (note.isEmpty()) {
-            mutableState.update { it.copy(error = IncidentErrorCode.NOTE_REQUIRED) }
+            mutableState.update {
+                it.copy(
+                    error = IncidentErrorCode.NOTE_REQUIRED,
+                    feedbackEvent = IncidentFeedbackEvent(
+                        id = feedbackIdGenerator.incrementAndGet(),
+                        errorCode = IncidentErrorCode.NOTE_REQUIRED,
+                    ),
+                )
+            }
             return
         }
         transitionSelected(report = report, target = IncidentStatus.REOPENED, note = note)
@@ -249,21 +247,35 @@ class IncidentsViewModel @Inject constructor(
                 note = note,
             ).onSuccess { newVersion ->
                 val updated = report.copy(status = target, rowVersion = newVersion.toLong())
+                val feedbackKind = when (target) {
+                    IncidentStatus.CANCELLED -> IncidentFeedbackKind.REPORT_CANCELLED
+                    IncidentStatus.CLOSED -> IncidentFeedbackKind.REPORT_CLOSED
+                    IncidentStatus.REOPENED -> IncidentFeedbackKind.REPORT_REOPENED
+                    else -> null
+                }
                 mutableState.update { state ->
                     state.copy(
                         isTransitioning = false,
                         selectedReport = updated,
                         reopenNote = "",
                         myReports = state.myReports.map { if (it.id == updated.id) updated else it },
+                        feedbackEvent = feedbackKind?.let {
+                            IncidentFeedbackEvent(id = feedbackIdGenerator.incrementAndGet(), kind = it)
+                        },
                     )
                 }
                 openDetail(report.id)
                 refresh(initial = false)
             }.onFailure { error ->
+                val code = mapIncidentError(error, IncidentErrorCode.INVALID_TRANSITION)
                 mutableState.update { state ->
                     state.copy(
                         isTransitioning = false,
-                        error = mapIncidentError(error, IncidentErrorCode.INVALID_TRANSITION),
+                        error = code,
+                        feedbackEvent = IncidentFeedbackEvent(
+                            id = feedbackIdGenerator.incrementAndGet(),
+                            errorCode = code,
+                        ),
                     )
                 }
             }
@@ -288,79 +300,26 @@ class IncidentsViewModel @Inject constructor(
                                     item
                                 }
                             },
+                            feedbackEvent = IncidentFeedbackEvent(
+                                id = feedbackIdGenerator.incrementAndGet(),
+                                kind = IncidentFeedbackKind.REPORT_CONFIRMED,
+                            ),
                         )
                     }
                 }
                 .onFailure { error ->
+                    val code = mapIncidentError(error, IncidentErrorCode.LOAD_FAILED)
                     mutableState.update { current ->
                         current.copy(
                             confirmingIds = current.confirmingIds - incidentId,
-                            error = mapIncidentError(error, IncidentErrorCode.LOAD_FAILED),
+                            error = code,
+                            feedbackEvent = IncidentFeedbackEvent(
+                                id = feedbackIdGenerator.incrementAndGet(),
+                                errorCode = code,
+                            ),
                         )
                     }
                 }
         }
-    }
-}
-
-private fun IncidentsUiState.nextStateFor(action: IncidentsAction): IncidentsUiState? {
-    val updatedForm = form.nextFormFor(action)
-    return if (updatedForm != null) {
-        copy(form = updatedForm)
-    } else {
-        when (action) {
-            is IncidentsAction.SelectTab -> copy(selectedTab = action.tab)
-
-            IncidentsAction.OpenCreateSheet -> copy(showCreateSheet = true, error = null)
-
-            IncidentsAction.DismissCreateSheet ->
-                if (!form.isSubmitting && !form.isUploadingImage) copy(showCreateSheet = false) else this
-
-            is IncidentsAction.ImageCompressionFailed -> copy(error = action.error)
-
-            IncidentsAction.DismissDetail ->
-                copy(selectedReport = null, statusHistory = emptyList(), reopenNote = "")
-
-            is IncidentsAction.ReopenNoteChanged -> copy(reopenNote = action.note)
-
-            IncidentsAction.DismissError -> copy(error = null)
-
-            else -> null
-        }
-    }
-}
-
-private fun IncidentFormState.nextFormFor(action: IncidentsAction): IncidentFormState? = when (action) {
-    is IncidentsAction.CampusChanged -> copy(campus = action.campus, campusError = null)
-    is IncidentsAction.RoomCodeChanged -> copy(roomCode = action.roomCode, roomError = null)
-    is IncidentsAction.LocationDetailChanged -> copy(locationDetail = action.detail)
-    is IncidentsAction.CategoryChanged -> copy(category = action.category)
-    is IncidentsAction.SeverityChanged -> copy(severity = action.severity)
-    is IncidentsAction.TitleChanged -> copy(title = action.title, titleError = null)
-    is IncidentsAction.DescriptionChanged -> copy(description = action.description, descriptionError = null)
-    is IncidentsAction.AnonymousChanged -> copy(isAnonymousPublic = action.anonymous)
-    is IncidentsAction.RemoveImage -> copy(imagePaths = imagePaths - action.path, imageError = null)
-    else -> null
-}
-
-internal fun mapIncidentError(error: Throwable, fallback: IncidentErrorCode): IncidentErrorCode {
-    val message = error.message.orEmpty()
-    return when {
-        "INCIDENT_RATE_LIMIT" in message -> IncidentErrorCode.RATE_LIMIT
-
-        "INCIDENT_INVALID_IMAGE" in message -> IncidentErrorCode.INVALID_IMAGE
-
-        "INCIDENT_CONFLICT" in message -> IncidentErrorCode.CONFLICT
-
-        "INCIDENT_SELF_CONFIRM" in message -> IncidentErrorCode.SELF_CONFIRM
-
-        "INCIDENT_NOTE_REQUIRED" in message -> IncidentErrorCode.NOTE_REQUIRED
-
-        "INCIDENT_INVALID_TRANSITION" in message -> IncidentErrorCode.INVALID_TRANSITION
-
-        "INCIDENT_UNAUTHENTICATED" in message || "sign-in required" in message ->
-            IncidentErrorCode.AUTH_REQUIRED
-
-        else -> fallback
     }
 }

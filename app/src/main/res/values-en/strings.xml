@@ -1375,4 +1375,13 @@
     <string name="home_quick_lost_found">Lost &amp; Found</string>
     <string name="utilities_grid_tickets_desc">Dynamic QR &amp; backup code</string>
     <string name="utilities_grid_schedule_desc">Browse weekly campus events and schedules.</string>
+
+    <string name="incident_header_subtitle">Report and track campus facility issues</string>
+    <string name="incident_load_error_title">Unable to load incident reports</string>
+    <string name="incident_retry_action">Retry</string>
+    <string name="incident_feedback_submitted">Incident report submitted successfully.</string>
+    <string name="incident_feedback_confirmed">Confirmed that you also experienced this issue.</string>
+    <string name="incident_feedback_cancelled">Incident report cancelled.</string>
+    <string name="incident_feedback_closed">Incident report marked as closed.</string>
+    <string name="incident_feedback_reopened">Reopen request submitted for this report.</string>
 </resources>
