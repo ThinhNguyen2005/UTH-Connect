@@ -18,7 +18,7 @@ const success = { error: null, status: 201 };
 const rejected = { error: { code: "42501" }, status: 403 };
 const timeout = { error: { code: "57014" }, status: 504 };
 
-function setup(outcomes, cleanupErrors = [], lookupErrors = []) {
+function setup(outcomes, cleanupErrors = [], lookupErrors = [], hidePersonal = false) {
   const rows = new Map();
   const objects = new Set();
   const uploads = [];
@@ -68,7 +68,8 @@ function setup(outcomes, cleanupErrors = [], lookupErrors = []) {
             setHeader(name, value) { assertAuth(name, value); return query; },
             async maybeSingle() {
               const error = lookupErrors.shift() ?? null;
-              return { data: error ? null : rows.get(selectedId) ?? null, error };
+              const row = rows.get(selectedId);
+              return { data: error || (hidePersonal && row?.recipient_id) ? null : row ?? null, error };
             },
           };
           return query;
@@ -206,3 +207,32 @@ test("a rejected retry after reload allows an edited draft with the same ID and 
   assert.equal(uploads.length, 1);
   assert.equal(restored.readAnnouncementReceipt(userId, "general"), null);
 });
+
+
+for (const constraint of ["notifications_pkey", "unrelated_constraint"]) {
+  test("retries an invisible personal notice and only confirms a conflict on the primary key: " + constraint, async () => {
+    const duplicate = {
+      error: { code: "23505", message: 'duplicate key value violates unique constraint "' + constraint + '"' },
+      status: 409,
+    };
+    const personal = { ...draft, recipient_id: "student" };
+    const { publishAnnouncement, reload, requests, uploads, deletions, rows } =
+      setup([{ ...timeout, committed: true }, duplicate], [], [], true);
+
+    assert.equal((await publishAnnouncement(personal, { name: "A" }, userId)).status, "unknown");
+
+    const restored = reload();
+    const receipt = restored.readAnnouncementReceipt(userId, "personal");
+    assert.equal(await restored.checkAnnouncementReceipt(userId, "personal", receipt), "not-found");
+    const result = await restored.publishAnnouncement(personal, null, userId, undefined, receipt);
+
+    const confirmed = constraint === "notifications_pkey";
+    assert.equal(result.status, confirmed ? "already-published" : "editable");
+    assert.deepEqual(restored.readAnnouncementReceipt(userId, "personal"), confirmed ? null : receipt);
+    assert.deepEqual(requests.map(({ id }) => id), [receipt.id, receipt.id]);
+    assert.equal(Object.hasOwn(requests[0], "published_at"), false);
+    assert.equal(rows.size, 1);
+    assert.equal(uploads.length, 1);
+    assert.deepEqual(deletions, []);
+  });
+}

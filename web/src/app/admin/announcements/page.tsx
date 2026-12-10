@@ -580,7 +580,7 @@ function AnnouncementHistory({ audience, historyVersion }: { audience: Audience;
                     {categoryLabel ?? item.category}
                   </span>
                   <time className="tabular-nums" dateTime={item.published_at}>
-                    {new Date(item.published_at).toLocaleString("vi-VN")}
+                    {new Date(item.published_at).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
                   </time>
                 </div>
                 <h3 className="mt-1 break-words text-sm font-semibold text-slate-900">{item.title}</h3>

@@ -39,9 +39,7 @@ const CONTENT_COLUMNS = "id,title,summary,content,category,author,published_at";
 const SOURCE_COLUMNS = CONTENT_COLUMNS + ",user_id,recipient_id,is_read,is_pinned,image_url,attachment_url";
 const INBOX_COLUMNS = CONTENT_COLUMNS + ",source_table,source_id,read_at";
 export const latestAnnouncementsKey = ["latest-campus-announcements"] as const;
-const PAGE_SIZE = 500;
 const MAX_PAGES = 100;
-const SOURCE_ID_BATCH_SIZE = 100;
 export const notificationBadgeKey = (userId: string | null) => ["portal-notification-badge", userId] as const;
 export const notificationInboxKey = (userId: string | null) => ["portal-notification-inbox", userId] as const;
 export const notificationKey = (table: SourceTable, id: string) => `${table}:${id}`;
@@ -70,70 +68,11 @@ async function accountAuthorization(userId: string) {
 
 export async function loadUnreadNotificationCount(userId: string, signal?: AbortSignal) {
   const authorization = await accountAuthorization(userId);
-  const query = supabaseBrowserClient.rpc("count_unread_user_notifications")
+  const query = supabaseBrowserClient.rpc("count_unread_portal_notifications")
     .setHeader("Authorization", authorization);
   const { data, error } = await (signal ? query.abortSignal(signal) : query);
   if (error) throw error;
-  const unread = Number(data) || 0;
-  if (unread === 0) return 0;
-  // Staff RLS can expose scheduled notices to the shared badge RPC.
-  const scheduled = await countUnreadScheduledNotices(userId, authorization, signal);
-  return Math.max(0, unread - scheduled);
-}
-
-async function countUnreadScheduledNotices(userId: string, authorization: string, signal?: AbortSignal) {
-  const scheduled = await readPages<Pick<SourceNotice, "id" | "user_id" | "recipient_id">>((from, to) => {
-    const query = supabaseBrowserClient.from("notifications").select("id,user_id,recipient_id")
-      .gt("published_at", "now")
-      .or(`and(user_id.is.null,recipient_id.is.null),and(is_read.is.false,or(user_id.eq.${userId},recipient_id.eq.${userId}))`)
-      .order("id").range(from, to).setHeader("Authorization", authorization);
-    return signal ? query.abortSignal(signal) : query;
-  });
-
-  let count = 0;
-  for (let from = 0; from < scheduled.length; from += SOURCE_ID_BATCH_SIZE) {
-    const batch = scheduled.slice(from, from + SOURCE_ID_BATCH_SIZE);
-    const ids = batch.map(({ id }) => id);
-    const campusIds = new Set(batch.filter(({ user_id, recipient_id }) => user_id === null && recipient_id === null)
-      .map(({ id }) => id));
-    const copiesQuery = supabaseBrowserClient.from("notification_inbox").select("source_id")
-      .eq("recipient_id", userId).eq("source_table", "notifications").in("source_id", ids)
-      .setHeader("Authorization", authorization);
-    const dismissalsQuery = supabaseBrowserClient.from("notification_dismissals").select("source_id")
-      .eq("user_id", userId).eq("source_table", "notifications").in("source_id", ids)
-      .setHeader("Authorization", authorization);
-    const readsQuery = supabaseBrowserClient.from("notification_read_states").select("notification_id")
-      .eq("user_id", userId).in("notification_id", ids).setHeader("Authorization", authorization);
-    const [copies, dismissals, reads] = await Promise.all([
-      signal ? copiesQuery.abortSignal(signal) : copiesQuery,
-      signal ? dismissalsQuery.abortSignal(signal) : dismissalsQuery,
-      signal ? readsQuery.abortSignal(signal) : readsQuery,
-    ]);
-    const error = copies.error ?? dismissals.error ?? reads.error;
-    if (error) throw error;
-    const excluded = new Set([
-      ...(copies.data ?? []).map(({ source_id }) => source_id),
-      ...(dismissals.data ?? []).map(({ source_id }) => source_id),
-      ...(reads.data ?? []).map(({ notification_id }) => notification_id).filter((id) => campusIds.has(id)),
-    ]);
-    count += ids.filter((id) => !excluded.has(id)).length;
-  }
-  return count;
-}
-
-async function readPages<T>(read: (from: number, to: number) => PromiseLike<{
-  data: T[] | null;
-  error: unknown;
-}>): Promise<T[]> {
-  const items: T[] = [];
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const from = items.length;
-    const { data, error } = await read(from, from + PAGE_SIZE - 1);
-    if (error) throw error;
-    if (!data?.length) return items;
-    items.push(...data);
-  }
-  throw new Error("Danh sách thông báo vượt quá giới hạn tải.");
+  return Number(data) || 0;
 }
 
 function toPortalNotifications(
@@ -211,7 +150,7 @@ async function collectStream<T>(
 ) {
   const rows: StreamRow[] = [];
   let position = initial;
-  while (position !== "end" && rows.length <= VISIBLE_PAGE_SIZE) {
+  for (let batch = 0; batch < MAX_PAGES && position !== "end" && rows.length <= VISIBLE_PAGE_SIZE; batch++) {
     const { entries, visible } = await read(position);
     const bySource = new Map(visible.map((item) => [item.sourceId ?? item.id, item]));
     for (const entry of entries) {
@@ -220,6 +159,9 @@ async function collectStream<T>(
       if (item) rows.push({ item, cursor });
     }
     position = entries.length < VISIBLE_PAGE_SIZE ? "end" : cursorFor(entries[entries.length - 1]);
+  }
+  if (position !== "end" && rows.length <= VISIBLE_PAGE_SIZE) {
+    throw new Error("Danh sách thông báo vượt quá giới hạn tải.");
   }
   return { rows, position };
 }
@@ -292,29 +234,16 @@ async function readDeliveryBatch(
     .order("published_at", { ascending: false }).order("id", { ascending: false }).limit(VISIBLE_PAGE_SIZE);
   query = filters.audience === "general"
     ? query.in("source_table", ["events", "housing_posts"])
-    : query.not("source_table", "in", "(events,housing_posts)");
+    // Source notices are loaded through readSourceBatch and joined with their own inbox copy.
+    : query.not("source_table", "in", "(events,housing_posts,notifications)");
   if (filters.category !== "ALL") query = query.eq("category", filters.category);
   if (filters.search) query = query.or(searchCondition(filters.search));
   if (cursor) query = query.or(cursorCondition(cursor));
   const { data, error } = await (signal ? query.abortSignal(signal) : query).returns<InboxRow[]>();
   if (error) throw error;
   const entries = data ?? [];
-  const sourceIds = [...new Set(entries.filter((row) => row.source_table === "notifications").map((row) => row.source_id))];
-  let deliveryOnly = entries;
-  if (sourceIds.length > 0) {
-    const sourceQuery = supabaseBrowserClient.from("notifications").select("id").in("id", sourceIds)
-      .lte("published_at", "now")
-      .or("and(user_id.is.null,recipient_id.is.null),user_id.eq." + userId + ",recipient_id.eq." + userId)
-      .setHeader("Authorization", authorization);
-    const sources = await (signal ? sourceQuery.abortSignal(signal) : sourceQuery);
-    if (sources.error) throw sources.error;
-    const known = new Set((sources.data ?? []).map(({ id }) => id));
-    deliveryOnly = entries.filter((row) => row.source_table !== "notifications" || !known.has(row.source_id));
-  }
-  const dismissed = await loadPageDismissals(userId, authorization, [
-    ...deliveryOnly.map(({ id }) => id), ...sourceIds,
-  ], signal);
-  return { entries, visible: toPortalNotifications([], deliveryOnly, dismissed, new Set()) };
+  const dismissed = await loadPageDismissals(userId, authorization, entries.map(({ id }) => id), signal);
+  return { entries, visible: toPortalNotifications([], entries, dismissed, new Set()) };
 }
 
 export async function loadPortalNotificationPage(

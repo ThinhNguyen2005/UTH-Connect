@@ -51,35 +51,41 @@ function loadWithSupabase(respond) {
   return exports;
 }
 
-test("personal inbox includes recipient deliveries and hides dismissed entries", async () => {
+test("personal inbox excludes campus copies before paging and hides dismissed personal deliveries", async () => {
+  const sourceCopies = [
+    { ...content, id: "orphan", source_table: "notifications", source_id: "deleted-source", read_at: null },
+    { ...content, id: "scheduled", source_table: "notifications", source_id: "scheduled-source", read_at: null },
+  ];
   const { loadPortalNotificationPage, markPortalNotificationRead } = loadWithSupabase((table, filters) => {
     assert.deepEqual(filters.setHeader, [["Authorization", "Bearer fake-jwt"]]);
     if (filters.update) {
       assert.equal(table, "notification_inbox");
-      assert.deepEqual(filters.eq, [["recipient_id", userId], ["id", "orphan"]]);
+      assert.deepEqual(filters.eq, [["recipient_id", userId], ["id", "incident"]]);
       return null;
     }
     if (table === "notifications") {
       assert.deepEqual(filters.lte, [["published_at", "now"]]);
+      assert.deepEqual(filters.or, [["user_id.eq.self,recipient_id.eq.self"]]);
       return [];
     }
     if (table === "notification_inbox") {
       assert.deepEqual(filters.eq, [["recipient_id", userId]]);
+      assert.deepEqual(filters.not, [["source_table", "in", "(events,housing_posts,notifications)"]]);
+      const excluded = filters.not[0][2].slice(1, -1).split(",");
       return [
+        ...sourceCopies,
         { ...content, id: "incident", source_table: "incident_reports", source_id: "incident", read_at: null },
-        { ...content, id: "orphan", source_table: "notifications", source_id: "deleted-source", read_at: null },
-        { ...content, id: "suppressed", source_table: "notifications", source_id: "dismissed-source", read_at: null },
-      ];
+        { ...content, id: "suppressed", source_table: "incident_reports", source_id: "closed", read_at: null },
+      ].filter((row) => !excluded.includes(row.source_table));
     }
-    if (table === "notification_dismissals") return [{ source_table: "notifications", source_id: "dismissed-source" }];
+    if (table === "notification_dismissals") return [{ source_table: "notification_inbox", source_id: "suppressed" }];
     return [];
   });
   const { items } = await loadPortalNotificationPage(userId, filtersFor("personal"));
   assert.deepEqual(items.map(({ id, audience, isRead }) => ({ id, audience, isRead })), [
     { id: "incident", audience: "personal", isRead: false },
-    { id: "orphan", audience: "personal", isRead: false },
   ]);
-  await markPortalNotificationRead(userId, items[1]);
+  await markPortalNotificationRead(userId, items[0]);
 });
 
 test("opening the campus link keeps cover, attachment and pin state when an inbox copy exists", async () => {
@@ -123,19 +129,11 @@ test("pin and unpin update only the published campus source for the authenticate
   assert.deepEqual(changes, [{ is_pinned: true }, { is_pinned: false }]);
 });
 
-test("badge excludes only scheduled source notices that the unread RPC counts", async () => {
-  const campus = (id) => ({ id, user_id: null, recipient_id: null });
+test("badge uses the portal unread count with the current account's session", async () => {
   const { loadUnreadNotificationCount } = loadWithSupabase((table, filters) => {
-    if (table === "count_unread_user_notifications") return 5;
-    if (table === "notifications") {
-      assert.deepEqual(filters.gt, [["published_at", "now"]]);
-      if (filters.range[0][0] !== 0) return [];
-      return [campus("new"), campus("already-read"), campus("dismissed"), campus("in-inbox"),
-        { id: "personal", user_id: userId, recipient_id: null }];
-    }
-    if (table === "notification_inbox") return [{ source_id: "in-inbox" }];
-    if (table === "notification_dismissals") return [{ source_id: "dismissed" }];
-    return [{ notification_id: "already-read" }, { notification_id: "personal" }];
+    assert.equal(table, "count_unread_portal_notifications");
+    assert.deepEqual(filters.setHeader, [["Authorization", "Bearer fake-jwt"]]);
+    return "3";
   });
   assert.equal(await loadUnreadNotificationCount(userId), 3);
 });

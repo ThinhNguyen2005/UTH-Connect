@@ -6,10 +6,12 @@ import { Bell, FileDown, X } from "lucide-react";
 import { announcementLead, webMediaUrl } from "@/utils/announcement-display";
 
 export function AnnouncementThumbnail({ url }: { url?: string | null }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const src = webMediaUrl(url);
   return (
     <div className="relative grid h-16 w-20 shrink-0 place-items-center overflow-hidden rounded-lg bg-[#EDF4F5]">
-      {src ? <Image src={src} alt="" fill sizes="80px" unoptimized className="object-cover" />
+      {src && failedUrl !== src
+        ? <Image src={src} alt="" fill sizes="80px" unoptimized className="object-cover" onError={() => setFailedUrl(src)} />
         : <Bell aria-hidden="true" className="h-5 w-5 text-slate-500" />}
     </div>
   );

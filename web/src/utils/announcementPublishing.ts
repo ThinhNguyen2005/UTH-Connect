@@ -44,7 +44,7 @@ function clearAnnouncementReceipt(userId: string, audience: AnnouncementAudience
 }
 
 type AnnouncementAttempt = {
-  row: AnnouncementDraft & { id: string; image_url: string | null; published_at: string };
+  row: AnnouncementDraft & { id: string; image_url: string | null };
 };
 
 type PublishResult =
@@ -155,7 +155,7 @@ export async function publishAnnouncement(
     if (error) throw new Error("Không thể tải ảnh bìa lên máy chủ.");
   }
 
-  const attempt = previous ?? { row: { ...draft, id, image_url: imageUrl, published_at: new Date().toISOString() } };
+  const attempt = previous ?? { row: { ...draft, id, image_url: imageUrl } };
   const attemptReceipt = { id, hasCover: imageUrl !== null };
 
   try {
@@ -179,6 +179,11 @@ export async function publishAnnouncement(
     const { error, status } = await supabaseBrowserClient.from("notifications").insert(attempt.row)
       .setHeader("Authorization", authorization);
     if (!error) return published();
+    // A lecturer may publish to a student without permission to select the resulting row.
+    if (resuming && status === 409 && error.code === "23505" && error.message.includes('"notifications_pkey"')) {
+      return published("already-published");
+    }
+
     if ([400, 401, 403, 409, 422].includes(status)) {
       if (resuming) {
         // The rejection only settles this request. Editing must retain the original ID and cover.
