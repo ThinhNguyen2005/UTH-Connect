@@ -1,9 +1,14 @@
 package com.giathinh.uthconnect.presentation.announcement
 
+import android.os.Bundle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import kotlinx.serialization.Serializable
+
+internal const val ANNOUNCEMENT_PIN_RESULT = "announcement_pin_result"
+internal const val ANNOUNCEMENT_PIN_ID = "announcement_pin_id"
+internal const val ANNOUNCEMENT_PIN_VALUE = "announcement_pin_value"
 
 /**
  * Route con của module Thông báo: màn hình Chi tiết, tham số là id thông báo.
@@ -22,6 +27,17 @@ data class AnnouncementDetailDestination(val announcementId: String)
  */
 fun NavGraphBuilder.announcementGraph(navController: NavHostController) {
     composable<AnnouncementDetailDestination> {
-        AnnouncementRoute(onBack = { navController.popBackStack() })
+        AnnouncementRoute(
+            onBack = { navController.popBackStack() },
+            onPinChanged = { id, pinned ->
+                navController.previousBackStackEntry?.savedStateHandle?.set(
+                    ANNOUNCEMENT_PIN_RESULT,
+                    Bundle().apply {
+                        putString(ANNOUNCEMENT_PIN_ID, id)
+                        putBoolean(ANNOUNCEMENT_PIN_VALUE, pinned)
+                    },
+                )
+            },
+        )
     }
 }

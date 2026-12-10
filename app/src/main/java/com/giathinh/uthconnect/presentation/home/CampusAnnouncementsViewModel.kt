@@ -45,6 +45,12 @@ class CampusAnnouncementsViewModel @Inject constructor(
         loadPage(debounce = true)
     }
 
+    fun updatePin(id: String, pinned: Boolean) {
+        state.update { current ->
+            current.copy(items = current.items.map { if (it.id == id) it.copy(isPinned = pinned) else it })
+        }
+    }
+
     fun retry() {
         if (state.value.failed && loadJob?.isActive != true) loadPage(state.value.nextCursor)
     }

@@ -752,6 +752,7 @@ internal fun PostNotification.asAnnouncement() = Announcement(
     publisher = author,
     publishedAt = Instant.ofEpochMilli(publishedAt).atZone(universityZone).toLocalDateTime(),
     imageUrl = imageUrl,
+    isPinned = isPinned,
 )
 
 internal fun PostNotification.toAnnouncementDetail(): AnnouncementDetail {
@@ -769,6 +770,8 @@ internal fun PostNotification.toAnnouncementDetail(): AnnouncementDetail {
         blocks = body?.let { listOf(AnnouncementBlock.Paragraph(it)) }.orEmpty(),
         imageUrl = imageUrl,
         attachmentUrl = attachmentUrl,
+        isPinned = isPinned,
+        isCampusWide = isCampusWide,
         attachments = attachmentUrl?.let { url ->
             listOf(AnnouncementAttachment(url.substringAfterLast('/'), "", url = url))
         }.orEmpty(),
@@ -813,6 +816,16 @@ class SupabaseAnnouncementRepository @Inject constructor(
         val notice = client.table("notifications?select=*&id=eq.${urlEncode(uuid(id))}&limit=1")
             .jsonArray.singleOrNull()?.jsonObject?.toUniversityNotification() ?: return@suspendResult null
         notice.toAnnouncementDetail()
+    }
+
+    override suspend fun setPinned(id: String, pinned: Boolean): Result<Unit> = suspendResult {
+        val expectedUserId = client.userId
+        val rows = client.patchTable(
+            "notifications?id=eq.${urlEncode(uuid(id))}&user_id=is.null&recipient_id=is.null&select=id",
+            buildJsonObject { put("is_pinned", pinned) },
+            expectedUserId = expectedUserId,
+        ).jsonArray
+        check(rows.size == 1) { "Announcement pin was not updated" }
     }
 }
 

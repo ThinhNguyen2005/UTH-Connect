@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +44,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import coil3.compose.AsyncImage
@@ -96,10 +100,20 @@ fun AnnouncementScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         AnnouncementTopBar(
-            showShare = detail != null,
+            state = uiState,
             onBack = onBack,
             onShare = onShare,
+            onTogglePin = { onAction(AnnouncementAction.TogglePin) },
         )
+        if (uiState.pinFailed) {
+            Text(
+                text = stringResource(R.string.announcement_pin_error),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Sm)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
         when {
             uiState.isLoading && detail == null -> AnnouncementLoading()
 
@@ -117,9 +131,10 @@ fun AnnouncementScreen(
 /** Thanh trên 64dp: quay lại, tiêu đề, chia sẻ. Không avatar (`docs/Design-system.md` mục 3.3). */
 @Composable
 private fun AnnouncementTopBar(
-    showShare: Boolean,
+    state: AnnouncementUiState,
     onBack: () -> Unit,
     onShare: () -> Unit,
+    onTogglePin: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -149,7 +164,11 @@ private fun AnnouncementTopBar(
                     .weight(1f)
                     .padding(horizontal = UthDimens.Spacing.Xs),
             )
-            if (showShare) {
+            val detail = state.detail
+            if (state.canPin && detail?.isCampusWide == true) {
+                AnnouncementPinButton(detail.isPinned, !state.isUpdatingPin && !state.isLoading, onTogglePin)
+            }
+            if (detail != null) {
                 TopBarAction(
                     icon = Icons.Filled.Share,
                     label = stringResource(R.string.announcement_share),
@@ -162,6 +181,20 @@ private fun AnnouncementTopBar(
         HorizontalDivider(
             thickness = UthDimens.Size.Stroke,
             color = MaterialTheme.colorScheme.outlineVariant,
+        )
+    }
+}
+
+@Composable
+private fun AnnouncementPinButton(pinned: Boolean, enabled: Boolean, onToggle: () -> Unit) {
+    IconToggleButton(checked = pinned, onCheckedChange = { onToggle() }, enabled = enabled) {
+        Icon(
+            painter = painterResource(R.drawable.ic_announcement_pin),
+            contentDescription = stringResource(
+                if (pinned) R.string.announcement_unpin else R.string.announcement_pin,
+            ),
+            tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(UthDimens.Size.Icon),
         )
     }
 }

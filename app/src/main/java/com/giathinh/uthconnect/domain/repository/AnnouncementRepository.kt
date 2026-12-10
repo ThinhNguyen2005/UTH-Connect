@@ -25,4 +25,6 @@ interface AnnouncementRepository {
      * (mất mạng). UI cần phân biệt để hiện đúng lối thoát: thử lại hay quay về bảng tin.
      */
     suspend fun detail(id: String): Result<AnnouncementDetail?>
+
+    suspend fun setPinned(id: String, pinned: Boolean): Result<Unit>
 }

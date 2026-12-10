@@ -6,7 +6,7 @@ internal const val CAMPUS_ANNOUNCEMENT_PAGE_SIZE = 5
 private const val MAX_SEARCH_LENGTH = 100
 
 internal fun campusAnnouncementPath(query: String, after: AnnouncementCursor?): String = buildString {
-    append("notifications?select=id,category,title,summary,author,published_at,image_url")
+    append("notifications?select=id,category,title,summary,author,published_at,image_url,is_pinned")
     append("&user_id=is.null&recipient_id=is.null&order=published_at.desc,id.desc")
     append("&limit=").append(CAMPUS_ANNOUNCEMENT_PAGE_SIZE + 1)
 

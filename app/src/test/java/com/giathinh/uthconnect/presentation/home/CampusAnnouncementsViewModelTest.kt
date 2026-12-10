@@ -98,5 +98,7 @@ class CampusAnnouncementsViewModelTest {
         override suspend fun homeFeed(): Result<HomeFeed> = error("Archive does not call Home preview")
 
         override suspend fun detail(id: String): Result<AnnouncementDetail?> = error("Archive does not load detail")
+
+        override suspend fun setPinned(id: String, pinned: Boolean): Result<Unit> = error("Not used")
     }
 }

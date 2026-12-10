@@ -14,6 +14,7 @@ data class PublishAnnouncementUiState(
     val access: PublishAnnouncementAccess = PublishAnnouncementAccess.LOADING,
     val scope: PublishAnnouncementScope = PublishAnnouncementScope.GENERAL,
     val title: String = "",
+    val summary: String = "",
     val content: String = "",
     val coverImage: AnnouncementCoverImage? = null,
     val isPreparingCover: Boolean = false,

@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.domain.usecase.GetAnnouncementDetailUseCase
+import com.giathinh.uthconnect.domain.usecase.SetAnnouncementPinnedUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +29,7 @@ import javax.inject.Inject
 @HiltViewModel
 class AnnouncementViewModel @Inject constructor(
     private val getAnnouncementDetail: GetAnnouncementDetailUseCase,
+    private val setPinned: SetAnnouncementPinnedUseCase,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -42,12 +44,40 @@ class AnnouncementViewModel @Inject constructor(
 
     init {
         load()
+        viewModelScope.launch {
+            setPinned.observePermission().collect { canPin ->
+                _uiState.update { it.copy(canPin = canPin) }
+            }
+        }
     }
 
     /** Điểm vào duy nhất: Screen chỉ phát action, không tự nạp lại. */
     fun onAction(action: AnnouncementAction) {
         when (action) {
             AnnouncementAction.Retry -> load()
+            AnnouncementAction.TogglePin -> togglePin()
+        }
+    }
+
+    private fun togglePin() {
+        val state = _uiState.value
+        val detail = state.detail?.takeIf { it.isCampusWide } ?: return
+        if (!state.canPin || state.isUpdatingPin || state.isLoading) return
+        val pinned = !detail.isPinned
+        _uiState.update { it.copy(isUpdatingPin = true, pinFailed = false) }
+        viewModelScope.launch {
+            setPinned(detail.id, pinned).fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(
+                            detail = it.detail?.copy(isPinned = pinned),
+                            isUpdatingPin = false,
+                            pinChange = pinned,
+                        )
+                    }
+                },
+                onFailure = { _uiState.update { it.copy(isUpdatingPin = false, pinFailed = true) } },
+            )
         }
     }
 
