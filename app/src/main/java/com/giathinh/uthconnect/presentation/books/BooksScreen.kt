@@ -34,11 +34,14 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -592,67 +595,97 @@ private fun BookGridCard(
                 BookCardSpecTag(text = stringResource(listing.condition.labelRes()))
             }
             if (canManage) {
+                var menuExpanded by remember(listing.id) { mutableStateOf(false) }
+                val toggleStatusLabel = stringResource(
+                    if (listing.status == BookListingStatus.AVAILABLE) {
+                        R.string.books_mark_sold
+                    } else {
+                        R.string.books_mark_available
+                    },
+                )
+                val targetStatus = if (listing.status == BookListingStatus.AVAILABLE) {
+                    BookListingStatus.SOLD
+                } else {
+                    BookListingStatus.AVAILABLE
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    TextButton(
-                        enabled = !isMutating,
-                        onClick = {
-                            val target = if (listing.status == BookListingStatus.AVAILABLE) {
-                                BookListingStatus.SOLD
-                            } else {
-                                BookListingStatus.AVAILABLE
-                            }
-                            onSetStatus(target)
-                        },
-                        contentPadding = PaddingValues(horizontal = UthDimens.Spacing.Xs),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                if (listing.status == BookListingStatus.AVAILABLE) {
-                                    R.string.books_mark_sold
-                                } else {
-                                    R.string.books_mark_available
-                                },
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                        )
-                    }
                     if (isMutating) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(UthDimens.Size.IconCompact),
                             strokeWidth = UthDimens.Size.ProgressInlineStroke,
                         )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    IconButton(
-                        enabled = !isMutating,
-                        onClick = onEdit,
-                        modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
-                    ) {
-                        Icon(
-                            Icons.Filled.Edit,
-                            contentDescription = stringResource(R.string.books_edit),
-                            modifier = Modifier.size(UthDimens.Size.IconInline),
+                    } else {
+                        Text(
+                            text = stringResource(R.string.books_filter_only_mine),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                     }
-                    IconButton(
-                        enabled = !isMutating,
-                        onClick = onDelete,
-                        modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = stringResource(R.string.books_delete),
-                            tint = if (isMutating) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                MaterialTheme.colorScheme.error
-                            },
-                            modifier = Modifier.size(UthDimens.Size.IconInline),
-                        )
+                    Box {
+                        IconButton(
+                            enabled = !isMutating,
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = stringResource(R.string.books_manage_actions),
+                                modifier = Modifier.size(UthDimens.Size.IconInline),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(toggleStatusLabel) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onSetStatus(targetStatus)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.books_edit)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Edit,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(UthDimens.Size.IconInline),
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onEdit()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.books_delete),
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(UthDimens.Size.IconInline),
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDelete()
+                                },
+                            )
+                        }
                     }
                 }
             }
