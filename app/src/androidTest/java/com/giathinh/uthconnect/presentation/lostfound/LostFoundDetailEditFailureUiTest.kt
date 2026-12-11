@@ -3,13 +3,14 @@ package com.giathinh.uthconnect.presentation.lostfound
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -98,7 +99,8 @@ class LostFoundDetailEditFailureUiTest {
 
         rule.waitUntil(timeoutMillis = 10_000) { viewModel.uiState.value.listing?.id == ownedListing.id }
         val editActionLabel = string(R.string.lostfound_action_edit)
-        rule.onNodeWithText(editActionLabel).performScrollTo().performClick()
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(editActionLabel))
+        rule.onNodeWithText(editActionLabel).performClick()
 
         val editSheetTitle = string(R.string.lostfound_edit_title)
         rule.onNodeWithText(editSheetTitle).assertIsDisplayed()
