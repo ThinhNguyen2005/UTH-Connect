@@ -14,6 +14,7 @@ import dagger.hilt.android.HiltAndroidApp
 class UTHConnectApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        CrashIdentity.init(this)
         CrashIdentity.clear()
     }
 }

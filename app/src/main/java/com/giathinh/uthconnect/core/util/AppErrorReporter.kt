@@ -17,11 +17,17 @@ import java.security.GeneralSecurityException
 object AppErrorReporter {
     fun warn(tag: String, message: String, throwable: Throwable) {
         runCatching { Log.w(tag, message, throwable) }
+        runCatching { FirebaseCrashlytics.getInstance().log("W/$tag: $message") }
     }
 
     fun recordUnexpected(tag: String, message: String, throwable: Throwable) {
         runCatching { Log.w(tag, message, throwable) }
-        runCatching { FirebaseCrashlytics.getInstance().recordException(throwable) }
+        runCatching {
+            FirebaseCrashlytics.getInstance().apply {
+                log("E/$tag: $message")
+                recordException(throwable)
+            }
+        }
     }
 
     inline fun <T> runReporting(

@@ -23,18 +23,25 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.giathinh.uthconnect.core.designsystem.theme.UTHConnectTheme
+import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.data.push.PushIntentContract
+import com.giathinh.uthconnect.data.repository.CrashIdentity
 import com.giathinh.uthconnect.domain.model.ThemeMode
 import com.giathinh.uthconnect.domain.repository.SettingsRepository
 import com.giathinh.uthconnect.presentation.navigation.UthApp
 import com.google.firebase.FirebaseApp
+import com.google.firebase.remoteconfig.ConfigUpdate
+import com.google.firebase.remoteconfig.ConfigUpdateListener
+import com.google.firebase.remoteconfig.ConfigUpdateListenerRegistration
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
+import com.google.firebase.remoteconfig.FirebaseRemoteConfigException
 import com.google.firebase.remoteconfig.FirebaseRemoteConfigSettings
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -155,10 +162,40 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @Suppress("TooGenericExceptionCaught")
     private fun observeRemoteConfig() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 fetchRemoteConfigGate(userInitiated = false)
+                val registration: ConfigUpdateListenerRegistration? =
+                    if (FirebaseApp.getApps(this@MainActivity).isNotEmpty()) {
+                        runCatching {
+                            FirebaseRemoteConfig.getInstance().addOnConfigUpdateListener(
+                                object : ConfigUpdateListener {
+                                    override fun onUpdate(configUpdate: ConfigUpdate) {
+                                        lifecycleScope.launch {
+                                            fetchRemoteConfigGate(userInitiated = true)
+                                        }
+                                    }
+
+                                    override fun onError(error: FirebaseRemoteConfigException) {
+                                        AppErrorReporter.warn(
+                                            "MainActivity",
+                                            "Remote Config realtime listener error",
+                                            error,
+                                        )
+                                    }
+                                },
+                            )
+                        }.getOrNull()
+                    } else {
+                        null
+                    }
+                try {
+                    awaitCancellation()
+                } finally {
+                    registration?.remove()
+                }
             }
         }
     }
@@ -238,9 +275,14 @@ class MainActivity : ComponentActivity() {
             remoteMinVer = config.getString("force_update_min_version")
             remoteUrl = config.getString("update_url")
             fetchSucceeded = true
+            CrashIdentity.recordBreadcrumb(
+                "remote_config",
+                "activated maint=$remoteMaint minVer=$remoteMinVer",
+            )
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            AppErrorReporter.warn("MainActivity", "Remote Config fetch failed", error)
             fetchSucceeded = false
         }
 
