@@ -28,6 +28,7 @@ import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.data.repository.GoogleIdTokenResult
 import com.giathinh.uthconnect.data.repository.GoogleIdTokenSource
+import com.giathinh.uthconnect.domain.analytics.AnalyticsScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -35,10 +36,15 @@ import kotlinx.coroutines.launch
 @Composable
 fun AuthRoute(
     signedInContent: @Composable () -> Unit,
+    onScreen: (AnalyticsScreen) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: AuthViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val visibleScreen = state.visibleAnalyticsScreen()
+    LaunchedEffect(visibleScreen) {
+        visibleScreen?.let(onScreen)
+    }
     val context = LocalContext.current
     val scopes = rememberCoroutineScope()
     val googleIdTokens = rememberGoogleIdTokenSource()
@@ -112,6 +118,22 @@ fun AuthRoute(
         }
 
         else -> signedInContent()
+    }
+}
+
+internal fun AuthUiState.visibleAnalyticsScreen(): AnalyticsScreen? = when {
+    isRestoring -> AnalyticsScreen.AUTH_RESTORING
+
+    student != null -> null
+
+    pendingStudentVerification != null -> AnalyticsScreen.AUTH_PENDING_VERIFICATION
+
+    else -> when (screenStep) {
+        AuthScreenStep.Identifier -> AnalyticsScreen.AUTH_IDENTIFIER
+        AuthScreenStep.Password -> AnalyticsScreen.AUTH_PASSWORD
+        AuthScreenStep.FirstTimeSetup -> AnalyticsScreen.AUTH_FIRST_TIME_SETUP
+        AuthScreenStep.ResetPassword -> AnalyticsScreen.AUTH_RESET_PASSWORD
+        AuthScreenStep.VerifyEmail -> AnalyticsScreen.AUTH_VERIFY_EMAIL
     }
 }
 

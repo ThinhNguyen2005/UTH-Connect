@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -55,7 +56,7 @@ import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UTHConnectTheme
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
-import com.giathinh.uthconnect.data.repository.CrashIdentity
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.model.UtilityModuleId
 import com.giathinh.uthconnect.presentation.announcement.AnnouncementDetailDestination
 import com.giathinh.uthconnect.presentation.announcement.announcementGraph
@@ -101,12 +102,28 @@ import com.giathinh.uthconnect.presentation.utilities.UtilitiesRoute
  */
 @Composable
 fun UthApp(
+    analyticsTracker: AnalyticsTracker,
     pushNotificationId: String? = null,
     onPushNavigationHandled: (String) -> Unit = {},
 ) {
+    val screenReporter = remember(analyticsTracker) {
+        AnalyticsScreenReporter(analyticsTracker::trackScreen)
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateAsState()
+    LaunchedEffect(screenReporter, lifecycleState) {
+        if (lifecycleState == Lifecycle.State.RESUMED) {
+            withFrameNanos { }
+            screenReporter.onResumed()
+        } else {
+            screenReporter.onPaused()
+        }
+    }
     AuthRoute(
+        onScreen = screenReporter::report,
         signedInContent = {
             SignedInUthApp(
+                screenReporter = screenReporter,
                 pushNotificationId = pushNotificationId,
                 onPushNavigationHandled = onPushNavigationHandled,
             )
@@ -128,6 +145,7 @@ fun UthApp(
  */
 @Composable
 private fun SignedInUthApp(
+    screenReporter: AnalyticsScreenReporter,
     navController: NavHostController = rememberNavController(),
     pushNotificationId: String? = null,
     onPushNavigationHandled: (String) -> Unit = {},
@@ -158,7 +176,7 @@ private fun SignedInUthApp(
     }
     DisposableEffect(navController) {
         val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
-            CrashIdentity.recordScreen(destination.route)
+            destination.rootAnalyticsScreen()?.let(screenReporter::report)
         }
         navController.addOnDestinationChangedListener(listener)
         onDispose {
@@ -272,6 +290,7 @@ private fun SignedInUthApp(
             ) { innerPadding ->
                 UthNavHost(
                     navController = navController,
+                    screenReporter = screenReporter,
                     unreadNotificationCount = unreadNotificationCount,
                     isReelsSelected = isImmersiveReels,
                     isHostResumed = isHostResumed,
@@ -313,6 +332,7 @@ private fun SignedInUthApp(
                 ) {
                     UthNavHost(
                         navController = navController,
+                        screenReporter = screenReporter,
                         unreadNotificationCount = unreadNotificationCount,
                         isReelsSelected = isImmersiveReels,
                         isHostResumed = isHostResumed,
@@ -354,6 +374,7 @@ private fun SignedInUthApp(
 @Composable
 private fun UthNavHost(
     navController: NavHostController,
+    screenReporter: AnalyticsScreenReporter,
     unreadNotificationCount: Int,
     isReelsSelected: Boolean,
     isHostResumed: Boolean,
@@ -437,6 +458,7 @@ private fun UthNavHost(
         }
         composable<UtilitiesDestination> {
             UtilitiesRoute(
+                onScreen = screenReporter::report,
                 onNavigateToTickets = { navController.navigate(TicketsDestination) },
                 onNavigateToSchedule = { navController.navigate(ScheduleDestination) },
                 onOpenModule = { module ->

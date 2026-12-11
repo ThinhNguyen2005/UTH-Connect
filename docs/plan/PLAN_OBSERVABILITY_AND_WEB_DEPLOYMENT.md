@@ -63,16 +63,11 @@ Dưới đây là các quyết định kỹ thuật đã được cân nhắc k�
 ## 3. Thiết kế Kiến trúc Chi tiết từng Phân hệ
 
 ### 3.1. Phân hệ Giám sát & Báo cáo lỗi (Observability Layer)
-* **Nguyên tắc giảm dữ liệu định danh**: Không gửi MSSV, email, mật khẩu, access/refresh token hoặc payload chứa dữ liệu cá nhân lên Crashlytics/Analytics. UUID tài khoản vẫn là mã định danh giả danh có thể liên kết sự kiện với người dùng; chỉ gửi `userId` nếu có nhu cầu vận hành rõ ràng, giới hạn quyền truy cập và thời gian lưu, nếu không thì bỏ định danh này.
-* **Liên kết danh tính an toàn**: Trong [`SupabaseAuthRepository.kt`](file:///d:/APP/UTH-Connect/app/src/main/java/com/giathinh/uthconnect/data/repository/SupabaseAuthRepository.kt), khi đăng nhập thành công chỉ ánh xạ UUID giả danh khi đã được phê duyệt theo nguyên tắc giảm dữ liệu:
-  ```kotlin
-  crashReporter.setUserId(client.userId) // client.userId là UUID của Supabase
-  crashReporter.setCustomKey("user_role", profile.role.name)
-  ```
-* **Phân tầng Clean Architecture (`com.giathinh.uthconnect.core.telemetry`)**:
-  * `AnalyticsTracker`: Interface theo dõi màn hình navigation và hành động nghiệp vụ.
-  * `CrashReporter`: Interface ghi nhận exception và log hệ thống.
-  * `TelemetryModule`: Cung cấp Hilt binding Singleton (tách biệt hoàn toàn SDK Firebase khỏi ViewModel).
+* **Giảm dữ liệu định danh trong Analytics/CrashIdentity**: Riêng đường đi `AnalyticsTracker`/`CrashIdentity` không gửi MSSV, email, mật khẩu, access/refresh token, payload cá nhân hoặc UUID tài khoản lên Crashlytics/Analytics. Khi khởi động app, đường đi này xóa user ID Firebase Analytics và Crashlytics đã lưu trên thiết bị bởi phiên bản cũ; các lượt gửi mới không gắn UUID vào sự kiện. Quy tắc này không khẳng định các logger khác đã được kiểm tra.
+* **Phân tầng Clean Architecture hiện tại**: `AnalyticsTracker` nằm trong `com.giathinh.uthconnect.domain.analytics`; `FirebaseAnalyticsTracker` nằm ở tầng data và được bind qua `AnalyticsDataModule`. `CrashIdentity` cũng thuộc data, giữ role của Crashlytics và breadcrumb màn hình. ViewModel chỉ gọi interface domain, không gọi SDK Firebase.
+* **Hợp đồng GA4 và phạm vi báo cáo**: Firebase Analytics chỉ nhận tên event và tham số enum cố định. `user_role` là user-scoped custom dimension (USER property); `checkin_reason` là event-scoped custom dimension (EVENT parameter). Hai custom dimension này đã được tạo/xác minh trên GA4 property `561314271`. Giá trị `checkin_reason` giới hạn ở `expired`, `not_registered`, `network`, `other`. Không tạo custom dimension cho ID, MSSV, email, route thô hoặc nội dung người dùng.
+* **Event catalog Android**: `screen_view` gửi `screen_name` và `screen_class` từ `AnalyticsScreen` có tên ổn định; `event_checkin_failed` gửi duy nhất `checkin_reason`; các event nghiệp vụ cố định gồm `uth_verification_submitted`, `uth_verification_activated`, `ticket_qr_issued`, `lostfound_posted`. Không truyền map tham số tùy ý qua domain.
+* **Di chuyển phép đo**: Sau khi phát hành bản có contract này, dashboard cần dùng các tên event ổn định ở trên. App mới xóa user ID trong Firebase Analytics và Crashlytics trên thiết bị để các lượt telemetry sau không tiếp tục dùng UUID. Việc này không xóa dữ liệu đã ghi trước đó trong GA4 hoặc Crashlytics; báo cáo lịch sử vẫn giữ nguyên. So sánh dữ liệu trước/sau migration cần đánh dấu ngày phát hành và lưu ý rằng các lượt mới không còn được nối theo UUID.
 * **Cấu hình Timber Logging Tree trong [`UTHConnectApplication.kt`](file:///d:/APP/UTH-Connect/app/src/main/java/com/giathinh/uthconnect/UTHConnectApplication.kt)**:
   * Bản `DEBUG`: Chạy `Timber.DebugTree()` in ra Logcat.
   * Bản `RELEASE`: Chỉ gửi log đã kiểm soát tới Crashlytics. Không chuyển log tùy ý một cách mặc định; rà soát các lời gọi `Timber` để loại dữ liệu nhạy cảm, tránh log request/response/token, và kiểm thử rằng dữ liệu nhạy cảm không xuất hiện trong event/log gửi đi.
