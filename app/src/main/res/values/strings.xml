@@ -397,7 +397,7 @@
     <string name="auth_google_sso">Tài khoản Google SV (@ut.edu.vn)</string>
     <string name="auth_student_verified_badge">SV đã xác thực</string>
     <string name="auth_ssl_indicator">Bảo mật chuẩn mã hóa SSL 256-bit UTH</string>
-    <string name="auth_app_version">UTH Connect v0.3.1 (M3 Native)</string>
+    <string name="auth_app_version">UTH Connect v%1$s (M3 Native)</string>
     <string name="auth_profile_title">Thông tin cá nhân</string>
     <string name="auth_profile_name">Họ và tên</string>
     <string name="auth_profile_student_id">Mã số sinh viên</string>
