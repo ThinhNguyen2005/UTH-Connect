@@ -12,12 +12,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      TEST_HEAD: 9964ae4cea0d516a6a8c725e9bcd189d7f0f169b
+      TEST_HEAD: a609ea0636c9e71a9ca410281b6c603f3a61dad0
       IMAGE: system-images;android-35;google_apis;x86_64
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: '9964ae4cea0d516a6a8c725e9bcd189d7f0f169b'
+          ref: 'a609ea0636c9e71a9ca410281b6c603f3a61dad0'
           persist-credentials: false
       - uses: actions/setup-java@v5
         with:
