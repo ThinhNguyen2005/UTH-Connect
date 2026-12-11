@@ -703,6 +703,7 @@
     <string name="books_clear_filters">Clear filters</string>
     <string name="books_edit">Edit listing</string>
     <string name="books_delete">Delete</string>
+    <string name="books_manage_actions">Manage listing</string>
     <string name="books_delete_title">Delete this listing?</string>
     <string name="books_delete_body">You cannot undo this action.</string>
     <string name="books_cancel">Cancel</string>
