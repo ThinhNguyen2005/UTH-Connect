@@ -142,9 +142,13 @@ class IncidentsViewModel @Inject constructor(
             }
             return
         }
+        val startingFreshBatch = uploadJob?.isActive != true && !currentForm.isPreparingImage
         pendingImageUploads.addLast(bytes)
         mutableState.update {
-            it.copy(form = it.form.copy(pendingUploadCount = pendingImageUploads.size, imageError = null))
+            it.copy(
+                error = if (startingFreshBatch) null else it.error,
+                form = it.form.copy(pendingUploadCount = pendingImageUploads.size, imageError = null),
+            )
         }
         if (uploadJob?.isActive != true) {
             startUploadQueue()
@@ -158,7 +162,6 @@ class IncidentsViewModel @Inject constructor(
                     val bytes = pendingImageUploads.removeFirstOrNull() ?: break
                     mutableState.update { state ->
                         state.copy(
-                            error = null,
                             form = state.form.copy(
                                 isUploadingImage = true,
                                 pendingUploadCount = pendingImageUploads.size,

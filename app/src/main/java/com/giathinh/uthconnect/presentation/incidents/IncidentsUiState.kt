@@ -180,7 +180,11 @@ sealed interface IncidentsAction {
 internal fun IncidentsUiState.nextStateFor(action: IncidentsAction): IncidentsUiState? {
     val updatedForm = form.nextFormFor(action)
     return if (updatedForm != null) {
-        copy(form = updatedForm)
+        val clearStaleError = action is IncidentsAction.ImagePreparationChanged && action.isPreparing
+        copy(
+            form = updatedForm,
+            error = if (clearStaleError) null else error,
+        )
     } else {
         when (action) {
             is IncidentsAction.SelectTab -> copy(selectedTab = action.tab)

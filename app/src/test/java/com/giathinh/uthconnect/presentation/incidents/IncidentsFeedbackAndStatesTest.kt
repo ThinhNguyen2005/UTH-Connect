@@ -186,6 +186,41 @@ class IncidentsFeedbackAndStatesTest {
     }
 
     @Test
+    fun `multi-image batch preserves error when first image fails and second succeeds`() = runTest {
+        val repo = StatefulFakeIncidentRepository(
+            uploadResults = ArrayDeque(
+                listOf(
+                    Result.failure(IllegalStateException("upload A failed")),
+                    Result.success("user-1/photo-b.webp"),
+                    Result.success("user-1/photo-c.webp"),
+                ),
+            ),
+        )
+        val vm = IncidentsViewModel(repo, CreateIncidentReportUseCase(repo))
+        advanceUntilIdle()
+
+        vm.onAction(IncidentsAction.OpenCreateSheet)
+        vm.onAction(IncidentsAction.ImagePreparationChanged(true))
+        vm.onAction(IncidentsAction.UploadCompressedImage(byteArrayOf(1)))
+        vm.onAction(IncidentsAction.UploadCompressedImage(byteArrayOf(2)))
+        vm.onAction(IncidentsAction.ImagePreparationChanged(false))
+        advanceUntilIdle()
+
+        // Photo B succeeded, while Photo A's error is preserved through the batch
+        assertEquals(listOf("user-1/photo-b.webp"), vm.uiState.value.form.imagePaths)
+        assertEquals(IncidentErrorCode.UPLOAD_FAILED, vm.uiState.value.error)
+
+        // Starting a new selection batch clears the stale error from the previous batch
+        vm.onAction(IncidentsAction.ImagePreparationChanged(true))
+        vm.onAction(IncidentsAction.UploadCompressedImage(byteArrayOf(3)))
+        vm.onAction(IncidentsAction.ImagePreparationChanged(false))
+        advanceUntilIdle()
+
+        assertEquals(listOf("user-1/photo-b.webp", "user-1/photo-c.webp"), vm.uiState.value.form.imagePaths)
+        assertNull(vm.uiState.value.error)
+    }
+
+    @Test
     fun `haptics only allowed when both hardware vibrator and system setting are enabled`() {
         assertTrue(isDeviceHapticAllowed(hasVibrator = true, systemHapticEnabled = true))
         assertFalse(isDeviceHapticAllowed(hasVibrator = false, systemHapticEnabled = true))
@@ -232,10 +267,11 @@ private class StatefulFakeIncidentRepository(
     var myReportsError: Throwable? = null,
     var openFeedError: Throwable? = null,
     var transitionError: Throwable? = null,
+    var uploadResults: ArrayDeque<Result<String>> = ArrayDeque(),
 ) : IncidentRepository {
     var lastCampusFilter: String? = null
 
-    override suspend fun uploadIncidentImage(bytes: ByteArray): Result<String> = Result.success("u/img.webp")
+    override suspend fun uploadIncidentImage(bytes: ByteArray): Result<String> = uploadResults.removeFirstOrNull() ?: Result.success("u/img.webp")
 
     override suspend fun createReport(draft: IncidentDraft): Result<IncidentReport> = Result.success(sampleReport())
 
