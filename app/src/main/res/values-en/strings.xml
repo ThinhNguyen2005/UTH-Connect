@@ -391,7 +391,7 @@
     <string name="auth_google_sso">Student Google Account (@ut.edu.vn)</string>
     <string name="auth_student_verified_badge">Verified Student</string>
     <string name="auth_ssl_indicator">Secured by UTH 256-bit SSL encryption</string>
-    <string name="auth_app_version">UTH Connect v0.3.1 (M3 Native)</string>
+    <string name="auth_app_version">UTH Connect v%1$s (M3 Native)</string>
     <string name="auth_profile_title">Personal profile</string>
     <string name="auth_profile_name">Full name</string>
     <string name="auth_profile_student_id">Student ID</string>
@@ -703,6 +703,7 @@
     <string name="books_clear_filters">Clear filters</string>
     <string name="books_edit">Edit listing</string>
     <string name="books_delete">Delete</string>
+    <string name="books_manage_actions">Manage listing</string>
     <string name="books_delete_title">Delete this listing?</string>
     <string name="books_delete_body">You cannot undo this action.</string>
     <string name="books_cancel">Cancel</string>
@@ -1375,4 +1376,10 @@
     <string name="home_quick_lost_found">Lost &amp; Found</string>
     <string name="utilities_grid_tickets_desc">Dynamic QR &amp; backup code</string>
     <string name="utilities_grid_schedule_desc">Browse weekly campus events and schedules.</string>
+
+    <string name="incident_check_fields">Please check the highlighted fields below.</string>
+    <string name="incident_photos_title">Incident photos</string>
+    <string name="incident_photo_hint">Tap a photo to view it larger.</string>
+    <string name="incident_photo_loading">Loading photo…</string>
+    <string name="incident_photo_error">Could not load photo</string>
 </resources>

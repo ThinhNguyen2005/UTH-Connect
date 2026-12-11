@@ -397,7 +397,7 @@
     <string name="auth_google_sso">Tài khoản Google SV (@ut.edu.vn)</string>
     <string name="auth_student_verified_badge">SV đã xác thực</string>
     <string name="auth_ssl_indicator">Bảo mật chuẩn mã hóa SSL 256-bit UTH</string>
-    <string name="auth_app_version">UTH Connect v0.3.1 (M3 Native)</string>
+    <string name="auth_app_version">UTH Connect v%1$s (M3 Native)</string>
     <string name="auth_profile_title">Thông tin cá nhân</string>
     <string name="auth_profile_name">Họ và tên</string>
     <string name="auth_profile_student_id">Mã số sinh viên</string>
@@ -728,6 +728,7 @@
     <string name="books_clear_filters">Xóa bộ lọc</string>
     <string name="books_edit">Sửa bài đăng</string>
     <string name="books_delete">Xóa</string>
+    <string name="books_manage_actions">Quản lý bài đăng</string>
     <string name="books_delete_title">Xóa bài đăng này?</string>
     <string name="books_delete_body">Bạn không thể hoàn tác thao tác này.</string>
     <string name="books_cancel">Hủy</string>
@@ -1373,4 +1374,10 @@
     <string name="home_quick_lost_found">Đồ thất lạc</string>
     <string name="utilities_grid_tickets_desc">Mã động &amp; mã dự phòng</string>
     <string name="utilities_grid_schedule_desc">Xem lịch sự kiện tuần và theo dõi mốc thời gian.</string>
+
+    <string name="incident_check_fields">Vui lòng kiểm tra các trường được đánh dấu bên dưới.</string>
+    <string name="incident_photos_title">Ảnh hiện trạng</string>
+    <string name="incident_photo_hint">Chạm vào ảnh để xem lớn.</string>
+    <string name="incident_photo_loading">Đang tải ảnh…</string>
+    <string name="incident_photo_error">Không tải được ảnh</string>
 </resources>

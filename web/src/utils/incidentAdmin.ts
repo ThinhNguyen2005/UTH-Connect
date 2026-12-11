@@ -418,3 +418,25 @@ export function describeIncidentAdminError(rawError: unknown): string {
   }
   return "Không cập nhật được trạng thái. Vui lòng thử lại.";
 }
+
+export type IncidentListViewState =
+  | "loading"
+  | "error"
+  | "empty"
+  | "filtered_empty"
+  | "content";
+
+export function resolveIncidentListViewState(params: {
+  loading: boolean;
+  hasLoadedOnce: boolean;
+  totalCount: number;
+  filteredCount: number;
+  loadError: string | null;
+}): IncidentListViewState {
+  const { loading, hasLoadedOnce, totalCount, filteredCount, loadError } = params;
+  if (loading && totalCount === 0) return "loading";
+  if (loadError && totalCount === 0) return "error";
+  if (totalCount === 0) return hasLoadedOnce ? "empty" : "loading";
+  if (filteredCount === 0) return "filtered_empty";
+  return "content";
+}

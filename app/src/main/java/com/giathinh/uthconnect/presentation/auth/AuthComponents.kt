@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -142,7 +143,7 @@ internal fun AuthSecurityFooter(modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.height(UthDimens.Spacing.Xxs))
         Text(
-            text = stringResource(R.string.auth_app_version),
+            text = stringResource(R.string.auth_app_version, BuildConfig.VERSION_NAME),
             style = MaterialTheme.typography.labelSmall,
             color = extended.textSecondary,
             modifier = Modifier.testTag("auth_footer_version"),
