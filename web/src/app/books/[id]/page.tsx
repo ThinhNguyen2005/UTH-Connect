@@ -1,13 +1,13 @@
 "use client";
 
 import { getErrorMessage } from "@/utils/errorMessage";
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
-import { getBookImageUrl, deleteBookImage } from "@/utils/bookImages";
+import { getBookImageUrl, deleteUnreferencedBookImage } from "@/utils/bookImages";
 import { extractPhoneForTel, resolveBookZaloUrl } from "@/utils/zaloUrl";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import type { BookListingItem } from "@/types/books";
@@ -51,6 +51,7 @@ const DEAL_TYPE_MAP: Record<string, { label: string; badgeClass: string }> = {
 
 export default function BookDetailPage({ params }: { params: { id: string } }) {
   const router = useRouter();
+  const inFlight = useRef(false);
   const { data: user } = useGetIdentity<AppUserIdentity>();
 
   const [book, setBook] = useState<BookListingItem | null>(null);
@@ -137,61 +138,76 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
 
   // Toggle status AVAILABLE <-> SOLD
   const handleToggleStatus = async () => {
-    if (!book || actionBusy) return;
+    if (!book || !user?.id || user.id !== book.owner_user_id || inFlight.current) return;
+    inFlight.current = true;
     const nextStatus = book.status === "AVAILABLE" ? "SOLD" : "AVAILABLE";
     setActionBusy(true);
 
     try {
-      const { error: updateErr } = await supabaseBrowserClient
+      const { data, error: updateErr } = await supabaseBrowserClient
         .from("book_listings")
         .update({
           status: nextStatus,
           updated_at: new Date().toISOString(),
         })
-        .eq("id", book.id);
+        .eq("id", book.id)
+        .eq("owner_user_id", user.id)
+        .select("id")
+        .maybeSingle();
 
       if (updateErr) throw updateErr;
+      if (!data) throw new Error("Tin không còn tồn tại hoặc bạn không có quyền sửa.");
 
       setBook((prev) => (prev ? { ...prev, status: nextStatus } : null));
+      router.refresh();
     } catch (err: unknown) {
       alert("Lỗi cập nhật: " + (getErrorMessage(err, "Thao tác thất bại")));
     } finally {
       setActionBusy(false);
+      inFlight.current = false;
     }
   };
 
   // Delete listing
   const handleDelete = async () => {
-    if (!book || actionBusy) return;
+    if (!book || !user?.id || user.id !== book.owner_user_id || inFlight.current) return;
     const confirmDel = window.confirm(
       "Bạn có chắc muốn xóa tin đăng này? Thao tác này sẽ xóa vĩnh viễn dữ liệu và ảnh sách."
     );
     if (!confirmDel) return;
 
+    inFlight.current = true;
     setActionBusy(true);
     try {
-      if (book.image_path) {
-        await deleteBookImage(book.image_path);
-      }
-
-      const { error: delErr } = await supabaseBrowserClient
+      const { data, error: delErr } = await supabaseBrowserClient
         .from("book_listings")
         .delete()
-        .eq("id", book.id);
+        .eq("id", book.id)
+        .eq("owner_user_id", user.id)
+        .select("id")
+        .maybeSingle();
 
       if (delErr) throw delErr;
+      if (!data) throw new Error("Tin không còn tồn tại hoặc bạn không có quyền xóa.");
 
+      if (book.image_path?.startsWith(`${user.id}/${book.id}/`) &&
+          !(await deleteUnreferencedBookImage(book.image_path))) {
+        alert("Đã xóa tin, nhưng chưa dọn được ảnh. Vui lòng liên hệ quản trị viên.");
+      }
       router.push("/books");
+      router.refresh();
     } catch (err: unknown) {
       alert("Không thể xóa: " + (getErrorMessage(err, "Đã xảy ra lỗi")));
+    } finally {
       setActionBusy(false);
+      inFlight.current = false;
     }
   };
 
   // Submit Edit form
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!book || editSaving) return;
+    if (!book || !user?.id || user.id !== book.owner_user_id || inFlight.current) return;
     setEditError(null);
 
     const cleanTitle = editTitle.trim();
@@ -221,9 +237,10 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
       }
     }
 
+    inFlight.current = true;
     setEditSaving(true);
     try {
-      const { error: updErr } = await supabaseBrowserClient
+      const { data, error: updErr } = await supabaseBrowserClient
         .from("book_listings")
         .update({
           title: cleanTitle,
@@ -235,9 +252,13 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
           contact: cleanContact,
           updated_at: new Date().toISOString(),
         })
-        .eq("id", book.id);
+        .eq("id", book.id)
+        .eq("owner_user_id", user.id)
+        .select("id")
+        .maybeSingle();
 
       if (updErr) throw updErr;
+      if (!data) throw new Error("Tin không còn tồn tại hoặc bạn không có quyền sửa.");
 
       setBook((prev) =>
         prev
@@ -254,10 +275,12 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
           : null
       );
       setIsEditOpen(false);
+      router.refresh();
     } catch (err: unknown) {
       setEditError(getErrorMessage(err, "Lỗi khi cập nhật thông tin sách."));
     } finally {
       setEditSaving(false);
+      inFlight.current = false;
     }
   };
 

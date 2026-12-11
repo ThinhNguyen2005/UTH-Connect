@@ -6,6 +6,7 @@ import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.model.UserRole
 import com.google.firebase.FirebaseApp
 import com.google.firebase.analytics.FirebaseAnalytics
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject
@@ -19,6 +20,10 @@ class FirebaseAnalyticsTracker @Inject constructor(
         runCatching {
             if (FirebaseApp.getApps(context).isNotEmpty()) {
                 FirebaseAnalytics.getInstance(context).logEvent(event.eventName, null)
+                FirebaseCrashlytics.getInstance().apply {
+                    setCustomKey("last_event", event.eventName)
+                    log("event:${event.eventName}")
+                }
             }
         }
     }

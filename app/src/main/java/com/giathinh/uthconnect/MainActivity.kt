@@ -20,24 +20,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.giathinh.uthconnect.core.designsystem.theme.UTHConnectTheme
+import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.data.push.PushIntentContract
 import com.giathinh.uthconnect.domain.model.ThemeMode
 import com.giathinh.uthconnect.domain.repository.SettingsRepository
 import com.giathinh.uthconnect.presentation.navigation.UthApp
 import com.google.firebase.FirebaseApp
+import com.google.firebase.remoteconfig.ConfigUpdate
+import com.google.firebase.remoteconfig.ConfigUpdateListener
+import com.google.firebase.remoteconfig.ConfigUpdateListenerRegistration
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
-import com.google.firebase.remoteconfig.FirebaseRemoteConfigSettings
+import com.google.firebase.remoteconfig.FirebaseRemoteConfigException
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.EntryPointAccessors
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withContext
 import java.util.Locale
 import javax.inject.Inject
 
@@ -62,10 +63,13 @@ class MainActivity : ComponentActivity() {
      */
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
     private var pushNotificationId by mutableStateOf<String?>(null)
-    private var appAvailability by mutableStateOf<AppAvailability?>(null)
-    private var updateUrlState by mutableStateOf("")
-    private var isCheckingAvailability by mutableStateOf(false)
-    private var remoteConfigJob: Job? = null
+    private val remoteConfigCoordinator: RemoteConfigGateCoordinator by lazy {
+        RemoteConfigGateCoordinator(
+            scope = lifecycleScope,
+            backend = FirebaseRemoteConfigGateBackend(this, BuildConfig.DEBUG),
+            currentVersion = BuildConfig.VERSION_NAME,
+        )
+    }
 
     /**
      * Áp ngôn ngữ đã lưu **trước** khi dựng tài nguyên.
@@ -113,8 +117,9 @@ class MainActivity : ComponentActivity() {
         observeThemeMode()
         observeRemoteConfig()
         setContent {
+            val gateUiState by remoteConfigCoordinator.state.collectAsStateWithLifecycle()
             UTHConnectTheme(darkTheme = themeMode.resolveDarkTheme(isSystemInDarkTheme())) {
-                when (val state = appAvailability) {
+                when (val state = gateUiState.availability) {
                     null -> Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
@@ -134,9 +139,9 @@ class MainActivity : ComponentActivity() {
 
                     else -> AvailabilityScreen(
                         state = state,
-                        updateUrl = updateUrlState,
-                        isRetrying = isCheckingAvailability,
-                        onRetry = { fetchRemoteConfigGate(userInitiated = true) },
+                        updateUrl = gateUiState.updateUrl,
+                        isRetrying = gateUiState.isChecking,
+                        onRetry = { remoteConfigCoordinator.requestFetch(userInitiated = true) },
                     )
                 }
             }
@@ -155,108 +160,41 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @Suppress("TooGenericExceptionCaught")
     private fun observeRemoteConfig() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                fetchRemoteConfigGate(userInitiated = false)
-            }
-        }
-    }
+                remoteConfigCoordinator.requestFetch(userInitiated = false)
+                val registration: ConfigUpdateListenerRegistration? =
+                    if (FirebaseApp.getApps(this@MainActivity).isNotEmpty()) {
+                        runCatching {
+                            FirebaseRemoteConfig.getInstance().addOnConfigUpdateListener(
+                                object : ConfigUpdateListener {
+                                    override fun onUpdate(configUpdate: ConfigUpdate) {
+                                        // SDK already fetched the updated config; serialize activate() behind any
+                                        // active gate check instead of dropping the update or re-fetching.
+                                        remoteConfigCoordinator.requestRealtimeActivation()
+                                    }
 
-    /**
-     * Tải trạng thái gate đã lưu bền vững, sau đó thực thi fetch & activate Remote Config
-     * trên luồng I/O ([Dispatchers.IO]) để tránh chặn UI Thread.
-     *
-     * Khi fetch thất bại, trạng thái gate đã lưu được ưu tiên giữ nguyên
-     * để duy trì việc chặn truy cập đối với phiên bản cũ hoặc ứng dụng đang bảo trì.
-     */
-    @Suppress("TooGenericExceptionCaught")
-    private fun fetchRemoteConfigGate(userInitiated: Boolean = false) {
-        if (remoteConfigJob?.isActive == true) return
-        remoteConfigJob = lifecycleScope.launch {
-            if (FirebaseApp.getApps(this@MainActivity).isEmpty()) {
-                appAvailability = AppAvailability.AVAILABLE
-                return@launch
-            }
-            isCheckingAvailability = true
-            var initialState = AppAvailability.AVAILABLE
-            try {
-                val saved = withContext(Dispatchers.IO) { loadSavedGate(this@MainActivity) }
-                val (resolvedInitial, _) = resolveGate(
-                    saved = saved,
-                    fetchSucceeded = false,
-                    remoteMaintenance = false,
-                    remoteMinVersion = "1.0.0",
-                    remoteUpdateUrl = "",
-                    currentVersion = BuildConfig.VERSION_NAME,
-                )
-                initialState = resolvedInitial
-                appAvailability = initialState
-                updateUrlState = saved.updateUrl
-
-                withContext(Dispatchers.IO) {
-                    updateRemoteConfigGate(saved, userInitiated)
+                                    override fun onError(error: FirebaseRemoteConfigException) {
+                                        AppErrorReporter.warn(
+                                            "MainActivity",
+                                            "Remote Config realtime listener error",
+                                            error,
+                                        )
+                                    }
+                                },
+                            )
+                        }.getOrNull()
+                    } else {
+                        null
+                    }
+                try {
+                    awaitCancellation()
+                } finally {
+                    registration?.remove()
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (e: Exception) {
-                android.util.Log.w("MainActivity", "Remote Config check failed: ${e.message}")
-                if (appAvailability == null) {
-                    appAvailability = initialState
-                }
-            } finally {
-                isCheckingAvailability = false
             }
-        }
-    }
-
-    @Suppress("TooGenericExceptionCaught")
-    private suspend fun updateRemoteConfigGate(saved: SavedGate, userInitiated: Boolean) {
-        var fetchSucceeded = false
-        var remoteMaint = false
-        var remoteMinVer = "1.0.0"
-        var remoteUrl = ""
-
-        try {
-            val config = FirebaseRemoteConfig.getInstance()
-            val fetchIntervalSeconds = remoteConfigFetchIntervalSeconds(BuildConfig.DEBUG, userInitiated)
-            val settings = FirebaseRemoteConfigSettings.Builder()
-                .setMinimumFetchIntervalInSeconds(fetchIntervalSeconds)
-                .build()
-            config.setConfigSettingsAsync(settings).await()
-            config.setDefaultsAsync(
-                mapOf(
-                    "force_update_min_version" to "1.0.0",
-                    "maintenance_mode" to false,
-                    "update_url" to "",
-                ),
-            ).await()
-
-            config.fetchAndActivate().await()
-
-            remoteMaint = config.getBoolean("maintenance_mode")
-            remoteMinVer = config.getString("force_update_min_version")
-            remoteUrl = config.getString("update_url")
-            fetchSucceeded = true
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            fetchSucceeded = false
-        }
-
-        val (newState, newSaved) = resolveGate(
-            saved = saved,
-            fetchSucceeded = fetchSucceeded,
-            remoteMaintenance = remoteMaint,
-            remoteMinVersion = remoteMinVer,
-            remoteUpdateUrl = remoteUrl,
-            currentVersion = BuildConfig.VERSION_NAME,
-        )
-        saveGate(this@MainActivity, newSaved)
-
-        withContext(Dispatchers.Main) {
-            appAvailability = newState
-            updateUrlState = newSaved.updateUrl
         }
     }
 

@@ -59,15 +59,28 @@ export async function uploadBookImage(
 /**
  * Xóa ảnh sách khỏi bucket nếu người dùng xóa tin
  */
-export async function deleteBookImage(imagePath?: string | null): Promise<void> {
-  if (!imagePath || typeof imagePath !== "string") return;
-  if (imagePath.startsWith("http://") || imagePath.startsWith("https://")) return;
+export async function deleteBookImage(imagePath?: string | null): Promise<boolean> {
+  if (!imagePath || typeof imagePath !== "string") return true;
+  if (imagePath.startsWith("http://") || imagePath.startsWith("https://")) return true;
 
   try {
-    await supabaseBrowserClient.storage
+    const { error } = await supabaseBrowserClient.storage
       .from(BOOK_STORAGE_BUCKET)
       .remove([imagePath]);
+    return !error;
   } catch {
-    // Không chặn luồng nếu dọn ảnh storage thất bại
+    return false;
   }
+}
+
+/** Keep an object while any remaining listing still references it. */
+export async function deleteUnreferencedBookImage(imagePath?: string | null): Promise<boolean> {
+  if (!imagePath || imagePath.startsWith("http://") || imagePath.startsWith("https://")) return true;
+  const { count, error } = await supabaseBrowserClient
+    .from("book_listings")
+    .select("id", { count: "exact", head: true })
+    .eq("image_path", imagePath);
+  if (error) return false;
+  if (count && count > 0) return true;
+  return deleteBookImage(imagePath);
 }

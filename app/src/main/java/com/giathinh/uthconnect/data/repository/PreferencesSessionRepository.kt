@@ -123,6 +123,9 @@ class PreferencesSessionRepository @Inject constructor(
             check(_session.value.profile?.studentId == profile.studentId) { "No active session" }
             _session.value = _session.value.copy(profile = profile)
             analytics.setRole(profile.role)
+            client.userIdOrNull?.takeIf { it.isNotBlank() }?.let { uid ->
+                CrashIdentity.set(uid, profile.role.name)
+            }
         }
     }
 
@@ -130,6 +133,7 @@ class PreferencesSessionRepository @Inject constructor(
     override suspend fun signOut() {
         mutex.withLock {
             analytics.setRole(null)
+            CrashIdentity.clear()
             pushNotificationCoordinator.signOutStarted()
             // Device cleanup is best effort. Local credentials must still be revoked when
             // the network is unavailable; a later login reclaims the installation row.

@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect
 
 import android.app.Application
+import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.data.repository.CrashIdentity
 import dagger.hilt.android.HiltAndroidApp
 
@@ -14,6 +15,8 @@ import dagger.hilt.android.HiltAndroidApp
 class UTHConnectApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        AppErrorReporter.init(this)
+        CrashIdentity.init(this)
         CrashIdentity.clear()
     }
 }
