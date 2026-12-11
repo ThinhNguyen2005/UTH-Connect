@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -51,7 +50,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -91,6 +89,7 @@ import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
+import com.giathinh.uthconnect.core.designsystem.component.UthSnackbarHost
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
@@ -157,14 +156,7 @@ fun BooksScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0),
-        snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .imePadding(),
-            )
-        },
+        snackbarHost = { UthSnackbarHost(hostState = snackbarHostState) },
         topBar = {
             UthBrandTopBar(
                 title = stringResource(R.string.books_title),
@@ -385,7 +377,7 @@ private fun BooksFeedBody(
                 start = UthDimens.Spacing.Md,
                 end = UthDimens.Spacing.Md,
                 top = UthDimens.Spacing.Sm,
-                bottom = UthDimens.Size.ButtonHeight + UthDimens.Spacing.Xl + navBarBottom,
+                bottom = UthDimens.Size.FabBottomClearance + navBarBottom,
             ),
             horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
             verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
@@ -508,6 +500,7 @@ private fun BooksFeedHeader(
         uiState.filter != BooksFilter.ALL ||
         uiState.query.isNotBlank()
 
+    val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
     FlowRow(
         modifier = modifier
             .fillMaxWidth()
@@ -520,7 +513,7 @@ private fun BooksFeedHeader(
             text = stringResource(R.string.books_result_count, resultCount),
             style = MaterialTheme.typography.labelMedium.tabular(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f, fill = true),
+            modifier = if (largeText) Modifier else Modifier.weight(1f, fill = true),
         )
         if (hasAnyFilter) {
             TextButton(onClick = { onAction(BooksAction.ResetFilters) }) {

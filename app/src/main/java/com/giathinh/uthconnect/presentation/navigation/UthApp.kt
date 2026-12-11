@@ -165,6 +165,7 @@ private fun SignedInUthApp(
         destination.hasRoute<HousingDestination>() ||
             destination.hasRoute<HousingDetailDestination>() ||
             destination.hasRoute<BooksDestination>() ||
+            destination.hasRoute<IncidentsDestination>() ||
             destination.hasRoute<LostFoundDestination>() ||
             destination.hasRoute<EventsDestination>() ||
             destination.hasRoute<EventDetailDestination>() ||
