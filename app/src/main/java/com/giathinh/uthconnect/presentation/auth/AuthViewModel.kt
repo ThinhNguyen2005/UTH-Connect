@@ -5,14 +5,16 @@ import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.core.util.launchReporting
-import com.giathinh.uthconnect.data.repository.SupabaseRestClient
 import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
 import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.analytics.NoopAnalyticsTracker
 import com.giathinh.uthconnect.domain.model.AppSettings
 import com.giathinh.uthconnect.domain.model.LANGUAGE_TAG_ENGLISH
 import com.giathinh.uthconnect.domain.model.LANGUAGE_TAG_VIETNAMESE
+import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.model.ThemeMode
+import com.giathinh.uthconnect.domain.repository.AuthRepository
+import com.giathinh.uthconnect.domain.repository.HttpStatusError
 import com.giathinh.uthconnect.domain.repository.SettingsRepository
 import com.giathinh.uthconnect.domain.repository.VerificationStatus
 import com.giathinh.uthconnect.domain.usecase.AccessStudentSessionUseCase
@@ -22,6 +24,7 @@ import com.giathinh.uthconnect.domain.usecase.ForgotPasswordOutcome
 import com.giathinh.uthconnect.domain.usecase.ForgotPasswordUseCase
 import com.giathinh.uthconnect.domain.usecase.GetSettingsUseCase
 import com.giathinh.uthconnect.domain.usecase.PasswordResetFormError
+import com.giathinh.uthconnect.domain.usecase.ResendSignupConfirmationUseCase
 import com.giathinh.uthconnect.domain.usecase.SignInResult
 import com.giathinh.uthconnect.domain.usecase.SignInUseCase
 import com.giathinh.uthconnect.domain.usecase.SignInWithGoogleResult
@@ -33,6 +36,7 @@ import com.giathinh.uthconnect.domain.usecase.SubmitVerificationRequestUseCase
 import com.giathinh.uthconnect.domain.usecase.UpdateSettingsUseCase
 import com.giathinh.uthconnect.domain.usecase.VerificationStatusOutcome
 import com.giathinh.uthconnect.domain.usecase.VerifyEmailOtpOutcome
+import com.giathinh.uthconnect.domain.usecase.VerifyEmailTokenHashUseCase
 import com.giathinh.uthconnect.domain.validation.LoginFieldError
 import com.giathinh.uthconnect.domain.validation.LoginValidator
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -51,8 +55,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.jsonPrimitive
 import java.io.IOException
 import javax.inject.Inject
 
@@ -66,7 +68,8 @@ class AuthViewModel @Inject constructor(
     private val forgotPassword: ForgotPasswordUseCase,
     private val completePasswordReset: CompletePasswordResetUseCase,
     private val submitVerification: SubmitVerificationRequestUseCase,
-    private val supabaseRestClient: SupabaseRestClient,
+    private val resendSignupConfirmation: ResendSignupConfirmationUseCase,
+    private val verifyEmailTokenHash: VerifyEmailTokenHashUseCase,
     private val getSettings: GetSettingsUseCase,
     private val updateSettings: UpdateSettingsUseCase,
     private val analytics: AnalyticsTracker = NoopAnalyticsTracker,
@@ -80,27 +83,12 @@ class AuthViewModel @Inject constructor(
         signIn = signIn,
         sessions = sessions,
         signInWithGoogle = signInWithGoogle,
-        signUp = SignUpUseCase(object : com.giathinh.uthconnect.domain.repository.AuthRepository {
-            override suspend fun authenticate(identifier: String, password: String) = Result.success(null)
-            override suspend fun findStudent(studentId: String) = Result.success(null)
-            override suspend fun changePassword(studentId: String, oldPassword: String, newPassword: String) = Result.success(false)
-        }),
-        forgotPassword = ForgotPasswordUseCase(object : com.giathinh.uthconnect.domain.repository.AuthRepository {
-            override suspend fun authenticate(identifier: String, password: String) = Result.success(null)
-            override suspend fun findStudent(studentId: String) = Result.success(null)
-            override suspend fun changePassword(studentId: String, oldPassword: String, newPassword: String) = Result.success(false)
-        }),
-        completePasswordReset = CompletePasswordResetUseCase(object : com.giathinh.uthconnect.domain.repository.AuthRepository {
-            override suspend fun authenticate(identifier: String, password: String) = Result.success(null)
-            override suspend fun findStudent(studentId: String) = Result.success(null)
-            override suspend fun changePassword(studentId: String, oldPassword: String, newPassword: String) = Result.success(false)
-        }),
-        submitVerification = SubmitVerificationRequestUseCase(object : com.giathinh.uthconnect.domain.repository.AuthRepository {
-            override suspend fun authenticate(identifier: String, password: String) = Result.success(null)
-            override suspend fun findStudent(studentId: String) = Result.success(null)
-            override suspend fun changePassword(studentId: String, oldPassword: String, newPassword: String) = Result.success(false)
-        }),
-        supabaseRestClient = SupabaseRestClient(),
+        signUp = SignUpUseCase(NoopAuthRepository),
+        forgotPassword = ForgotPasswordUseCase(NoopAuthRepository),
+        completePasswordReset = CompletePasswordResetUseCase(NoopAuthRepository),
+        submitVerification = SubmitVerificationRequestUseCase(NoopAuthRepository),
+        resendSignupConfirmation = ResendSignupConfirmationUseCase(NoopAuthRepository),
+        verifyEmailTokenHash = VerifyEmailTokenHashUseCase(NoopAuthRepository),
         getSettings = GetSettingsUseCase(NoopSettingsRepository),
         updateSettings = UpdateSettingsUseCase(NoopSettingsRepository),
     )
@@ -114,7 +102,7 @@ class AuthViewModel @Inject constructor(
     private var resendJob: Job? = null
     private var recoveryCooldownJob: Job? = null
     private var verificationJob: Job? = null
-    private val deepLinks = AuthDeepLinkHandler(supabaseRestClient, analytics)
+    private val deepLinks = AuthDeepLinkHandler(verifyEmailTokenHash, analytics)
     private var pendingAuthLink: AuthDeepLinkTarget? = null
     private var verifyEmailGeneration: Long = 0L
 
@@ -767,45 +755,47 @@ class AuthViewModel @Inject constructor(
     }
 
     private suspend fun sendVerificationRequest(targetEmail: String, requestGeneration: Long) {
-        try {
-            val redirectTo = "${BuildConfig.WEB_BASE_URL.trimEnd('/')}/auth/callback"
-            supabaseRestClient.resendSignupConfirmation(targetEmail, redirectTo)
-            if (requestGeneration != verifyEmailGeneration) return
-            _uiState.update {
-                it.copy(
-                    isSendingVerifyEmail = false,
-                    registeredEmail = targetEmail,
-                    verifyEmailSent = true,
-                    failure = null,
+        resendSignupConfirmation(targetEmail).fold(
+            onSuccess = {
+                if (requestGeneration != verifyEmailGeneration) return@fold
+                _uiState.update {
+                    it.copy(
+                        isSendingVerifyEmail = false,
+                        registeredEmail = targetEmail,
+                        verifyEmailSent = true,
+                        failure = null,
+                    )
+                }
+                startVerifyEmailCooldown(requestGeneration)
+                eventChannel.send(AuthEvent.GeneralMessage(AuthMessage.VerificationEmailSent))
+            },
+            onFailure = { error -> applyVerificationError(requestGeneration, error) },
+        )
+    }
+
+    private fun applyVerificationError(requestGeneration: Long, error: Throwable) {
+        if (error is CancellationException) throw error
+        when {
+            error is HttpStatusError -> {
+                AppErrorReporter.warn(LOG_TAG, "Resend verification rejected with HTTP ${error.status}", error)
+                val isRateLimited = error.status == HTTP_TOO_MANY_REQUESTS ||
+                    error.errorCode?.contains("rate_limit", ignoreCase = true) == true
+                applyVerificationError(
+                    requestGeneration = requestGeneration,
+                    failure = if (isRateLimited) AuthFailure.RateLimited else AuthFailure.Unexpected,
+                    startCooldown = isRateLimited,
                 )
             }
-            startVerifyEmailCooldown(requestGeneration)
-            eventChannel.send(
-                AuthEvent.GeneralMessage(AuthMessage.VerificationEmailSent),
-            )
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: com.giathinh.uthconnect.data.repository.SupabaseHttpException) {
-            AppErrorReporter.warn(LOG_TAG, "Resend verification rejected with HTTP ${error.status}", error)
-            val isRateLimited = error.status == HTTP_TOO_MANY_REQUESTS ||
-                error.errorCode?.contains("rate_limit", ignoreCase = true) == true
-            applyVerificationError(
-                requestGeneration = requestGeneration,
-                failure = if (isRateLimited) AuthFailure.RateLimited else AuthFailure.Unexpected,
-                startCooldown = isRateLimited,
-            )
-        } catch (error: IOException) {
-            AppErrorReporter.warn(LOG_TAG, "Resend verification failed due to I/O error", error)
-            applyVerificationError(requestGeneration, AuthFailure.NetworkError)
-        } catch (error: SerializationException) {
-            AppErrorReporter.recordUnexpected(LOG_TAG, "Resend verification response parse error", error)
-            applyVerificationError(requestGeneration, AuthFailure.Unexpected)
-        } catch (error: IllegalStateException) {
-            AppErrorReporter.recordUnexpected(LOG_TAG, "Resend verification unexpected state", error)
-            applyVerificationError(requestGeneration, AuthFailure.Unexpected)
-        } catch (error: IllegalArgumentException) {
-            AppErrorReporter.recordUnexpected(LOG_TAG, "Resend verification invalid argument", error)
-            applyVerificationError(requestGeneration, AuthFailure.Unexpected)
+
+            error is IOException -> {
+                AppErrorReporter.warn(LOG_TAG, "Resend verification failed due to I/O error", error)
+                applyVerificationError(requestGeneration, AuthFailure.NetworkError)
+            }
+
+            else -> {
+                AppErrorReporter.recordUnexpected(LOG_TAG, "Resend verification failed unexpectedly", error)
+                applyVerificationError(requestGeneration, AuthFailure.Unexpected)
+            }
         }
     }
 
@@ -995,6 +985,19 @@ private object NoopSettingsRepository : SettingsRepository {
     override suspend fun updateTrainingPointNotif(enabled: Boolean): Unit = Unit
     override suspend fun setLanguageTag(languageTag: String): Unit = Unit
     override suspend fun setThemeMode(themeMode: ThemeMode): Unit = Unit
+}
+
+private object NoopAuthRepository : AuthRepository {
+    override suspend fun authenticate(
+        identifier: String,
+        password: String,
+    ): Result<StudentProfile?> = Result.success(null)
+    override suspend fun findStudent(studentId: String): Result<StudentProfile?> = Result.success(null)
+    override suspend fun changePassword(
+        studentId: String,
+        oldPassword: String,
+        newPassword: String,
+    ): Result<Boolean> = Result.success(false)
 }
 
 private fun PasswordResetFormError.toAuthMessage(): AuthMessage = when (this) {

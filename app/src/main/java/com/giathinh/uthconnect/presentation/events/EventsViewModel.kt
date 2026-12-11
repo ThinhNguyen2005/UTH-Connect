@@ -13,8 +13,9 @@ import com.giathinh.uthconnect.domain.model.registrationEndsAt
 import com.giathinh.uthconnect.domain.repository.EventCheckInQr
 import com.giathinh.uthconnect.domain.repository.EventRepository
 import com.giathinh.uthconnect.domain.repository.TicketQrCheckInStatus
-import com.giathinh.uthconnect.domain.repository.TicketRepository
+import com.giathinh.uthconnect.domain.usecase.CheckInTicketQrUseCase
 import com.giathinh.uthconnect.domain.usecase.GetProfileUseCase
+import com.giathinh.uthconnect.domain.usecase.IssueEventCheckInQrUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -71,7 +72,8 @@ sealed interface EventQrAction {
 @HiltViewModel
 class EventsViewModel @Inject constructor(
     private val events: EventRepository,
-    private val tickets: TicketRepository,
+    private val checkInTicketQr: CheckInTicketQrUseCase,
+    private val issueEventCheckInQr: IssueEventCheckInQrUseCase,
     getProfile: GetProfileUseCase,
 ) : ViewModel() {
     private val _state = MutableStateFlow(EventsUiState())
@@ -206,7 +208,7 @@ class EventsViewModel @Inject constructor(
         }
         if (rejectedCode != null) return
         viewModelScope.launch {
-            tickets.checkInTicketQr(token).fold(
+            checkInTicketQr(token).fold(
                 onSuccess = { outcome ->
                     when (outcome.status) {
                         TicketQrCheckInStatus.CHECKED_IN -> _state.update {
@@ -269,7 +271,7 @@ class EventsViewModel @Inject constructor(
         }
         eventQrJob?.cancel()
         eventQrJob = viewModelScope.launch {
-            tickets.issueEventCheckInQr(targetEventId).fold(
+            issueEventCheckInQr(targetEventId).fold(
                 onSuccess = { issued ->
                     _state.update { it.copy(eventQr = issued, loadingEventQr = false) }
                 },

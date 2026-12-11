@@ -12,6 +12,7 @@ import com.giathinh.uthconnect.domain.repository.StudentContactRepository
 import com.giathinh.uthconnect.domain.repository.StudentVerificationRequiredException
 import com.giathinh.uthconnect.domain.repository.VerificationRequestResult
 import com.giathinh.uthconnect.domain.repository.VerificationStatus
+import com.giathinh.uthconnect.domain.repository.VerifiedEmailLink
 import com.giathinh.uthconnect.domain.validation.LoginValidator
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
@@ -212,6 +213,17 @@ class SupabaseAuthRepository @Inject constructor(
         client.recoverPassword(
             email = email,
             redirectTo = passwordRecoveryRedirect(),
+        )
+    }
+
+    override suspend fun resendSignupConfirmation(email: String): Result<Unit> = suspendResult {
+        client.resendSignupConfirmation(email, emailVerificationRedirect())
+    }
+
+    override suspend fun verifyEmailTokenHash(tokenHash: String, type: String): Result<VerifiedEmailLink> = suspendResult {
+        val response = client.verifyEmailTokenHash(tokenHash, type)
+        VerifiedEmailLink(
+            recoveryToken = (response["access_token"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank),
         )
     }
 

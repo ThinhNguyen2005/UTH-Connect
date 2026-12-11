@@ -1,6 +1,5 @@
 package com.giathinh.uthconnect.presentation.auth
 
-import com.giathinh.uthconnect.data.repository.SupabaseRestClient
 import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
 import com.giathinh.uthconnect.domain.analytics.AnalyticsScreen
 import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
@@ -11,6 +10,7 @@ import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.model.ThemeMode
 import com.giathinh.uthconnect.domain.model.UserRole
 import com.giathinh.uthconnect.domain.repository.AuthRepository
+import com.giathinh.uthconnect.domain.repository.HttpStatusError
 import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.SettingsRepository
 import com.giathinh.uthconnect.domain.repository.SignUpResult
@@ -18,15 +18,18 @@ import com.giathinh.uthconnect.domain.repository.StudentSession
 import com.giathinh.uthconnect.domain.repository.StudentVerificationRequiredException
 import com.giathinh.uthconnect.domain.repository.VerificationRequestResult
 import com.giathinh.uthconnect.domain.repository.VerificationStatus
+import com.giathinh.uthconnect.domain.repository.VerifiedEmailLink
 import com.giathinh.uthconnect.domain.usecase.AccessStudentSessionUseCase
 import com.giathinh.uthconnect.domain.usecase.CompletePasswordResetUseCase
 import com.giathinh.uthconnect.domain.usecase.ForgotPasswordUseCase
 import com.giathinh.uthconnect.domain.usecase.GetSettingsUseCase
+import com.giathinh.uthconnect.domain.usecase.ResendSignupConfirmationUseCase
 import com.giathinh.uthconnect.domain.usecase.SignInUseCase
 import com.giathinh.uthconnect.domain.usecase.SignInWithGoogleUseCase
 import com.giathinh.uthconnect.domain.usecase.SignUpUseCase
 import com.giathinh.uthconnect.domain.usecase.SubmitVerificationRequestUseCase
 import com.giathinh.uthconnect.domain.usecase.UpdateSettingsUseCase
+import com.giathinh.uthconnect.domain.usecase.VerifyEmailTokenHashUseCase
 import com.giathinh.uthconnect.domain.validation.LoginFieldError
 import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
@@ -363,7 +366,8 @@ class AuthViewModelTest {
             forgotPassword = ForgotPasswordUseCase(auth),
             completePasswordReset = CompletePasswordResetUseCase(auth),
             submitVerification = SubmitVerificationRequestUseCase(auth),
-            supabaseRestClient = SupabaseRestClient(),
+            resendSignupConfirmation = ResendSignupConfirmationUseCase(auth),
+            verifyEmailTokenHash = VerifyEmailTokenHashUseCase(auth),
             getSettings = GetSettingsUseCase(settingsRepo),
             updateSettings = UpdateSettingsUseCase(settingsRepo),
             analytics = analytics,
@@ -485,6 +489,80 @@ class AuthViewModelTest {
         assertEquals(AuthDeepLinkTarget.PasswordRecovery(null, "fixture"), recovery)
     }
 
+    @Test fun `resending confirmation uses AuthRepository and preserves success cooldown state`() = runTest {
+        val auth = PendingAuth()
+        val vm = newViewModelWithSignUp(FakeSession(), auth)
+        vm.onAction(AuthAction.IdentifierChanged("2023040123"))
+        vm.onAction(AuthAction.SelectStep(AuthScreenStep.VerifyEmail))
+        val event = async { vm.events.first() }
+
+        vm.onAction(AuthAction.ResendVerificationEmail)
+        runCurrent()
+
+        assertEquals(1, auth.resendCalls)
+        assertEquals("2023040123@ut.edu.vn", auth.resentEmail)
+        assertTrue(vm.uiState.value.verifyEmailSent)
+        assertEquals(60, vm.uiState.value.verifyEmailCooldownSeconds)
+        assertEquals(AuthEvent.GeneralMessage(AuthMessage.VerificationEmailSent), event.await())
+    }
+
+    @Test fun `resend rate limit remains a UI owned failure with cooldown`() = runTest {
+        val auth = PendingAuth().apply { resendResult = Result.failure(ProviderHttpError(429, "rate_limit")) }
+        val vm = newViewModelWithSignUp(FakeSession(), auth)
+        vm.onAction(AuthAction.IdentifierChanged("2023040123"))
+        vm.onAction(AuthAction.SelectStep(AuthScreenStep.VerifyEmail))
+
+        vm.onAction(AuthAction.ResendVerificationEmail)
+        runCurrent()
+
+        assertEquals(AuthFailure.RateLimited, vm.uiState.value.failure)
+        assertEquals(60, vm.uiState.value.verifyEmailCooldownSeconds)
+        assertFalse(vm.uiState.value.verifyEmailSent)
+    }
+
+    @Test fun `email verification hash reaches AuthRepository with provider type`() = runTest {
+        val auth = PendingAuth()
+        val vm = newViewModelWithSignUp(FakeSession(), auth)
+        val event = async { vm.events.first() }
+
+        vm.onAction(AuthAction.HandleDeepLink("uthconnect://auth/verify?type=signup&token_hash=signup-hash"))
+        advanceUntilIdle()
+
+        assertEquals(1, auth.tokenVerificationCalls)
+        assertEquals("signup-hash", auth.verifiedTokenHash)
+        assertEquals("signup", auth.verifiedTokenType)
+        assertEquals(AuthEvent.GeneralMessage(AuthMessage.EmailVerified), event.await())
+    }
+
+    @Test fun `recovery hash yields only the one time recovery token`() = runTest {
+        val auth = PendingAuth().apply {
+            tokenVerificationResult = Result.success(VerifiedEmailLink("recovery-token"))
+        }
+        val vm = newViewModelWithSignUp(FakeSession(), auth)
+
+        val recoveryLink = "uthconnect://auth/reset-password?type=recovery&token_hash=recovery-hash"
+        vm.onAction(AuthAction.HandleDeepLink(recoveryLink))
+        advanceUntilIdle()
+
+        assertEquals("recovery-hash", auth.verifiedTokenHash)
+        assertEquals("recovery", auth.verifiedTokenType)
+        assertEquals("recovery-token", vm.uiState.value.recoveryAccessToken)
+        assertEquals(AuthScreenStep.ResetPassword, vm.uiState.value.screenStep)
+    }
+
+    @Test fun `invalid email token hash maps provider client failure to expired link`() = runTest {
+        val auth = PendingAuth().apply {
+            tokenVerificationResult = Result.failure(ProviderHttpError(400, "otp_expired"))
+        }
+        val vm = newViewModelWithSignUp(FakeSession(), auth)
+        val event = async { vm.events.first() }
+
+        vm.onAction(AuthAction.HandleDeepLink("uthconnect://auth/verify?type=email&token_hash=expired"))
+        advanceUntilIdle()
+
+        assertEquals(AuthEvent.GeneralMessage(AuthMessage.LinkExpired), event.await())
+    }
+
     private fun signInPending(vm: AuthViewModel) {
         vm.onAction(AuthAction.IdentifierChanged("2023040123"))
         vm.onAction(AuthAction.PasswordChanged("fixture"))
@@ -492,12 +570,30 @@ class AuthViewModelTest {
         assertTrue(vm.uiState.value.pendingStudentVerification != null)
     }
 
+    private class ProviderHttpError(
+        override val status: Int,
+        override val errorCode: String?,
+    ) : IllegalStateException("provider request failed"),
+        HttpStatusError
+
     private class PendingAuth(
         private val signOutGate: CompletableDeferred<Unit>? = null,
         private val existingStatusResult: Result<VerificationStatus?> = Result.success(null),
         private val submitStatus: VerificationStatus = VerificationStatus.PENDING,
     ) : AuthRepository {
         val requestGate = CompletableDeferred<Unit>()
+        var resendCalls = 0
+            private set
+        var resentEmail: String? = null
+            private set
+        var resendResult: Result<Unit> = Result.success(Unit)
+        var tokenVerificationCalls = 0
+            private set
+        var verifiedTokenHash: String? = null
+            private set
+        var verifiedTokenType: String? = null
+            private set
+        var tokenVerificationResult: Result<VerifiedEmailLink> = Result.success(VerifiedEmailLink(null))
         var hasCredentials = false
             private set
         var verificationCalls = 0
@@ -518,6 +614,19 @@ class AuthViewModelTest {
             oldPassword: String,
             newPassword: String,
         ): Result<Boolean> = Result.success(false)
+
+        override suspend fun resendSignupConfirmation(email: String): Result<Unit> {
+            resendCalls++
+            resentEmail = email
+            return resendResult
+        }
+
+        override suspend fun verifyEmailTokenHash(tokenHash: String, type: String): Result<VerifiedEmailLink> {
+            tokenVerificationCalls++
+            verifiedTokenHash = tokenHash
+            verifiedTokenType = type
+            return tokenVerificationResult
+        }
 
         override suspend fun signOut() {
             signOutGate?.await()
