@@ -17,19 +17,22 @@ export async function updateSession(request: NextRequest) {
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type");
-  if (acceptsLegacyAuthCallback(pathname) && (code || (tokenHash && type))) {
-    const callbackUrl = new URL("/auth/callback", siteOrigin);
-    callbackUrl.search = searchParams.toString();
-    return NextResponse.redirect(callbackUrl);
-  }
-
-  let response = NextResponse.next({ request });
-  const pendingCookies: Parameters<SetAllCookies>[0] = [];
+  const hasSupabaseCookie = request.cookies.getAll().some(({ name }) => name.startsWith("sb-"));
   const preventSharedCache = (target: NextResponse) => {
     target.headers.set("Cache-Control", "private, no-store, max-age=0");
     target.headers.set("Expires", "0");
     target.headers.set("Pragma", "no-cache");
   };
+  if (acceptsLegacyAuthCallback(pathname) && (code || (tokenHash && type))) {
+    const callbackUrl = new URL("/auth/callback", siteOrigin);
+    callbackUrl.search = searchParams.toString();
+    const redirect = NextResponse.redirect(callbackUrl);
+    if (hasSupabaseCookie) preventSharedCache(redirect);
+    return redirect;
+  }
+
+  let response = NextResponse.next({ request });
+  const pendingCookies: Parameters<SetAllCookies>[0] = [];
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -48,7 +51,7 @@ export async function updateSession(request: NextRequest) {
   );
 
   const { data: { user } } = await supabase.auth.getUser();
-  if (user || pendingCookies.length || request.cookies.getAll().some(({ name }) => name.startsWith("sb-"))) preventSharedCache(response);
+  if (user || pendingCookies.length || hasSupabaseCookie) preventSharedCache(response);
   if (!isProtectedAuthPath(pathname)) return response;
 
   const profile = user
@@ -70,6 +73,6 @@ export async function updateSession(request: NextRequest) {
   }
   const redirect = NextResponse.redirect(new URL(redirectTarget, siteOrigin));
   pendingCookies.forEach(({ name, value, options }) => redirect.cookies.set(name, value, options));
-  if (user || pendingCookies.length || request.cookies.getAll().some(({ name }) => name.startsWith("sb-"))) preventSharedCache(redirect);
+  if (user || pendingCookies.length || hasSupabaseCookie) preventSharedCache(redirect);
   return redirect;
 }

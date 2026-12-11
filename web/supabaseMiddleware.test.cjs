@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const ts = require("typescript");
 
-function loadMiddleware(pathname, staleCookie = false) {
+function loadMiddleware(pathname, staleCookie = false, callback = false) {
   const responses = [];
   class Response {
     constructor(kind) {
@@ -17,7 +17,7 @@ function loadMiddleware(pathname, staleCookie = false) {
     static redirect() { return new Response("redirect"); }
   }
   const request = {
-    nextUrl: { pathname, searchParams: new URLSearchParams(), origin: "https://example.test", search: "" },
+    nextUrl: { pathname, searchParams: new URLSearchParams(callback ? "code=test" : ""), origin: "https://example.test", search: "" },
     cookies: { getAll: () => staleCookie ? [{ name: "sb-stale-auth-token", value: "expired" }] : [], set() {} },
   };
   const source = fs.readFileSync(path.join(__dirname, "src/utils/supabase-middleware.ts"), "utf8");
@@ -39,7 +39,7 @@ function loadMiddleware(pathname, staleCookie = false) {
     if (name === "next/server") return { NextResponse: Response };
     if (name === "./roles") return { normalizeRole: () => "student" };
     if (name === "./uth-auth") return {
-      acceptsLegacyAuthCallback: () => false,
+      acceptsLegacyAuthCallback: () => callback,
       trustedSiteOrigin: origin => origin,
       isProtectedAuthPath: value => value === "/admin",
       protectedAuthRedirect: () => "/login",
@@ -67,5 +67,12 @@ for (const pathname of ["/books", "/admin"]) {
 test("middleware prevents shared caching when a stale Supabase cookie is present", async () => {
   const { updateSession, request } = loadMiddleware("/books", true);
   const response = await updateSession(request);
+  assert.equal(response.headers.get("cache-control"), "private, no-store, max-age=0");
+});
+
+test("legacy auth callback with a Supabase cookie is never shared cached", async () => {
+  const { updateSession, request } = loadMiddleware("/", true, true);
+  const response = await updateSession(request);
+  assert.equal(response.kind, "redirect");
   assert.equal(response.headers.get("cache-control"), "private, no-store, max-age=0");
 });
