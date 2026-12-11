@@ -448,12 +448,12 @@ flowchart LR
 | Lifecycle | `runtime-ktx` + `viewmodel-compose` + `runtime-compose` `2.11.0` (`collectAsStateWithLifecycle()`; `viewModel()` không còn dùng vì Route đã chuyển sang `hiltViewModel()`), `activity-compose 1.13.0` | catalog — hai artifact compose khai tường minh để ghim bản, không để BOM/Navigate kéo xuống bản cũ |
 | **DI** | **Hilt `2.60.1`** chạy trên **KSP `2.3.14`**, plugin `com.google.dagger.hilt.android`; `androidx.hilt:hilt-lifecycle-viewmodel-compose 1.4.0` cho `hiltViewModel()` | catalog · `app/build.gradle.kts` · `UTHConnectApplication.kt` |
 | **Serialization** | plugin `org.jetbrains.kotlin.plugin.serialization` (`2.4.21`, khớp Kotlin) + `kotlinx-serialization-json 1.13.0` — bật cho route `@Serializable` type-safe | catalog · `app/build.gradle.kts` |
-| Java compatibility | đang `VERSION_11` và build xanh; tài liệu Hilt khuyến nghị 17 — chỉ đổi khi gặp lỗi thật từ code Hilt sinh ra | `app/build.gradle.kts` |
+| Java compatibility | `VERSION_17` và `JvmTarget.JVM_17` | `app/build.gradle.kts` |
 | Async | Kotlin Coroutines và Flow | `gradlew :app:dependencies` |
 | Test | JUnit 4.13.2, `kotlinx-coroutines-test 1.11.0` (`MainDispatcherRule` cho ViewModel), Compose UI Test, Espresso 3.7.0 | catalog · bộ kiểm thử trong `app/src/test` |
 | Test *(bổ sung dự kiến)* | MockK, Turbine, Supabase local/staging checks | `docs/Design.md` mục 5.2 |
 | Backend | Supabase PostgreSQL, RLS, Auth, Storage và REST qua `supabase-kt` | `.agents/memory/architecture_decisions.md` |
-| QR *(dự kiến)* | CameraX + ML Kit Barcode; tạo mã bằng ZXing | chưa thêm vào build |
+| QR | CameraX 1.6.2 + ML Kit Barcode 17.3.0; tạo mã bằng ZXing 3.5.4 | đã khai báo trong build |
 | Room / DataStore *(dự kiến)* | Room, DataStore | chưa thêm vào build (DI **đã** thêm — xem dòng DI ở trên) |
 | Navigation | **Navigation Compose `2.10.2`** — đã thêm, đang chạy 4 tab **type-safe** (`@Serializable object` · `composable<T>` · `hasRoute`) | `presentation/navigation/UthApp.kt` · `UthDestination.kt` |
 | Icon | `material-icons-core 1.7.8` (đã đóng băng, chỉ dùng cho khung nav/badge) | icon thiết kế riêng sẽ là vector drawable |
