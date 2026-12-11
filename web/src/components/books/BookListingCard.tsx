@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { BookOpen, Trash2, User } from "lucide-react";
 import { getBookImageUrl } from "@/utils/bookImages";
-import type { BookListingItem } from "@/types/books";
+import type { BookListingSummary } from "@/types/books";
 
 const CONDITION_MAP: Record<string, { label: string; badgeClass: string }> = {
   NEW: { label: "Mới 100%", badgeClass: "bg-emerald-50 text-emerald-700 font-medium" },
@@ -18,15 +18,16 @@ const DEAL_TYPE_MAP: Record<string, { label: string; badgeClass: string }> = {
 };
 
 interface Props {
-  item: BookListingItem;
+  item: BookListingSummary;
   isOwner: boolean;
   togglingId: string | null;
   deletingId: string | null;
-  handleToggleStatus: (item: BookListingItem) => Promise<void>;
-  handleDeleteListing: (item: BookListingItem) => Promise<void>;
+  refreshing: boolean;
+  handleToggleStatus: (item: BookListingSummary) => Promise<void>;
+  handleDeleteListing: (item: BookListingSummary) => Promise<void>;
 }
 
-export function BookListingCard({ item, isOwner, togglingId, deletingId, handleToggleStatus, handleDeleteListing }: Props) {
+export function BookListingCard({ item, isOwner, togglingId, deletingId, refreshing, handleToggleStatus, handleDeleteListing }: Props) {
   const imageUrl = getBookImageUrl(item.image_path);
   const isSold = item.status === "SOLD";
   return (
@@ -153,7 +154,7 @@ export function BookListingCard({ item, isOwner, togglingId, deletingId, handleT
           <div className="flex items-center gap-2">
             <button
               onClick={() => handleToggleStatus(item)}
-              disabled={togglingId === item.id}
+              disabled={refreshing || togglingId !== null || deletingId !== null}
               className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition active:scale-[0.98] ${
                 isSold
                   ? "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -169,7 +170,7 @@ export function BookListingCard({ item, isOwner, togglingId, deletingId, handleT
 
             <button
               onClick={() => handleDeleteListing(item)}
-              disabled={deletingId === item.id}
+              disabled={refreshing || togglingId !== null || deletingId !== null}
               title="Xóa bài đăng"
               className="p-1.5 bg-slate-100 hover:bg-red-50 text-slate-500 hover:text-red-600 rounded-lg transition"
             >

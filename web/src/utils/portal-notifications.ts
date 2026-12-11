@@ -1,5 +1,5 @@
 import { isCampusNoticeId } from "./announcement-display";
-import { useEffect, useState } from "react";
+import { useBrowserSessionUserId } from "@/utils/browserSession";
 import type { NotificationListItem } from "@/types/notifications";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 
@@ -45,16 +45,7 @@ export const notificationInboxKey = (userId: string | null) => ["portal-notifica
 export const notificationKey = (table: SourceTable, id: string) => `${table}:${id}`;
 
 export function useNotificationAccount() {
-  const [userId, setUserId] = useState<string | null | undefined>(undefined);
-
-  useEffect(() => {
-    const { data: { subscription } } = supabaseBrowserClient.auth.onAuthStateChange((_, session) => {
-      setUserId(session && !session.user.is_anonymous ? session.user.id : null);
-    });
-    return () => subscription.unsubscribe();
-  }, []);
-
-  return userId;
+  return useBrowserSessionUserId();
 }
 
 async function accountAuthorization(userId: string) {

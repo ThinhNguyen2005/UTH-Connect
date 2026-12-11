@@ -19,3 +19,8 @@ export interface BookListingItem {
     student_id?: string | null;
   } | null;
 }
+
+export type BookListingSummary = Pick<BookListingItem,
+  "id" | "owner_user_id" | "title" | "subject" | "condition" | "deal_type" |
+  "price_vnd" | "description" | "seller_name" | "image_path" | "status" | "created_at"
+>;

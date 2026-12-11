@@ -104,6 +104,7 @@ export default function CreateHousingPostPage() {
       }
     } else {
       router.push("/housing");
+      router.refresh();
     }
   };
 

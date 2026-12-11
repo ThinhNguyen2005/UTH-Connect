@@ -1,13 +1,12 @@
 "use client";
 
 import { getErrorMessage } from "@/utils/errorMessage";
-import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
-import { uploadBookImage } from "@/utils/bookImages";
+import { uploadBookImage, deleteBookImage } from "@/utils/bookImages";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import {
   ArrowLeft,
@@ -18,7 +17,7 @@ import {
 } from "lucide-react";
 
 export default function CreateBookListingPage() {
-  const router = useRouter();
+  const inFlight = useRef(false);
   const { data: user } = useGetIdentity<AppUserIdentity>();
 
   const [title, setTitle] = useState("");
@@ -72,6 +71,7 @@ export default function CreateBookListingPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (inFlight.current) return;
     setErrorMsg(null);
 
     if (!user?.id) {
@@ -112,11 +112,12 @@ export default function CreateBookListingPage() {
       }
     }
 
+    inFlight.current = true;
     setLoading(true);
+    let uploadedImagePath: string | null = null;
 
     try {
       const listingId = crypto.randomUUID();
-      let uploadedImagePath: string | null = null;
 
       // 1. Upload ảnh nếu có
       if (selectedFile) {
@@ -141,13 +142,20 @@ export default function CreateBookListingPage() {
           status: "AVAILABLE",
         });
 
-      if (insertError) throw insertError;
+      if (insertError) {
+        // SQL constraint and validation errors confirm that the insert did not commit.
+        if (uploadedImagePath && /^(22|23|42)[0-9A-Z]{3}$/.test(insertError.code ?? "")) {
+          void deleteBookImage(uploadedImagePath);
+        }
+        throw insertError;
+      }
 
       // Thành công: chuyển hướng về danh sách sách
-      router.push("/books");
+      window.location.assign("/books");
     } catch (err: unknown) {
       setErrorMsg(getErrorMessage(err, "Không thể đăng bài. Vui lòng kiểm tra lại thông tin."));
       setLoading(false);
+      inFlight.current = false;
     }
   };
 
