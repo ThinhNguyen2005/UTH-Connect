@@ -22,6 +22,7 @@ import { AnnouncementThumbnail } from "@/components/announcements/AnnouncementMe
 import { announcementCategoryLabel, campusNoticeHref } from "@/utils/announcement-display";
 import type { HomeData } from "@/types/home";
 import type { AppUserIdentity } from "@/providers/auth-provider";
+import { resolveActiveHomeIdentity } from "@/utils/homeGreeting";
 import { announcementsPath, canComposeAnnouncements } from "@/utils/announcement-access";
 import { useNotificationAccount } from "@/utils/portal-notifications";
 import { canManageEvents, normalizeRole, ROLE_META } from "@/utils/roles";
@@ -30,7 +31,7 @@ export default function PortalHomePage() {
   const [mounted, setMounted] = useState(false);
   const { data: identity } = useGetIdentity<AppUserIdentity>();
   const sessionId = useNotificationAccount();
-  const user = mounted && identity && identity.id === sessionId ? identity : null;
+  const user = resolveActiveHomeIdentity(mounted, identity, sessionId);
   const [stats, setStats] = useState({
     eventsCount: 0,
     notificationsCount: 0,
