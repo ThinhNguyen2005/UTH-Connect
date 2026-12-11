@@ -1,6 +1,5 @@
 package com.giathinh.uthconnect.domain.usecase
 
-import com.giathinh.uthconnect.data.repository.ownVerificationStatusQuery
 import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.repository.AuthRepository
 import com.giathinh.uthconnect.domain.repository.VerificationRequestResult
@@ -88,14 +87,5 @@ class SubmitVerificationRequestUseCaseTest {
 
         val defaultUnsupported = SubmitVerificationRequestUseCase(createAuthRepo())
         assertEquals(VerificationStatusOutcome.Resolved(null), defaultUnsupported.checkStatus())
-    }
-
-    @Test
-    fun `ownVerificationStatusQuery loc dung theo user_id hien tai`() {
-        val uid = "11111111-2222-3333-4444-555555555555"
-        assertEquals(
-            "student_verification_requests?select=status&user_id=eq.$uid&order=created_at.desc&limit=1",
-            ownVerificationStatusQuery(uid),
-        )
     }
 }

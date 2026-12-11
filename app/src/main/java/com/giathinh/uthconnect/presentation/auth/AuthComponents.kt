@@ -224,8 +224,8 @@ internal fun AuthPasswordAlternatives(
             }
         }
 
-        if (uiState.googleVerification != null) {
-            val notice = uiState.googleVerification
+        if (uiState.pendingStudentVerification != null) {
+            val notice = uiState.pendingStudentVerification
             Spacer(Modifier.height(UthDimens.Spacing.Md))
             Surface(
                 shape = UthDimens.Radius.MdShape,
@@ -236,11 +236,11 @@ internal fun AuthPasswordAlternatives(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("auth_google_pending"),
+                    .testTag("auth_student_verification_pending"),
             ) {
                 Column(modifier = Modifier.padding(UthDimens.Spacing.Md)) {
                     Text(
-                        text = stringResource(R.string.auth_google_pending_title),
+                        text = stringResource(R.string.auth_student_verification_pending_title),
                         style = MaterialTheme.typography.titleSmall,
                         color = extended.onInfoContainer,
                         fontWeight = FontWeight.Bold,
@@ -248,9 +248,9 @@ internal fun AuthPasswordAlternatives(
                     Spacer(Modifier.height(UthDimens.Spacing.Xs))
                     Text(
                         text = if (notice.email.isNotBlank()) {
-                            stringResource(R.string.auth_google_pending_body, notice.email)
+                            stringResource(R.string.auth_student_verification_pending_body, notice.email)
                         } else {
-                            stringResource(R.string.auth_google_pending_generic)
+                            stringResource(R.string.auth_student_verification_pending_generic)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = extended.onInfoContainer,

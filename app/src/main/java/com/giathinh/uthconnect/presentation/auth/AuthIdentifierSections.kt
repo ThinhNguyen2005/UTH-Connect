@@ -456,7 +456,7 @@ internal fun PendingVerificationForm(
                 .heightIn(min = UthDimens.Size.MinTouchTarget)
                 .testTag("auth_verification_retry"),
         ) {
-            Text(stringResource(R.string.auth_logout_retry))
+            Text(stringResource(R.string.common_retry))
         }
     } else if (!isPending && !uiState.isCheckingVerificationStatus) {
         val canEdit = enabled && !uiState.isSubmittingVerification

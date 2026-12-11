@@ -60,7 +60,7 @@ internal fun ModernPasswordContent(
 ) {
     val extended = UthTheme.extendedColors
     val textFieldShape = UthDimens.Radius.LgShape
-    val canSignIn = enabled && uiState.googleVerification == null
+    val canSignIn = enabled && uiState.pendingStudentVerification == null
 
     Column(
         modifier = modifier,

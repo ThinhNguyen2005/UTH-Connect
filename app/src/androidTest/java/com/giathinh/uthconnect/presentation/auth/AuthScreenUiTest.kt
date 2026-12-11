@@ -51,6 +51,26 @@ class AuthScreenUiTest {
         rule.onNodeWithTag("auth_retry").assertDoesNotExist()
     }
 
+    @Test fun pendingStudentVerificationShowsRetryWithoutStudentIdForm() {
+        rule.setContent {
+            UTHConnectTheme {
+                AuthScreen(
+                    uiState = AuthUiState(
+                        isRestoring = false,
+                        pendingStudentVerification = PendingStudentVerificationNotice("student@ut.edu.vn", "Student"),
+                        verificationStatus = com.giathinh.uthconnect.domain.repository.VerificationStatus.APPROVED,
+                        verificationStatusCheckFailed = true,
+                    ),
+                    onAction = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("auth_student_verification_pending").assertIsDisplayed()
+        rule.onNodeWithTag("auth_verification_retry").assertIsDisplayed()
+        rule.onNodeWithText("Nhập MSSV của bạn (8–12 chữ số)").assertDoesNotExist()
+    }
+
     @Test fun biometricElementsDoNotExistOnAuthScreen() {
         rule.setContent {
             UTHConnectTheme {

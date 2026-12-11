@@ -296,7 +296,7 @@ class AuthE2EWorkflowTest {
             "auth_retry",
             "auth_error",
             "auth_google_sign_in",
-            "auth_google_pending",
+            "auth_student_verification_pending",
             "auth_switch_account",
             "auth_footer_security",
             "auth_footer_version",
@@ -362,9 +362,9 @@ class AuthE2EWorkflowTest {
         // Assert: User is NOT admitted to app; verification banner is populated; no session created
         assertNull(vm.uiState.value.student)
         assertNull(session.session.value.profile)
-        assertNotNull(vm.uiState.value.googleVerification)
-        assertEquals("pending.student@ut.edu.vn", vm.uiState.value.googleVerification?.email)
-        assertEquals("Lê Văn Pending", vm.uiState.value.googleVerification?.displayName)
+        assertNotNull(vm.uiState.value.pendingStudentVerification)
+        assertEquals("pending.student@ut.edu.vn", vm.uiState.value.pendingStudentVerification?.email)
+        assertEquals("Lê Văn Pending", vm.uiState.value.pendingStudentVerification?.displayName)
         assertFalse(vm.uiState.value.isSigningInWithGoogle)
     }
 

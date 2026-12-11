@@ -58,6 +58,7 @@ class AuthViewModelTest {
 
     private inner class FakeSession : SessionRepository {
         private val state = MutableStateFlow(StudentSession())
+        var pendingSessionResult: Result<StudentProfile> = Result.success(demo)
         override val session: StateFlow<StudentSession> = state
         override suspend fun restore() {
             state.value = StudentSession(isRestoring = false)
@@ -66,8 +67,9 @@ class AuthViewModelTest {
             state.value = StudentSession(isRestoring = false, profile = profile, remembered = remember)
         }
         override suspend fun completePendingSession(remember: Boolean): Result<StudentProfile> {
+            pendingSessionResult.exceptionOrNull()?.let { return Result.failure(it) }
             state.value = StudentSession(isRestoring = false, profile = demo, remembered = remember)
-            return Result.success(demo)
+            return pendingSessionResult
         }
         override suspend fun updateProfile(profile: StudentProfile) {
             state.value = state.value.copy(profile = profile)
@@ -352,7 +354,7 @@ class AuthViewModelTest {
         advanceUntilIdle()
 
         assertFalse(auth.hasCredentials)
-        assertNull(vm.uiState.value.googleVerification)
+        assertNull(vm.uiState.value.pendingStudentVerification)
         assertEquals(AuthScreenStep.Password, vm.uiState.value.screenStep)
     }
 
@@ -415,7 +417,7 @@ class AuthViewModelTest {
         vm.onAction(AuthAction.IdentifierChanged("2023040123"))
         vm.onAction(AuthAction.PasswordChanged("fixture"))
         vm.onAction(AuthAction.Submit)
-        assertTrue(vm.uiState.value.googleVerification != null)
+        assertTrue(vm.uiState.value.pendingStudentVerification != null)
     }
 
     private class PendingAuth(
@@ -709,9 +711,37 @@ class AuthViewModelTest {
         advanceUntilIdle()
 
         assertEquals(VerificationStatus.APPROVED, vm.uiState.value.verificationStatus)
-        assertNull(vm.uiState.value.googleVerification)
+        assertNull(vm.uiState.value.pendingStudentVerification)
         assertFalse(vm.uiState.value.verificationStatusCheckFailed)
         assertEquals(demo.studentId, session.session.value.profile?.studentId)
         assertTrue(session.session.value.remembered)
+    }
+
+    @Test fun `approved verification status keeps retry when pending session activation fails`() = runTest {
+        val session = FakeSession().apply {
+            pendingSessionResult = Result.failure(java.io.IOException("network down"))
+        }
+        val auth = PendingAuth(existingStatusResult = Result.success(VerificationStatus.APPROVED))
+        val vm = newViewModelWithSignUp(session, auth)
+
+        vm.onAction(AuthAction.RememberChanged(false))
+        vm.onAction(AuthAction.IdentifierChanged("student@ut.edu.vn"))
+        vm.onAction(AuthAction.PasswordChanged("secret"))
+        vm.onAction(AuthAction.Submit)
+        advanceUntilIdle()
+
+        assertEquals(VerificationStatus.APPROVED, vm.uiState.value.verificationStatus)
+        assertTrue(vm.uiState.value.verificationStatusCheckFailed)
+        assertEquals(AuthMessage.VerificationFailed, vm.uiState.value.verificationNotice)
+        assertNull(vm.uiState.value.student)
+
+        session.pendingSessionResult = Result.success(demo)
+        vm.onAction(AuthAction.RetryVerificationStatus)
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.verificationStatusCheckFailed)
+        assertNull(vm.uiState.value.pendingStudentVerification)
+        assertEquals(demo.studentId, session.session.value.profile?.studentId)
+        assertFalse(session.session.value.remembered)
     }
 }

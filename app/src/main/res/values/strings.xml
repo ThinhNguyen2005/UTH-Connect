@@ -386,9 +386,9 @@
     <string name="auth_google_signing_in">Đang đăng nhập bằng Google…</string>
     <string name="auth_google_unavailable">Thiết bị này chưa có tài khoản Google để đăng nhập.</string>
     <string name="auth_google_rejected">Không xác thực được với Google. Hãy thử lại hoặc đăng nhập bằng MSSV.</string>
-    <string name="auth_google_pending_title">Xác minh mã số sinh viên</string>
-    <string name="auth_google_pending_body">Email %1$s đã được xác thực, nhưng MSSV chưa thể đối chiếu tự động và cần Ban quản trị duyệt.</string>
-    <string name="auth_google_pending_generic">Email sinh viên đã được xác thực, nhưng MSSV cần Ban quản trị duyệt trước khi kích hoạt tài khoản.</string>
+    <string name="auth_student_verification_pending_title">Xác minh mã số sinh viên</string>
+    <string name="auth_student_verification_pending_body">Email %1$s đã được xác thực, nhưng MSSV chưa thể đối chiếu tự động và cần Ban quản trị duyệt.</string>
+    <string name="auth_student_verification_pending_generic">Email sinh viên đã được xác thực, nhưng MSSV cần Ban quản trị duyệt trước khi kích hoạt tài khoản.</string>
     <string name="auth_badge_pro">PRO</string>
     <string name="auth_lang_vi">VI</string>
     <string name="auth_lang_en">EN</string>

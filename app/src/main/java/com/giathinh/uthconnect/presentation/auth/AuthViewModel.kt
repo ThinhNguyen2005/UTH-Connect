@@ -114,7 +114,6 @@ class AuthViewModel @Inject constructor(
     private var resendJob: Job? = null
     private var recoveryCooldownJob: Job? = null
     private var verificationJob: Job? = null
-    private var pendingVerificationRememberMe: Boolean = false
     private val deepLinks = AuthDeepLinkHandler(supabaseRestClient, analytics)
     private var pendingAuthLink: AuthDeepLinkTarget? = null
     private var verifyEmailGeneration: Long = 0L
@@ -217,7 +216,7 @@ class AuthViewModel @Inject constructor(
             AuthAction.Retry -> if (_uiState.value.failure == AuthFailure.SessionRestore) retryRestore() else submit()
 
             AuthAction.RequestGoogleSignIn -> _uiState.update {
-                val canStart = googleEnabled && it.student == null && it.googleVerification == null
+                val canStart = googleEnabled && it.student == null && it.pendingStudentVerification == null
                 if (canStart) it.copy(isSigningInWithGoogle = true, failure = null) else it
             }
 
@@ -296,7 +295,7 @@ class AuthViewModel @Inject constructor(
     }
 
     private fun selectStep(step: AuthScreenStep) {
-        if (_uiState.value.googleVerification != null) {
+        if (_uiState.value.pendingStudentVerification != null) {
             switchAccount(step)
             return
         }
@@ -313,7 +312,7 @@ class AuthViewModel @Inject constructor(
     }
 
     private fun openForgotPassword() {
-        if (_uiState.value.googleVerification != null) {
+        if (_uiState.value.pendingStudentVerification != null) {
             switchAccount(openRecovery = true)
             return
         }
@@ -331,7 +330,7 @@ class AuthViewModel @Inject constructor(
         val target = AuthDeepLinkParser.parse(uri)
         if (target == AuthDeepLinkTarget.Unknown) return
         val snapshot = _uiState.value
-        if (!snapshot.isSwitchingAccount && snapshot.googleVerification == null) {
+        if (!snapshot.isSwitchingAccount && snapshot.pendingStudentVerification == null) {
             deepLinks.handle(target, _uiState, eventChannel, viewModelScope)
             return
         }
@@ -349,7 +348,6 @@ class AuthViewModel @Inject constructor(
         invalidateVerifyEmailRequests()
         recoveryCooldownJob?.cancel()
         verificationJob?.cancel()
-        pendingVerificationRememberMe = false
         deepLinks.cancel()
         _uiState.update { it.copy(isSwitchingAccount = true, isVerifyingAuthLink = false) }
         viewModelScope.launchReporting(LOG_TAG, "switchAccount", {
@@ -366,7 +364,7 @@ class AuthViewModel @Inject constructor(
                 screenStep = nextStep,
                 forgotDialogOpen = openRecovery && link == null,
                 registeredEmail = if (nextStep == AuthScreenStep.VerifyEmail) {
-                    snapshot.googleVerification?.email.orEmpty()
+                    snapshot.pendingStudentVerification?.email.orEmpty()
                 } else {
                     ""
                 },
@@ -598,7 +596,6 @@ class AuthViewModel @Inject constructor(
     private suspend fun activatePendingStudentSession(rememberMe: Boolean, fallbackNotice: AuthMessage) {
         sessions.completePendingSession(rememberMe).fold(
             onSuccess = {
-                pendingVerificationRememberMe = false
                 analytics.track(AnalyticsEvent.AUTH_LOGIN_SUCCESS)
                 _uiState.update {
                     it.copy(
@@ -606,7 +603,7 @@ class AuthViewModel @Inject constructor(
                         isCheckingVerificationStatus = false,
                         verificationStatusCheckFailed = false,
                         verificationStatus = VerificationStatus.APPROVED,
-                        googleVerification = null,
+                        pendingStudentVerification = null,
                         verificationStudentId = "",
                         verificationNotice = null,
                     )
@@ -617,6 +614,7 @@ class AuthViewModel @Inject constructor(
                     it.copy(
                         isSubmittingVerification = false,
                         isCheckingVerificationStatus = false,
+                        verificationStatusCheckFailed = true,
                         verificationStatus = VerificationStatus.APPROVED,
                         verificationNotice = fallbackNotice,
                     )
@@ -626,13 +624,12 @@ class AuthViewModel @Inject constructor(
     }
 
     private suspend fun enterVerificationFlow(
-        notice: GoogleVerificationNotice,
+        notice: PendingStudentVerificationNotice,
         rememberMe: Boolean,
         registeredEmail: String? = null,
         fromOtpVerification: Boolean = false,
         fromGoogleSignIn: Boolean = false,
     ) {
-        pendingVerificationRememberMe = rememberMe
         val outcome = submitVerification.checkStatus()
         _uiState.update { state ->
             val cleared = state.copy(
@@ -641,9 +638,10 @@ class AuthViewModel @Inject constructor(
                 verifyOtpError = if (fromOtpVerification) null else state.verifyOtpError,
                 isSigningInWithGoogle = if (fromGoogleSignIn) false else state.isSigningInWithGoogle,
                 isSigningIn = false,
+                rememberMe = rememberMe,
                 failure = null,
                 screenStep = if (fromOtpVerification || fromGoogleSignIn) AuthScreenStep.Password else state.screenStep,
-                googleVerification = notice,
+                pendingStudentVerification = notice,
                 registeredEmail = registeredEmail ?: state.registeredEmail,
                 verificationStudentId = "",
                 isCheckingVerificationStatus = false,
@@ -670,7 +668,7 @@ class AuthViewModel @Inject constructor(
 
     private fun retryVerificationStatus() {
         val snapshot = _uiState.value
-        val notice = snapshot.googleVerification ?: return
+        val notice = snapshot.pendingStudentVerification ?: return
         if (snapshot.isCheckingVerificationStatus) return
         verificationJob?.cancel()
         _uiState.update {
@@ -691,7 +689,7 @@ class AuthViewModel @Inject constructor(
         }) {
             enterVerificationFlow(
                 notice = notice,
-                rememberMe = pendingVerificationRememberMe,
+                rememberMe = snapshot.rememberMe,
             )
         }
     }
@@ -833,7 +831,7 @@ class AuthViewModel @Inject constructor(
                 }
 
                 is VerifyEmailOtpOutcome.NeedsStudentId -> enterVerificationFlow(
-                    notice = GoogleVerificationNotice(outcome.email, outcome.displayName),
+                    notice = PendingStudentVerificationNotice(outcome.email, outcome.displayName),
                     rememberMe = snapshot.rememberMe,
                     fromOtpVerification = true,
                 )
@@ -882,10 +880,10 @@ class AuthViewModel @Inject constructor(
 
     private fun googleSignIn(idToken: String, rawNonce: String) {
         val snapshot = _uiState.value
-        val hasAccount = snapshot.student != null || snapshot.googleVerification != null
+        val hasAccount = snapshot.student != null || snapshot.pendingStudentVerification != null
         if (!googleEnabled || snapshot.isSigningIn || hasAccount) return
         _uiState.update {
-            it.copy(isSigningInWithGoogle = true, failure = null, googleVerification = null)
+            it.copy(isSigningInWithGoogle = true, failure = null, pendingStudentVerification = null)
         }
         viewModelScope.launchReporting(LOG_TAG, "googleSignIn", {
             _uiState.update { it.copy(isSigningInWithGoogle = false, failure = AuthFailure.GoogleRejected) }
@@ -897,7 +895,7 @@ class AuthViewModel @Inject constructor(
                 }
 
                 is SignInWithGoogleResult.VerificationPending -> enterVerificationFlow(
-                    notice = GoogleVerificationNotice(outcome.email, outcome.displayName),
+                    notice = PendingStudentVerificationNotice(outcome.email, outcome.displayName),
                     rememberMe = false,
                     fromGoogleSignIn = true,
                 )
@@ -911,7 +909,7 @@ class AuthViewModel @Inject constructor(
 
     private fun submit() {
         val snapshot = _uiState.value
-        val hasAccount = snapshot.student != null || snapshot.googleVerification != null
+        val hasAccount = snapshot.student != null || snapshot.pendingStudentVerification != null
         if (snapshot.isRestoring || snapshot.isSigningIn || hasAccount) return
         _uiState.update { it.copy(isSigningIn = true, failure = null) }
         viewModelScope.launchReporting(LOG_TAG, "signIn", {
@@ -940,7 +938,7 @@ class AuthViewModel @Inject constructor(
                 }
 
                 is SignInResult.VerificationRequired -> enterVerificationFlow(
-                    notice = GoogleVerificationNotice(outcome.email, outcome.displayName),
+                    notice = PendingStudentVerificationNotice(outcome.email, outcome.displayName),
                     rememberMe = snapshot.rememberMe,
                     registeredEmail = outcome.email,
                 )
