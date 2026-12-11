@@ -86,34 +86,11 @@ class AuthAdversarialStressTest {
                 isRestoring = false,
                 profile = profile,
                 remembered = remember,
-                biometricStudentId = if (remember) profile.studentId else null,
             )
         }
 
         override suspend fun updateProfile(profile: StudentProfile) {
             _session.value = _session.value.copy(profile = profile)
-        }
-
-        override suspend fun enableBiometric(studentId: String) {
-            _session.value = _session.value.copy(biometricStudentId = studentId)
-        }
-
-        override suspend fun disableBiometric() {
-            _session.value = _session.value.copy(biometricStudentId = null)
-        }
-
-        override suspend fun unlockWithBiometric() {
-            val bioId = _session.value.biometricStudentId ?: return
-            _session.value = _session.value.copy(
-                profile = StudentProfile(
-                    studentId = bioId,
-                    email = "$bioId@ut.edu.vn",
-                    displayName = "Sinh vien",
-                    className = "CN23A",
-                    major = "CNTT",
-                    faculty = "Khoa CNTT",
-                ),
-            )
         }
 
         override suspend fun signOut() {
@@ -371,7 +348,7 @@ class AuthAdversarialStressTest {
         assertEquals(1, auth.authCallCount.get())
     }
 
-    // ───────────────────────────────────────── 6. BIOMETRIC STATE TRANSITIONS & RESET ─────────────────────────────────────────
+    // --- 6. ACCOUNT SWITCH & RESET LIFECYCLE ---
 
     @Test
     fun `switch account reset lifecycle preserves clean password step`() = runTest {

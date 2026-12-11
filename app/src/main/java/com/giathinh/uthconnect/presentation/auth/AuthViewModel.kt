@@ -752,15 +752,22 @@ class AuthViewModel @Inject constructor(
                     )
                 }
 
-                is VerifyEmailOtpOutcome.NeedsStudentId -> _uiState.update {
-                    it.copy(
-                        isVerifyingOtp = false,
-                        verifyOtp = "",
-                        verifyOtpError = null,
-                        screenStep = AuthScreenStep.Password,
-                        googleVerification = GoogleVerificationNotice(outcome.email, outcome.displayName),
-                        verificationStudentId = "",
-                    )
+                is VerifyEmailOtpOutcome.NeedsStudentId -> {
+                    val status = submitVerification.checkStatus()
+                    _uiState.update {
+                        it.copy(
+                            isVerifyingOtp = false,
+                            verifyOtp = "",
+                            verifyOtpError = null,
+                            screenStep = AuthScreenStep.Password,
+                            googleVerification = GoogleVerificationNotice(outcome.email, outcome.displayName),
+                            verificationStudentId = "",
+                            verificationStatus = status,
+                            verificationNotice = AuthMessage.VerificationPending.takeIf {
+                                status == VerificationStatus.PENDING
+                            },
+                        )
+                    }
                 }
 
                 VerifyEmailOtpOutcome.InvalidOtp -> _uiState.update {
@@ -821,13 +828,20 @@ class AuthViewModel @Inject constructor(
                     _uiState.update { it.copy(isSigningInWithGoogle = false, identifier = "", password = "") }
                 }
 
-                is SignInWithGoogleResult.VerificationPending -> _uiState.update {
-                    it.copy(
-                        isSigningInWithGoogle = false,
-                        screenStep = AuthScreenStep.Password,
-                        googleVerification = GoogleVerificationNotice(outcome.email, outcome.displayName),
-                        verificationStudentId = "",
-                    )
+                is SignInWithGoogleResult.VerificationPending -> {
+                    val status = submitVerification.checkStatus()
+                    _uiState.update {
+                        it.copy(
+                            isSigningInWithGoogle = false,
+                            screenStep = AuthScreenStep.Password,
+                            googleVerification = GoogleVerificationNotice(outcome.email, outcome.displayName),
+                            verificationStudentId = "",
+                            verificationStatus = status,
+                            verificationNotice = AuthMessage.VerificationPending.takeIf {
+                                status == VerificationStatus.PENDING
+                            },
+                        )
+                    }
                 }
 
                 SignInWithGoogleResult.Rejected, SignInWithGoogleResult.Unsupported -> _uiState.update {
@@ -867,14 +881,21 @@ class AuthViewModel @Inject constructor(
                     )
                 }
 
-                is SignInResult.VerificationRequired -> _uiState.update {
-                    it.copy(
-                        isSigningIn = false,
-                        failure = null,
-                        googleVerification = GoogleVerificationNotice(outcome.email, outcome.displayName),
-                        registeredEmail = outcome.email,
-                        verificationStudentId = "",
-                    )
+                is SignInResult.VerificationRequired -> {
+                    val status = submitVerification.checkStatus()
+                    _uiState.update {
+                        it.copy(
+                            isSigningIn = false,
+                            failure = null,
+                            googleVerification = GoogleVerificationNotice(outcome.email, outcome.displayName),
+                            registeredEmail = outcome.email,
+                            verificationStudentId = "",
+                            verificationStatus = status,
+                            verificationNotice = AuthMessage.VerificationPending.takeIf {
+                                status == VerificationStatus.PENDING
+                            },
+                        )
+                    }
                 }
 
                 SignInResult.InvalidCredentials -> {

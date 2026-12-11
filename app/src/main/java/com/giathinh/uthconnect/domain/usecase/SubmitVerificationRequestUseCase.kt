@@ -21,6 +21,8 @@ class SubmitVerificationRequestUseCase @Inject constructor(
 ) {
     private val validator = LoginValidator()
 
+    suspend fun checkStatus(): VerificationStatus? = authRepository.checkVerificationStatus().getOrNull()
+
     suspend operator fun invoke(rawStudentId: String): SubmitVerificationOutcome {
         val studentId = rawStudentId.trim()
         if (!validator.isValidStudentId(studentId)) {

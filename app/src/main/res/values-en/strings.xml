@@ -357,7 +357,7 @@
     <string name="auth_verify_email_prompt">Email not verified?</string>
     <string name="auth_verify_email_action">Verify now</string>
     <string name="auth_network_error">Network connection error. Please check your network.</string>
-    <string name="auth_verification_submit">Save and continue</string>
+    <string name="auth_verification_submit">Submit MSSV for approval</string>
     <string name="auth_verification_input_label">Enter your Student ID (8–12 digits)</string>
     <string name="auth_verification_sent_success">Verification request for Student ID %1$s submitted successfully and is pending admin approval.</string>
     <string name="auth_verification_status_pending">Student ID verification request is pending administrator review.</string>
@@ -380,9 +380,9 @@
     <string name="auth_google_signing_in">Signing in with Google…</string>
     <string name="auth_google_unavailable">This device has no Google account to sign in with.</string>
     <string name="auth_google_rejected">Google sign-in failed. Try again or sign in with your student ID.</string>
-    <string name="auth_google_pending_title">Complete your Student ID</string>
-    <string name="auth_google_pending_body">Your email %1$s is verified. Enter your 8–12 digit student ID to complete your profile and unlock all features.</string>
-    <string name="auth_google_pending_generic">Your student email is verified. Enter your student ID to continue.</string>
+    <string name="auth_google_pending_title">Verify your Student ID</string>
+    <string name="auth_google_pending_body">Your email %1$s is verified, but your student ID cannot be matched automatically and requires administrator approval.</string>
+    <string name="auth_google_pending_generic">Your student email is verified, but your student ID requires administrator approval before full access.</string>
     <string name="auth_badge_pro">PRO</string>
     <string name="auth_lang_vi">VI</string>
     <string name="auth_lang_en">EN</string>
@@ -526,15 +526,8 @@
     <string name="auth_save_failed">Could not save changes. Please retry.</string>
     <string name="auth_save">Save changes</string>
     <string name="auth_cancel">Cancel</string>
-    <string name="auth_biometric_enable">Enable biometric sign-in</string>
-    <string name="auth_biometric_disable">Disable biometric sign-in</string>
-    <string name="auth_biometric_subtitle">Verify using biometrics enrolled in device settings</string>
-    <string name="auth_biometric_note">Requires strong biometrics enrolled on the device.</string>
-    <string name="auth_biometric_error">Biometrics unavailable or canceled. Enroll a fingerprint or use a password.</string>
-    <string name="auth_biometric_enabled">Biometric sign-in enabled. Next time, tap the biometric button to sign in.</string>
-    <string name="auth_biometric_disabled">Biometric sign-in disabled.</string>
     <string name="auth_logout_confirm_title">Sign out?</string>
-    <string name="auth_logout_confirm_body">Saved session and biometric sign-in permission on this device will be cleared. You will need to sign in again. Saved contact data stays.</string>
+    <string name="auth_logout_confirm_body">Saved session on this device will be cleared. You will need to sign in again. Saved contact data stays.</string>
 
     <!-- Auth/Profile V3 -->
     <string name="auth_verified_demo_badge">Verified UTH Student</string>

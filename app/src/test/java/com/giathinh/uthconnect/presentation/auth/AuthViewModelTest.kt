@@ -68,9 +68,6 @@ class AuthViewModelTest {
         override suspend fun updateProfile(profile: StudentProfile) {
             state.value = state.value.copy(profile = profile)
         }
-        override suspend fun enableBiometric(studentId: String) = Unit
-        override suspend fun disableBiometric() = Unit
-        override suspend fun unlockWithBiometric() = Unit
         override suspend fun signOut() {
             state.value = StudentSession(isRestoring = false)
         }
@@ -417,7 +414,10 @@ class AuthViewModelTest {
         assertTrue(vm.uiState.value.googleVerification != null)
     }
 
-    private class PendingAuth(private val signOutGate: CompletableDeferred<Unit>? = null) : AuthRepository {
+    private class PendingAuth(
+        private val signOutGate: CompletableDeferred<Unit>? = null,
+        private val existingStatus: VerificationStatus? = null,
+    ) : AuthRepository {
         val requestGate = CompletableDeferred<Unit>()
         var hasCredentials = false
             private set
@@ -449,6 +449,8 @@ class AuthViewModelTest {
             requestGate.await()
             return Result.success(VerificationRequestResult("fixture", VerificationStatus.PENDING))
         }
+
+        override suspend fun checkVerificationStatus(): Result<VerificationStatus?> = Result.success(existingStatus)
 
         override suspend fun completePasswordReset(
             email: String,
@@ -633,5 +635,38 @@ class AuthViewModelTest {
         assertEquals("student@ut.edu.vn", vm.uiState.value.identifier)
         assertEquals("", vm.uiState.value.password)
         assertEquals("", vm.uiState.value.confirmPassword)
+    }
+
+    @Test fun `submitting MSSV keeps pending approval status without opening session`() = runTest {
+        val session = FakeSession()
+        val auth = PendingAuth()
+        val vm = newViewModelWithSignUp(session, auth)
+        signInPending(vm)
+
+        vm.onAction(AuthAction.VerificationStudentIdChanged("2023040123"))
+        vm.onAction(AuthAction.SubmitVerificationRequest)
+        auth.requestGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(VerificationStatus.PENDING, vm.uiState.value.verificationStatus)
+        assertEquals(AuthMessage.VerificationPending, vm.uiState.value.verificationNotice)
+        assertNull(vm.uiState.value.student)
+        assertNull(session.session.value.profile)
+    }
+
+    @Test fun `signing in with existing pending MSSV request shows PENDING status immediately`() = runTest {
+        val vm = newViewModelWithSignUp(
+            FakeSession(),
+            PendingAuth(existingStatus = VerificationStatus.PENDING),
+        )
+
+        vm.onAction(AuthAction.IdentifierChanged("student@ut.edu.vn"))
+        vm.onAction(AuthAction.PasswordChanged("secret"))
+        vm.onAction(AuthAction.Submit)
+        advanceUntilIdle()
+
+        assertEquals(VerificationStatus.PENDING, vm.uiState.value.verificationStatus)
+        assertEquals(AuthMessage.VerificationPending, vm.uiState.value.verificationNotice)
+        assertNull(vm.uiState.value.student)
     }
 }

@@ -33,7 +33,7 @@ sealed interface GoogleIdTokenResult {
  * returns an ID token minted for [webClientId] without any auth code exchange in the app.
  *
  * The call needs an [Activity] context because the account picker is system UI, so it belongs
- * to the route layer, exactly like the biometric prompt. [BuildConfig.GOOGLE_WEB_CLIENT_ID]
+ * to the route layer. [BuildConfig.GOOGLE_WEB_CLIENT_ID]
  * is the **Web** OAuth client ID, never the Android one — Supabase validates the token's `aud`
  * against the client ID registered in its own Google provider settings.
  *

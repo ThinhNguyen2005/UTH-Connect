@@ -7,6 +7,7 @@ import {
   buildLoginRedirect,
   normalizeAndValidateUthIdentifier,
   protectedAuthRedirect,
+  resolveAuthProviderError,
   resolvePostAuthDestination,
   safeAuthDestination,
   trustedSiteOrigin,
@@ -170,4 +171,33 @@ test("logout and redirect wiring stays intact across RefineWrapper, middleware, 
   assert.match(middleware, /buildLoginRedirect\(pathname,\s*request\.nextUrl\.search\)/);
   assert.match(loginPage, /params\.get\("redirect"\)/);
   assert.match(callbackRoute, /resolveAuthorizedDestination\(/);
+});
+
+test("resolveAuthProviderError logs out only on 401 and keeps session with permission message on 403", () => {
+  const unauthorizedByStatus = resolveAuthProviderError({ status: 401, message: "JWT expired" });
+  assert.equal(unauthorizedByStatus.logout, true);
+  assert.equal(unauthorizedByStatus.redirectTo, "/login");
+
+  const unauthorizedByStatusCode = resolveAuthProviderError({ statusCode: 401 });
+  assert.equal(unauthorizedByStatusCode.logout, true);
+  assert.equal(unauthorizedByStatusCode.redirectTo, "/login");
+
+  for (const forbiddenInput of [{ status: 403, message: "Forbidden" }, { statusCode: 403 }]) {
+    const res = resolveAuthProviderError(forbiddenInput);
+    assert.equal(res.logout, undefined);
+    assert.equal(res.redirectTo, undefined);
+    assert.ok(res.error instanceof Error);
+    assert.match(res.error.message, /Không có quyền/);
+  }
+
+  const serverError = { status: 500, message: "Internal Server Error" };
+  const serverRes = resolveAuthProviderError(serverError);
+  assert.equal(serverRes.logout, undefined);
+  assert.equal(serverRes.redirectTo, undefined);
+  assert.equal(serverRes.error, serverError);
+
+  const webRoot = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+  const authProviderSrc = fs.readFileSync(path.join(webRoot, "src/providers/auth-provider.ts"), "utf8");
+  assert.match(authProviderSrc, /resolveAuthProviderError\(/);
+  assert.doesNotMatch(authProviderSrc, /error\?\.status\s*===\s*403/);
 });

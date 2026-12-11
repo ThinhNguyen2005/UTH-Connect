@@ -73,35 +73,11 @@ class AuthE2EWorkflowTest {
                 isRestoring = false,
                 profile = profile,
                 remembered = remember,
-                biometricStudentId = if (remember) profile.studentId else null,
             )
         }
 
         override suspend fun updateProfile(profile: StudentProfile) {
             _session.value = _session.value.copy(profile = profile)
-        }
-
-        override suspend fun enableBiometric(studentId: String) {
-            _session.value = _session.value.copy(biometricStudentId = studentId)
-        }
-
-        override suspend fun disableBiometric() {
-            _session.value = _session.value.copy(biometricStudentId = null)
-        }
-
-        override suspend fun unlockWithBiometric() {
-            val bioId = _session.value.biometricStudentId ?: return
-            _session.value = _session.value.copy(
-                profile = StudentProfile(
-                    studentId = bioId,
-                    email = "$bioId@ut.edu.vn",
-                    displayName = "Sinh viên đã lưu",
-                    className = "CN23A",
-                    major = "Công nghệ thông tin",
-                    faculty = "Khoa CNTT",
-                    uthVerified = true,
-                ),
-            )
         }
 
         override suspend fun signOut() {
@@ -353,7 +329,6 @@ class AuthE2EWorkflowTest {
         assertEquals("", vm.uiState.value.password)
         assertEquals("2023040123", vm.uiState.value.student?.studentId)
         assertTrue(session.session.value.remembered)
-        assertEquals("2023040123", session.session.value.biometricStudentId)
     }
 
     @Test
@@ -368,7 +343,6 @@ class AuthE2EWorkflowTest {
         // Assert: Session established in-memory, remember=false adhering to ephemeral session security
         assertEquals("2023040123", vm.uiState.value.student?.studentId)
         assertFalse(session.session.value.remembered)
-        assertNull(session.session.value.biometricStudentId)
     }
 
     @Test

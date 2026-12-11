@@ -40,9 +40,6 @@ class SignInUseCaseTest {
         override suspend fun updateProfile(profile: StudentProfile) {
             current.value = current.value.copy(profile = profile)
         }
-        override suspend fun enableBiometric(studentId: String) = Unit
-        override suspend fun disableBiometric() = Unit
-        override suspend fun unlockWithBiometric() = Unit
         override suspend fun signOut() {
             current.value = StudentSession(isRestoring = false)
         }
@@ -78,8 +75,6 @@ class SignInUseCaseTest {
                 com.giathinh.uthconnect.domain.repository.EmailOtpVerificationResult.Authenticated(student),
             )
             override suspend fun updateProfile(profile: StudentProfile) = Unit
-            override suspend fun enableBiometric(studentId: String) = Unit
-            override suspend fun disableBiometric() = Unit
             override suspend fun signOut() = Unit
         }
         val useCase = SignInUseCase(auth, otpSession)
@@ -110,8 +105,6 @@ class SignInUseCaseTest {
                 )
             }
             override suspend fun updateProfile(profile: StudentProfile) = Unit
-            override suspend fun enableBiometric(studentId: String) = Unit
-            override suspend fun disableBiometric() = Unit
             override suspend fun signOut() = Unit
         }
         val useCase = SignInUseCase(auth, otpSession)
@@ -132,8 +125,6 @@ class SignInUseCaseTest {
                 com.giathinh.uthconnect.domain.repository.EmailOtpVerificationResult,
                 >(error)
             override suspend fun updateProfile(profile: StudentProfile) = Unit
-            override suspend fun enableBiometric(studentId: String) = Unit
-            override suspend fun disableBiometric() = Unit
             override suspend fun signOut() = Unit
         }
 
