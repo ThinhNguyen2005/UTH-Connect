@@ -119,10 +119,11 @@ class LostFoundViewModel @Inject constructor(
                 },
                 onFailure = {
                     _uiState.update {
+                        val hasExistingData = hasCompletedInitialLoad || it.listings.isNotEmpty()
                         it.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            isError = if (isRefresh && hasCompletedInitialLoad) it.isError else true,
+                            isError = if (isRefresh && hasExistingData) it.isError else true,
                         )
                     }
                 },

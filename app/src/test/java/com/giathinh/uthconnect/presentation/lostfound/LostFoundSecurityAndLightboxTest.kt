@@ -25,6 +25,10 @@ class LostFoundSecurityAndLightboxTest {
                 .isTrustedLostFoundImageUrl(supabaseBase),
         )
         assertTrue(
+            "https://example.supabase.co/storage/v1/object/public/lost-found/item-1.jpg#a..b"
+                .isTrustedLostFoundImageUrl(supabaseBase),
+        )
+        assertTrue(
             "https://images.unsplash.com/photo-151234567890"
                 .isTrustedLostFoundImageUrl(supabaseBase),
         )
@@ -58,15 +62,24 @@ class LostFoundSecurityAndLightboxTest {
     }
 
     @Test
-    fun `sanitizeDialablePhoneNumber strips USSD and DTMF characters while preserving leading plus`() {
+    fun `sanitizeDialablePhoneNumber rejects USSD, DTMF, extensions, and Unicode digits while keeping leading plus`() {
         assertEquals("0912345678", sanitizeDialablePhoneNumber("0912 345-678"))
+        assertEquals("02838992862", sanitizeDialablePhoneNumber("(028) 3899-2862"))
         assertEquals("+84912345678", sanitizeDialablePhoneNumber("  +84 912-345-678  "))
-        assertEquals("101", sanitizeDialablePhoneNumber("*101#"))
-        assertEquals("0912345678123456", sanitizeDialablePhoneNumber("0912345678,123;456#"))
+        assertEquals("", sanitizeDialablePhoneNumber("*101#"))
+        assertEquals("", sanitizeDialablePhoneNumber("0912345678 ext 12"))
+        assertEquals("", sanitizeDialablePhoneNumber("0912345678,123;456#"))
         assertEquals("", sanitizeDialablePhoneNumber("*#;,  "))
         assertEquals("", sanitizeDialablePhoneNumber("٠١٢٣٤٥٦٧٨٩"))
         assertEquals("", sanitizeDialablePhoneNumber("０１２３４５６７８９"))
         assertEquals("", sanitizeDialablePhoneNumber(""))
+    }
+
+    @Test
+    fun `lostFoundInitialsOf preserves Vietnamese accents in both NFC and NFD forms`() {
+        assertEquals("ÁN", lostFoundInitialsOf("Ánh Nguyễn"))
+        assertEquals("ÁN", lostFoundInitialsOf("A\u0301nh Nguyễn"))
+        assertEquals("\uD835\uDC9CN", lostFoundInitialsOf("\uD835\uDC9C Nguyễn"))
     }
 
     @Test

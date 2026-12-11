@@ -225,7 +225,7 @@ internal fun shouldShowContactAction(
     isOwner: Boolean,
     isResolved: Boolean,
     contactPhone: String,
-): Boolean = !isOwner && !isResolved && contactPhone.isNotBlank()
+): Boolean = !isOwner && !isResolved && sanitizeDialablePhoneNumber(contactPhone).isNotEmpty()
 
 @StringRes
 internal fun resolveToggleActionLabelRes(

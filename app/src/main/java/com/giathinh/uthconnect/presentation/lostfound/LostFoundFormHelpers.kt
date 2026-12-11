@@ -63,6 +63,12 @@ private fun LostFoundUiState.applyFilterAction(action: LostFoundAction): LostFou
         showResolved = true,
     )
 
+    LostFoundAction.ResetSheetFilters -> copy(
+        selectedCategory = ItemCategory.ALL,
+        onlyMine = false,
+        showResolved = true,
+    )
+
     LostFoundAction.OpenFilters -> copy(isFilterDialogOpen = true)
 
     LostFoundAction.CloseFilters -> copy(isFilterDialogOpen = false)

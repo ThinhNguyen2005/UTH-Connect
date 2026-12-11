@@ -10,6 +10,7 @@ sealed interface LostFoundAction {
     data class SetOnlyMine(val onlyMine: Boolean) : LostFoundAction
     data class SetShowResolved(val showResolved: Boolean) : LostFoundAction
     data object ResetFilters : LostFoundAction
+    data object ResetSheetFilters : LostFoundAction
     data object OpenFilters : LostFoundAction
     data object CloseFilters : LostFoundAction
     data object Refresh : LostFoundAction

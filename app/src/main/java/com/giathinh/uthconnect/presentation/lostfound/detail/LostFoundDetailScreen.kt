@@ -55,10 +55,10 @@ fun LostFoundDetailScreen(
 ) {
     val listing = uiState.listing
     val messageText = uiState.userMessage?.let { stringResource(it.messageRes) }
-    LaunchedEffect(uiState.userMessage, uiState.isEditDialogOpen) {
-        if (!uiState.isEditDialogOpen && uiState.userMessage != null && messageText != null) {
-            snackbarHostState.showSnackbar(messageText)
+    LaunchedEffect(uiState.userMessage) {
+        if (uiState.userMessage != null && messageText != null) {
             onAction(LostFoundDetailAction.DismissMessage)
+            snackbarHostState.showSnackbar(messageText)
         }
     }
 

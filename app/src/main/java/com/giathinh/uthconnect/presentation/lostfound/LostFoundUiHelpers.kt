@@ -25,6 +25,7 @@ import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.ItemCategory
 import com.giathinh.uthconnect.domain.model.ListingKind
 import com.giathinh.uthconnect.domain.model.LostFoundListing
+import java.text.Normalizer
 
 private val WHITESPACE_REGEX = Regex("\\s+")
 
@@ -63,7 +64,8 @@ internal fun ListingKind.statusBadgeSpec(): ListingBadgeSpec = when (this) {
 }
 
 internal fun lostFoundInitialsOf(name: String): String {
-    val parts = name.trim().split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
+    val normalized = Normalizer.normalize(name.trim(), Normalizer.Form.NFC)
+    val parts = normalized.split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
     return when {
         parts.isEmpty() -> "?"
         parts.size == 1 -> parts.first().takeCodePoints(2).uppercase()

@@ -713,4 +713,66 @@ class LostFoundViewModelTest {
         )
         assertEquals(UserMessage.PostFailed, viewModel.uiState.value.reportForm.submitError)
     }
+
+    @Test
+    fun `resetSheetFilters preserves searchQuery while clearing sheet options`() {
+        val viewModel = createViewModel()
+        viewModel.onAction(LostFoundAction.UpdateSearchQuery("MacBook"))
+        viewModel.onAction(LostFoundAction.SelectCategory(ItemCategory.ELECTRONICS))
+        viewModel.onAction(LostFoundAction.SetShowResolved(false))
+        assertTrue(viewModel.uiState.value.hasSheetFilters)
+
+        viewModel.onAction(LostFoundAction.ResetSheetFilters)
+
+        val state = viewModel.uiState.value
+        assertEquals("MacBook", state.searchQuery)
+        assertEquals(ItemCategory.ALL, state.selectedCategory)
+        assertTrue(state.showResolved)
+        assertFalse(state.hasSheetFilters)
+    }
+
+    @Test
+    fun `recovery GET failure after successful POST keeps posted listing visible without full-screen error`() {
+        val initialLoad = CompletableDeferred<Result<List<LostFoundListing>>>()
+        var loadCalls = 0
+        val repository = object : LostFoundRepository {
+            override fun currentUserId(): String? = "u_test"
+
+            override suspend fun getListings(): Result<List<LostFoundListing>> {
+                loadCalls++
+                return if (loadCalls == 1) {
+                    initialLoad.await()
+                } else {
+                    Result.failure(IllegalStateException("offline"))
+                }
+            }
+
+            override suspend fun reportItem(
+                item: LostFoundListing,
+                imageBytes: ByteArray?,
+                imageMimeType: String?,
+            ): Result<LostFoundListing> = Result.success(item.copy(id = "created-1", userId = "u_test"))
+
+            override suspend fun updateItem(
+                item: LostFoundListing,
+                imageBytes: ByteArray?,
+                imageMimeType: String?,
+                removeExistingImage: Boolean,
+            ): Result<LostFoundListing> = Result.success(item)
+
+            override suspend fun deleteItem(id: String, imageUrl: String?): Result<Unit> = Result.success(Unit)
+
+            override suspend fun toggleResolved(id: String, isResolved: Boolean): Result<Unit> = Result.success(Unit)
+        }
+        val viewModel = createViewModel(repository)
+        viewModel.onAction(LostFoundAction.OpenReportDialog)
+        viewModel.onAction(LostFoundAction.UpdateReportTitle("Bình nước mới"))
+        viewModel.onAction(LostFoundAction.UpdateReportLocation("CS1"))
+        viewModel.onAction(LostFoundAction.UpdateReportContactPhone("0901234567"))
+        viewModel.onAction(LostFoundAction.SubmitReport)
+
+        assertEquals(2, loadCalls)
+        assertFalse("Posted listing must remain visible when recovery GET fails", viewModel.uiState.value.isError)
+        assertEquals(listOf("created-1"), viewModel.uiState.value.listings.map { it.id })
+    }
 }

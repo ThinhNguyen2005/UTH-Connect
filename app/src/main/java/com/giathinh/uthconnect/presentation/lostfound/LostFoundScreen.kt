@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -84,10 +85,10 @@ fun LostFoundScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val messageText = uiState.userMessage?.let { stringResource(it.messageRes) }
-    LaunchedEffect(uiState.userMessage, uiState.isReportDialogOpen) {
-        if (!uiState.isReportDialogOpen && uiState.userMessage != null && messageText != null) {
-            snackbarHostState.showSnackbar(messageText)
+    LaunchedEffect(uiState.userMessage) {
+        if (uiState.userMessage != null && messageText != null) {
             onAction(LostFoundAction.DismissMessage)
+            snackbarHostState.showSnackbar(messageText)
         }
     }
 
@@ -136,15 +137,6 @@ fun LostFoundScreen(
                 lostCount = uiState.lostCount,
                 foundCount = uiState.foundCount,
                 onSelectKind = { onAction(LostFoundAction.SelectKind(it)) },
-            )
-
-            LostFoundFeedHeader(
-                visibleCount = uiState.filteredListings.size,
-                hasActiveFilters = uiState.hasActiveFilters,
-                canToggleOnlyMine = uiState.currentUserId != null,
-                onlyMine = uiState.onlyMine,
-                onResetFilters = { onAction(LostFoundAction.ResetFilters) },
-                onToggleOnlyMine = { onAction(LostFoundAction.SetOnlyMine(!uiState.onlyMine)) },
             )
 
             LostFoundBody(
@@ -440,6 +432,20 @@ private fun LostFoundBody(
                     horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
                     verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
                 ) {
+                    items(
+                        count = 1,
+                        span = { GridItemSpan(maxLineSpan) },
+                        key = { "feed_header" },
+                    ) {
+                        LostFoundFeedHeader(
+                            visibleCount = uiState.filteredListings.size,
+                            hasActiveFilters = uiState.hasActiveFilters,
+                            canToggleOnlyMine = uiState.currentUserId != null,
+                            onlyMine = uiState.onlyMine,
+                            onResetFilters = { onAction(LostFoundAction.ResetFilters) },
+                            onToggleOnlyMine = { onAction(LostFoundAction.SetOnlyMine(!uiState.onlyMine)) },
+                        )
+                    }
                     items(
                         items = uiState.filteredListings,
                         key = { it.id },

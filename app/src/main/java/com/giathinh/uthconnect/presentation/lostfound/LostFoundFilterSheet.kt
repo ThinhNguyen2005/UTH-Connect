@@ -62,8 +62,8 @@ internal fun LostFoundFilterBottomSheet(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
-                if (uiState.hasActiveFilters) {
-                    TextButton(onClick = { onAction(LostFoundAction.ResetFilters) }) {
+                if (uiState.hasSheetFilters) {
+                    TextButton(onClick = { onAction(LostFoundAction.ResetSheetFilters) }) {
                         Text(
                             text = stringResource(R.string.lostfound_reset_filters),
                             style = MaterialTheme.typography.labelLarge,
@@ -134,7 +134,7 @@ internal fun LostFoundFilterBottomSheet(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedButton(
-                        onClick = { onAction(LostFoundAction.ResetFilters) },
+                        onClick = { onAction(LostFoundAction.ResetSheetFilters) },
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -149,7 +149,7 @@ internal fun LostFoundFilterBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
                 ) {
                     OutlinedButton(
-                        onClick = { onAction(LostFoundAction.ResetFilters) },
+                        onClick = { onAction(LostFoundAction.ResetSheetFilters) },
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .weight(1f)

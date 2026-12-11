@@ -61,12 +61,16 @@ fun dialPhoneNumberSafely(
     val sanitized = sanitizeDialablePhoneNumber(phoneNumber)
     if (sanitized.isNotEmpty()) {
         launchDialer(context, sanitized, onError = onDialerUnavailable)
+    } else {
+        onDialerUnavailable()
     }
 }
 
 internal fun sanitizeDialablePhoneNumber(raw: String): String {
     val trimmed = raw.trim()
-    val digits = trimmed.filter { it in '0'..'9' }
+    val body = if (trimmed.startsWith("+")) trimmed.drop(1) else trimmed
+    val allowedOnly = body.all { it in '0'..'9' || it in " -.()" }
+    val digits = if (allowedOnly) body.filter { it in '0'..'9' } else ""
     return when {
         digits.isEmpty() -> ""
         trimmed.startsWith("+") -> "+$digits"

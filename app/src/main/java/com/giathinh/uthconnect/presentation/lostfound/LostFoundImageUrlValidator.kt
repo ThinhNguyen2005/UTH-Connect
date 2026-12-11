@@ -11,11 +11,7 @@ internal fun String?.isTrustedLostFoundImageUrl(
     supabaseBaseUrl: String = BuildConfig.SUPABASE_URL,
 ): Boolean {
     val raw = this?.trim().orEmpty()
-    val parsedUri = if (raw.isEmpty() || raw.containsTraversalSequence()) {
-        null
-    } else {
-        runCatching { URI(raw) }.getOrNull()
-    }
+    val parsedUri = if (raw.isEmpty()) null else runCatching { URI(raw) }.getOrNull()
     val validUri = parsedUri?.takeIf { uri ->
         val rawPath = uri.rawPath
         rawPath != null && !rawPath.containsTraversalSequence() && uri.userInfo == null

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -73,9 +74,7 @@ internal fun LostFoundGridCard(
             mediaAlpha = contentAlpha,
         )
         Column(
-            modifier = Modifier
-                .padding(UthDimens.Spacing.Sm)
-                .alpha(contentAlpha),
+            modifier = Modifier.padding(UthDimens.Spacing.Sm),
             verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
         ) {
             Text(
@@ -87,24 +86,24 @@ internal fun LostFoundGridCard(
                 overflow = TextOverflow.Ellipsis,
             )
 
-            if (listing.category != ItemCategory.ALL || isOwner) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (listing.category != ItemCategory.ALL) {
-                        LostFoundSpecTag(
-                            text = stringResource(listing.category.labelRes()),
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
-                    if (isOwner) {
-                        LostFoundSpecTag(
-                            text = stringResource(R.string.lostfound_owner_badge),
-                            highlighted = true,
-                        )
-                    }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = UthDimens.Size.IconInline),
+                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (listing.category != ItemCategory.ALL) {
+                    LostFoundSpecTag(
+                        text = stringResource(listing.category.labelRes()),
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+                if (isOwner) {
+                    LostFoundSpecTag(
+                        text = stringResource(R.string.lostfound_owner_badge),
+                        highlighted = true,
+                    )
                 }
             }
 
