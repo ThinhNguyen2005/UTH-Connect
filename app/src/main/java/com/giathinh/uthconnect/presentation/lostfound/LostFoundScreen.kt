@@ -1,8 +1,5 @@
-@file:Suppress("TooManyFunctions") // Screen composables + state/theme/fontScale @Preview functions
-
 package com.giathinh.uthconnect.presentation.lostfound
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,11 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -34,22 +28,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,50 +45,29 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
-import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
-import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
-import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
-import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
-import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
-import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
-import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
+import com.giathinh.uthconnect.core.designsystem.component.UthSnackbarHost
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
-import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.core.designsystem.theme.tabular
-import com.giathinh.uthconnect.domain.model.ItemCategory
 import com.giathinh.uthconnect.domain.model.ListingKind
-import com.giathinh.uthconnect.domain.model.LostFoundListing
 
-private const val GRID_COLUMNS = 2
-private const val SKELETON_GRID_ITEMS = 6
-private const val GRID_TITLE_LINES = 2
-private const val SKELETON_PRIMARY_FRACTION = 0.65f
-private const val RESOLVED_CONTENT_ALPHA = 0.6f
+internal const val LOST_FOUND_GRID_COLUMNS = 2
 
 /**
  * Màn hình Đồ thất lạc — tái sử dụng layout lưới 2 cột chuẩn cộng đồng từ Ghép trọ
@@ -117,8 +84,8 @@ fun LostFoundScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val messageText = uiState.userMessage?.let { stringResource(it.messageRes) }
-    LaunchedEffect(uiState.userMessage) {
-        if (uiState.userMessage != null && messageText != null) {
+    LaunchedEffect(uiState.userMessage, uiState.isReportDialogOpen) {
+        if (!uiState.isReportDialogOpen && uiState.userMessage != null && messageText != null) {
             snackbarHostState.showSnackbar(messageText)
             onAction(LostFoundAction.DismissMessage)
         }
@@ -127,12 +94,7 @@ fun LostFoundScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0),
-        snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier.navigationBarsPadding(),
-            )
-        },
+        snackbarHost = { UthSnackbarHost(hostState = snackbarHostState) },
         topBar = {
             UthBrandTopBar(
                 title = stringResource(R.string.lostfound_title),
@@ -150,7 +112,7 @@ fun LostFoundScreen(
                 text = {
                     Text(
                         text = stringResource(R.string.lostfound_post_action),
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelLarge,
                     )
                 },
             )
@@ -378,7 +340,7 @@ private fun LostFoundFeedHeader(
                     }
                     Text(
                         text = stringResource(R.string.lostfound_filter_only_mine),
-                        fontWeight = if (onlyMine) FontWeight.Bold else FontWeight.Medium,
+                        style = MaterialTheme.typography.labelLarge,
                         color = if (onlyMine) {
                             MaterialTheme.colorScheme.primary
                         } else {
@@ -464,7 +426,7 @@ private fun LostFoundBody(
                 val columns = if (LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale) {
                     1
                 } else {
-                    GRID_COLUMNS
+                    LOST_FOUND_GRID_COLUMNS
                 }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
@@ -492,571 +454,5 @@ private fun LostFoundBody(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun LostFoundGridCard(
-    listing: LostFoundListing,
-    isOwner: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val contentAlpha = if (listing.isResolved) RESOLVED_CONTENT_ALPHA else 1f
-    UthCard(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = false,
-    ) {
-        LostFoundCoverMedia(
-            listing = listing,
-            mediaAlpha = contentAlpha,
-        )
-        Column(
-            modifier = Modifier
-                .padding(UthDimens.Spacing.Sm)
-                .alpha(contentAlpha),
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-        ) {
-            Text(
-                text = listing.title,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = GRID_TITLE_LINES,
-                minLines = GRID_TITLE_LINES,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            if (listing.category != ItemCategory.ALL || isOwner) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (listing.category != ItemCategory.ALL) {
-                        LostFoundSpecTag(
-                            text = stringResource(listing.category.labelRes()),
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
-                    if (isOwner) {
-                        LostFoundSpecTag(
-                            text = stringResource(R.string.lostfound_owner_badge),
-                            highlighted = true,
-                        )
-                    }
-                }
-            }
-
-            if (listing.location.isNotBlank()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics(mergeDescendants = true) {},
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.LocationOn,
-                        contentDescription = null,
-                        modifier = Modifier.size(UthDimens.Size.IconBadge),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(modifier = Modifier.width(UthDimens.Spacing.Xxs))
-                    Text(
-                        text = listing.location,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            Text(
-                text = listing.date,
-                style = MaterialTheme.typography.labelSmall.tabular(),
-                color = UthTheme.extendedColors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LostFoundCoverMedia(
-    listing: LostFoundListing,
-    mediaAlpha: Float,
-    modifier: Modifier = Modifier,
-) {
-    val badgeSpec = listing.kind.statusBadgeSpec()
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(UthDimens.Layout.HousingGalleryAspectRatio)
-            .clip(MaterialTheme.shapes.small),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .alpha(mediaAlpha)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primaryContainer,
-                            UthTheme.extendedColors.surfaceSubtle,
-                        ),
-                    ),
-                ),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_utilities_lost_found),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(UthDimens.Size.Avatar),
-            )
-            if (listing.imageUrl.isTrustedLostFoundImageUrl()) {
-                AsyncImage(
-                    model = listing.imageUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-        UthStatusBadge(
-            text = stringResource(badgeSpec.labelRes),
-            tone = badgeSpec.tone,
-            icon = badgeSpec.icon,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(UthDimens.Spacing.Xs),
-        )
-        if (listing.isResolved) {
-            UthStatusBadge(
-                text = stringResource(badgeSpec.resolvedLabelRes),
-                tone = BadgeTone.Success,
-                icon = Icons.Filled.CheckCircle,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(UthDimens.Spacing.Xs),
-            )
-        }
-    }
-}
-
-@Composable
-private fun LostFoundSpecTag(
-    text: String,
-    modifier: Modifier = Modifier,
-    highlighted: Boolean = false,
-) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.extraSmall,
-        color = if (highlighted) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            UthTheme.extendedColors.surfaceSubtle
-        },
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (highlighted) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(
-                horizontal = UthDimens.Spacing.Xs,
-                vertical = UthDimens.Spacing.Xxs,
-            ),
-        )
-    }
-}
-
-@Composable
-private fun LostFoundSkeletonGrid(modifier: Modifier = Modifier) {
-    val loadingLabel = stringResource(R.string.lostfound_loading)
-    val shimmerProgress = rememberUthSkeletonProgress()
-    val columns = if (LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale) 1 else GRID_COLUMNS
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(columns),
-        userScrollEnabled = false,
-        modifier = modifier
-            .fillMaxSize()
-            .semantics { contentDescription = loadingLabel },
-        contentPadding = PaddingValues(UthDimens.Spacing.Md),
-        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-    ) {
-        items(SKELETON_GRID_ITEMS) {
-            LostFoundSkeletonCard(progress = shimmerProgress)
-        }
-    }
-}
-
-@Composable
-private fun LostFoundSkeletonCard(
-    progress: State<Float>?,
-    modifier: Modifier = Modifier,
-) {
-    UthCard(modifier = modifier.fillMaxWidth(), contentPadding = false) {
-        UthSkeletonBlock(
-            progress = progress,
-            shape = MaterialTheme.shapes.small,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(UthDimens.Layout.HousingGalleryAspectRatio),
-        )
-        Column(
-            modifier = Modifier.padding(UthDimens.Spacing.Sm),
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-        ) {
-            UthSkeletonBlock(
-                progress = progress,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(UthDimens.Size.IconInline),
-            )
-            UthSkeletonBlock(
-                progress = progress,
-                modifier = Modifier
-                    .fillMaxWidth(SKELETON_PRIMARY_FRACTION)
-                    .height(UthDimens.Size.IconInline),
-            )
-            UthSkeletonBlock(
-                progress = progress,
-                modifier = Modifier
-                    .fillMaxWidth(UthDimens.Layout.HousingSkeletonBadgeFraction)
-                    .height(UthDimens.Size.IconBadge),
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun LostFoundFilterBottomSheet(
-    uiState: LostFoundUiState,
-    onAction: (LostFoundAction) -> Unit,
-) {
-    ModalBottomSheet(
-        onDismissRequest = { onAction(LostFoundAction.CloseFilters) },
-        shape = MaterialTheme.shapes.large,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = UthDimens.Spacing.Lg)
-                .padding(bottom = UthDimens.Spacing.Xl),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.lostfound_filter_dialog_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                if (uiState.hasActiveFilters) {
-                    TextButton(onClick = { onAction(LostFoundAction.ResetFilters) }) {
-                        Text(
-                            text = stringResource(R.string.lostfound_reset_filters),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
-
-            Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg),
-            ) {
-                LostFoundFilterGroup(label = stringResource(R.string.lostfound_filter_section_kind)) {
-                    UthPillTab(
-                        label = stringResource(R.string.lostfound_tab_lost, uiState.lostCount),
-                        selected = uiState.selectedKind == ListingKind.LOST,
-                        onClick = { onAction(LostFoundAction.SelectKind(ListingKind.LOST)) },
-                    )
-                    UthPillTab(
-                        label = stringResource(R.string.lostfound_tab_found, uiState.foundCount),
-                        selected = uiState.selectedKind == ListingKind.FOUND,
-                        onClick = { onAction(LostFoundAction.SelectKind(ListingKind.FOUND)) },
-                    )
-                }
-
-                LostFoundFilterGroup(label = stringResource(R.string.lostfound_filter_section_category)) {
-                    ItemCategory.entries.forEach { category ->
-                        UthPillTab(
-                            label = stringResource(category.labelRes()),
-                            selected = uiState.selectedCategory == category,
-                            onClick = { onAction(LostFoundAction.SelectCategory(category)) },
-                        )
-                    }
-                }
-
-                LostFoundFilterGroup(label = stringResource(R.string.lostfound_filter_section_scope)) {
-                    UthPillTab(
-                        label = stringResource(R.string.lostfound_filter_hide_resolved),
-                        selected = !uiState.showResolved,
-                        onClick = { onAction(LostFoundAction.SetShowResolved(!uiState.showResolved)) },
-                    )
-                    if (uiState.currentUserId != null) {
-                        UthPillTab(
-                            label = stringResource(R.string.lostfound_filter_only_mine),
-                            selected = uiState.onlyMine,
-                            onClick = { onAction(LostFoundAction.SetOnlyMine(!uiState.onlyMine)) },
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(UthDimens.Spacing.Lg))
-
-            val isLargeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
-            if (isLargeText) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-                ) {
-                    UthPrimaryButton(
-                        text = stringResource(R.string.lostfound_filter_apply),
-                        onClick = { onAction(LostFoundAction.CloseFilters) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedButton(
-                        onClick = { onAction(LostFoundAction.ResetFilters) },
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = UthDimens.Size.ButtonHeight),
-                    ) {
-                        Text(stringResource(R.string.lostfound_reset_filters))
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
-                ) {
-                    OutlinedButton(
-                        onClick = { onAction(LostFoundAction.ResetFilters) },
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = UthDimens.Size.ButtonHeight),
-                    ) {
-                        Text(stringResource(R.string.lostfound_reset_filters))
-                    }
-                    UthPrimaryButton(
-                        text = stringResource(R.string.lostfound_filter_apply),
-                        onClick = { onAction(LostFoundAction.CloseFilters) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LostFoundFilterGroup(
-    label: String,
-    content: @Composable () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-            content = { content() },
-        )
-    }
-}
-
-private val PreviewListings = listOf(
-    LostFoundListing(
-        id = "1",
-        title = "Thẻ sinh viên UTH kèm thẻ gửi xe",
-        description = "Rơi gần khu vực thư viện CS1 vào buổi sáng, có bọc nhựa trong suốt.",
-        kind = ListingKind.LOST,
-        category = ItemCategory.STUDENT_CARD,
-        location = "Thư viện CS1",
-        date = "10/12/2026",
-        contactName = "Nguyễn Văn A",
-        contactPhone = "0912345678",
-        userId = "owner-1",
-    ),
-    LostFoundListing(
-        id = "2",
-        title = "Ví da đen có thẻ ngân hàng và giấy tờ",
-        description = "Đã tìm lại được tại phòng công tác sinh viên cơ sở Bình Thạnh.",
-        kind = ListingKind.LOST,
-        category = ItemCategory.WALLET_PAPERS,
-        location = "Phòng CTSV CS1",
-        date = "09/12/2026",
-        contactName = "Trần Minh Tú",
-        contactPhone = "0912345678",
-        isResolved = true,
-        userId = "other-user",
-    ),
-    LostFoundListing(
-        id = "3",
-        title = "Sạc MacBook Type-C 67W màu trắng",
-        description = "Bỏ quên ở hàng ghế cuối giảng đường B204 sau ca chiều.",
-        kind = ListingKind.LOST,
-        category = ItemCategory.ELECTRONICS,
-        location = "Phòng B204 CS1",
-        date = "10/12/2026",
-        contactName = "Lê Hoàng Nam",
-        contactPhone = "0987654321",
-        userId = "other-user",
-    ),
-    LostFoundListing(
-        id = "4",
-        title = "Bình giữ nhiệt Lock&Lock màu xanh navy",
-        description = "Để quên gần khu vực căn tin tầng trệt CS2.",
-        kind = ListingKind.LOST,
-        category = ItemCategory.PERSONAL_ITEMS,
-        location = "Căn tin CS2",
-        date = "08/12/2026",
-        contactName = "Phạm Quỳnh Anh",
-        contactPhone = "0909111222",
-        userId = "other-user",
-    ),
-    LostFoundListing(
-        id = "5",
-        title = "Tai nghe AirPods Pro hộp màu xanh",
-        description = "Nhặt được tại giảng đường A102 sau tiết 3.",
-        kind = ListingKind.FOUND,
-        category = ItemCategory.ELECTRONICS,
-        location = "Phòng A102 CS1",
-        date = "10/12/2026",
-        contactName = "Trần Thị B",
-        contactPhone = "0987654321",
-        userId = "other-user",
-    ),
-)
-
-@Suppress("UnusedPrivateMember")
-@Preview(name = "Grid Light", showBackground = true)
-@Composable
-private fun LostFoundScreenLightPreview() {
-    UthPreview(darkTheme = false) {
-        LostFoundScreen(
-            uiState = LostFoundUiState(
-                currentUserId = "owner-1",
-                listings = PreviewListings,
-            ),
-            onAction = {},
-            onNavigateBack = {},
-            onListingClick = {},
-        )
-    }
-}
-
-@Suppress("UnusedPrivateMember")
-@Preview(name = "Grid Dark", showBackground = true)
-@Composable
-private fun LostFoundScreenDarkPreview() {
-    UthPreview(darkTheme = true) {
-        LostFoundScreen(
-            uiState = LostFoundUiState(
-                currentUserId = "owner-1",
-                listings = PreviewListings,
-            ),
-            onAction = {},
-            onNavigateBack = {},
-            onListingClick = {},
-        )
-    }
-}
-
-@Suppress("UnusedPrivateMember")
-@Preview(name = "Loading Light", showBackground = true)
-@Composable
-private fun LostFoundScreenLoadingPreview() {
-    UthPreview(darkTheme = false) {
-        LostFoundScreen(
-            uiState = LostFoundUiState(isLoading = true),
-            onAction = {},
-            onNavigateBack = {},
-            onListingClick = {},
-        )
-    }
-}
-
-@Suppress("UnusedPrivateMember")
-@Preview(name = "Empty Filtered", showBackground = true)
-@Composable
-private fun LostFoundScreenEmptyPreview() {
-    UthPreview(darkTheme = false) {
-        LostFoundScreen(
-            uiState = LostFoundUiState(
-                searchQuery = "MacBook",
-                listings = emptyList(),
-            ),
-            onAction = {},
-            onNavigateBack = {},
-            onListingClick = {},
-        )
-    }
-}
-
-@Suppress("UnusedPrivateMember")
-@Preview(name = "Error Light", showBackground = true)
-@Composable
-private fun LostFoundScreenErrorPreview() {
-    UthPreview(darkTheme = false) {
-        LostFoundScreen(
-            uiState = LostFoundUiState(isError = true),
-            onAction = {},
-            onNavigateBack = {},
-            onListingClick = {},
-        )
-    }
-}
-
-@Suppress("UnusedPrivateMember")
-@Preview(name = "FontScale 200%", showBackground = true, fontScale = 2.0f)
-@Composable
-private fun LostFoundScreenLargeFontPreview() {
-    UthPreview(darkTheme = false) {
-        LostFoundScreen(
-            uiState = LostFoundUiState(
-                currentUserId = "owner-1",
-                listings = PreviewListings,
-            ),
-            onAction = {},
-            onNavigateBack = {},
-            onListingClick = {},
-        )
     }
 }

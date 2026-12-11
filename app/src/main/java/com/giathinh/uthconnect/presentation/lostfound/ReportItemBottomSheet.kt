@@ -62,7 +62,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
@@ -130,8 +129,7 @@ fun ReportItemBottomSheet(
                         )
                         Text(
                             text = stringResource(error.messageRes),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.labelMedium,
                         )
                     }
                 }
@@ -167,7 +165,6 @@ fun ReportItemBottomSheet(
                         text = stringResource(
                             if (isEditing) R.string.lostfound_btn_save_edit else R.string.lostfound_btn_submit,
                         ),
-                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
@@ -321,7 +318,6 @@ private fun ReportKindSelector(
                     Text(
                         text = stringResource(labelRes),
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         color = contentColor,
                     )
                 }
@@ -439,7 +435,7 @@ private fun ReportImagePicker(
                     ) {
                         Text(
                             text = stringResource(R.string.lostfound_btn_remove_image),
-                            color = MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                     }
                 }
@@ -469,7 +465,7 @@ private fun ReportImagePicker(
                     ) {
                         Text(
                             text = stringResource(R.string.lostfound_btn_remove_image),
-                            color = MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                     }
                 }

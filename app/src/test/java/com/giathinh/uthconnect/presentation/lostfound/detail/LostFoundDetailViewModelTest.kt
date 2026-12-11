@@ -153,7 +153,7 @@ class LostFoundDetailViewModelTest {
     fun `toggleResolve succeeds and reverts optimistic status with error message on failure`() = runTest {
         var toggleResult: Result<Unit> = Result.success(Unit)
         val delegate = InMemoryLostFoundRepository()
-        val target = delegate.getListings().getOrThrow().first()
+        val target = seedOwnedListing(delegate)
         val repository = delegatingRepository(
             delegate = delegate,
             toggleResolvedOverride = { id, isResolved ->
@@ -240,7 +240,7 @@ class LostFoundDetailViewModelTest {
     @Test
     fun `edit repository failure keeps dialog open and surfaces error message`() = runTest {
         val delegate = InMemoryLostFoundRepository()
-        val target = delegate.getListings().getOrThrow().first()
+        val target = seedOwnedListing(delegate)
         val repository = delegatingRepository(
             delegate = delegate,
             updateItemOverride = { _, _, _, _ -> Result.failure(IOException("failed")) },
@@ -256,7 +256,10 @@ class LostFoundDetailViewModelTest {
         assertFalse(viewModel.uiState.value.reportForm.isSubmitting)
         assertEquals("Tiêu đề đã sửa", viewModel.uiState.value.reportForm.title)
         assertEquals(UserMessage.UpdateFailed, viewModel.uiState.value.reportForm.submitError)
-        assertEquals(UserMessage.UpdateFailed, viewModel.uiState.value.userMessage)
+        assertNull(
+            "Single-channel sheet error must not also emit a snackbar behind the open sheet",
+            viewModel.uiState.value.userMessage,
+        )
 
         viewModel.onAction(LostFoundDetailAction.EditFormAction(LostFoundAction.UpdateReportTitle("Tiêu đề thử lại")))
         assertNull(viewModel.uiState.value.reportForm.submitError)
@@ -265,7 +268,7 @@ class LostFoundDetailViewModelTest {
     @Test
     fun `confirmDelete emits Deleted event on success and keeps action loading locked`() = runTest {
         val repository = InMemoryLostFoundRepository()
-        val target = repository.getListings().getOrThrow().first()
+        val target = seedOwnedListing(repository)
         val viewModel = createViewModel(target.id, repository)
 
         viewModel.onAction(LostFoundDetailAction.RequestDelete)
@@ -283,7 +286,7 @@ class LostFoundDetailViewModelTest {
             SupabaseHttpException(HttpURLConnection.HTTP_FORBIDDEN, "Forbidden"),
         )
         val delegate = InMemoryLostFoundRepository()
-        val target = delegate.getListings().getOrThrow().first()
+        val target = seedOwnedListing(delegate)
         val repository = delegatingRepository(
             delegate = delegate,
             deleteItemOverride = { _, _ -> deleteResult },
@@ -353,6 +356,43 @@ class LostFoundDetailViewModelTest {
 
         viewModel.onAction(LostFoundDetailAction.DismissMessage)
         assertNull(viewModel.uiState.value.userMessage)
+    }
+
+    @Test
+    fun `non-owner cannot open edit request delete toggle resolve or confirm delete`() = runTest {
+        var mutationInvoked = false
+        val delegate = InMemoryLostFoundRepository()
+        val target = seedOwnedListing(delegate, ownerId = "owner-1")
+        delegate.setCurrentUserIdForTest("guest-2")
+        val repository = delegatingRepository(
+            delegate = delegate,
+            updateItemOverride = { item, _, _, _ ->
+                mutationInvoked = true
+                Result.success(item)
+            },
+            deleteItemOverride = { _, _ ->
+                mutationInvoked = true
+                Result.success(Unit)
+            },
+            toggleResolvedOverride = { _, _ ->
+                mutationInvoked = true
+                Result.success(Unit)
+            },
+        )
+        val viewModel = createViewModel(target.id, repository)
+        assertFalse(viewModel.uiState.value.isOwner)
+
+        viewModel.onAction(LostFoundDetailAction.OpenEditDialog)
+        assertFalse(viewModel.uiState.value.isEditDialogOpen)
+
+        viewModel.onAction(LostFoundDetailAction.RequestDelete)
+        assertFalse(viewModel.uiState.value.showDeleteDialog)
+
+        viewModel.onAction(LostFoundDetailAction.ToggleResolve)
+        viewModel.onAction(LostFoundDetailAction.ConfirmDelete)
+        viewModel.onAction(LostFoundDetailAction.EditFormAction(LostFoundAction.SubmitReport))
+
+        assertFalse("Non-owner must never invoke repository mutations", mutationInvoked)
     }
 
     private fun delegatingRepository(

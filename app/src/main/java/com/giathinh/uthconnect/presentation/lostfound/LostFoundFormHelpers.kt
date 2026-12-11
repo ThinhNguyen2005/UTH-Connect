@@ -5,8 +5,13 @@ import com.giathinh.uthconnect.domain.model.LostFoundListing
 import com.giathinh.uthconnect.domain.model.ServerErrorCode
 import com.giathinh.uthconnect.domain.repository.HttpStatusError
 import java.net.HttpURLConnection
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 private val VIETNAMESE_PHONE_REGEX = Regex("^(0[0-9]{9,10}|\\+84[0-9]{9,10})$")
+private val LOST_FOUND_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+
+internal fun todayFormattedDate(): String = LocalDate.now().format(LOST_FOUND_DATE_FORMATTER)
 
 internal data class ValidatedReportForm(
     val normalizedPhone: String,
@@ -71,16 +76,7 @@ private fun LostFoundUiState.applyDialogOrMessageAction(action: LostFoundAction)
         reportForm = ReportFormState(kind = selectedKind),
     )
 
-    is LostFoundAction.OpenEditDialog -> copy(
-        isReportDialogOpen = true,
-        reportForm = action.listing.toEditFormState(),
-    )
-
-    is LostFoundAction.RequestDeleteListing -> copy(pendingDeleteListing = action.listing)
-
     LostFoundAction.DismissMessage -> copy(userMessage = null)
-
-    LostFoundAction.ShowDialerUnavailable -> copy(userMessage = UserMessage.DialerUnavailable)
 
     else -> copy(reportForm = reportForm.applyFormFieldAction(action))
 }

@@ -1,14 +1,19 @@
 package com.giathinh.uthconnect.presentation.lostfound
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.domain.model.ItemCategory
 import com.giathinh.uthconnect.domain.model.ListingKind
 import com.giathinh.uthconnect.domain.model.LostFoundListing
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 
 /**
  * Validation errors associated with reporting or editing a lost or found item.
  */
+@Immutable
 sealed interface FormValidationError {
     @get:StringRes
     val messageRes: Int
@@ -37,6 +42,7 @@ sealed interface FormValidationError {
 /**
  * One-off notification messages surfaced via snackbars.
  */
+@Immutable
 sealed interface UserMessage {
     @get:StringRes
     val messageRes: Int
@@ -85,6 +91,7 @@ sealed interface UserMessage {
 /**
  * State representing fields and validation of the report / edit item form.
  */
+@Immutable
 data class ReportFormState(
     val editingListingId: String? = null,
     val title: String = "",
@@ -170,6 +177,7 @@ data class ReportFormState(
 /**
  * UI state for the Lost & Found screen.
  */
+@Immutable
 data class LostFoundUiState(
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -181,17 +189,15 @@ data class LostFoundUiState(
     val onlyMine: Boolean = false,
     val showResolved: Boolean = true,
     val isFilterDialogOpen: Boolean = false,
-    val listings: List<LostFoundListing> = emptyList(),
+    val listings: ImmutableList<LostFoundListing> = persistentListOf(),
     val isReportDialogOpen: Boolean = false,
     val reportForm: ReportFormState = ReportFormState(),
-    val pendingDeleteListing: LostFoundListing? = null,
-    val deletingIds: Set<String> = emptySet(),
     val userMessage: UserMessage? = null,
 ) {
     /**
      * Returns the listing items matching active tab kind, selected category, ownership, resolved toggle, and search.
      */
-    val filteredListings: List<LostFoundListing>
+    val filteredListings: ImmutableList<LostFoundListing>
         get() = listings.filter { item ->
             val matchKind = item.kind == selectedKind
             val matchCategory = selectedCategory == ItemCategory.ALL || item.category == selectedCategory
@@ -202,7 +208,7 @@ data class LostFoundUiState(
                 item.description.contains(searchQuery, ignoreCase = true) ||
                 item.location.contains(searchQuery, ignoreCase = true)
             matchKind && matchCategory && matchMine && matchResolved && matchQuery
-        }
+        }.toImmutableList()
 
     val lostCount: Int get() = listings.count { it.kind == ListingKind.LOST }
     val foundCount: Int get() = listings.count { it.kind == ListingKind.FOUND }

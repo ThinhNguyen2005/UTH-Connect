@@ -58,16 +58,26 @@ fun dialPhoneNumberSafely(
     phoneNumber: String,
     onDialerUnavailable: () -> Unit,
 ) {
-    val cleanNumber = phoneNumber.replace(" ", "").trim()
-    if (cleanNumber.isNotBlank()) {
-        launchDialer(context, cleanNumber, onError = onDialerUnavailable)
+    val sanitized = sanitizeDialablePhoneNumber(phoneNumber)
+    if (sanitized.isNotEmpty()) {
+        launchDialer(context, sanitized, onError = onDialerUnavailable)
+    }
+}
+
+internal fun sanitizeDialablePhoneNumber(raw: String): String {
+    val trimmed = raw.trim()
+    val digits = trimmed.filter { it in '0'..'9' }
+    return when {
+        digits.isEmpty() -> ""
+        trimmed.startsWith("+") -> "+$digits"
+        else -> digits
     }
 }
 
 internal fun launchDialer(
     context: Context,
     phone: String,
-    intentFactory: (String) -> Intent = { Intent(Intent.ACTION_DIAL, Uri.parse("tel:$it")) },
+    intentFactory: (String) -> Intent = { Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", it, null)) },
     onError: () -> Unit,
 ) {
     try {

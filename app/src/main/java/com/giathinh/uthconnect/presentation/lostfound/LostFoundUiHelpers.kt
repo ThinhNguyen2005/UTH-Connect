@@ -19,15 +19,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.ItemCategory
 import com.giathinh.uthconnect.domain.model.ListingKind
 import com.giathinh.uthconnect.domain.model.LostFoundListing
-import java.net.URL
 
 private val WHITESPACE_REGEX = Regex("\\s+")
 
@@ -63,14 +60,6 @@ internal fun ListingKind.statusBadgeSpec(): ListingBadgeSpec = when (this) {
         tone = BadgeTone.Info,
         icon = Icons.Filled.Info,
     )
-}
-
-internal fun String?.isTrustedLostFoundImageUrl(): Boolean {
-    if (this.isNullOrBlank()) return false
-    val supabasePrefix = "${BuildConfig.SUPABASE_URL}/storage/v1/object/public/lost-found/"
-    return startsWith(supabasePrefix) || runCatching { URL(this) }.getOrNull()?.let {
-        it.protocol == "https" && it.host == "images.unsplash.com"
-    } == true
 }
 
 internal fun lostFoundInitialsOf(name: String): String {
@@ -118,7 +107,6 @@ internal fun DeleteLostFoundDialog(
                 Text(
                     text = listing.title,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = stringResource(R.string.lostfound_delete_dialog_body),
@@ -131,7 +119,7 @@ internal fun DeleteLostFoundDialog(
             TextButton(
                 onClick = onConfirm,
                 colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
                 ),
             ) {
                 Text(stringResource(R.string.lostfound_action_delete))

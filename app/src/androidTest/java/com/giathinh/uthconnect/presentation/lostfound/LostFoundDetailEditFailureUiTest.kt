@@ -7,12 +7,15 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.giathinh.uthconnect.R
@@ -25,6 +28,7 @@ import com.giathinh.uthconnect.domain.usecase.DeleteLostFoundItemUseCase
 import com.giathinh.uthconnect.domain.usecase.GetLostFoundListingsUseCase
 import com.giathinh.uthconnect.domain.usecase.ToggleResolveListingUseCase
 import com.giathinh.uthconnect.domain.usecase.UpdateLostFoundItemUseCase
+import com.giathinh.uthconnect.presentation.lostfound.detail.LOST_FOUND_DETAIL_LIST_TAG
 import com.giathinh.uthconnect.presentation.lostfound.detail.LostFoundDetailScreen
 import com.giathinh.uthconnect.presentation.lostfound.detail.LostFoundDetailViewModel
 import org.junit.Rule
@@ -97,19 +101,21 @@ class LostFoundDetailEditFailureUiTest {
         }
 
         val editActionLabel = string(R.string.lostfound_action_edit)
-        rule.onNodeWithText(editActionLabel).performScrollTo().performClick()
+        rule.onNodeWithTag(LOST_FOUND_DETAIL_LIST_TAG).performScrollToNode(hasText(editActionLabel))
+        rule.onNodeWithText(editActionLabel).performClick()
 
         val editSheetTitle = string(R.string.lostfound_edit_title)
         rule.onNodeWithText(editSheetTitle).assertIsDisplayed()
 
         val editedTitle = "Thẻ sinh viên UTH kèm móc khóa"
         rule.onNode(hasSetTextAction() and hasText(ownedListing.title)).performTextReplacement(editedTitle)
+        Espresso.closeSoftKeyboard()
 
         val saveLabel = string(R.string.lostfound_btn_save_edit)
         rule.onNodeWithText(saveLabel).performClick()
 
         rule.onNodeWithText(editSheetTitle).assertIsDisplayed()
-        rule.onNode(hasSetTextAction() and hasText(editedTitle)).assertIsDisplayed()
+        rule.onNode(hasSetTextAction() and hasText(editedTitle)).performScrollTo().assertIsDisplayed()
         rule.onNode(
             hasTestTag(REPORT_SUBMIT_ERROR_TAG) and hasText(string(R.string.lostfound_msg_update_failed)),
         ).assertIsDisplayed()

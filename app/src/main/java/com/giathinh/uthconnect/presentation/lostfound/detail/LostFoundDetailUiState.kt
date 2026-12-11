@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.presentation.lostfound.detail
 
+import androidx.compose.runtime.Immutable
 import com.giathinh.uthconnect.domain.model.LostFoundListing
 import com.giathinh.uthconnect.presentation.lostfound.ReportFormState
 import com.giathinh.uthconnect.presentation.lostfound.UserMessage
@@ -21,6 +22,7 @@ sealed interface LostFoundDetailEvent {
     data object Deleted : LostFoundDetailEvent
 }
 
+@Immutable
 data class LostFoundDetailUiState(
     val isLoading: Boolean = true,
     val listing: LostFoundListing? = null,

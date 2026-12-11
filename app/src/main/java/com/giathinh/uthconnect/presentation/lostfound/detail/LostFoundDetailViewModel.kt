@@ -14,6 +14,7 @@ import com.giathinh.uthconnect.presentation.lostfound.UserMessage
 import com.giathinh.uthconnect.presentation.lostfound.applyFormFieldAction
 import com.giathinh.uthconnect.presentation.lostfound.toEditFormState
 import com.giathinh.uthconnect.presentation.lostfound.toLostFoundMutationMessage
+import com.giathinh.uthconnect.presentation.lostfound.todayFormattedDate
 import com.giathinh.uthconnect.presentation.lostfound.validateReportForm
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -24,9 +25,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import javax.inject.Inject
 
 /**
@@ -72,8 +70,8 @@ class LostFoundDetailViewModel @Inject constructor(
 
             LostFoundDetailAction.OpenEditDialog -> {
                 val state = _uiState.value
-                val listing = state.listing ?: return
-                if (!state.isActionLoading) {
+                val listing = state.listing
+                if (listing != null && state.isOwner && !state.isActionLoading) {
                     cancelLoadJob()
                     _uiState.update { it.copy(isEditDialogOpen = true, reportForm = listing.toEditFormState()) }
                 }
@@ -84,7 +82,10 @@ class LostFoundDetailViewModel @Inject constructor(
             }
 
             LostFoundDetailAction.RequestDelete -> {
-                if (!_uiState.value.isActionLoading) _uiState.update { it.copy(showDeleteDialog = true) }
+                val state = _uiState.value
+                if (state.isOwner && !state.isActionLoading) {
+                    _uiState.update { it.copy(showDeleteDialog = true) }
+                }
             }
 
             LostFoundDetailAction.CancelDelete -> _uiState.update { it.copy(showDeleteDialog = false) }
@@ -216,7 +217,7 @@ class LostFoundDetailViewModel @Inject constructor(
     private fun toggleResolve() {
         val state = _uiState.value
         val current = state.listing ?: return
-        if (state.isActionLoading) return
+        if (!state.isOwner || state.isActionLoading) return
         cancelLoadJob()
         val newStatus = !current.isResolved
         _uiState.update { currentState ->
@@ -244,7 +245,7 @@ class LostFoundDetailViewModel @Inject constructor(
     private fun confirmDelete() {
         val state = _uiState.value
         val target = state.listing ?: return
-        if (state.isActionLoading) return
+        if (!state.isOwner || state.isActionLoading) return
         cancelLoadJob()
         _uiState.update { it.copy(showDeleteDialog = false, isActionLoading = true) }
         viewModelScope.launch {
@@ -270,7 +271,7 @@ class LostFoundDetailViewModel @Inject constructor(
         val existing = state.listing
         val form = state.reportForm
         val isBusy = state.isActionLoading || form.isSubmitting || form.isProcessingImage
-        if (existing == null || isBusy) return
+        if (!state.isOwner || existing == null || isBusy) return
 
         val validated = validateReportForm(form)
         if (!validated.isValid) {
@@ -303,7 +304,6 @@ class LostFoundDetailViewModel @Inject constructor(
             )
         }
         viewModelScope.launch {
-            val today = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date())
             val updatedPayload = LostFoundListing(
                 id = existing.id,
                 title = form.title.trim(),
@@ -311,7 +311,7 @@ class LostFoundDetailViewModel @Inject constructor(
                 kind = form.kind,
                 category = form.category,
                 location = form.location.trim(),
-                date = existing.date.ifBlank { today },
+                date = existing.date.ifBlank { todayFormattedDate() },
                 contactName = form.contactName.trim(),
                 contactPhone = normalizedPhone,
                 // Giữ URL gốc đang hiển thị trên biểu mẫu để xóa đúng tệp Storage đó khi xóa/thay ảnh.
@@ -338,11 +338,12 @@ class LostFoundDetailViewModel @Inject constructor(
                 },
                 onFailure = { error ->
                     val message = error.toLostFoundMutationMessage(UserMessage.UpdateFailed)
+                    // Single-channel sheet error: surface inline inside the open edit sheet
+                    // rather than showing a snackbar obscured behind the ModalBottomSheet.
                     _uiState.update { state ->
                         state.copy(
                             isActionLoading = false,
                             reportForm = state.reportForm.copy(isSubmitting = false, submitError = message),
-                            userMessage = message,
                         )
                     }
                 },
