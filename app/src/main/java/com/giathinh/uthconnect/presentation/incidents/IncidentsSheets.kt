@@ -17,6 +17,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,37 +50,60 @@ internal fun IncidentCreateBottomSheet(
         onDismiss = { onAction(IncidentsAction.DismissCreateSheet) },
         dismissEnabled = !form.isBusy,
         footer = {
-            OutlinedButton(
-                onClick = { onAction(IncidentsAction.DismissCreateSheet) },
-                enabled = !form.isBusy,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = UthDimens.Size.ButtonHeight),
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
             ) {
-                Text(stringResource(R.string.common_cancel))
-            }
-            Button(
-                onClick = { onAction(IncidentsAction.SubmitReport) },
-                enabled = !form.isBusy,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = UthDimens.Size.ButtonHeight),
-            ) {
-                Text(
-                    stringResource(
-                        if (form.isSubmitting) {
-                            R.string.incident_submitting
-                        } else {
-                            R.string.incident_submit_action
-                        },
-                    ),
-                )
+                error?.let { code ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(code.messageRes()),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(UthDimens.Spacing.Md),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+                ) {
+                    OutlinedButton(
+                        onClick = { onAction(IncidentsAction.DismissCreateSheet) },
+                        enabled = !form.isBusy,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = UthDimens.Size.ButtonHeight),
+                    ) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
+                    Button(
+                        onClick = { onAction(IncidentsAction.SubmitReport) },
+                        enabled = !form.isBusy,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = UthDimens.Size.ButtonHeight),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (form.isSubmitting) {
+                                    R.string.incident_submitting
+                                } else {
+                                    R.string.incident_submit_action
+                                },
+                            ),
+                        )
+                    }
+                }
             }
         },
     ) {
         IncidentCreateFormBody(
             form = form,
-            error = error,
             onAction = onAction,
             onPickPhotos = onPickPhotos,
         )
@@ -87,7 +113,6 @@ internal fun IncidentCreateBottomSheet(
 @Composable
 private fun IncidentCreateFormBody(
     form: IncidentFormState,
-    error: IncidentErrorCode?,
     onAction: (IncidentsAction) -> Unit,
     onPickPhotos: () -> Unit,
 ) {
@@ -98,13 +123,6 @@ private fun IncidentCreateFormBody(
         if (form.hasFieldErrors) {
             Text(
                 text = stringResource(R.string.incident_check_fields),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        error?.let { code ->
-            Text(
-                text = stringResource(code.messageRes()),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -309,20 +327,28 @@ internal fun IncidentDetailBottomSheet(
     isTransitioning: Boolean,
     reopenNote: String,
     onAction: (IncidentsAction) -> Unit,
+    detailError: IncidentErrorCode? = null,
+    snackbarHostState: SnackbarHostState? = null,
 ) {
     UthFormBottomSheet(
         title = "${report.code} · ${report.title}",
         onDismiss = { onAction(IncidentsAction.DismissDetail) },
         dismissEnabled = !isTransitioning,
         footer = {
-            OutlinedButton(
-                onClick = { onAction(IncidentsAction.DismissDetail) },
-                enabled = !isTransitioning,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = UthDimens.Size.ButtonHeight),
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
             ) {
-                Text(stringResource(R.string.common_close))
+                snackbarHostState?.let { SnackbarHost(hostState = it) }
+                OutlinedButton(
+                    onClick = { onAction(IncidentsAction.DismissDetail) },
+                    enabled = !isTransitioning,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = UthDimens.Size.ButtonHeight),
+                ) {
+                    Text(stringResource(R.string.common_close))
+                }
             }
         },
     ) {
@@ -330,6 +356,7 @@ internal fun IncidentDetailBottomSheet(
             report = report,
             history = history,
             isLoadingHistory = isLoadingHistory,
+            detailError = detailError,
             isTransitioning = isTransitioning,
             reopenNote = reopenNote,
             onAction = onAction,
@@ -342,6 +369,7 @@ private fun IncidentDetailBody(
     report: IncidentReport,
     history: List<IncidentStatusLog>,
     isLoadingHistory: Boolean,
+    detailError: IncidentErrorCode?,
     isTransitioning: Boolean,
     reopenNote: String,
     onAction: (IncidentsAction) -> Unit,
@@ -350,6 +378,34 @@ private fun IncidentDetailBody(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
     ) {
+        detailError?.let { code ->
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = UthDimens.Spacing.Md, vertical = UthDimens.Spacing.Xs),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(code.messageRes()),
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = { onAction(IncidentsAction.OpenDetail(report.id)) },
+                        enabled = !isLoadingHistory,
+                    ) {
+                        Text(stringResource(R.string.incident_retry_action))
+                    }
+                }
+            }
+        }
         Text(
             text = "${report.campus} · ${report.roomCode} · ${stringResource(report.status.labelRes())}",
             style = MaterialTheme.typography.labelLarge,

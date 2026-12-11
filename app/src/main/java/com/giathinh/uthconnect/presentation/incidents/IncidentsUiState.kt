@@ -22,6 +22,30 @@ enum class IncidentTab {
     CAMPUS_FEED,
 }
 
+enum class IncidentListState {
+    LOADING,
+    ERROR,
+    EMPTY,
+    CONTENT,
+}
+
+enum class IncidentFeedbackKind {
+    REPORT_SUBMITTED,
+    REPORT_CONFIRMED,
+    REPORT_CANCELLED,
+    REPORT_CLOSED,
+    REPORT_REOPENED,
+}
+
+@Immutable
+data class IncidentFeedbackEvent(
+    val id: Long,
+    val kind: IncidentFeedbackKind? = null,
+    val errorCode: IncidentErrorCode? = null,
+) {
+    val isError: Boolean get() = errorCode != null
+}
+
 enum class IncidentErrorCode {
     LOAD_FAILED,
     DETAIL_LOAD_FAILED,
@@ -74,11 +98,16 @@ data class IncidentsUiState(
     val campusFilter: String? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
+    val myReportsLoaded: Boolean = false,
+    val myReportsError: IncidentErrorCode? = null,
+    val openFeedLoaded: Boolean = false,
+    val openFeedError: IncidentErrorCode? = null,
     val myReports: ImmutableList<IncidentReport> = persistentListOf(),
     val openFeed: ImmutableList<IncidentSummary> = persistentListOf(),
     val selectedReport: IncidentReport? = null,
     val statusHistory: ImmutableList<IncidentStatusLog> = persistentListOf(),
     val isLoadingDetail: Boolean = false,
+    val detailError: IncidentErrorCode? = null,
     val isTransitioning: Boolean = false,
     val confirmingIds: ImmutableSet<String> = persistentSetOf(),
     val confirmedIds: ImmutableSet<String> = persistentSetOf(),
@@ -86,7 +115,35 @@ data class IncidentsUiState(
     val showCreateSheet: Boolean = false,
     val form: IncidentFormState = IncidentFormState(),
     val error: IncidentErrorCode? = null,
-)
+    val feedbackEvent: IncidentFeedbackEvent? = null,
+) {
+    val hasLoadedOnce: Boolean
+        get() = when (selectedTab) {
+            IncidentTab.MY_REPORTS -> myReportsLoaded
+            IncidentTab.CAMPUS_FEED -> openFeedLoaded
+        }
+
+    val loadError: IncidentErrorCode?
+        get() = when (selectedTab) {
+            IncidentTab.MY_REPORTS -> myReportsError
+            IncidentTab.CAMPUS_FEED -> openFeedError
+        }
+
+    val activeListState: IncidentListState
+        get() {
+            val isEmpty = when (selectedTab) {
+                IncidentTab.MY_REPORTS -> myReports.isEmpty()
+                IncidentTab.CAMPUS_FEED -> openFeed.isEmpty()
+            }
+            return when {
+                isLoading && isEmpty -> IncidentListState.LOADING
+                loadError != null && isEmpty -> IncidentListState.ERROR
+                isEmpty && hasLoadedOnce -> IncidentListState.EMPTY
+                isEmpty -> IncidentListState.LOADING
+                else -> IncidentListState.CONTENT
+            }
+        }
+}
 
 sealed interface IncidentsAction {
     data object Refresh : IncidentsAction
@@ -117,6 +174,7 @@ sealed interface IncidentsAction {
     data class ReopenResolvedReport(val report: IncidentReport) : IncidentsAction
     data class ConfirmOpenIncident(val incidentId: String) : IncidentsAction
     data object DismissError : IncidentsAction
+    data class ConsumeFeedback(val eventId: Long) : IncidentsAction
 }
 
 internal fun IncidentsUiState.nextStateFor(action: IncidentsAction): IncidentsUiState? {
@@ -126,10 +184,18 @@ internal fun IncidentsUiState.nextStateFor(action: IncidentsAction): IncidentsUi
     } else {
         when (action) {
             is IncidentsAction.SelectTab -> copy(selectedTab = action.tab)
+
             IncidentsAction.OpenCreateSheet -> copy(showCreateSheet = true, error = null)
+
             is IncidentsAction.ImageCompressionFailed -> copy(error = action.error)
+
             is IncidentsAction.ReopenNoteChanged -> copy(reopenNote = action.note)
+
             IncidentsAction.DismissError -> copy(error = null)
+
+            is IncidentsAction.ConsumeFeedback ->
+                if (feedbackEvent?.id == action.eventId) copy(feedbackEvent = null) else this
+
             else -> null
         }
     }
