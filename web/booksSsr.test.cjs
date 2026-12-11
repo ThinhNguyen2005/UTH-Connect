@@ -30,7 +30,7 @@ const market = load("src/components/books/BookMarket.tsx", {
   "@/utils/browserSession": { useBrowserSessionUserId: () => undefined },
   "@/components/books/BookListingCard": { BookListingCard: ({ item }) => React.createElement("article", null, item.title) },
   "@/utils/supabase-client": { supabaseBrowserClient: {} },
-  "@/utils/bookImages": { deleteBookImage: async () => true },
+  "@/utils/bookImages": { deleteUnreferencedBookImage: async () => true },
   "@/utils/errorMessage": { getErrorMessage: () => "Lỗi" },
 }).default;
 
@@ -91,4 +91,14 @@ test("Books SSR requests only list columns and does not query after auth error",
     "@/utils/supabase-server": { getServerAuthContext: async () => ({ status: "error", client: { from() { throw new Error("DB must not run"); } } }) },
   }).default;
   assert.ok(renderToStaticMarkup(await errorPage()).includes("Tải lại danh sách"));
+});
+
+test("books guest sees login without querying the database", async () => {
+  const page = load("src/app/books/page.tsx", {
+    "@/components/books/BookMarket": { __esModule: true, default: market },
+    "@/utils/supabase-server": { getServerAuthContext: async () => ({ status: "guest", user: null, client: { from() { throw new Error("guest must not query"); } } }) },
+  }).default;
+  const html = renderToStaticMarkup(await page());
+  assert.match(html, /Đăng nhập/);
+  assert.match(html, /href="\/login"/);
 });

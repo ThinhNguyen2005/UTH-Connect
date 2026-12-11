@@ -50,6 +50,7 @@ async function renderPage(file, rows = [post], states = {}) {
     if (name === '@/utils/campusReference') return loadHelper('campusReference.ts');
     if (name === '@/utils/zaloUrl') return loadHelper('zaloUrl.ts');
     if (name.includes('/layout/')) return new Proxy({}, { get: () => ({ children }) => children });
+    if (name === 'next/navigation') return { useRouter: () => ({ refresh() {} }) };
     if (name === 'next/link') return ({ children, ...props }) => React.createElement('a', props, children);
     return require(name);
   }

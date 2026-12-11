@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const ts = require("typescript");
 
-function loadMiddleware(pathname) {
+function loadMiddleware(pathname, staleCookie = false) {
   const responses = [];
   class Response {
     constructor(kind) {
@@ -18,7 +18,7 @@ function loadMiddleware(pathname) {
   }
   const request = {
     nextUrl: { pathname, searchParams: new URLSearchParams(), origin: "https://example.test", search: "" },
-    cookies: { getAll: () => [], set() {} },
+    cookies: { getAll: () => staleCookie ? [{ name: "sb-stale-auth-token", value: "expired" }] : [], set() {} },
   };
   const source = fs.readFileSync(path.join(__dirname, "src/utils/supabase-middleware.ts"), "utf8");
   const code = ts.transpileModule(source, {
@@ -30,7 +30,7 @@ function loadMiddleware(pathname) {
       createServerClient: (_url, _key, options) => ({
         auth: {
           getUser: async () => {
-            options.cookies.setAll([{ name: "sb-session", value: "test", options: { path: "/" } }]);
+            if (!staleCookie) options.cookies.setAll([{ name: "sb-session", value: "test", options: { path: "/" } }]);
             return { data: { user: null }, error: { name: "AuthSessionMissingError" } };
           },
         },
@@ -63,3 +63,9 @@ for (const pathname of ["/books", "/admin"]) {
     assert.equal(response.kind, pathname === "/admin" ? "redirect" : "next");
   });
 }
+
+test("middleware prevents shared caching when a stale Supabase cookie is present", async () => {
+  const { updateSession, request } = loadMiddleware("/books", true);
+  const response = await updateSession(request);
+  assert.equal(response.headers.get("cache-control"), "private, no-store, max-age=0");
+});

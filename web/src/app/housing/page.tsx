@@ -9,6 +9,10 @@ export default async function HousingPostsPage() {
     return <HousingListings initialPosts={[]} initialError initialUserId={null} />;
   }
 
+  if (auth.status === "guest") {
+    return <main className="mx-auto max-w-xl p-8"><p>Vui lòng đăng nhập để xem nội dung này.</p><a className="text-blue-700 underline" href="/login">Đăng nhập</a></main>;
+  }
+
   const { data, error } = await auth.client
     .from("housing_posts")
     .select("id,title,type,campus,monthly_rent_vnd,area_m2,available_slots,utilities_included,address_label,images")

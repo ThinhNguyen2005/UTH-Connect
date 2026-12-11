@@ -48,7 +48,7 @@ export async function updateSession(request: NextRequest) {
   );
 
   const { data: { user } } = await supabase.auth.getUser();
-  if (user || pendingCookies.length) preventSharedCache(response);
+  if (user || pendingCookies.length || request.cookies.getAll().some(({ name }) => name.startsWith("sb-"))) preventSharedCache(response);
   if (!isProtectedAuthPath(pathname)) return response;
 
   const profile = user
@@ -70,6 +70,6 @@ export async function updateSession(request: NextRequest) {
   }
   const redirect = NextResponse.redirect(new URL(redirectTarget, siteOrigin));
   pendingCookies.forEach(({ name, value, options }) => redirect.cookies.set(name, value, options));
-  if (user || pendingCookies.length) preventSharedCache(redirect);
+  if (user || pendingCookies.length || request.cookies.getAll().some(({ name }) => name.startsWith("sb-"))) preventSharedCache(redirect);
   return redirect;
 }

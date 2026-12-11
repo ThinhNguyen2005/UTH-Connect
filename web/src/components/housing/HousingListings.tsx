@@ -78,6 +78,7 @@ export default function HousingListings({ initialPosts, initialError, initialUse
   const router = useRouter();
   const browserUserId = useBrowserSessionUserId();
   const sessionMismatch = !initialError && browserUserId !== undefined && browserUserId !== initialUserId;
+  const [sessionRetryNeeded, setSessionRetryNeeded] = useState(false);
   const [selectedCampus, setSelectedCampus] = useState<string>("ALL");
   const posts = selectedCampus === "ALL"
     ? initialPosts
@@ -86,11 +87,17 @@ export default function HousingListings({ initialPosts, initialError, initialUse
       );
 
   useEffect(() => {
-    if (sessionMismatch) router.refresh();
-  }, [router, sessionMismatch]);
+    if (!sessionMismatch) {
+      setSessionRetryNeeded(false);
+      return;
+    }
+    router.refresh();
+    const timeout = window.setTimeout(() => setSessionRetryNeeded(true), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [router, sessionMismatch, browserUserId]);
 
   if (sessionMismatch) {
-    return <PortalLayout><p role="status" className="py-12 text-center text-slate-500">Đang xác minh phiên...</p></PortalLayout>;
+    return <PortalLayout><div role="status" className="py-12 text-center text-slate-500">{sessionRetryNeeded ? <><p>Chưa thể đồng bộ phiên. Vui lòng thử lại.</p><button type="button" onClick={() => window.location.reload()}>Thử lại</button></> : <p>Đang xác minh phiên...</p>}</div></PortalLayout>;
   }
 
   return (

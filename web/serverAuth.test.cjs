@@ -24,6 +24,7 @@ test("server auth distinguishes verified user and real guest", async () => {
   const user = { id: "uid-a" };
   assert.equal((await authContext({ data: { user }, error: null })).user, user);
   assert.equal((await authContext({ data: { user: null }, error: null })).status, "guest");
+  assert.equal((await authContext({ data: { user: { id: "anon", is_anonymous: true } }, error: null })).status, "guest");
   assert.equal((await authContext({ data: { user: null }, error: { name: "AuthSessionMissingError" } })).status, "guest");
 });
 

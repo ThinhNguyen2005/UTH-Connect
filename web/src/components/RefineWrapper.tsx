@@ -99,7 +99,7 @@ export const RefineWrapper: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     const sync = createRefineSessionSync(queryClient, () => router.refresh(), setBrowserUserId);
     const { data: { subscription } } = supabaseBrowserClient.auth.onAuthStateChange(
-      (_event, session) => sync.change(session?.user.id ?? null),
+      (_event, session) => sync.change(session?.user && !session.user.is_anonymous ? session.user.id : null),
     );
     return () => {
       sync.dispose();

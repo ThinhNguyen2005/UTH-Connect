@@ -91,3 +91,13 @@ test("Housing hides cached A payload after browser session becomes B", () => {
   assert.ok(html.includes("Đang xác minh phiên"));
   assert.ok(!html.includes("Phòng kiểm thử"));
 });
+
+test("housing guest sees login without querying the database", async () => {
+  const page = load("src/app/housing/page.tsx", {
+    "@/components/housing/HousingListings": { __esModule: true, default: listings },
+    "@/utils/supabase-server": { getServerAuthContext: async () => ({ status: "guest", user: null, client: { from() { throw new Error("guest must not query"); } } }) },
+  }).default;
+  const html = renderToStaticMarkup(await page());
+  assert.match(html, /Đăng nhập/);
+  assert.match(html, /href="\/login"/);
+});

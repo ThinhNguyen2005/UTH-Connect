@@ -49,7 +49,7 @@ export async function getServerAuthContext(
       return { status: "guest", client, user: null };
     }
     if (error) return { status: "error", client, user: null };
-    return data.user
+    return data.user && !data.user.is_anonymous
       ? { status: "authenticated", client, user: data.user }
       : { status: "guest", client, user: null };
   } catch (error) {

@@ -190,12 +190,12 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
       if (delErr) throw delErr;
       if (!data) throw new Error("Tin không còn tồn tại hoặc bạn không có quyền xóa.");
 
-      router.refresh();
-      router.push("/books");
       if (book.image_path?.startsWith(`${user.id}/${book.id}/`) &&
           !(await deleteUnreferencedBookImage(book.image_path))) {
         alert("Đã xóa tin, nhưng chưa dọn được ảnh. Vui lòng liên hệ quản trị viên.");
       }
+      router.push("/books");
+      router.refresh();
     } catch (err: unknown) {
       alert("Không thể xóa: " + (getErrorMessage(err, "Đã xảy ra lỗi")));
     } finally {

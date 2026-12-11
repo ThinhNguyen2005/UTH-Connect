@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { deleteListingWithImages } from "@/utils/housingImages";
@@ -42,6 +43,7 @@ type Action = "approve" | "reject" | "hide" | "delete";
 type Report = { reason: string; created_at: string };
 
 export default function AdminModerationPage() {
+  const router = useRouter();
   const [posts, setPosts] = useState<HousingModerationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState("");
@@ -179,6 +181,7 @@ export default function AdminModerationPage() {
       drawer.current?.close();
       setToast(action === "delete" ? "Đã xóa tin, báo cáo và tệp ảnh." : action === "hide" ? "Đã ẩn tin khỏi bảng tin sinh viên." : action === "approve" ? "Đã duyệt tin." : "Đã từ chối tin.");
       await fetchPosts();
+      router.refresh();
     } catch {
       setToast("Không thực hiện được thao tác. Hãy làm mới để kiểm tra trạng thái tin trước khi thử lại.");
     } finally { mutationRunning.current = false; setBusy(false); }
