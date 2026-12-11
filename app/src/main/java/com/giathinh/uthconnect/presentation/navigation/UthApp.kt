@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
@@ -166,6 +167,7 @@ private fun SignedInUthApp(
         destination.hasRoute<HousingDestination>() ||
             destination.hasRoute<HousingDetailDestination>() ||
             destination.hasRoute<BooksDestination>() ||
+            destination.hasRoute<IncidentsDestination>() ||
             destination.hasRoute<LostFoundDestination>() ||
             destination.hasRoute<LostFoundDetailDestination>() ||
             destination.hasRoute<EventsDestination>() ||
@@ -175,7 +177,8 @@ private fun SignedInUthApp(
             destination.hasRoute<ScheduleDestination>() ||
             destination.hasRoute<NotificationDestination>() ||
             destination.hasRoute<SettingsDestination>() ||
-            destination.hasRoute<UtilitiesDestination>()
+            destination.hasRoute<UtilitiesDestination>() ||
+            destination.hasRoute<ProfileDestination>()
     } == true
     val showBottomBar = selectedDestination != null && selectedDestination != UthDestination.SCANNER
     val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
@@ -225,7 +228,11 @@ private fun SignedInUthApp(
         }
     }
 
-    CompositionLocalProvider(LocalUthBottomBarPadding provides bottomBarContentPadding) {
+    val rootContentColor = if (isImmersiveReels) Color.White else MaterialTheme.colorScheme.onBackground
+    CompositionLocalProvider(
+        LocalUthBottomBarPadding provides bottomBarContentPadding,
+        LocalContentColor provides rootContentColor,
+    ) {
         if (showBottomBar && largeText) {
             val scaffoldInsets = if (drawsEdgeToEdgeHeader) {
                 WindowInsets(0)

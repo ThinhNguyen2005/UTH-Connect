@@ -11,10 +11,12 @@ import com.giathinh.uthconnect.domain.usecase.GetHomeFeedUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -43,7 +45,9 @@ class HomeViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
-    private var feedJob: Job? = null
+    private val feedRefreshes = Channel<Unit>(Channel.CONFLATED)
+    private var showLoadingOnNextRefresh = false
+    private var hasResumedHome = false
     private var lostFoundJob: Job? = null
     private var lostFoundRequestId = 0L
 
@@ -54,7 +58,10 @@ class HomeViewModel @Inject constructor(
     /** Điểm vào duy nhất: Screen chỉ phát action, không tự nạp lại. */
     fun onAction(action: HomeAction) {
         when (action) {
-            HomeAction.Retry -> refreshFeed()
+            HomeAction.Retry -> {
+                refreshFeed()
+                refreshLostFound()
+            }
 
             is HomeAction.SelectCategory -> _uiState.update { it.copy(selectedCategory = action.category) }
 
@@ -83,6 +90,16 @@ class HomeViewModel @Inject constructor(
 
     private fun load() {
         observeSession()
+        viewModelScope.launch {
+            feedRefreshes.receiveAsFlow().collect {
+                val showLoading = showLoadingOnNextRefresh
+                showLoadingOnNextRefresh = false
+                loadFeed(showLoading)
+            }
+        }
+        viewModelScope.launch {
+            getHomeFeed.campusAnnouncementChanges.collect { refreshFeed(silent = true) }
+        }
         refreshFeed()
         loadEvents()
         loadCommunity()
@@ -106,32 +123,36 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun refreshFeed() {
-        refreshLostFound()
-        if (feedJob?.isActive == true) return
-        _uiState.update { it.copy(isLoading = true, failure = null) }
-        feedJob = viewModelScope.launch {
-            getHomeFeed().fold(
-                onSuccess = { feed ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            banners = feed.banners,
-                            announcements = feed.latest,
-                            failure = null,
-                        )
-                    }
-                },
-                onFailure = {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            failure = HomeFailure.LoadFailed,
-                        )
-                    }
-                },
-            )
+    fun onHomeResumed() {
+        if (hasResumedHome) {
+            refreshFeed(silent = true)
+            refreshLostFound()
         }
+        hasResumedHome = true
+    }
+
+    fun refreshFeed(silent: Boolean = false) {
+        if (!silent) showLoadingOnNextRefresh = true
+        feedRefreshes.trySend(Unit)
+    }
+
+    private suspend fun loadFeed(showLoading: Boolean) {
+        if (showLoading) _uiState.update { it.copy(isLoading = true, failure = null) }
+        getHomeFeed().fold(
+            onSuccess = { feed ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        banners = feed.banners,
+                        announcements = feed.latest,
+                        failure = null,
+                    )
+                }
+            },
+            onFailure = {
+                if (showLoading) _uiState.update { it.copy(isLoading = false, failure = HomeFailure.LoadFailed) }
+            },
+        )
     }
 
     private fun loadEvents() {
@@ -177,6 +198,8 @@ class HomeViewModel @Inject constructor(
                     _uiState.update { it.copy(bookListings = listings) }
                 }
         }
+
+        refreshLostFound()
     }
 
     private fun refreshLostFound() {

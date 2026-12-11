@@ -397,11 +397,9 @@
     <string name="auth_google_sso">Tài khoản Google SV (@ut.edu.vn)</string>
     <string name="auth_student_verified_badge">SV đã xác thực</string>
     <string name="auth_ssl_indicator">Bảo mật chuẩn mã hóa SSL 256-bit UTH</string>
-    <string name="auth_app_version">UTH Connect v0.3.1 (M3 Native)</string>
+    <string name="auth_app_version">UTH Connect v%1$s (M3 Native)</string>
     <string name="auth_profile_title">Thông tin cá nhân</string>
-    <string name="auth_profile_name">Họ và tên</string>
     <string name="auth_profile_student_id">Mã số sinh viên</string>
-    <string name="auth_profile_email">Email sinh viên</string>
     <string name="auth_profile_class">Lớp sinh hoạt</string>
     <string name="auth_profile_major">Ngành</string>
     <string name="auth_profile_faculty">Khoa</string>
@@ -527,14 +525,12 @@
     <string name="auth_contact_invalid_email">Email cá nhân không hợp lệ.</string>
     <string name="auth_contact_invalid_address">Địa chỉ không được vượt quá 200 ký tự.</string>
     <string name="auth_contact_saved">Đã lưu thông tin liên hệ thành công.</string>
-    <string name="profile_section_personal">Thông tin cá nhân</string>
     <string name="profile_section_school">Trường học</string>
     <string name="profile_section_contact">Địa chỉ &amp; Liên hệ</string>
     <string name="profile_tickets_desc">Xem vé QR và điểm danh sự kiện</string>
     <string name="profile_school_info_note">Dữ liệu học tập do nhà trường quản lý</string>
     <string name="auth_save_failed">Không lưu được dữ liệu. Vui lòng thử lại.</string>
     <string name="auth_save">Lưu thay đổi</string>
-    <string name="auth_back">Quay lại</string>
     <string name="auth_cancel">Hủy</string>
     <string name="auth_biometric_enable">Bật đăng nhập bằng sinh trắc học</string>
     <string name="auth_biometric_disable">Tắt đăng nhập bằng sinh trắc học</string>
@@ -553,6 +549,8 @@
     <string name="auth_lecturer_badge">Giảng viên</string>
     <string name="auth_student_badge">Sinh viên</string>
     <string name="auth_admin_badge">Quản trị viên</string>
+    <string name="profile_subtitle">Thông tin tài khoản và thiết lập cá nhân</string>
+    <string name="profile_section_account">Tài khoản &amp; Bảo mật</string>
     <string name="profile_section_role_scope">Vai trò &amp; phạm vi quyền hạn</string>
     <string name="profile_role_title_student">Sinh viên UTH</string>
     <string name="profile_role_scope_student">Đăng ký sự kiện, mở vé QR &amp; tự điểm danh sự kiện; xem thời khóa biểu, deadline và đăng tin cộng đồng cá nhân.</string>
@@ -757,6 +755,7 @@
     <string name="books_clear_filters">Xóa bộ lọc</string>
     <string name="books_edit">Sửa bài đăng</string>
     <string name="books_delete">Xóa</string>
+    <string name="books_manage_actions">Quản lý bài đăng</string>
     <string name="books_delete_title">Xóa bài đăng này?</string>
     <string name="books_delete_body">Bạn không thể hoàn tác thao tác này.</string>
     <string name="books_cancel">Hủy</string>
@@ -1402,4 +1401,18 @@
     <string name="home_quick_lost_found">Đồ thất lạc</string>
     <string name="utilities_grid_tickets_desc">Mã động &amp; mã dự phòng</string>
     <string name="utilities_grid_schedule_desc">Xem lịch sự kiện tuần và theo dõi mốc thời gian.</string>
+
+    <string name="incident_check_fields">Vui lòng kiểm tra các trường được đánh dấu bên dưới.</string>
+    <string name="incident_photos_title">Ảnh hiện trạng</string>
+    <string name="incident_photo_hint">Chạm vào ảnh để xem lớn.</string>
+    <string name="incident_photo_loading">Đang tải ảnh…</string>
+    <string name="incident_photo_error">Không tải được ảnh</string>
+    <string name="incident_header_subtitle">Phản ánh và theo dõi xử lý cơ sở vật chất</string>
+    <string name="incident_load_error_title">Không thể tải danh sách báo cáo</string>
+    <string name="incident_retry_action">Thử lại</string>
+    <string name="incident_feedback_submitted">Đã gửi báo cáo sự cố thành công.</string>
+    <string name="incident_feedback_confirmed">Đã xác nhận cùng gặp sự cố này.</string>
+    <string name="incident_feedback_cancelled">Đã hủy báo cáo sự cố.</string>
+    <string name="incident_feedback_closed">Đã xác nhận đóng báo cáo sự cố.</string>
+    <string name="incident_feedback_reopened">Đã gửi yêu cầu mở lại báo cáo sự cố.</string>
 </resources>

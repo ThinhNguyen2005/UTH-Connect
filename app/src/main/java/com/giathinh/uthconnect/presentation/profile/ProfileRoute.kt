@@ -9,6 +9,7 @@ import android.os.CancellationSignal
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import kotlinx.coroutines.flow.collect
 
 @Composable
@@ -66,7 +68,12 @@ fun ProfileRoute(
                 viewModel.onAction(action)
             }
         }, modifier = Modifier.fillMaxSize(), onOpenTickets = onOpenTickets)
-        SnackbarHost(hostState = snackbars, modifier = Modifier.align(Alignment.BottomCenter))
+        SnackbarHost(
+            hostState = snackbars,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = LocalUthBottomBarPadding.current),
+        )
     }
 }
 

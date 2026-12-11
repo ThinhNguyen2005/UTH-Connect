@@ -37,6 +37,21 @@ internal fun PostNotification.sourceOnTap(): NotificationNavigationEvent.OpenSou
     else -> null
 }
 
+internal fun PostNotification.destinationOnTap(): NotificationNavigationEvent.OpenSource? {
+    val source = sourceOnTap()
+    if (source != null) return source
+    return campusAnnouncementId()?.let { NotificationNavigationEvent.OpenSource("ANNOUNCEMENT", it) }
+}
+
+private fun PostNotification.campusAnnouncementId(): String? {
+    if (inboxTab() != NotificationTab.GENERAL) return null
+    return when {
+        sourceTable == "notifications" -> id
+        sourceOriginTable == "notifications" -> sourceId?.takeIf { it.isNotBlank() }
+        else -> null
+    }
+}
+
 @HiltViewModel
 @Suppress("TooManyFunctions")
 class NotificationViewModel @Inject constructor(
@@ -166,8 +181,8 @@ class NotificationViewModel @Inject constructor(
                 startReadMutation(notificationId)
             }
         }
-        val sourceEvent = state.notifications.firstOrNull { it.id == notificationId }?.sourceOnTap()
-        val event = sourceEvent ?: NotificationNavigationEvent.OpenDetail(notificationId)
+        val event = state.notifications.firstOrNull { it.id == notificationId }?.destinationOnTap()
+            ?: NotificationNavigationEvent.OpenDetail(notificationId)
         viewModelScope.launch { _events.emit(event) }
     }
 

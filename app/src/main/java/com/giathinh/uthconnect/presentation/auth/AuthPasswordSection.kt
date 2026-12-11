@@ -25,7 +25,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 
@@ -126,19 +126,11 @@ internal fun ModernPasswordContent(
             enabled = canSignIn,
             singleLine = true,
             shape = textFieldShape,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = extended.surfaceSubtle,
-                unfocusedContainerColor = extended.surfaceSubtle,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(
-                    alpha = UthDimens.Opacity.AuthInputUnfocusedBorder,
-                ),
-            ),
+            colors = uthInputFieldColors(),
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Filled.Person,
                     contentDescription = null,
-                    tint = extended.textSecondary,
                     modifier = Modifier.size(UthDimens.Size.Icon),
                 )
             },
@@ -164,19 +156,11 @@ internal fun ModernPasswordContent(
             enabled = canSignIn,
             singleLine = true,
             shape = textFieldShape,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = extended.surfaceSubtle,
-                unfocusedContainerColor = extended.surfaceSubtle,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(
-                    alpha = UthDimens.Opacity.AuthInputUnfocusedBorder,
-                ),
-            ),
+            colors = uthInputFieldColors(),
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Filled.Lock,
                     contentDescription = null,
-                    tint = extended.textSecondary,
                     modifier = Modifier.size(UthDimens.Size.Icon),
                 )
             },

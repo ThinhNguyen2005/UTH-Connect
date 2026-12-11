@@ -781,7 +781,10 @@ internal fun PostNotification.toAnnouncementDetail(): AnnouncementDetail {
 @Singleton
 class SupabaseAnnouncementRepository @Inject constructor(
     private val client: SupabaseRestClient,
+    badgeChanges: SupabaseNotificationBadgeChanges,
 ) : AnnouncementRepository {
+    override val campusAnnouncementChanges = badgeChanges.campusAnnouncementChanges
+
     override suspend fun homeFeed(): Result<HomeFeed> = suspendResult {
         val notices = client.table(
             "notifications?select=*&user_id=is.null&recipient_id=is.null&" +

@@ -2,6 +2,7 @@ package com.giathinh.uthconnect.presentation.notification
 
 import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
 import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
+import com.giathinh.uthconnect.domain.model.NotificationAudience
 import com.giathinh.uthconnect.domain.model.NotificationCategory
 import com.giathinh.uthconnect.domain.model.PostNotification
 import com.giathinh.uthconnect.domain.model.UserRole
@@ -156,6 +157,51 @@ class NotificationViewModelTest {
         advanceUntilIdle()
 
         assertEquals(1, badgeRepository.unreadCount.value)
+    }
+
+    @Test
+    fun `campus taps open the announcement source and mark the inbox item read`() = runTest {
+        val source = notification("campus-source").copy(sourceTable = "notifications")
+        val copy = notification("inbox-copy").copy(
+            sourceOriginTable = "notifications",
+            sourceId = "original-announcement",
+            sourceAudience = NotificationAudience.GENERAL,
+        )
+        val personal = copy.copy(id = "personal-copy", sourceAudience = NotificationAudience.PERSONAL)
+        val repository = FakeNotificationRepository(markResults = ArrayDeque(List(3) { Result.success(Unit) }))
+        val viewModel = createViewModel(repository)
+        val events = mutableListOf<NotificationNavigationEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.collect { events += it } }
+        advanceUntilIdle()
+        repository.emit(listOf(source, copy, personal))
+        advanceUntilIdle()
+
+        listOf(source, copy, personal).forEach {
+            viewModel.onAction(NotificationAction.ClickNotification(it.id))
+            advanceUntilIdle()
+        }
+
+        assertEquals(
+            listOf(
+                NotificationNavigationEvent.OpenSource("ANNOUNCEMENT", source.id),
+                NotificationNavigationEvent.OpenSource("ANNOUNCEMENT", "original-announcement"),
+                NotificationNavigationEvent.OpenDetail(personal.id),
+            ),
+            events,
+        )
+        assertEquals(listOf(source.id, copy.id, personal.id), repository.markedIds)
+    }
+
+    @Test
+    fun `explicit targets win over campus announcement details`() {
+        val campus = notification("campus").copy(sourceTable = "notifications")
+        val targets = listOf("EVENT" to "event-1", "HOUSING" to "housing-1", "INCIDENT" to "incident-1")
+        targets.forEach { (type, id) ->
+            assertEquals(
+                NotificationNavigationEvent.OpenSource(type, id),
+                campus.copy(targetType = type, targetId = id).destinationOnTap(),
+            )
+        }
     }
 
     @Test
