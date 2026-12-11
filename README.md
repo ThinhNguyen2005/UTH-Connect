@@ -572,7 +572,7 @@ docs/                   # ADR, thiết kế UI, test plan
 
 ### 8.1. Yêu cầu
 
-- Android Studio (Narwhal trở lên) với **SDK platform Android 37** (`compileSdk = 37`)
+- Android Studio **Quail 3 (2026.1.3)** hoặc bản tương thích mới hơn với AGP 9.3, cùng **SDK platform Android 37** (`compileSdk = 37`)
 - JDK 17+
 - Thiết bị/emulator **Android 12 (API 31)** trở lên
 - Supabase project cho môi trường staging/production hoặc mode demo — xem mục 9
