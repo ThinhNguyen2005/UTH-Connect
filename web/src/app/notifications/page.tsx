@@ -1,15 +1,18 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { redirect, useSearchParams } from "next/navigation";
 import { useGetIdentity } from "@refinedev/core";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, ChevronDown, Pin, Plus, Search } from "lucide-react";
+import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { Bell, ChevronDown, ChevronRight, Pin, Plus, Search } from "lucide-react";
+import { AnnouncementBody, AnnouncementThumbnail } from "@/components/announcements/AnnouncementMedia";
+import { announcementCategories, announcementCategoryLabel, campusNoticeHref, isCampusNoticeId } from "@/utils/announcement-display";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { announcementsPath, canComposeAnnouncements } from "@/utils/announcement-access";
 import {
-  loadPortalNotifications,
+  loadPortalNotificationPage,
   markPortalNotificationRead,
   notificationBadgeKey,
   notificationInboxKey,
@@ -17,22 +20,15 @@ import {
   useNotificationAccount,
   type NotificationAudience,
   type PortalNotification,
+  type PortalNotificationPage,
 } from "@/utils/portal-notifications";
 
 const audiences = [
   { value: "general", label: "Thông báo chung" },
   { value: "personal", label: "Thông báo cá nhân" },
 ] as const;
-const otherAudience = { value: "other", label: "Thông báo khác" } as const;
 
-const categories = [
-  { label: "Tất cả", value: "ALL" },
-  { label: "Đào tạo", value: "ACADEMIC" },
-  { label: "Khảo thí & Lịch thi", value: "EXAMINATION" },
-  { label: "Học phí", value: "TUITION" },
-  { label: "Hoạt động & Sự kiện", value: "ACTIVITIES" },
-  { label: "Thông báo chung", value: "GENERAL" },
-];
+const categories = [{ label: "Tất cả", value: "ALL" }, ...announcementCategories];
 
 const filterClass = (selected: boolean) => `rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
   selected ? "bg-slate-900 text-white" : "bg-white text-slate-600 shadow-subtle hover:bg-slate-100"
@@ -58,9 +54,19 @@ export default function NotificationsListPage() {
       </div>
       {account === undefined
         ? <p role="status" className="py-12 text-center text-sm text-slate-500">Đang tải thông báo…</p>
-        : <NotificationInbox key={account ?? "guest"} account={account} />}
+        : (
+          <Suspense fallback={<p role="status" className="py-12 text-center text-sm text-slate-500">Đang tải thông báo…</p>}>
+            <NotificationInboxEntry account={account} />
+          </Suspense>
+        )}
     </PortalLayout>
   );
+}
+
+function NotificationInboxEntry({ account }: { account: string | null }) {
+  const notice = useSearchParams().get("notice");
+  if (notice && isCampusNoticeId(notice)) redirect(campusNoticeHref(notice));
+  return <NotificationInbox key={account ?? "guest"} account={account} />;
 }
 
 function NotificationInbox({ account }: { account: string | null }) {
@@ -71,19 +77,42 @@ function NotificationInbox({ account }: { account: string | null }) {
   const pendingReadKeys = useRef(new Set<string>());
   const [readStates, setReadStates] = useState(new Map<string, "pending" | "error">());
   const queryClient = useQueryClient();
-  const queryKey = notificationInboxKey(account);
-  const inbox = useQuery({
+  const [search, setSearch] = useState("");
+  const sentinel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setSearch(searchTerm.trim()), 250);
+    return () => window.clearTimeout(timeout);
+  }, [searchTerm]);
+  const queryKey = [...notificationInboxKey(account), audience, category, search] as const;
+  const inbox = useInfiniteQuery({
     queryKey,
-    queryFn: ({ signal }) => loadPortalNotifications(account, signal),
+    queryFn: ({ pageParam, signal }) => loadPortalNotificationPage(account, { audience, category, search }, pageParam, signal),
+    getNextPageParam: (page) => page.next,
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
   });
+  const { fetchNextPage, hasNextPage, isFetching } = inbox;
+  const isFetchNextPageError = inbox.isError && Boolean(inbox.data);
+  useEffect(() => {
+    if (!hasNextPage || isFetching || isFetchNextPageError || !sentinel.current || !("IntersectionObserver" in window)) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) void fetchNextPage({ cancelRefetch: false });
+    }, { rootMargin: "0px 0px 200px 0px" });
+    observer.observe(sentinel.current);
+    return () => observer.disconnect();
+  }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError]);
   const markRead = useMutation({
     mutationFn: ({ userId, item }: { userId: string; item: PortalNotification }) =>
       markPortalNotificationRead(userId, item),
     onSuccess: (_, { userId, item }) => {
-      queryClient.setQueryData<PortalNotification[]>(notificationInboxKey(userId), (current) =>
-        current?.map((row) => row.id === item.id && row.table === item.table ? { ...row, isRead: true } : row),
+      queryClient.setQueriesData<InfiniteData<PortalNotificationPage>>(notificationInboxKey(userId), (current) =>
+        current && {
+          ...current,
+          pages: current.pages.map((page) => ({
+            ...page,
+            items: page.items.map((row) => row.id === item.id && row.table === item.table ? { ...row, isRead: true } : row),
+          })),
+        },
       );
       void queryClient.invalidateQueries({ queryKey: notificationBadgeKey(userId) });
       void queryClient.invalidateQueries({ queryKey: notificationInboxKey(userId) });
@@ -99,16 +128,9 @@ function NotificationInbox({ account }: { account: string | null }) {
       });
     },
   });
-  const search = searchTerm.trim().toLocaleLowerCase("vi-VN");
-  const items = inbox.data ?? [];
-  const visibleAudiences = audience === "other" || items.some((item) => item.audience === "other")
-    ? [...audiences, otherAudience]
-    : audiences;
-  const filtered = items.filter((item) =>
-    item.audience === audience &&
-    (category === "ALL" || item.category === category) &&
-    [item.title, item.summary, item.content].some((value) => value?.toLocaleLowerCase("vi-VN").includes(search)),
-  );
+  const items = inbox.data?.pages.flatMap(({ items }) => items) ?? [];
+  const visible = new Map(items.map((item) => [notificationKey(item.table, item.id), item]));
+  const filtered = [...visible.values()];
 
   function changeAudience(value: NotificationAudience) {
     setAudience(value);
@@ -127,7 +149,7 @@ function NotificationInbox({ account }: { account: string | null }) {
   return (
     <>
       <div role="group" aria-label="Loại hộp thư" className="mb-4 flex flex-wrap gap-2">
-        {visibleAudiences.map(({ value, label }) => (
+        {audiences.map(({ value, label }) => (
           <button key={value} type="button" aria-pressed={audience === value} className={filterClass(audience === value)}
             onClick={() => changeAudience(value)}>
             {label}
@@ -165,7 +187,7 @@ function NotificationInbox({ account }: { account: string | null }) {
           </div>
 
           {inbox.isLoading && <p role="status" className="py-12 text-center text-sm text-slate-500">Đang tải thông báo…</p>}
-          {inbox.isError && (
+          {inbox.isError && !isFetchNextPageError && (
             <div className="mb-3 rounded-xl bg-white p-5 shadow-subtle">
               <p role="alert" className="text-sm text-red-700">Không tải được thông báo.</p>
               <button type="button" onClick={() => void inbox.refetch()} className="mt-2 text-sm font-semibold text-slate-800 underline">Thử lại</button>
@@ -177,7 +199,7 @@ function NotificationInbox({ account }: { account: string | null }) {
               <p className="text-sm font-semibold text-slate-800">
                 {search || category !== "ALL" ? "Không có thông báo phù hợp."
                   : audience === "personal" ? "Bạn chưa có thông báo cá nhân."
-                    : audience === "other" ? "Bạn chưa có thông báo khác." : "Chưa có thông báo chung."}
+                    : "Chưa có thông báo chung."}
               </p>
             </div>
           )}
@@ -202,13 +224,24 @@ function NotificationInbox({ account }: { account: string | null }) {
               })}
             </ul>
           )}
+          <div ref={sentinel} className="py-3">
+            {hasNextPage && (
+              <button type="button" disabled={isFetching}
+                onClick={() => void fetchNextPage({ cancelRefetch: false })}
+                className="rounded-lg bg-white px-4 py-2 text-sm font-medium text-[#086F73] disabled:text-slate-500">
+                {inbox.isFetchingNextPage ? "Đang tải thêm…" : isFetchNextPageError ? "Thử tải thêm lại" : "Tải thêm"}
+              </button>
+            )}
+          </div>
         </>
       )}
     </>
   );
 }
 
-function NotificationCard({ item, signedIn, expanded, onToggle, onMarkRead, isMarking, markFailed }: {
+function NotificationCard({
+  item, signedIn, expanded, onToggle, onMarkRead, isMarking, markFailed,
+}: {
   item: PortalNotification;
   signedIn: boolean;
   expanded: boolean;
@@ -218,36 +251,65 @@ function NotificationCard({ item, signedIn, expanded, onToggle, onMarkRead, isMa
   markFailed: boolean;
 }) {
   const unread = signedIn && !item.isRead;
-  const detailsId = `notice-${notificationKey(item.table, item.id).replace(":", "-")}`;
+  const href = item.audience === "general" && item.sourceId ? campusNoticeHref(item.sourceId) : null;
+  const title = (
+    <>
+      {!expanded && item.coverUrl && <AnnouncementThumbnail url={item.coverUrl} />}
+      <span className="min-w-0 flex-1 break-words">{item.title}</span>
+      {item.isPinned && <Pin aria-label="Đã ghim" role="img" className="h-4 w-4 shrink-0 rotate-45 text-[#086F73]" />}
+    </>
+  );
+  const metadata = (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+      {unread && (
+        <span className="inline-flex items-center gap-1.5 font-semibold text-blue-800">
+          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-blue-700" /> Chưa đọc
+        </span>
+      )}
+      <span>{announcementCategoryLabel(item.category)}</span>
+      <time className="tabular-nums" dateTime={item.published_at}>
+        {new Date(item.published_at).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
+      </time>
+      {item.author && <span>{item.author}</span>}
+    </div>
+  );
+  const summary = item.summary && <p className="mt-2 line-clamp-2 text-sm text-slate-600">{item.summary}</p>;
+  const surface = unread ? "bg-blue-50/70" : "bg-white";
+  const detailsId = "notice-" + notificationKey(item.table, item.id).replace(":", "-");
+
+  if (href) {
+    return (
+      <article>
+        <Link href={href}
+          className={"block rounded-xl px-4 py-4 shadow-subtle transition hover:bg-[#EDF4F5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#086F73] sm:px-5 " + surface}>
+          <h3 className="flex items-center justify-between gap-3 text-base font-semibold text-slate-900">
+            {title}
+            <ChevronRight aria-hidden="true" strokeWidth={1.75} className="h-4 w-4 shrink-0 text-slate-500" />
+          </h3>
+          {metadata}
+          {summary}
+        </Link>
+      </article>
+    );
+  }
+
   return (
-    <article className={`rounded-xl px-4 py-4 shadow-subtle sm:px-5 ${unread ? "bg-blue-50/70" : "bg-white"}`}>
-      <h3 className="text-sm font-semibold text-slate-900">
+    <article className={"rounded-xl px-4 py-4 shadow-subtle sm:px-5 " + surface}>
+      <h3 className="text-base font-semibold text-slate-900">
         <button type="button" aria-expanded={expanded} aria-controls={detailsId}
           onClick={() => {
             onToggle();
             if (!expanded && unread && !isMarking) onMarkRead();
           }}
           className="flex w-full items-center justify-between gap-3 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">
-          <span className="break-words">{item.title}</span>
-          <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 text-slate-500 transition ${expanded ? "rotate-180" : ""}`} />
+          {title}
+          <ChevronDown aria-hidden="true" className={"h-4 w-4 shrink-0 text-slate-500 transition " + (expanded ? "rotate-180" : "")} />
         </button>
       </h3>
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-        {unread && <span className="inline-flex items-center gap-1.5 font-semibold text-blue-800">
-          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-blue-700" /> Chưa đọc
-        </span>}
-        {item.isPinned && <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
-          <Pin aria-hidden="true" className="h-3 w-3" /> Đã ghim
-        </span>}
-        <span>{categories.find((category) => category.value === item.category)?.label ?? "Thông báo"}</span>
-        <time dateTime={item.published_at}>
-          {new Date(item.published_at).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
-        </time>
-        {item.author && <span>{item.author}</span>}
-      </div>
-      {!expanded && item.summary && <p className="mt-2 line-clamp-2 text-sm text-slate-600">{item.summary}</p>}
+      {metadata}
+      {!expanded && summary}
       <div id={detailsId} hidden={!expanded} className="mt-3">
-        {(item.content || item.summary) && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">{item.content || item.summary}</p>}
+        {expanded && <AnnouncementBody {...item} />}
         {markFailed && <p role="alert" className="mt-2 text-xs text-red-700">Chưa lưu được trạng thái đã đọc.</p>}
         {unread && (
           <button type="button" onClick={onMarkRead} disabled={isMarking}

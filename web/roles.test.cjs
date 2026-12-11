@@ -202,11 +202,13 @@ test("auth-provider, verify-otp, callback và trang create client bảo vệ đ�
       eventCreateSrc.indexOf("if (!canCreate)") < eventCreateSrc.indexOf("<form"),
     "events/create must guard with explicit access-denied return before rendering <form>"
   );
-  assert.ok(
-    notifCreateSrc.indexOf("if (!canPublish)") !== -1 &&
-      notifCreateSrc.indexOf("if (!canPublish)") < notifCreateSrc.indexOf("<form"),
-    "notifications/create must guard with explicit access-denied return before rendering <form>"
+  const announcementAdmin = fs.readFileSync(
+    path.join(__dirname, "src/app/admin/announcements/page.tsx"),
+    "utf8"
   );
+  assert.match(notifCreateSrc, /redirect\(announcementsPath\)/);
+  assert.doesNotMatch(notifCreateSrc, /<form/);
+  assert.match(announcementAdmin, /<AdminLayout allowAnnouncementStaff>\s*<AnnouncementsWorkspace\s*\/>/);
 });
 
 test("guest UI tách biệt guest/loading/authenticated và giữ nguyên guard phân quyền", () => {
