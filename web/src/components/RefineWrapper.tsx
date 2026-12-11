@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Refine, type GoConfig, type RouterProvider } from "@refinedev/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { dataProvider } from "@/providers/data-provider";
 import { authProvider } from "@/providers/auth-provider";
 import { accessControlProvider } from "@/providers/access-control-provider";
+import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { createRefineSessionSync } from "@/utils/refineSessionSync";
 
 function buildGoUrl(config: GoConfig): string {
   const base = config.to ?? "";
@@ -78,6 +80,7 @@ const routerProvider: RouterProvider = {
 export const RefineWrapper: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
+  const router = useRouter();
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -90,6 +93,17 @@ export const RefineWrapper: React.FC<{ children: React.ReactNode }> = ({
         },
       })
   );
+
+  useEffect(() => {
+    const sync = createRefineSessionSync(queryClient, () => router.refresh(), () => {});
+    const { data: { subscription } } = supabaseBrowserClient.auth.onAuthStateChange(
+      (_event, session) => sync.change(session?.user && !session.user.is_anonymous ? session.user.id : null),
+    );
+    return () => {
+      sync.dispose();
+      subscription.unsubscribe();
+    };
+  }, [queryClient, router]);
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -135,6 +149,7 @@ export const RefineWrapper: React.FC<{ children: React.ReactNode }> = ({
         ]}
         options={{
           disableTelemetry: true,
+          reactQuery: { clientConfig: queryClient },
         }}
       >
         {children}
