@@ -100,6 +100,7 @@ class LostFoundDetailEditFailureUiTest {
             }
         }
 
+        rule.waitUntil(timeoutMillis = 10_000) { viewModel.uiState.value.listing?.id == ownedListing.id }
         val editActionLabel = string(R.string.lostfound_action_edit)
         rule.onNodeWithTag(LOST_FOUND_DETAIL_LIST_TAG).performScrollToNode(hasText(editActionLabel))
         rule.onNodeWithText(editActionLabel).performClick()
