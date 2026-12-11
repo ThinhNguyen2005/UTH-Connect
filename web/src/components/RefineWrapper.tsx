@@ -8,6 +8,7 @@ import { dataProvider } from "@/providers/data-provider";
 import { authProvider } from "@/providers/auth-provider";
 import { accessControlProvider } from "@/providers/access-control-provider";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { BrowserSessionContext } from "@/utils/browserSession";
 import { createRefineSessionSync } from "@/utils/refineSessionSync";
 
 function buildGoUrl(config: GoConfig): string {
@@ -81,6 +82,7 @@ export const RefineWrapper: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const router = useRouter();
+  const [browserUserId, setBrowserUserId] = useState<string | null | undefined>(undefined);
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -95,7 +97,7 @@ export const RefineWrapper: React.FC<{ children: React.ReactNode }> = ({
   );
 
   useEffect(() => {
-    const sync = createRefineSessionSync(queryClient, () => router.refresh(), () => {});
+    const sync = createRefineSessionSync(queryClient, () => router.refresh(), setBrowserUserId);
     const { data: { subscription } } = supabaseBrowserClient.auth.onAuthStateChange(
       (_event, session) => sync.change(session?.user && !session.user.is_anonymous ? session.user.id : null),
     );
@@ -106,6 +108,7 @@ export const RefineWrapper: React.FC<{ children: React.ReactNode }> = ({
   }, [queryClient, router]);
 
   return (
+    <BrowserSessionContext.Provider value={browserUserId}>
     <QueryClientProvider client={queryClient}>
       <Refine
         routerProvider={routerProvider}
@@ -155,5 +158,6 @@ export const RefineWrapper: React.FC<{ children: React.ReactNode }> = ({
         {children}
       </Refine>
     </QueryClientProvider>
+    </BrowserSessionContext.Provider>
   );
 };

@@ -1,6 +1,8 @@
 package com.giathinh.uthconnect.core.util
 
+import android.content.Context
 import android.util.Log
+import com.google.firebase.FirebaseApp
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -12,16 +14,39 @@ import java.security.GeneralSecurityException
 
 /**
  * Logs non-fatal failures and reports unexpected exceptions to Crashlytics.
- * Guarded with [runCatching] so pure JVM unit tests do not fail on unmocked Android/Firebase APIs.
+ * Checks [isFirebaseReady] and wraps SDK calls with [runCatching] so JVM tests
+ * without an initialized [FirebaseApp] remain safe no-ops without throwing.
  */
 object AppErrorReporter {
+    @Volatile
+    private var appContext: Context? = null
+
+    fun init(context: Context) {
+        appContext = context.applicationContext
+    }
+
     fun warn(tag: String, message: String, throwable: Throwable) {
         runCatching { Log.w(tag, message, throwable) }
+        if (isFirebaseReady()) {
+            runCatching { FirebaseCrashlytics.getInstance().log("W/$tag: $message") }
+        }
     }
 
     fun recordUnexpected(tag: String, message: String, throwable: Throwable) {
         runCatching { Log.w(tag, message, throwable) }
-        runCatching { FirebaseCrashlytics.getInstance().recordException(throwable) }
+        if (isFirebaseReady()) {
+            runCatching {
+                FirebaseCrashlytics.getInstance().apply {
+                    log("E/$tag: $message")
+                    recordException(throwable)
+                }
+            }
+        }
+    }
+
+    private fun isFirebaseReady(): Boolean {
+        val context = appContext ?: return false
+        return runCatching { FirebaseApp.getApps(context).isNotEmpty() }.getOrDefault(false)
     }
 
     inline fun <T> runReporting(

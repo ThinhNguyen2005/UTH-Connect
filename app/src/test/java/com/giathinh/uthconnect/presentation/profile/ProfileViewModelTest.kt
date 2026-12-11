@@ -135,6 +135,20 @@ class ProfileViewModelTest {
         assertEquals(ProfilePage.Overview, vm.uiState.value.page)
     }
 
+    @Test fun `invalid contact keeps user on edit page with field errors`() = runTest {
+        val vm = newVm(FakeSession(demo))
+        advanceUntilIdle()
+        vm.onAction(ProfileAction.OpenContact)
+        vm.onAction(ProfileAction.PhoneChanged("123"))
+        vm.onAction(ProfileAction.EmailChanged("not-an-email"))
+        vm.onAction(ProfileAction.SubmitContact)
+        advanceUntilIdle()
+        assertEquals(ProfilePage.EditContact, vm.uiState.value.page)
+        assertFalse(vm.uiState.value.contactForm.errors.valid)
+        assertTrue(vm.uiState.value.contactForm.errors.phoneError != null)
+        assertTrue(vm.uiState.value.contactForm.errors.emailError != null)
+    }
+
     @Test fun `biometric flag only enabled after explicit success action`() = runTest {
         val vm = newVm(FakeSession(demo))
         advanceUntilIdle()

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
@@ -43,6 +44,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -53,6 +55,7 @@ import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UTHConnectTheme
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
+import com.giathinh.uthconnect.data.repository.CrashIdentity
 import com.giathinh.uthconnect.domain.model.UtilityModuleId
 import com.giathinh.uthconnect.presentation.announcement.AnnouncementDetailDestination
 import com.giathinh.uthconnect.presentation.announcement.announcementGraph
@@ -152,6 +155,15 @@ private fun SignedInUthApp(
             reelsWarmupViewModel.onSignedInSessionEnded()
         }
     }
+    DisposableEffect(navController) {
+        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+            CrashIdentity.recordScreen(destination.route)
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose {
+            navController.removeOnDestinationChangedListener(listener)
+        }
+    }
 
     LaunchedEffect(pushNotificationId) {
         pushNotificationId?.let { id ->
@@ -165,6 +177,7 @@ private fun SignedInUthApp(
         destination.hasRoute<HousingDestination>() ||
             destination.hasRoute<HousingDetailDestination>() ||
             destination.hasRoute<BooksDestination>() ||
+            destination.hasRoute<IncidentsDestination>() ||
             destination.hasRoute<LostFoundDestination>() ||
             destination.hasRoute<EventsDestination>() ||
             destination.hasRoute<EventDetailDestination>() ||
@@ -173,7 +186,8 @@ private fun SignedInUthApp(
             destination.hasRoute<ScheduleDestination>() ||
             destination.hasRoute<NotificationDestination>() ||
             destination.hasRoute<SettingsDestination>() ||
-            destination.hasRoute<UtilitiesDestination>()
+            destination.hasRoute<UtilitiesDestination>() ||
+            destination.hasRoute<ProfileDestination>()
     } == true
     val showBottomBar = selectedDestination != null && selectedDestination != UthDestination.SCANNER
     val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
@@ -223,7 +237,11 @@ private fun SignedInUthApp(
         }
     }
 
-    CompositionLocalProvider(LocalUthBottomBarPadding provides bottomBarContentPadding) {
+    val rootContentColor = if (isImmersiveReels) Color.White else MaterialTheme.colorScheme.onBackground
+    CompositionLocalProvider(
+        LocalUthBottomBarPadding provides bottomBarContentPadding,
+        LocalContentColor provides rootContentColor,
+    ) {
         if (showBottomBar && largeText) {
             val scaffoldInsets = if (drawsEdgeToEdgeHeader) {
                 WindowInsets(0)

@@ -17,10 +17,18 @@ export async function updateSession(request: NextRequest) {
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type");
+  const hasSupabaseCookie = request.cookies.getAll().some(({ name }) => name.startsWith("sb-"));
+  const preventSharedCache = (target: NextResponse) => {
+    target.headers.set("Cache-Control", "private, no-store, max-age=0");
+    target.headers.set("Expires", "0");
+    target.headers.set("Pragma", "no-cache");
+  };
   if (acceptsLegacyAuthCallback(pathname) && (code || (tokenHash && type))) {
     const callbackUrl = new URL("/auth/callback", siteOrigin);
     callbackUrl.search = searchParams.toString();
-    return NextResponse.redirect(callbackUrl);
+    const redirect = NextResponse.redirect(callbackUrl);
+    if (hasSupabaseCookie) preventSharedCache(redirect);
+    return redirect;
   }
 
   let response = NextResponse.next({ request });
@@ -36,12 +44,14 @@ export async function updateSession(request: NextRequest) {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
           response = NextResponse.next({ request });
           pendingCookies.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+          preventSharedCache(response);
         },
       },
     },
   );
 
   const { data: { user } } = await supabase.auth.getUser();
+  if (user || pendingCookies.length || hasSupabaseCookie) preventSharedCache(response);
   if (!isProtectedAuthPath(pathname)) return response;
 
   const profile = user
@@ -63,5 +73,6 @@ export async function updateSession(request: NextRequest) {
   }
   const redirect = NextResponse.redirect(new URL(redirectTarget, siteOrigin));
   pendingCookies.forEach(({ name, value, options }) => redirect.cookies.set(name, value, options));
+  if (user || pendingCookies.length || hasSupabaseCookie) preventSharedCache(redirect);
   return redirect;
 }

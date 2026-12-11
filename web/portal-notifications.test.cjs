@@ -47,6 +47,7 @@ function loadWithSupabase(respond) {
   const exports = {};
   new Function("require", "exports", compiled)((name) =>
     name === "@/utils/supabase-client" ? { supabaseBrowserClient: client }
+      : name === "@/utils/browserSession" ? { useBrowserSessionUserId: () => null }
       : name === "./announcement-display" ? display : require(name), exports);
   return exports;
 }

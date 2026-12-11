@@ -53,6 +53,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandMark
 import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
+import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.validation.LoginFieldError
@@ -269,6 +270,7 @@ fun AuthScreen(
                     label = { Text(stringResource(R.string.auth_forgot_email_label)) },
                     placeholder = { Text("mssv@ut.edu.vn") },
                     shape = UthDimens.Radius.LgShape,
+                    colors = uthInputFieldColors(),
                     isError = uiState.forgotError != null,
                     supportingText = {
                         uiState.forgotError?.let {

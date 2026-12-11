@@ -129,8 +129,8 @@ flowchart LR
 | Lớp | Công nghệ |
 |---|---|
 | UI | Jetpack Compose, Material 3, Navigation Compose **type-safe** (`composable<T>`) |
-| DI | Hilt `2.60.1` + KSP `2.3.12` — **đã vào code** (`@HiltAndroidApp` · `@AndroidEntryPoint` · `@Binds` · `@HiltViewModel`) |
-| Serialization | Kotlin serialization plugin (`2.2.10`) + `kotlinx-serialization-json 1.9.0` — **đã vào code** cho route `@Serializable` |
+| DI | Hilt `2.60.1` + KSP `2.3.14` — **đã vào code** (`@HiltAndroidApp` · `@AndroidEntryPoint` · `@Binds` · `@HiltViewModel`) |
+| Serialization | Kotlin serialization plugin (`2.4.21`) + `kotlinx-serialization-json 1.13.0` — **đã vào code** cho route `@Serializable` |
 | Async | Kotlin Coroutines + Flow |
 | Local | Room, DataStore |
 | Backend | Supabase Auth, PostgreSQL/RLS, REST/RPC, Storage |
@@ -264,7 +264,7 @@ Wireframe từng màn hình: `README.md` mục 4. Giao diện tuân theo `docs/D
 - **Độ tin cậy:** check-in có phản hồi rõ ràng trong 2 giây ở điều kiện mạng bình thường; crash-free sessions ≥ 99.5 %.
 - **Khả năng tiếp cận:** theo `docs/Design-system.md` mục 6 — touch target ≥ 48.dp, TalkBack, font scale tới 200 %, không truyền trạng thái chỉ bằng màu.
 - **Đa ngôn ngữ:** Tiếng Việt (mặc định) và Tiếng Anh; mọi chuỗi nằm trong `res/values{,-en}/strings.xml`.
-- **Hỗ trợ thiết bị:** `minSdk = 31` (Android 12) như `app/build.gradle.kts`; compileSdk 37.1, targetSdk 36. Muốn hỗ trợ Android 8–11 phải hạ `minSdk` có chủ đích và kiểm thử lại quyền camera/thông báo.
+- **Hỗ trợ thiết bị:** `minSdk = 31` (Android 12) như `app/build.gradle.kts`; compileSdk 37, targetSdk 36. Muốn hỗ trợ Android 8–11 phải hạ `minSdk` có chủ đích và kiểm thử lại quyền camera/thông báo.
 
 ---
 

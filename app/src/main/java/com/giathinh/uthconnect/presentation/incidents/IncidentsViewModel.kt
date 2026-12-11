@@ -6,6 +6,7 @@ import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.domain.model.IncidentDraft
 import com.giathinh.uthconnect.domain.model.IncidentReport
 import com.giathinh.uthconnect.domain.model.IncidentStatus
+import com.giathinh.uthconnect.domain.model.IncidentSummary
 import com.giathinh.uthconnect.domain.repository.IncidentRepository
 import com.giathinh.uthconnect.domain.usecase.CreateIncidentReportUseCase
 import com.giathinh.uthconnect.domain.validation.IncidentFieldError
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 @HiltViewModel
@@ -29,6 +31,7 @@ class IncidentsViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow(IncidentsUiState())
+    private val feedbackIdGenerator = AtomicLong(0L)
     private val pendingImageUploads = ArrayDeque<ByteArray>()
     private var uploadJob: Job? = null
     private var refreshJob: Job? = null
@@ -50,8 +53,15 @@ class IncidentsViewModel @Inject constructor(
             IncidentsAction.Refresh -> refresh(initial = false)
 
             is IncidentsAction.SelectCampusFilter -> {
-                mutableState.update { it.copy(campusFilter = action.campus) }
-                refresh(initial = false)
+                mutableState.update {
+                    it.copy(
+                        campusFilter = action.campus,
+                        openFeedLoaded = false,
+                        openFeedError = null,
+                        openFeed = persistentListOf(),
+                    )
+                }
+                refresh(initial = true)
             }
 
             IncidentsAction.DismissCreateSheet -> dismissCreateSheet()
@@ -70,6 +80,7 @@ class IncidentsViewModel @Inject constructor(
                         selectedReport = null,
                         statusHistory = persistentListOf(),
                         isLoadingDetail = false,
+                        detailError = null,
                         reopenNote = "",
                     )
                 }
@@ -93,34 +104,30 @@ class IncidentsViewModel @Inject constructor(
     }
 
     private fun refresh(initial: Boolean) {
-        val currentCampus = mutableState.value.campusFilter
-        val hasExisting = mutableState.value.myReports.isNotEmpty() ||
-            mutableState.value.openFeed.isNotEmpty()
-        mutableState.update {
-            it.copy(
-                isLoading = initial && !hasExisting,
-                isRefreshing = !initial || hasExisting,
-                error = null,
-            )
+        val current = mutableState.value
+        val currentCampus = current.campusFilter
+        val activeIsEmpty = when (current.selectedTab) {
+            IncidentTab.MY_REPORTS -> current.myReports.isEmpty()
+            IncidentTab.CAMPUS_FEED -> current.openFeed.isEmpty()
         }
+        val showFullLoading = (initial || current.activeListState == IncidentListState.ERROR) && activeIsEmpty
+        mutableState.update { it.withRefreshStarted(showFullLoading) }
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             val myDeferred = async { repository.getMyReports() }
             val openDeferred = async { repository.getOpenReports(currentCampus) }
             val myResult = myDeferred.await()
             val openResult = openDeferred.await()
-            val failure = myResult.exceptionOrNull() ?: openResult.exceptionOrNull()
-            if (failure != null) {
-                AppErrorReporter.warn("IncidentsViewModel", "Failed to load incidents", failure)
+            val myFailure = myResult.exceptionOrNull()
+            val openFailure = openResult.exceptionOrNull()
+            if (myFailure != null) {
+                AppErrorReporter.warn("IncidentsViewModel", "Failed to load my incidents", myFailure)
+            }
+            if (openFailure != null) {
+                AppErrorReporter.warn("IncidentsViewModel", "Failed to load campus feed", openFailure)
             }
             mutableState.update { state ->
-                state.copy(
-                    isLoading = false,
-                    isRefreshing = false,
-                    myReports = myResult.getOrElse { state.myReports }.toImmutableList(),
-                    openFeed = openResult.getOrElse { state.openFeed }.toImmutableList(),
-                    error = failure?.let { mapIncidentError(it, IncidentErrorCode.LOAD_FAILED) },
-                )
+                state.withRefreshResult(myResult, openResult, myFailure, openFailure)
             }
         }
     }
@@ -135,9 +142,13 @@ class IncidentsViewModel @Inject constructor(
             }
             return
         }
+        val startingFreshBatch = uploadJob?.isActive != true && !currentForm.isPreparingImage
         pendingImageUploads.addLast(bytes)
         mutableState.update {
-            it.copy(form = it.form.copy(pendingUploadCount = pendingImageUploads.size, imageError = null))
+            it.copy(
+                error = if (startingFreshBatch) null else it.error,
+                form = it.form.copy(pendingUploadCount = pendingImageUploads.size, imageError = null),
+            )
         }
         if (uploadJob?.isActive != true) {
             startUploadQueue()
@@ -151,7 +162,6 @@ class IncidentsViewModel @Inject constructor(
                     val bytes = pendingImageUploads.removeFirstOrNull() ?: break
                     mutableState.update { state ->
                         state.copy(
-                            error = null,
                             form = state.form.copy(
                                 isUploadingImage = true,
                                 pendingUploadCount = pendingImageUploads.size,
@@ -229,6 +239,10 @@ class IncidentsViewModel @Inject constructor(
                             myReports = (listOf(created) + state.myReports.filterNot { it.id == created.id })
                                 .toImmutableList(),
                             error = null,
+                            feedbackEvent = IncidentFeedbackEvent(
+                                id = feedbackIdGenerator.incrementAndGet(),
+                                kind = IncidentFeedbackKind.REPORT_SUBMITTED,
+                            ),
                         )
                     }
                     refresh(initial = false)
@@ -244,8 +258,8 @@ class IncidentsViewModel @Inject constructor(
                 selectedReport = cached,
                 statusHistory = persistentListOf(),
                 isLoadingDetail = true,
+                detailError = null,
                 reopenNote = "",
-                error = null,
             )
         }
         detailJob?.cancel()
@@ -261,7 +275,7 @@ class IncidentsViewModel @Inject constructor(
                     selectedReport = loaded,
                     statusHistory = historyResult.getOrDefault(emptyList()).toImmutableList(),
                     isLoadingDetail = false,
-                    error = failure?.let { mapIncidentError(it, IncidentErrorCode.DETAIL_LOAD_FAILED) },
+                    detailError = failure?.let { mapIncidentError(it, IncidentErrorCode.DETAIL_LOAD_FAILED) },
                 )
             }
         }
@@ -270,7 +284,15 @@ class IncidentsViewModel @Inject constructor(
     private fun reopenReport(report: IncidentReport) {
         val note = mutableState.value.reopenNote.trim()
         if (note.isEmpty()) {
-            mutableState.update { it.copy(error = IncidentErrorCode.NOTE_REQUIRED) }
+            mutableState.update {
+                it.copy(
+                    error = IncidentErrorCode.NOTE_REQUIRED,
+                    feedbackEvent = IncidentFeedbackEvent(
+                        id = feedbackIdGenerator.incrementAndGet(),
+                        errorCode = IncidentErrorCode.NOTE_REQUIRED,
+                    ),
+                )
+            }
             return
         }
         transitionSelected(report = report, target = IncidentStatus.REOPENED, note = note)
@@ -291,6 +313,12 @@ class IncidentsViewModel @Inject constructor(
                 note = note,
             ).onSuccess { newVersion ->
                 val updated = report.copy(status = target, rowVersion = newVersion.toLong())
+                val feedbackKind = when (target) {
+                    IncidentStatus.CANCELLED -> IncidentFeedbackKind.REPORT_CANCELLED
+                    IncidentStatus.CLOSED -> IncidentFeedbackKind.REPORT_CLOSED
+                    IncidentStatus.REOPENED -> IncidentFeedbackKind.REPORT_REOPENED
+                    else -> null
+                }
                 mutableState.update { state ->
                     state.copy(
                         isTransitioning = false,
@@ -298,15 +326,23 @@ class IncidentsViewModel @Inject constructor(
                         reopenNote = "",
                         myReports = state.myReports.map { if (it.id == updated.id) updated else it }
                             .toImmutableList(),
+                        feedbackEvent = feedbackKind?.let {
+                            IncidentFeedbackEvent(id = feedbackIdGenerator.incrementAndGet(), kind = it)
+                        },
                     )
                 }
                 openDetail(report.id)
                 refresh(initial = false)
             }.onFailure { error ->
+                val code = mapIncidentError(error, IncidentErrorCode.INVALID_TRANSITION)
                 mutableState.update { state ->
                     state.copy(
                         isTransitioning = false,
-                        error = mapIncidentError(error, IncidentErrorCode.INVALID_TRANSITION),
+                        error = code,
+                        feedbackEvent = IncidentFeedbackEvent(
+                            id = feedbackIdGenerator.incrementAndGet(),
+                            errorCode = code,
+                        ),
                     )
                 }
             }
@@ -317,7 +353,7 @@ class IncidentsViewModel @Inject constructor(
         val state = mutableState.value
         if (incidentId in state.confirmingIds || incidentId in state.confirmedIds) return
         mutableState.update {
-            it.copy(confirmingIds = (it.confirmingIds + incidentId).toImmutableSet(), error = null)
+            it.copy(confirmingIds = (it.confirmingIds + incidentId).toImmutableSet())
         }
         viewModelScope.launch {
             repository.confirmReport(incidentId)
@@ -333,17 +369,52 @@ class IncidentsViewModel @Inject constructor(
                                     item
                                 }
                             }.toImmutableList(),
+                            feedbackEvent = IncidentFeedbackEvent(
+                                id = feedbackIdGenerator.incrementAndGet(),
+                                kind = IncidentFeedbackKind.REPORT_CONFIRMED,
+                            ),
                         )
                     }
                 }
                 .onFailure { error ->
+                    val code = mapIncidentError(error, IncidentErrorCode.LOAD_FAILED)
                     mutableState.update { current ->
                         current.copy(
                             confirmingIds = (current.confirmingIds - incidentId).toImmutableSet(),
-                            error = mapIncidentError(error, IncidentErrorCode.LOAD_FAILED),
+                            feedbackEvent = IncidentFeedbackEvent(
+                                id = feedbackIdGenerator.incrementAndGet(),
+                                errorCode = code,
+                            ),
                         )
                     }
                 }
         }
     }
 }
+
+private fun IncidentsUiState.withRefreshStarted(showFullLoading: Boolean): IncidentsUiState {
+    val clearMy = showFullLoading && selectedTab == IncidentTab.MY_REPORTS
+    val clearOpen = showFullLoading && selectedTab == IncidentTab.CAMPUS_FEED
+    return copy(
+        isLoading = showFullLoading,
+        isRefreshing = !showFullLoading,
+        myReportsError = if (clearMy) null else myReportsError,
+        openFeedError = if (clearOpen) null else openFeedError,
+    )
+}
+
+private fun IncidentsUiState.withRefreshResult(
+    myResult: Result<List<IncidentReport>>,
+    openResult: Result<List<IncidentSummary>>,
+    myFailure: Throwable?,
+    openFailure: Throwable?,
+): IncidentsUiState = copy(
+    isLoading = false,
+    isRefreshing = false,
+    myReportsLoaded = myReportsLoaded || myFailure == null,
+    myReportsError = myFailure?.let { mapIncidentError(it, IncidentErrorCode.LOAD_FAILED) },
+    openFeedLoaded = openFeedLoaded || openFailure == null,
+    openFeedError = openFailure?.let { mapIncidentError(it, IncidentErrorCode.LOAD_FAILED) },
+    myReports = myResult.getOrNull()?.toImmutableList() ?: myReports,
+    openFeed = openResult.getOrNull()?.toImmutableList() ?: openFeed,
+)

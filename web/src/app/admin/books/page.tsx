@@ -4,7 +4,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
-import { getBookImageUrl, deleteBookImage } from "@/utils/bookImages";
+import { getBookImageUrl, deleteUnreferencedBookImage } from "@/utils/bookImages";
 import type { BookListingItem } from "@/types/books";
 import { getErrorMessage } from "@/utils/errorMessage";
 import {
@@ -122,18 +122,20 @@ export default function AdminBookManagementPage() {
 
     setBusyId(item.id);
     try {
-      if (item.image_path) {
-        await deleteBookImage(item.image_path);
-      }
-
-      const { error: delErr } = await supabaseBrowserClient
+      const { data, error: delErr } = await supabaseBrowserClient
         .from("book_listings")
         .delete()
-        .eq("id", item.id);
+        .eq("id", item.id)
+        .select("id")
+        .maybeSingle();
 
       if (delErr) throw delErr;
+      if (!data) throw new Error("Tin không còn tồn tại hoặc bạn không có quyền xóa.");
 
       setListings((prev) => prev.filter((l) => l.id !== item.id));
+      if (item.image_path && !(await deleteUnreferencedBookImage(item.image_path))) {
+        alert("Đã xóa tin, nhưng chưa dọn được ảnh. Vui lòng liên hệ quản trị viên.");
+      }
     } catch (err: unknown) {
       alert("Không thể xóa bài đăng: " + getErrorMessage(err, "Đã xảy ra lỗi"));
     } finally {

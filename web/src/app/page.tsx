@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
-import { latestAnnouncementsKey } from "@/utils/portal-notifications";
+import { latestAnnouncementsKey, useNotificationAccount } from "@/utils/portal-notifications";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
@@ -24,7 +24,6 @@ import type { HomeData } from "@/types/home";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { resolveActiveHomeIdentity } from "@/utils/homeGreeting";
 import { announcementsPath, canComposeAnnouncements } from "@/utils/announcement-access";
-import { useNotificationAccount } from "@/utils/portal-notifications";
 import { canManageEvents, normalizeRole, ROLE_META } from "@/utils/roles";
 
 export default function PortalHomePage() {
