@@ -12,12 +12,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      TEST_HEAD: f28b44e98e5cc4dd1119c74665df5aec6a9326a0
+      TEST_HEAD: 8821bbe1b6aea999a05f4bca5ea896a70da68711
       IMAGE: system-images;android-35;google_apis;x86_64
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 'f28b44e98e5cc4dd1119c74665df5aec6a9326a0'
+          ref: '8821bbe1b6aea999a05f4bca5ea896a70da68711'
           persist-credentials: false
       - uses: actions/setup-java@v5
         with:
@@ -56,7 +56,7 @@ jobs:
       - name: Run Compose edit failure test
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:connectedDebugAndroidTest \
+          ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest \
             -PsupabaseUrl=https://uth-qa.invalid -PsupabasePublishableKey=sb_publishable_qa_dummy \
             -Pandroid.testInstrumentationRunnerArguments.class=com.giathinh.uthconnect.presentation.lostfound.LostFoundDetailEditFailureUiTest
           python3 - <<'PY'
