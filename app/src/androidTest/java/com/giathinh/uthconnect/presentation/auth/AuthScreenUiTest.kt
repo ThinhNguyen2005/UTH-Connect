@@ -51,6 +51,25 @@ class AuthScreenUiTest {
         rule.onNodeWithTag("auth_retry").assertDoesNotExist()
     }
 
+    @Test fun googleFailureIsVisibleOnIdentifierScreen() {
+        rule.setContent {
+            UTHConnectTheme {
+                AuthScreen(
+                    uiState = AuthUiState(
+                        isRestoring = false,
+                        screenStep = AuthScreenStep.Identifier,
+                        googleSignInAvailable = true,
+                        failure = AuthFailure.GoogleUnavailable,
+                    ),
+                    onAction = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("auth_google_error").assertIsDisplayed()
+        rule.onNodeWithText("Chưa thể bắt đầu đăng nhập Google.", substring = true).assertIsDisplayed()
+    }
+
     @Test fun pendingStudentVerificationShowsRetryWithoutStudentIdForm() {
         rule.setContent {
             UTHConnectTheme {

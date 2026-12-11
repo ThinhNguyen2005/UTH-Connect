@@ -144,6 +144,7 @@ internal fun ModernIdentifierContent(
                 )
             }
         }
+        AuthGoogleFailureFeedback(uiState.failure)
 
         Spacer(Modifier.height(UthDimens.Spacing.Xl))
         Row(
@@ -228,6 +229,7 @@ internal fun ModernFirstTimeSetupContent(
                 onClick = { onAction(AuthAction.RequestGoogleSignIn) },
             )
         }
+        AuthGoogleFailureFeedback(uiState.failure)
 
         Spacer(Modifier.height(UthDimens.Spacing.Lg))
         TextButton(
