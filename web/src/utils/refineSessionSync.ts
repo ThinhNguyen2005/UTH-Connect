@@ -1,4 +1,3 @@
-import { keys } from "@refinedev/core";
 import type { QueryClient } from "@tanstack/react-query";
 
 export function createRefineSessionSync(
@@ -17,15 +16,10 @@ export function createRefineSessionSync(
       if (previous === undefined || previous === nextUserId) return;
 
       const current = ++generation;
-      const authKey = keys().auth().get();
-      const accessKey = keys().access().get();
-      void Promise.all([
-        queryClient.cancelQueries({ queryKey: authKey }),
-        queryClient.cancelQueries({ queryKey: accessKey }),
-      ]).then(() => {
+      const queryKeys = [["getUserIdentity"], ["usePermissions"], ["useCan"]];
+      void Promise.all(queryKeys.map((queryKey) => queryClient.cancelQueries({ queryKey }))).then(() => {
         if (current !== generation) return;
-        void queryClient.resetQueries({ queryKey: authKey });
-        void queryClient.resetQueries({ queryKey: accessKey });
+        queryKeys.forEach((queryKey) => { void queryClient.resetQueries({ queryKey }); });
         refresh();
       });
     },

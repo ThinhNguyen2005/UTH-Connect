@@ -142,12 +142,17 @@ export default function CreateBookListingPage() {
           status: "AVAILABLE",
         });
 
-      if (insertError) throw insertError;
+      if (insertError) {
+        // SQL constraint and validation errors confirm that the insert did not commit.
+        if (uploadedImagePath && /^(22|23|42)[0-9A-Z]{3}$/.test(insertError.code ?? "")) {
+          void deleteBookImage(uploadedImagePath);
+        }
+        throw insertError;
+      }
 
       // Thành công: chuyển hướng về danh sách sách
       window.location.assign("/books");
     } catch (err: unknown) {
-      if (uploadedImagePath) await deleteBookImage(uploadedImagePath);
       setErrorMsg(getErrorMessage(err, "Không thể đăng bài. Vui lòng kiểm tra lại thông tin."));
       setLoading(false);
       inFlight.current = false;

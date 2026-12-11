@@ -152,6 +152,7 @@ export const RefineWrapper: React.FC<{ children: React.ReactNode }> = ({
         ]}
         options={{
           disableTelemetry: true,
+          reactQuery: { clientConfig: queryClient },
         }}
       >
         {children}
