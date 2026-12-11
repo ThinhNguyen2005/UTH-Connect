@@ -2,6 +2,9 @@ package com.giathinh.uthconnect.presentation.lostfound
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
+import com.giathinh.uthconnect.domain.analytics.NoopAnalyticsTracker
 import com.giathinh.uthconnect.domain.model.ItemCategory
 import com.giathinh.uthconnect.domain.model.LostFoundListing
 import com.giathinh.uthconnect.domain.usecase.GetLostFoundListingsUseCase
@@ -25,6 +28,7 @@ import javax.inject.Inject
 class LostFoundViewModel @Inject constructor(
     private val getListingsUseCase: GetLostFoundListingsUseCase,
     private val reportItemUseCase: ReportLostFoundItemUseCase,
+    private val analytics: AnalyticsTracker = NoopAnalyticsTracker,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LostFoundUiState())
@@ -178,6 +182,7 @@ class LostFoundViewModel @Inject constructor(
                 imageMimeType = form.imageMimeType,
             ).fold(
                 onSuccess = { created ->
+                    analytics.track(AnalyticsEvent.LOSTFOUND_POSTED)
                     _uiState.update { state ->
                         state.copy(
                             listings = (listOf(created) + state.listings).toImmutableList(),

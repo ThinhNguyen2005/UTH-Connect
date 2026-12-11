@@ -1,9 +1,14 @@
 package com.giathinh.uthconnect.presentation.lostfound
 
 import com.giathinh.uthconnect.data.repository.InMemoryLostFoundRepository
+import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
+import com.giathinh.uthconnect.domain.analytics.AnalyticsScreen
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
+import com.giathinh.uthconnect.domain.analytics.CheckInFailureReason
 import com.giathinh.uthconnect.domain.model.ItemCategory
 import com.giathinh.uthconnect.domain.model.ListingKind
 import com.giathinh.uthconnect.domain.model.LostFoundListing
+import com.giathinh.uthconnect.domain.model.UserRole
 import com.giathinh.uthconnect.domain.repository.LostFoundRepository
 import com.giathinh.uthconnect.domain.usecase.GetLostFoundListingsUseCase
 import com.giathinh.uthconnect.domain.usecase.ReportLostFoundItemUseCase
@@ -11,6 +16,7 @@ import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,11 +35,28 @@ class LostFoundViewModelTest {
     /**
      * Verifies `createViewModel` behavior and invariants.
      */
+    private class RecordingAnalytics : AnalyticsTracker {
+        val events = mutableListOf<AnalyticsEvent>()
+        override fun track(event: AnalyticsEvent) {
+            events += event
+        }
+        override fun trackScreen(screen: AnalyticsScreen) = Unit
+        override fun trackCheckInFailure(reason: CheckInFailureReason) = Unit
+        override fun setRole(role: UserRole?) = Unit
+    }
+
     private fun createViewModel(
         repository: LostFoundRepository = InMemoryLostFoundRepository(),
+        analytics: AnalyticsTracker = object : AnalyticsTracker {
+            override fun track(event: AnalyticsEvent) = Unit
+            override fun trackScreen(screen: AnalyticsScreen) = Unit
+            override fun trackCheckInFailure(reason: CheckInFailureReason) = Unit
+            override fun setRole(role: UserRole?) = Unit
+        },
     ): LostFoundViewModel = LostFoundViewModel(
         getListingsUseCase = GetLostFoundListingsUseCase(repository),
         reportItemUseCase = ReportLostFoundItemUseCase(repository),
+        analytics = analytics,
     )
 
     /**
@@ -284,6 +307,22 @@ class LostFoundViewModelTest {
         assertEquals("Giảng đường B204", created.location)
         assertEquals("Tên liên hệ phải để trống nếu không nhập, không gán mặc định", "", created.contactName)
         assertEquals("0912345678", created.contactPhone)
+    }
+
+    @Test
+    fun `creating a lost found post tracks only after success`() = runTest {
+        val analytics = RecordingAnalytics()
+        val viewModel = createViewModel(analytics = analytics)
+        viewModel.onAction(LostFoundAction.OpenReportDialog)
+        viewModel.onAction(LostFoundAction.UpdateReportTitle("Nhặt được thẻ sinh viên"))
+        viewModel.onAction(LostFoundAction.UpdateReportDescription("Nhặt được thẻ sinh viên ở thư viện"))
+        viewModel.onAction(LostFoundAction.UpdateReportLocation("Thư viện CS1"))
+        viewModel.onAction(LostFoundAction.UpdateReportContactPhone("0912345678"))
+
+        viewModel.onAction(LostFoundAction.SubmitReport)
+        advanceUntilIdle()
+
+        assertEquals(listOf(AnalyticsEvent.LOSTFOUND_POSTED), analytics.events)
     }
 
     @Test

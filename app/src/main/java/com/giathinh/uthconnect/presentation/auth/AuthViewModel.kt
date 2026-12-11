@@ -553,7 +553,10 @@ class AuthViewModel @Inject constructor(
             }
         }) {
             when (val outcome = submitVerification(studentId)) {
-                is SubmitVerificationOutcome.Success -> handleVerificationSuccess(outcome, snapshot.rememberMe)
+                is SubmitVerificationOutcome.Success -> {
+                    analytics.track(AnalyticsEvent.VERIFICATION_SUBMITTED)
+                    handleVerificationSuccess(outcome, snapshot.rememberMe)
+                }
 
                 SubmitVerificationOutcome.AlreadyVerified ->
                     activatePendingStudentSession(snapshot.rememberMe, AuthMessage.AlreadyVerified)
@@ -597,6 +600,7 @@ class AuthViewModel @Inject constructor(
         sessions.completePendingSession(rememberMe).fold(
             onSuccess = {
                 analytics.track(AnalyticsEvent.AUTH_LOGIN_SUCCESS)
+                analytics.track(AnalyticsEvent.VERIFICATION_ACTIVATED)
                 _uiState.update {
                     it.copy(
                         isSubmittingVerification = false,

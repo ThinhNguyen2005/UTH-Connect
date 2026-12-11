@@ -1,10 +1,15 @@
 package com.giathinh.uthconnect.presentation.auth
 
 import com.giathinh.uthconnect.data.repository.SupabaseRestClient
+import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
+import com.giathinh.uthconnect.domain.analytics.AnalyticsScreen
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
+import com.giathinh.uthconnect.domain.analytics.CheckInFailureReason
 import com.giathinh.uthconnect.domain.model.AppSettings
 import com.giathinh.uthconnect.domain.model.LANGUAGE_TAG_VIETNAMESE
 import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.model.ThemeMode
+import com.giathinh.uthconnect.domain.model.UserRole
 import com.giathinh.uthconnect.domain.repository.AuthRepository
 import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.SettingsRepository
@@ -55,6 +60,16 @@ class AuthViewModelTest {
         "Công nghệ thông tin",
         "Khoa Công nghệ thông tin",
     )
+
+    private class RecordingAnalytics : AnalyticsTracker {
+        val events = mutableListOf<AnalyticsEvent>()
+        override fun track(event: AnalyticsEvent) {
+            events += event
+        }
+        override fun trackScreen(screen: AnalyticsScreen) = Unit
+        override fun trackCheckInFailure(reason: CheckInFailureReason) = Unit
+        override fun setRole(role: UserRole?) = Unit
+    }
 
     private inner class FakeSession : SessionRepository {
         private val state = MutableStateFlow(StudentSession())
@@ -298,7 +313,16 @@ class AuthViewModelTest {
         assertEquals(0, vm.uiState.value.verifyEmailCooldownSeconds)
     }
 
-    private fun newViewModelWithSignUp(session: FakeSession, authOverride: AuthRepository? = null): AuthViewModel {
+    private fun newViewModelWithSignUp(
+        session: FakeSession,
+        authOverride: AuthRepository? = null,
+        analytics: AnalyticsTracker = object : AnalyticsTracker {
+            override fun track(event: AnalyticsEvent) = Unit
+            override fun trackScreen(screen: AnalyticsScreen) = Unit
+            override fun trackCheckInFailure(reason: CheckInFailureReason) = Unit
+            override fun setRole(role: UserRole?) = Unit
+        },
+    ): AuthViewModel {
         val auth = authOverride ?: object : AuthRepository {
             override suspend fun authenticate(
                 identifier: String,
@@ -342,6 +366,7 @@ class AuthViewModelTest {
             supabaseRestClient = SupabaseRestClient(),
             getSettings = GetSettingsUseCase(settingsRepo),
             updateSettings = UpdateSettingsUseCase(settingsRepo),
+            analytics = analytics,
         )
     }
 
@@ -369,6 +394,53 @@ class AuthViewModelTest {
         auth.requestGate.complete(Unit)
         advanceUntilIdle()
         assertEquals(VerificationStatus.PENDING, vm.uiState.value.verificationStatus)
+    }
+
+    @Test fun `accepted verification request tracks once and does not count pending as activated`() = runTest {
+        val analytics = RecordingAnalytics()
+        val auth = PendingAuth()
+        val vm = newViewModelWithSignUp(FakeSession(), auth, analytics)
+        signInPending(vm)
+        vm.onAction(AuthAction.VerificationStudentIdChanged("2023040123"))
+        vm.onAction(AuthAction.SubmitVerificationRequest)
+        auth.requestGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(AnalyticsEvent.VERIFICATION_SUBMITTED), analytics.events)
+    }
+
+    @Test fun `approved verification tracks activation only after pending session succeeds`() = runTest {
+        val analytics = RecordingAnalytics()
+        val auth = PendingAuth(submitStatus = VerificationStatus.APPROVED)
+        val session = FakeSession()
+        val vm = newViewModelWithSignUp(session, auth, analytics)
+        signInPending(vm)
+        vm.onAction(AuthAction.VerificationStudentIdChanged("2023040123"))
+        vm.onAction(AuthAction.SubmitVerificationRequest)
+        auth.requestGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                AnalyticsEvent.VERIFICATION_SUBMITTED,
+                AnalyticsEvent.AUTH_LOGIN_SUCCESS,
+                AnalyticsEvent.VERIFICATION_ACTIVATED,
+            ),
+            analytics.events,
+        )
+
+        val failedAnalytics = RecordingAnalytics()
+        val failedSession = FakeSession()
+        failedSession.pendingSessionResult = Result.failure(IllegalStateException("offline"))
+        val failedAuth = PendingAuth(submitStatus = VerificationStatus.APPROVED)
+        val failedVm = newViewModelWithSignUp(failedSession, failedAuth, failedAnalytics)
+        signInPending(failedVm)
+        failedVm.onAction(AuthAction.VerificationStudentIdChanged("2023040123"))
+        failedVm.onAction(AuthAction.SubmitVerificationRequest)
+        failedAuth.requestGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(AnalyticsEvent.VERIFICATION_SUBMITTED), failedAnalytics.events)
     }
 
     @Test fun `latest recovery link waits for pending account cleanup`() = runTest {
@@ -423,6 +495,7 @@ class AuthViewModelTest {
     private class PendingAuth(
         private val signOutGate: CompletableDeferred<Unit>? = null,
         private val existingStatusResult: Result<VerificationStatus?> = Result.success(null),
+        private val submitStatus: VerificationStatus = VerificationStatus.PENDING,
     ) : AuthRepository {
         val requestGate = CompletableDeferred<Unit>()
         var hasCredentials = false
@@ -454,7 +527,7 @@ class AuthViewModelTest {
         override suspend fun submitVerificationRequest(studentId: String): Result<VerificationRequestResult> {
             verificationCalls++
             requestGate.await()
-            return Result.success(VerificationRequestResult("fixture", VerificationStatus.PENDING))
+            return Result.success(VerificationRequestResult("fixture", submitStatus))
         }
 
         override suspend fun checkVerificationStatus(): Result<VerificationStatus?> = nextStatusResult

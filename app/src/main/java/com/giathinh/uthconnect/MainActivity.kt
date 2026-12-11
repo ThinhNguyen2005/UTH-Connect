@@ -26,6 +26,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.giathinh.uthconnect.core.designsystem.theme.UTHConnectTheme
 import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.data.push.PushIntentContract
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.model.ThemeMode
 import com.giathinh.uthconnect.domain.repository.SettingsRepository
 import com.giathinh.uthconnect.presentation.navigation.UthApp
@@ -56,6 +57,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var settingsRepository: SettingsRepository
+
+    @Inject
+    lateinit var analyticsTracker: AnalyticsTracker
 
     /**
      * Chế độ giao diện người dùng chọn trong Cài đặt. `by mutableStateOf` để đổi mode
@@ -128,6 +132,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     AppAvailability.AVAILABLE -> UthApp(
+                        analyticsTracker = analyticsTracker,
                         pushNotificationId = pushNotificationId,
                         onPushNavigationHandled = { id ->
                             if (pushNotificationId == id) {

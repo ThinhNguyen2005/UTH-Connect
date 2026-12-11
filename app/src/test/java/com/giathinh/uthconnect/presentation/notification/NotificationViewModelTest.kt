@@ -1,7 +1,9 @@
 package com.giathinh.uthconnect.presentation.notification
 
 import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
+import com.giathinh.uthconnect.domain.analytics.AnalyticsScreen
 import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
+import com.giathinh.uthconnect.domain.analytics.CheckInFailureReason
 import com.giathinh.uthconnect.domain.model.NotificationAudience
 import com.giathinh.uthconnect.domain.model.NotificationCategory
 import com.giathinh.uthconnect.domain.model.PostNotification
@@ -274,6 +276,8 @@ class NotificationViewModelTest {
             override fun track(event: AnalyticsEvent) {
                 events += event
             }
+            override fun trackScreen(screen: AnalyticsScreen) = Unit
+            override fun trackCheckInFailure(reason: CheckInFailureReason) = Unit
             override fun setRole(role: UserRole?) = Unit
         }
         val viewModel = NotificationViewModel(FakeNotificationRepository(), FakeUserNotificationRepository(), analytics)

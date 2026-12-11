@@ -4,17 +4,21 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.giathinh.uthconnect.domain.analytics.AnalyticsScreen
 import com.giathinh.uthconnect.domain.model.UtilityModuleId
+import com.giathinh.uthconnect.presentation.navigation.analyticsScreen
 import com.giathinh.uthconnect.presentation.navigation.uthNavEnterTransition
 import com.giathinh.uthconnect.presentation.navigation.uthNavExitTransition
 import com.giathinh.uthconnect.presentation.navigation.uthNavPopEnterTransition
@@ -31,12 +35,20 @@ import com.giathinh.uthconnect.presentation.utilities.tuition.TuitionScreen
 @Composable
 fun UtilitiesRoute(
     modifier: Modifier = Modifier,
+    onScreen: (AnalyticsScreen) -> Unit = {},
     onOpenModule: (UtilityModuleId) -> Unit = {},
     onNavigateToTickets: () -> Unit = {},
     onNavigateToSchedule: () -> Unit = {},
     viewModel: UtilitiesViewModel = hiltViewModel(),
     navController: NavHostController = rememberNavController(),
 ) {
+    DisposableEffect(navController, onScreen) {
+        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+            destination.analyticsScreen()?.let(onScreen)
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
+    }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val tuitionState by viewModel.tuitionState.collectAsStateWithLifecycle()
     val trainingPointState by viewModel.trainingPointState.collectAsStateWithLifecycle()

@@ -96,7 +96,7 @@ class SupabaseAuthRepository @Inject constructor(
         }
 
         try {
-            row.toDomainProfile().also { CrashIdentity.set(client.userId, it.role.name) }
+            row.toDomainProfile().also { CrashIdentity.set(it.role.name) }
         } catch (e: Exception) {
             client.signOut()
             throw e
@@ -107,7 +107,7 @@ class SupabaseAuthRepository @Inject constructor(
         ownProfileRow()?.toDomainProfile()
             ?: error("Không tìm thấy hồ sơ người dùng đã xác minh")
         )
-        .also { CrashIdentity.set(client.userId, it.role.name) }
+        .also { CrashIdentity.set(it.role.name) }
 
     /** Never trust a remembered student ID: verify identity and MSSV against Supabase. */
     suspend fun currentVerifiedProfile(): StudentProfile {
@@ -115,7 +115,7 @@ class SupabaseAuthRepository @Inject constructor(
         check(row?.bool("student_id_verified") == true && !row.string("student_id").isNullOrBlank()) {
             "Tài khoản chưa được xác minh MSSV"
         }
-        return row.toDomainProfile().also { CrashIdentity.set(client.userId, it.role.name) }
+        return row.toDomainProfile().also { CrashIdentity.set(it.role.name) }
     }
 
     private suspend fun ownProfileRow(): JsonObject? = client.table(
@@ -136,7 +136,7 @@ class SupabaseAuthRepository @Inject constructor(
             throw StudentVerificationRequiredException(email = email, displayName = displayName)
         }
         try {
-            row.toDomainProfile().also { CrashIdentity.set(client.userId, it.role.name) }
+            row.toDomainProfile().also { CrashIdentity.set(it.role.name) }
         } catch (error: Exception) {
             client.signOut()
             throw error
@@ -165,11 +165,10 @@ class SupabaseAuthRepository @Inject constructor(
 
             if (hasSession) {
                 try {
-                    val currentUid = client.userId
-                    CrashIdentity.set(currentUid, "pending_profile")
+                    CrashIdentity.set("pending_profile")
                     val row = ownProfileRow()
                     if (row != null) {
-                        row.toDomainProfile().also { CrashIdentity.set(currentUid, it.role.name) }
+                        row.toDomainProfile().also { CrashIdentity.set(it.role.name) }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -199,7 +198,7 @@ class SupabaseAuthRepository @Inject constructor(
             row.bool("student_id_verified") &&
             !row.string("student_id").isNullOrBlank()
         if (isVerified) {
-            val profile = row.toDomainProfile().also { CrashIdentity.set(client.userId, it.role.name) }
+            val profile = row.toDomainProfile().also { CrashIdentity.set(it.role.name) }
             EmailOtpVerificationResult.Authenticated(profile)
         } else {
             EmailOtpVerificationResult.VerificationRequired(
