@@ -776,3 +776,165 @@ test("Gộp trùng giữ cả xác nhận và cảnh báo tải phiếu gốc; l
   assert.match(html, /Xem phiếu gốc INC-ORIGINAL/);
 });
 
+test("Issue #166: tách lỗi tải khỏi rỗng thật, thử lại thành công xóa loadError (giữ notice) và refresh lỗi giữ dữ liệu cũ", async () => {
+  const incidentAdmin = loadIncidentAdmin();
+  const { resolveIncidentListViewState } = incidentAdmin;
+
+  assert.equal(
+    resolveIncidentListViewState({
+      loading: false,
+      hasLoadedOnce: false,
+      totalCount: 0,
+      filteredCount: 0,
+      loadError: "network error",
+    }),
+    "error"
+  );
+  assert.equal(
+    resolveIncidentListViewState({
+      loading: false,
+      hasLoadedOnce: true,
+      totalCount: 0,
+      filteredCount: 0,
+      loadError: null,
+    }),
+    "empty"
+  );
+  assert.equal(
+    resolveIncidentListViewState({
+      loading: false,
+      hasLoadedOnce: true,
+      totalCount: 2,
+      filteredCount: 2,
+      loadError: "refresh failed",
+    }),
+    "content"
+  );
+
+  // Full render simulation of IncidentsContent: fail -> retry success -> refresh fail -> empty success
+  const eventAdmin = loadTsModule("src/utils/eventAdmin.ts");
+  let mode = "fail";
+  const sample = makeIncident({ id: "11111111-2222-3333-4444-555555555555", code: "INC-2026-000166", image_paths: [] });
+  const mockSupabase = {
+    storage: { from: () => ({ getPublicUrl: (p) => ({ data: { publicUrl: `https://x/${p}` } }) }) },
+    rpc: async () => ({ data: 2, error: null }),
+  };
+  const supabasePaged = {
+    fetchAllRows: async () => {
+      if (mode === "fail") return { data: [], error: { message: "network" } };
+      if (mode === "empty") return { data: [], error: null };
+      return { data: [sample], error: null };
+    },
+  };
+
+  let stateCursor = 0;
+  let refCursor = 0;
+  const states = [];
+  const refs = [];
+  let effectFn = null;
+  const Page = loadTsModule("src/app/admin/incidents/page.tsx", {
+    react: {
+      ...React,
+      useEffect(fn) {
+        if (!effectFn) effectFn = fn;
+      },
+      useCallback: (fn) => fn,
+      useMemo: (fn) => fn(),
+      useState(init) {
+        const i = stateCursor++;
+        if (!(i in states)) states[i] = init;
+        return [
+          states[i],
+          (next) => {
+            states[i] = typeof next === "function" ? next(states[i]) : next;
+          },
+        ];
+      },
+      useRef(init) {
+        const i = refCursor++;
+        return refs[i] ?? (refs[i] = { current: init });
+      },
+    },
+    "next/link": ({ children, ...props }) => React.createElement("a", props, children),
+    "lucide-react": new Proxy({}, { get: () => () => null }),
+    "@/components/layout/AdminLayout": { AdminLayout: ({ children }) => children },
+    "@/utils/supabase-client": { supabaseBrowserClient: mockSupabase },
+    "@/utils/eventAdmin": eventAdmin,
+    "@/utils/supabasePaged": supabasePaged,
+    "@/utils/incidentAdmin": incidentAdmin,
+  }).default;
+
+  const render = () => {
+    stateCursor = 0;
+    refCursor = 0;
+    return Page().props.children.type();
+  };
+
+  // 1) Initial load fails -> must show error + Retry, NEVER "Hiện chưa có báo cáo"
+  render();
+  effectFn();
+  await new Promise((r) => setTimeout(r, 15));
+  let tree = render();
+  let html = renderToStaticMarkup(tree);
+  assert.match(html, /Không thể tải danh sách báo cáo sự cố/);
+  assert.match(html, /Thử lại/);
+  assert.doesNotMatch(html, /Hiện chưa có báo cáo sự cố nào/);
+
+  // 2) Retry succeeds -> clears loadError and shows content
+  mode = "data";
+  const retryBtn = findElements(
+    tree,
+    (el) => el.type === "button" && findElements(el, (c) => c.type === "span" && c.props.children === "Thử lại").length > 0
+  )[0];
+  assert.ok(retryBtn);
+  retryBtn.props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+  tree = render();
+  html = renderToStaticMarkup(tree);
+  assert.match(html, /INC-2026-000166/);
+  assert.doesNotMatch(html, /Không tải được báo cáo sự cố/);
+
+  // 2b) Trigger a quick action to seed action notice before testing refresh error & retry
+  const quickBtn = findElements(
+    tree,
+    (el) => el.type === "button" && el.props.children === "Tiếp nhận"
+  )[0];
+  assert.ok(quickBtn);
+  quickBtn.props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+  tree = render();
+  html = renderToStaticMarkup(tree);
+  assert.match(html, /Đã chuyển phiếu INC-2026-000166 sang &quot;Đã tiếp nhận&quot;/);
+
+  // 3) Refresh fails while data exists -> keeps existing row + preserves notice + shows retry banner
+  mode = "fail";
+  const refreshBtn = findElements(
+    tree,
+    (el) => el.type === "button" && findElements(el, (c) => c.type === "span" && c.props.children === "Làm mới").length > 0
+  )[0];
+  assert.ok(refreshBtn);
+  refreshBtn.props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+  tree = render();
+  html = renderToStaticMarkup(tree);
+  assert.match(html, /INC-2026-000166/);
+  assert.match(html, /Đã chuyển phiếu INC-2026-000166 sang &quot;Đã tiếp nhận&quot;/);
+  assert.match(html, /Không tải được báo cáo sự cố/);
+  assert.match(html, /Thử lại/);
+
+  // 4) Load succeeds with 0 rows -> shows true empty state, clears loadError, still preserves notice
+  mode = "empty";
+  const retryBannerBtn = findElements(
+    tree,
+    (el) => el.type === "button" && findElements(el, (c) => c.type === "span" && c.props.children === "Thử lại").length > 0
+  )[0];
+  retryBannerBtn.props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+  tree = render();
+  html = renderToStaticMarkup(tree);
+  assert.match(html, /Hiện chưa có báo cáo sự cố nào/);
+  assert.match(html, /Đã chuyển phiếu INC-2026-000166 sang &quot;Đã tiếp nhận&quot;/);
+  assert.doesNotMatch(html, /Không tải được báo cáo sự cố/);
+});
+
+
