@@ -40,15 +40,16 @@ internal fun IncidentCreateBottomSheet(
     form: IncidentFormState,
     onAction: (IncidentsAction) -> Unit,
     onPickPhotos: () -> Unit,
+    error: IncidentErrorCode? = null,
 ) {
     UthFormBottomSheet(
         title = stringResource(R.string.incident_create_title),
         onDismiss = { onAction(IncidentsAction.DismissCreateSheet) },
-        dismissEnabled = !form.isSubmitting && !form.isUploadingImage,
+        dismissEnabled = !form.isBusy,
         footer = {
             OutlinedButton(
                 onClick = { onAction(IncidentsAction.DismissCreateSheet) },
-                enabled = !form.isSubmitting && !form.isUploadingImage,
+                enabled = !form.isBusy,
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = UthDimens.Size.ButtonHeight),
@@ -57,7 +58,7 @@ internal fun IncidentCreateBottomSheet(
             }
             Button(
                 onClick = { onAction(IncidentsAction.SubmitReport) },
-                enabled = !form.isSubmitting && !form.isUploadingImage,
+                enabled = !form.isBusy,
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = UthDimens.Size.ButtonHeight),
@@ -76,6 +77,7 @@ internal fun IncidentCreateBottomSheet(
     ) {
         IncidentCreateFormBody(
             form = form,
+            error = error,
             onAction = onAction,
             onPickPhotos = onPickPhotos,
         )
@@ -85,6 +87,7 @@ internal fun IncidentCreateBottomSheet(
 @Composable
 private fun IncidentCreateFormBody(
     form: IncidentFormState,
+    error: IncidentErrorCode?,
     onAction: (IncidentsAction) -> Unit,
     onPickPhotos: () -> Unit,
 ) {
@@ -92,6 +95,20 @@ private fun IncidentCreateFormBody(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
     ) {
+        if (form.hasFieldErrors) {
+            Text(
+                text = stringResource(R.string.incident_check_fields),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        error?.let { code ->
+            Text(
+                text = stringResource(code.messageRes()),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         Text(
             text = stringResource(R.string.incident_campus_label),
             style = MaterialTheme.typography.labelLarge,
@@ -240,13 +257,11 @@ private fun IncidentPhotosSection(
         )
         OutlinedButton(
             onClick = onPickPhotos,
-            enabled = !form.isUploadingImage &&
-                !form.isSubmitting &&
-                form.imagePaths.size < MAX_INCIDENT_IMAGES,
+            enabled = !form.isBusy && form.activeImageSlots < MAX_INCIDENT_IMAGES,
         ) {
             Text(
                 stringResource(
-                    if (form.isUploadingImage) {
+                    if (form.isUploadingImage || form.isPreparingImage || form.pendingUploadCount > 0) {
                         R.string.incident_uploading_image
                     } else {
                         R.string.incident_add_image
@@ -261,11 +276,18 @@ private fun IncidentPhotosSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IncidentImage(path = path, index = index)
             Text(
                 text = stringResource(R.string.incident_image_item, index + 1),
                 style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = UthDimens.Spacing.Sm),
             )
-            TextButton(onClick = { onAction(IncidentsAction.RemoveImage(path)) }) {
+            TextButton(
+                onClick = { onAction(IncidentsAction.RemoveImage(path)) },
+                enabled = !form.isSubmitting,
+            ) {
                 Text(stringResource(R.string.books_remove_photo))
             }
         }
@@ -338,6 +360,28 @@ private fun IncidentDetailBody(
             Text(text = detail, style = MaterialTheme.typography.bodySmall)
         }
         Text(text = report.description, style = MaterialTheme.typography.bodyMedium)
+        if (report.imagePaths.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.incident_photos_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+            ) {
+                report.imagePaths.forEachIndexed { index, path ->
+                    IncidentImage(path = path, index = index)
+                }
+            }
+            Text(
+                text = stringResource(R.string.incident_photo_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
 
         if (report.status == IncidentStatus.SUBMITTED) {
             OutlinedButton(

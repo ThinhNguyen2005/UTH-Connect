@@ -8,9 +8,12 @@ import com.giathinh.uthconnect.domain.model.IncidentReport
 import com.giathinh.uthconnect.domain.model.IncidentStatus
 import com.giathinh.uthconnect.domain.repository.IncidentRepository
 import com.giathinh.uthconnect.domain.usecase.CreateIncidentReportUseCase
-import com.giathinh.uthconnect.domain.usecase.InvalidIncidentReportException
 import com.giathinh.uthconnect.domain.validation.IncidentFieldError
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +29,11 @@ class IncidentsViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow(IncidentsUiState())
+    private val pendingImageUploads = ArrayDeque<ByteArray>()
+    private var uploadJob: Job? = null
+    private var refreshJob: Job? = null
+    private var detailJob: Job? = null
+
     val uiState: StateFlow<IncidentsUiState> = mutableState.asStateFlow()
 
     init {
@@ -46,11 +54,26 @@ class IncidentsViewModel @Inject constructor(
                 refresh(initial = false)
             }
 
+            IncidentsAction.DismissCreateSheet -> dismissCreateSheet()
+
             is IncidentsAction.UploadCompressedImage -> uploadImage(action.bytes)
 
             IncidentsAction.SubmitReport -> submitReport()
 
             is IncidentsAction.OpenDetail -> openDetail(action.reportId)
+
+            IncidentsAction.DismissDetail -> {
+                detailJob?.cancel()
+                detailJob = null
+                mutableState.update {
+                    it.copy(
+                        selectedReport = null,
+                        statusHistory = persistentListOf(),
+                        isLoadingDetail = false,
+                        reopenNote = "",
+                    )
+                }
+            }
 
             is IncidentsAction.CancelReport -> transitionSelected(action.report, IncidentStatus.CANCELLED, null)
 
@@ -64,6 +87,11 @@ class IncidentsViewModel @Inject constructor(
         }
     }
 
+    private fun dismissCreateSheet() {
+        if (mutableState.value.form.isBusy || pendingImageUploads.isNotEmpty()) return
+        mutableState.update { it.copy(showCreateSheet = false, error = null) }
+    }
+
     private fun refresh(initial: Boolean) {
         val currentCampus = mutableState.value.campusFilter
         val hasExisting = mutableState.value.myReports.isNotEmpty() ||
@@ -75,7 +103,8 @@ class IncidentsViewModel @Inject constructor(
                 error = null,
             )
         }
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             val myDeferred = async { repository.getMyReports() }
             val openDeferred = async { repository.getOpenReports(currentCampus) }
             val myResult = myDeferred.await()
@@ -88,8 +117,8 @@ class IncidentsViewModel @Inject constructor(
                 state.copy(
                     isLoading = false,
                     isRefreshing = false,
-                    myReports = myResult.getOrElse { state.myReports },
-                    openFeed = openResult.getOrElse { state.openFeed },
+                    myReports = myResult.getOrElse { state.myReports }.toImmutableList(),
+                    openFeed = openResult.getOrElse { state.openFeed }.toImmutableList(),
                     error = failure?.let { mapIncidentError(it, IncidentErrorCode.LOAD_FAILED) },
                 )
             }
@@ -98,40 +127,73 @@ class IncidentsViewModel @Inject constructor(
 
     private fun uploadImage(bytes: ByteArray) {
         val currentForm = mutableState.value.form
-        if (currentForm.isUploadingImage || currentForm.isSubmitting) return
-        if (currentForm.imagePaths.size >= MAX_INCIDENT_IMAGES) {
+        if (currentForm.isSubmitting) return
+        val activeUploads = if (currentForm.isUploadingImage) 1 else 0
+        if (currentForm.imagePaths.size + pendingImageUploads.size + activeUploads >= MAX_INCIDENT_IMAGES) {
             mutableState.update {
-                it.copy(form = currentForm.copy(imageError = IncidentFieldError.INVALID_IMAGE_COUNT))
+                it.copy(form = it.form.copy(imageError = IncidentFieldError.INVALID_IMAGE_COUNT))
             }
             return
         }
+        pendingImageUploads.addLast(bytes)
         mutableState.update {
-            it.copy(form = currentForm.copy(isUploadingImage = true, imageError = null))
+            it.copy(form = it.form.copy(pendingUploadCount = pendingImageUploads.size, imageError = null))
         }
-        viewModelScope.launch {
-            repository.uploadIncidentImage(bytes)
-                .onSuccess { key ->
-                    mutableState.update { state ->
-                        val nextPaths = (state.form.imagePaths + key).distinct().take(MAX_INCIDENT_IMAGES)
-                        state.copy(form = state.form.copy(isUploadingImage = false, imagePaths = nextPaths))
-                    }
-                }
-                .onFailure { error ->
+        if (uploadJob?.isActive != true) {
+            startUploadQueue()
+        }
+    }
+
+    private fun startUploadQueue() {
+        uploadJob = viewModelScope.launch {
+            try {
+                while (true) {
+                    val bytes = pendingImageUploads.removeFirstOrNull() ?: break
                     mutableState.update { state ->
                         state.copy(
-                            form = state.form.copy(isUploadingImage = false),
-                            error = mapIncidentError(error, IncidentErrorCode.UPLOAD_FAILED),
+                            error = null,
+                            form = state.form.copy(
+                                isUploadingImage = true,
+                                pendingUploadCount = pendingImageUploads.size,
+                                imageError = null,
+                            ),
                         )
                     }
+                    repository.uploadIncidentImage(bytes)
+                        .onSuccess { key ->
+                            mutableState.update { state ->
+                                val nextPaths = (state.form.imagePaths + key)
+                                    .distinct()
+                                    .take(MAX_INCIDENT_IMAGES)
+                                    .toImmutableList()
+                                state.copy(form = state.form.copy(imagePaths = nextPaths))
+                            }
+                        }
+                        .onFailure { error ->
+                            mutableState.update { state ->
+                                state.copy(error = mapIncidentError(error, IncidentErrorCode.UPLOAD_FAILED))
+                            }
+                        }
                 }
+            } finally {
+                mutableState.update { state ->
+                    state.copy(
+                        form = state.form.copy(
+                            isUploadingImage = false,
+                            pendingUploadCount = pendingImageUploads.size,
+                        ),
+                    )
+                }
+            }
         }
     }
 
     private fun submitReport() {
         val form = mutableState.value.form
-        if (form.isSubmitting || form.isUploadingImage) return
+        if (form.isBusy || pendingImageUploads.isNotEmpty()) return
         mutableState.update {
             it.copy(
+                error = null,
                 form = form.copy(
                     isSubmitting = true,
                     campusError = null,
@@ -157,42 +219,21 @@ class IncidentsViewModel @Inject constructor(
         viewModelScope.launch {
             createIncidentReport(draft)
                 .onSuccess { created ->
+                    uploadJob?.cancel()
+                    uploadJob = null
+                    pendingImageUploads.clear()
                     mutableState.update { state ->
                         state.copy(
                             showCreateSheet = false,
                             form = IncidentFormState(),
-                            myReports = listOf(created) + state.myReports.filterNot { it.id == created.id },
+                            myReports = (listOf(created) + state.myReports.filterNot { it.id == created.id })
+                                .toImmutableList(),
                             error = null,
                         )
                     }
                     refresh(initial = false)
                 }
-                .onFailure { error -> handleCreateFailure(error) }
-        }
-    }
-
-    private fun handleCreateFailure(error: Throwable) {
-        if (error is InvalidIncidentReportException) {
-            val v = error.validation
-            mutableState.update { state ->
-                state.copy(
-                    form = state.form.copy(
-                        isSubmitting = false,
-                        campusError = v.campusError,
-                        roomError = v.roomError,
-                        titleError = v.titleError,
-                        descriptionError = v.descriptionError,
-                        imageError = v.imageError,
-                    ),
-                )
-            }
-            return
-        }
-        mutableState.update { state ->
-            state.copy(
-                form = state.form.copy(isSubmitting = false),
-                error = mapIncidentError(error, IncidentErrorCode.CREATE_FAILED),
-            )
+                .onFailure { error -> mutableState.update { it.withCreateFailure(error) } }
         }
     }
 
@@ -201,13 +242,14 @@ class IncidentsViewModel @Inject constructor(
         mutableState.update {
             it.copy(
                 selectedReport = cached,
-                statusHistory = emptyList(),
+                statusHistory = persistentListOf(),
                 isLoadingDetail = true,
                 reopenNote = "",
                 error = null,
             )
         }
-        viewModelScope.launch {
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch {
             val reportDeferred = async { repository.getReport(reportId) }
             val historyDeferred = async { repository.getStatusHistory(reportId) }
             val reportResult = reportDeferred.await()
@@ -217,7 +259,7 @@ class IncidentsViewModel @Inject constructor(
                 val loaded = reportResult.getOrNull() ?: state.selectedReport
                 state.copy(
                     selectedReport = loaded,
-                    statusHistory = historyResult.getOrDefault(emptyList()),
+                    statusHistory = historyResult.getOrDefault(emptyList()).toImmutableList(),
                     isLoadingDetail = false,
                     error = failure?.let { mapIncidentError(it, IncidentErrorCode.DETAIL_LOAD_FAILED) },
                 )
@@ -254,7 +296,8 @@ class IncidentsViewModel @Inject constructor(
                         isTransitioning = false,
                         selectedReport = updated,
                         reopenNote = "",
-                        myReports = state.myReports.map { if (it.id == updated.id) updated else it },
+                        myReports = state.myReports.map { if (it.id == updated.id) updated else it }
+                            .toImmutableList(),
                     )
                 }
                 openDetail(report.id)
@@ -273,94 +316,34 @@ class IncidentsViewModel @Inject constructor(
     private fun confirmOpenIncident(incidentId: String) {
         val state = mutableState.value
         if (incidentId in state.confirmingIds || incidentId in state.confirmedIds) return
-        mutableState.update { it.copy(confirmingIds = it.confirmingIds + incidentId, error = null) }
+        mutableState.update {
+            it.copy(confirmingIds = (it.confirmingIds + incidentId).toImmutableSet(), error = null)
+        }
         viewModelScope.launch {
             repository.confirmReport(incidentId)
                 .onSuccess { updatedCount ->
                     mutableState.update { current ->
                         current.copy(
-                            confirmingIds = current.confirmingIds - incidentId,
-                            confirmedIds = current.confirmedIds + incidentId,
+                            confirmingIds = (current.confirmingIds - incidentId).toImmutableSet(),
+                            confirmedIds = (current.confirmedIds + incidentId).toImmutableSet(),
                             openFeed = current.openFeed.map { item ->
                                 if (item.id == incidentId) {
                                     item.copy(confirmationCount = updatedCount)
                                 } else {
                                     item
                                 }
-                            },
+                            }.toImmutableList(),
                         )
                     }
                 }
                 .onFailure { error ->
                     mutableState.update { current ->
                         current.copy(
-                            confirmingIds = current.confirmingIds - incidentId,
+                            confirmingIds = (current.confirmingIds - incidentId).toImmutableSet(),
                             error = mapIncidentError(error, IncidentErrorCode.LOAD_FAILED),
                         )
                     }
                 }
         }
-    }
-}
-
-private fun IncidentsUiState.nextStateFor(action: IncidentsAction): IncidentsUiState? {
-    val updatedForm = form.nextFormFor(action)
-    return if (updatedForm != null) {
-        copy(form = updatedForm)
-    } else {
-        when (action) {
-            is IncidentsAction.SelectTab -> copy(selectedTab = action.tab)
-
-            IncidentsAction.OpenCreateSheet -> copy(showCreateSheet = true, error = null)
-
-            IncidentsAction.DismissCreateSheet ->
-                if (!form.isSubmitting && !form.isUploadingImage) copy(showCreateSheet = false) else this
-
-            is IncidentsAction.ImageCompressionFailed -> copy(error = action.error)
-
-            IncidentsAction.DismissDetail ->
-                copy(selectedReport = null, statusHistory = emptyList(), reopenNote = "")
-
-            is IncidentsAction.ReopenNoteChanged -> copy(reopenNote = action.note)
-
-            IncidentsAction.DismissError -> copy(error = null)
-
-            else -> null
-        }
-    }
-}
-
-private fun IncidentFormState.nextFormFor(action: IncidentsAction): IncidentFormState? = when (action) {
-    is IncidentsAction.CampusChanged -> copy(campus = action.campus, campusError = null)
-    is IncidentsAction.RoomCodeChanged -> copy(roomCode = action.roomCode, roomError = null)
-    is IncidentsAction.LocationDetailChanged -> copy(locationDetail = action.detail)
-    is IncidentsAction.CategoryChanged -> copy(category = action.category)
-    is IncidentsAction.SeverityChanged -> copy(severity = action.severity)
-    is IncidentsAction.TitleChanged -> copy(title = action.title, titleError = null)
-    is IncidentsAction.DescriptionChanged -> copy(description = action.description, descriptionError = null)
-    is IncidentsAction.AnonymousChanged -> copy(isAnonymousPublic = action.anonymous)
-    is IncidentsAction.RemoveImage -> copy(imagePaths = imagePaths - action.path, imageError = null)
-    else -> null
-}
-
-internal fun mapIncidentError(error: Throwable, fallback: IncidentErrorCode): IncidentErrorCode {
-    val message = error.message.orEmpty()
-    return when {
-        "INCIDENT_RATE_LIMIT" in message -> IncidentErrorCode.RATE_LIMIT
-
-        "INCIDENT_INVALID_IMAGE" in message -> IncidentErrorCode.INVALID_IMAGE
-
-        "INCIDENT_CONFLICT" in message -> IncidentErrorCode.CONFLICT
-
-        "INCIDENT_SELF_CONFIRM" in message -> IncidentErrorCode.SELF_CONFIRM
-
-        "INCIDENT_NOTE_REQUIRED" in message -> IncidentErrorCode.NOTE_REQUIRED
-
-        "INCIDENT_INVALID_TRANSITION" in message -> IncidentErrorCode.INVALID_TRANSITION
-
-        "INCIDENT_UNAUTHENTICATED" in message || "sign-in required" in message ->
-            IncidentErrorCode.AUTH_REQUIRED
-
-        else -> fallback
     }
 }

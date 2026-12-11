@@ -2,6 +2,7 @@ package com.giathinh.uthconnect.presentation.announcement
 
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,6 +27,7 @@ fun AnnouncementRoute(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: AnnouncementViewModel = hiltViewModel(),
+    onPinChanged: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val detail = uiState.detail
@@ -41,6 +43,10 @@ fun AnnouncementRoute(
         )
     }
     val shareSubject = detail?.title.orEmpty()
+    LaunchedEffect(detail?.id, uiState.pinChange) {
+        val pinned = uiState.pinChange
+        if (detail != null && pinned != null) onPinChanged(detail.id, pinned)
+    }
 
     AnnouncementScreen(
         uiState = uiState,

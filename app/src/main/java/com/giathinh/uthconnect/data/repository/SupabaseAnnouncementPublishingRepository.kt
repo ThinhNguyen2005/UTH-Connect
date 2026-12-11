@@ -77,7 +77,10 @@ internal fun announcementInsertBody(draft: AnnouncementDraft, author: String, im
         is AnnouncementAudience.Personal -> JsonPrimitive(uuid(audience.recipient.id))
     }
     put("title", draft.title)
-    put("summary", draft.content.take(SUMMARY_LENGTH))
+    val summary = draft.summary?.trim()?.takeIf {
+        draft.audience == AnnouncementAudience.Campus && it.isNotEmpty()
+    }
+    put("summary", summary ?: draft.content.take(SUMMARY_LENGTH))
     put("content", draft.content)
     put("category", draft.category.name)
     put("author", author)

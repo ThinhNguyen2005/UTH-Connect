@@ -6,6 +6,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import com.giathinh.uthconnect.presentation.announcement.AnnouncementDetailDestination
 import com.giathinh.uthconnect.presentation.eventdetail.EventDetailDestination
 import com.giathinh.uthconnect.presentation.housing.HousingDetailDestination
 import com.giathinh.uthconnect.presentation.incidents.IncidentsDestination
@@ -37,6 +38,7 @@ fun NavGraphBuilder.notificationGraph(
 
 private fun NavHostController.openNotificationSource(type: String, id: String) {
     when (type) {
+        "ANNOUNCEMENT" -> navigate(AnnouncementDetailDestination(id))
         "EVENT" -> navigate(EventDetailDestination(id))
         "HOUSING" -> navigate(HousingDetailDestination(listingId = id))
         "INCIDENT" -> navigate(IncidentsDestination)

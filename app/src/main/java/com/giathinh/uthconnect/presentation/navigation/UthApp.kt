@@ -457,10 +457,11 @@ private fun UthNavHost(
         eventDetailGraph(navController)
 
         notificationGraph(navController)
-        composable<CampusAnnouncementsDestination> {
+        composable<CampusAnnouncementsDestination> { entry ->
             CampusAnnouncementsRoute(
                 onOpen = { navController.navigate(AnnouncementDetailDestination(it)) },
                 onBack = { navController.popBackStack() },
+                results = entry.savedStateHandle,
             )
         }
         announcementGraph(navController)

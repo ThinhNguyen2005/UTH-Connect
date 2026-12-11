@@ -29,6 +29,7 @@ import {
   isIncidentConflictError,
   matchesStatusGroup,
   resolveIncidentImageUrls,
+  resolveIncidentListViewState,
   type IncidentRecord,
   type IncidentSeverity,
   type IncidentStatusGroup,
@@ -96,6 +97,8 @@ function IncidentsContent() {
   const [statusGroup, setStatusGroup] = useState<IncidentStatusGroup>("ALL");
   const [campusFilter, setCampusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const running = useRef(false);
   const loadSeq = useRef(0);
 
@@ -103,7 +106,7 @@ function IncidentsContent() {
     const seq = ++loadSeq.current;
     setLoading(true);
     try {
-      const { data, error: loadError } = await fetchAllRows<IncidentRecord>(
+      const { data, error: fetchError } = await fetchAllRows<IncidentRecord>(
         async (from, to) => {
           const { data: rows, error } = await supabaseBrowserClient
             .from("incident_reports")
@@ -115,14 +118,13 @@ function IncidentsContent() {
         }
       );
       if (seq !== loadSeq.current) return;
-      if (loadError) throw loadError;
+      if (fetchError) throw fetchError;
       setItems(data);
+      setLoadError(null);
+      setHasLoadedOnce(true);
     } catch {
       if (seq !== loadSeq.current) return;
-      setNotice({
-        kind: "error",
-        text: "Không tải được báo cáo sự cố. Vui lòng thử làm mới.",
-      });
+      setLoadError("Không tải được báo cáo sự cố. Vui lòng thử lại.");
     } finally {
       if (seq === loadSeq.current) {
         setLoading(false);
@@ -132,6 +134,9 @@ function IncidentsContent() {
 
   useEffect(() => {
     void load();
+    return () => {
+      loadSeq.current += 1;
+    };
   }, [load]);
 
   const hasActiveFilter =
@@ -301,8 +306,22 @@ function IncidentsContent() {
     }
   }
 
+  const viewState = resolveIncidentListViewState({
+    loading,
+    hasLoadedOnce,
+    totalCount: items.length,
+    filteredCount: filtered.length,
+    loadError,
+  });
+
   return (
-    <div className="space-y-5">
+    <div
+      className={
+        notice
+          ? "space-y-5 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0"
+          : "space-y-5"
+      }
+    >
       {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
@@ -342,11 +361,12 @@ function IncidentsContent() {
         </div>
       </header>
 
-      {/* Notice Banner */}
+      {/* Action Feedback Notice (single live region, stays visible on mobile scroll) */}
       {notice && (
         <div
           role={notice.kind === "error" ? "alert" : "status"}
-          className={`rounded-xl p-3.5 flex items-center gap-2.5 text-xs ${
+          aria-live={notice.kind === "error" ? "assertive" : "polite"}
+          className={`fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] inset-x-4 md:sticky md:top-[4.25rem] md:bottom-auto md:inset-x-auto z-20 rounded-xl p-3.5 flex items-center gap-2.5 text-xs shadow-ambient md:shadow-subtle ${
             notice.kind === "success"
               ? "bg-emerald-50 text-emerald-900"
               : "bg-red-50 text-red-800"
@@ -364,6 +384,26 @@ function IncidentsContent() {
             className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold hover:bg-black/5 transition"
           >
             Đóng
+          </button>
+        </div>
+      )}
+
+      {/* Refresh Error Banner (keeps cached rows visible + offers Retry) */}
+      {loadError && items.length > 0 && (
+        <div
+          role="alert"
+          className="rounded-xl p-3.5 bg-red-50 text-red-800 shadow-subtle flex flex-wrap items-center gap-2.5 text-xs"
+        >
+          <AlertCircle className="w-4 h-4 text-red-600 stroke-[1.75] shrink-0" aria-hidden="true" />
+          <span className="leading-relaxed flex-1">{loadError}</span>
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={loading || busyId !== null}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 stroke-[1.5] ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+            <span>Thử lại</span>
           </button>
         </div>
       )}
@@ -510,28 +550,57 @@ function IncidentsContent() {
       </section>
 
       {/* Incident List */}
-      {loading && items.length === 0 ? (
+      {viewState === "loading" ? (
         <div
           role="status"
           className="bg-white rounded-xl p-12 text-center text-xs text-slate-500 shadow-subtle"
         >
           Đang tải danh sách sự cố…
         </div>
-      ) : filtered.length === 0 ? (
+      ) : viewState === "error" ? (
+        <div
+          role="alert"
+          className="bg-white rounded-xl p-12 text-center shadow-subtle space-y-3"
+        >
+          <AlertCircle
+            className="w-8 h-8 text-red-500 stroke-[1.5] mx-auto"
+            aria-hidden="true"
+          />
+          <p className="text-sm font-semibold text-slate-900">
+            Không thể tải danh sách báo cáo sự cố
+          </p>
+          <p className="text-xs text-slate-600 max-w-md mx-auto">
+            {loadError}
+          </p>
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => void load()}
+              disabled={loading || busyId !== null}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 stroke-[1.5] ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+              <span>Thử lại</span>
+            </button>
+          </div>
+        </div>
+      ) : viewState === "empty" || viewState === "filtered_empty" ? (
         <div className="bg-white rounded-xl p-12 text-center shadow-subtle space-y-2">
           <Wrench
             className="w-8 h-8 text-slate-400 stroke-[1.5] mx-auto"
             aria-hidden="true"
           />
           <p className="text-sm font-semibold text-slate-800">
-            Không có báo cáo sự cố phù hợp
+            {viewState === "filtered_empty"
+              ? "Không có báo cáo sự cố phù hợp"
+              : "Hiện chưa có báo cáo sự cố nào"}
           </p>
           <p className="text-xs text-slate-500">
-            {hasActiveFilter
+            {viewState === "filtered_empty"
               ? "Không tìm thấy phiếu nào khớp với tổ hợp bộ lọc hiện tại."
-              : "Hiện chưa có báo cáo sự cố nào được gửi lên hệ thống."}
+              : "Các báo cáo sự cố cơ sở vật chất mới gửi sẽ hiển thị tại đây."}
           </p>
-          {hasActiveFilter && (
+          {viewState === "filtered_empty" && hasActiveFilter && (
             <div className="pt-1">
               <button
                 type="button"

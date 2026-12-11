@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -92,6 +93,21 @@ class PublishAnnouncementViewModelTest {
         viewModel.prepareCoverImage { byteArrayOf(2) }
         advanceUntilIdle()
         assertNull(state.coverImage)
+    }
+
+    @Test
+    fun publishesTheCampusSummaryAndClearsItAfterSuccess() = runTest {
+        advanceUntilIdle()
+        viewModel.onAction(PublishAnnouncementAction.EditTitle("Exam schedule"))
+        viewModel.onAction(PublishAnnouncementAction.EditSummary("Dates and rooms"))
+        viewModel.onAction(PublishAnnouncementAction.EditContent("Exams start on Monday."))
+
+        viewModel.onAction(PublishAnnouncementAction.RequestConfirmation)
+        viewModel.onAction(PublishAnnouncementAction.Confirm)
+        advanceUntilIdle()
+
+        assertEquals("Dates and rooms", repository.savedDraft?.summary)
+        assertEquals("", state.summary)
     }
 
     private class RecordingPublisher : AnnouncementPublishingRepository {

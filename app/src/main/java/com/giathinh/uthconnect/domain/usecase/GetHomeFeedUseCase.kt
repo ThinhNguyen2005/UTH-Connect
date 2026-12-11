@@ -15,5 +15,7 @@ class GetHomeFeedUseCase @Inject constructor(
     private val repository: AnnouncementRepository,
 ) {
 
+    val campusAnnouncementChanges get() = repository.campusAnnouncementChanges
+
     suspend operator fun invoke(): Result<HomeFeed> = repository.homeFeed()
 }

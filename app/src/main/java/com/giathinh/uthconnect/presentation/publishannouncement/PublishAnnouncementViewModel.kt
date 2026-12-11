@@ -57,6 +57,10 @@ class PublishAnnouncementViewModel @Inject constructor(
 
             is PublishAnnouncementAction.EditTitle -> state.update { it.copy(title = action.value, published = false) }
 
+            is PublishAnnouncementAction.EditSummary -> state.update {
+                it.copy(summary = action.value, published = false)
+            }
+
             is PublishAnnouncementAction.EditContent -> state.update {
                 it.copy(content = action.value, published = false)
             }
@@ -173,7 +177,14 @@ class PublishAnnouncementViewModel @Inject constructor(
             PublishAnnouncementScope.GENERAL -> AnnouncementAudience.Campus
             PublishAnnouncementScope.PERSONAL -> AnnouncementAudience.Personal(requireNotNull(current.recipient))
         }
-        val draft = AnnouncementDraft(current.title, current.content, current.category, audience, current.coverImage)
+        val draft = AnnouncementDraft(
+            title = current.title,
+            content = current.content,
+            category = current.category,
+            audience = audience,
+            coverImage = current.coverImage,
+            summary = current.summary.takeIf { audience == AnnouncementAudience.Campus },
+        )
         state.update { it.copy(showConfirmation = false, isPublishing = true, publishFailed = false) }
         publishJob = viewModelScope.launch {
             publishing.publish(email, draft).fold(

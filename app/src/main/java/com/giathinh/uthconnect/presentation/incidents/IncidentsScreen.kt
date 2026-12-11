@@ -112,6 +112,7 @@ fun IncidentsScreen(
     if (uiState.showCreateSheet) {
         IncidentCreateBottomSheet(
             form = uiState.form,
+            error = uiState.error,
             onAction = onAction,
             onPickPhotos = onPickPhotos,
         )
@@ -328,6 +329,26 @@ private fun CampusOpenFeedList(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
+                Spacer(Modifier.height(UthDimens.Spacing.Xs))
+                Text(
+                    text = "${stringResource(item.category.labelRes())} · " +
+                        stringResource(item.severity.labelRes()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (item.imagePaths.isNotEmpty()) {
+                    Spacer(Modifier.height(UthDimens.Spacing.Xs))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                    ) {
+                        item.imagePaths.forEachIndexed { index, path ->
+                            IncidentImage(path = path, index = index)
+                        }
+                    }
+                }
                 Spacer(Modifier.height(UthDimens.Spacing.Xs))
                 Row(
                     modifier = Modifier.fillMaxWidth(),

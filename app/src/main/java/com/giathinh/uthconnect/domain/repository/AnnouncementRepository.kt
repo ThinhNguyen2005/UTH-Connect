@@ -4,6 +4,8 @@ import com.giathinh.uthconnect.domain.model.AnnouncementCursor
 import com.giathinh.uthconnect.domain.model.AnnouncementDetail
 import com.giathinh.uthconnect.domain.model.AnnouncementPage
 import com.giathinh.uthconnect.domain.model.HomeFeed
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * Nguồn nội dung thông báo: bảng tin ở tab Trang chủ và nội dung đầy đủ ở màn hình Chi tiết.
@@ -14,6 +16,8 @@ import com.giathinh.uthconnect.domain.model.HomeFeed
  * `suspend` + `Result` ngay từ đầu vì nguồn thật là Firestore: bất đồng bộ và có lỗi.
  */
 interface AnnouncementRepository {
+    val campusAnnouncementChanges: Flow<Unit> get() = emptyFlow()
+
     suspend fun homeFeed(): Result<HomeFeed>
 
     suspend fun campusAnnouncements(query: String, after: AnnouncementCursor?): Result<AnnouncementPage>
@@ -25,4 +29,6 @@ interface AnnouncementRepository {
      * (mất mạng). UI cần phân biệt để hiện đúng lối thoát: thử lại hay quay về bảng tin.
      */
     suspend fun detail(id: String): Result<AnnouncementDetail?>
+
+    suspend fun setPinned(id: String, pinned: Boolean): Result<Unit>
 }
