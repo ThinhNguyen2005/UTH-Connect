@@ -393,9 +393,7 @@
     <string name="auth_ssl_indicator">Secured by UTH 256-bit SSL encryption</string>
     <string name="auth_app_version">UTH Connect v%1$s (M3 Native)</string>
     <string name="auth_profile_title">Personal profile</string>
-    <string name="auth_profile_name">Full name</string>
     <string name="auth_profile_student_id">Student ID</string>
-    <string name="auth_profile_email">Student email</string>
     <string name="auth_profile_class">Class</string>
     <string name="auth_profile_major">Major</string>
     <string name="auth_profile_faculty">Faculty</string>
@@ -521,14 +519,12 @@
     <string name="auth_contact_invalid_email">Invalid personal email address.</string>
     <string name="auth_contact_invalid_address">Address must not exceed 200 characters.</string>
     <string name="auth_contact_saved">Contact information saved successfully.</string>
-    <string name="profile_section_personal">Personal Information</string>
     <string name="profile_section_school">School &amp; Academic</string>
     <string name="profile_section_contact">Address &amp; Contact</string>
     <string name="profile_tickets_desc">View QR tickets and event check-in</string>
     <string name="profile_school_info_note">Academic data managed by university</string>
     <string name="auth_save_failed">Could not save changes. Please retry.</string>
     <string name="auth_save">Save changes</string>
-    <string name="auth_back">Back</string>
     <string name="auth_cancel">Cancel</string>
     <string name="auth_biometric_enable">Enable biometric sign-in</string>
     <string name="auth_biometric_disable">Disable biometric sign-in</string>
@@ -547,7 +543,7 @@
     <string name="auth_lecturer_badge">Lecturer</string>
     <string name="auth_student_badge">Student</string>
     <string name="auth_admin_badge">Administrator</string>
-    <string name="profile_subtitle">Student profile and account settings</string>
+    <string name="profile_subtitle">Account profile and personal settings</string>
     <string name="profile_section_account">Account &amp; Security</string>
     <string name="profile_section_role_scope">Role &amp; permissions</string>
     <string name="profile_role_title_student">UTH Student</string>

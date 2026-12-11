@@ -33,7 +33,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -93,13 +92,17 @@ fun Modifier.uthCardShadow(shape: Shape): Modifier {
 fun UthCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
     contentPadding: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = MaterialTheme.shapes.medium
     val cardModifier = modifier.uthCardShadow(shape)
     val elevation = CardDefaults.cardElevation(defaultElevation = UthDimens.Elevation.None)
-    val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    val colors = CardDefaults.cardColors(
+        containerColor = MaterialTheme.colorScheme.surface,
+        disabledContainerColor = UthTheme.extendedColors.surfaceSubtle,
+    )
     val cardContent: @Composable ColumnScope.() -> Unit = {
         Column(
             modifier = if (contentPadding) Modifier.padding(UthDimens.Spacing.Lg) else Modifier,
@@ -118,6 +121,7 @@ fun UthCard(
     } else {
         Card(
             onClick = onClick,
+            enabled = enabled,
             modifier = cardModifier,
             shape = shape,
             elevation = elevation,
@@ -204,25 +208,6 @@ fun UthPrimaryButton(
 fun uthTonalButtonColors() = ButtonDefaults.filledTonalButtonColors(
     containerColor = MaterialTheme.colorScheme.primaryContainer,
     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-)
-
-/**
- * Màu chuẩn cho `OutlinedTextField` hiện đại: nền `surfaceSubtle` dịu, viền mảnh khi chưa
- * focus và nổi `primary` khi đang nhập (đồng bộ màn Đăng nhập, Hồ sơ và Đăng tin).
- */
-@Composable
-fun uthInputFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedContainerColor = UthTheme.extendedColors.surfaceSubtle,
-    unfocusedContainerColor = UthTheme.extendedColors.surfaceSubtle,
-    disabledContainerColor = UthTheme.extendedColors.surfaceSubtle.copy(
-        alpha = UthDimens.Opacity.SubtleDivider,
-    ),
-    focusedBorderColor = MaterialTheme.colorScheme.primary,
-    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(
-        alpha = UthDimens.Opacity.AuthInputUnfocusedBorder,
-    ),
-    focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
-    unfocusedLeadingIconColor = UthTheme.extendedColors.textSecondary,
 )
 
 /**
@@ -391,6 +376,7 @@ fun UthMinimalTopBar(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    navigationEnabled: Boolean = true,
     trailingAction: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val isLight = UthTheme.extendedColors.isLight
@@ -434,12 +420,17 @@ fun UthMinimalTopBar(
         navigationIcon = {
             IconButton(
                 onClick = onNavigateBack,
+                enabled = navigationEnabled,
                 modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(R.string.nav_back),
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = if (navigationEnabled) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        UthTheme.extendedColors.textTertiary
+                    },
                 )
             }
         },

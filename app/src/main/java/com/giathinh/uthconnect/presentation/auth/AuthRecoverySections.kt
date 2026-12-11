@@ -24,7 +24,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,6 +42,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 
@@ -163,10 +163,7 @@ internal fun ModernResetPasswordContent(
                 enabled = enabled && !uiState.isResettingPassword,
                 singleLine = true,
                 shape = textFieldShape,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = extended.surfaceSubtle,
-                    unfocusedContainerColor = extended.surfaceSubtle,
-                ),
+                colors = uthInputFieldColors(),
                 label = { Text(stringResource(R.string.auth_reset_otp_label)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
             )
@@ -182,10 +179,7 @@ internal fun ModernResetPasswordContent(
             enabled = enabled && !uiState.isResettingPassword,
             singleLine = true,
             shape = textFieldShape,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = extended.surfaceSubtle,
-                unfocusedContainerColor = extended.surfaceSubtle,
-            ),
+            colors = uthInputFieldColors(),
             label = { Text(stringResource(R.string.auth_reset_new_password)) },
             visualTransformation = if (uiState.resetPasswordVisible) {
                 VisualTransformation.None
@@ -220,10 +214,7 @@ internal fun ModernResetPasswordContent(
             enabled = enabled && !uiState.isResettingPassword,
             singleLine = true,
             shape = textFieldShape,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = extended.surfaceSubtle,
-                unfocusedContainerColor = extended.surfaceSubtle,
-            ),
+            colors = uthInputFieldColors(),
             label = { Text(stringResource(R.string.auth_reset_confirm_password)) },
             visualTransformation = if (uiState.resetPasswordVisible) {
                 VisualTransformation.None
@@ -404,7 +395,6 @@ private fun VerifyEmailOtpSection(
     onAction: (AuthAction) -> Unit,
     enabled: Boolean,
 ) {
-    val extended = UthTheme.extendedColors
     OutlinedTextField(
         value = uiState.verifyOtp,
         onValueChange = { onAction(AuthAction.VerifyOtpChanged(it)) },
@@ -414,10 +404,7 @@ private fun VerifyEmailOtpSection(
         enabled = enabled && !uiState.isVerifyingOtp,
         singleLine = true,
         shape = UthDimens.Radius.LgShape,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = extended.surfaceSubtle,
-            unfocusedContainerColor = extended.surfaceSubtle,
-        ),
+        colors = uthInputFieldColors(),
         label = { Text(stringResource(R.string.auth_verify_otp_label)) },
         placeholder = { Text("12345678") },
         isError = uiState.verifyOtpError != null,
