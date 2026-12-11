@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.GenderPreference
@@ -116,7 +117,8 @@ internal fun CostRequirementsCard(
                 modifier = Modifier
                     .weight(1f)
                     .bringIntoViewOnFocus(),
-                shape = MaterialTheme.shapes.small,
+                shape = UthDimens.Radius.LgShape,
+                colors = uthInputFieldColors(),
                 singleLine = true,
             )
             OutlinedTextField(
@@ -143,7 +145,8 @@ internal fun CostRequirementsCard(
                 modifier = Modifier
                     .weight(1f)
                     .bringIntoViewOnFocus(),
-                shape = MaterialTheme.shapes.small,
+                shape = UthDimens.Radius.LgShape,
+                colors = uthInputFieldColors(),
                 singleLine = true,
             )
         }
@@ -203,7 +206,8 @@ internal fun CostRequirementsCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .bringIntoViewOnFocus(),
-                    shape = MaterialTheme.shapes.small,
+                    shape = UthDimens.Radius.LgShape,
+                    colors = uthInputFieldColors(),
                     singleLine = true,
                 )
                 Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
@@ -284,7 +288,8 @@ internal fun CostRequirementsCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .bringIntoViewOnFocus(),
-            shape = MaterialTheme.shapes.small,
+            shape = UthDimens.Radius.LgShape,
+            colors = uthInputFieldColors(),
             singleLine = true,
         )
     }
@@ -336,7 +341,8 @@ private fun UtilityFeeWithUnitRow(
             modifier = Modifier
                 .weight(1f)
                 .bringIntoViewOnFocus(),
-            shape = MaterialTheme.shapes.small,
+            shape = UthDimens.Radius.LgShape,
+            colors = uthInputFieldColors(),
             singleLine = true,
         )
         UtilityUnitToggle(
@@ -360,10 +366,15 @@ private fun UtilityUnitToggle(
     Row(
         modifier = modifier
             .height(IntrinsicSize.Min)
-            .clip(MaterialTheme.shapes.small)
+            .clip(UthDimens.Radius.LgShape)
             .border(
-                BorderStroke(UthDimens.Size.Stroke, MaterialTheme.colorScheme.outlineVariant),
-                MaterialTheme.shapes.small,
+                BorderStroke(
+                    UthDimens.Size.Stroke,
+                    MaterialTheme.colorScheme.outlineVariant.copy(
+                        alpha = UthDimens.Opacity.AuthInputUnfocusedBorder,
+                    ),
+                ),
+                UthDimens.Radius.LgShape,
             ),
     ) {
         units.forEach { (unit, labelRes) ->
@@ -418,8 +429,16 @@ internal fun SegmentedControlWithIcons(
         modifier = modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
-            .clip(MaterialTheme.shapes.small)
-            .border(BorderStroke(UthDimens.Size.Stroke, MaterialTheme.colorScheme.outlineVariant)),
+            .clip(UthDimens.Radius.LgShape)
+            .border(
+                BorderStroke(
+                    UthDimens.Size.Stroke,
+                    MaterialTheme.colorScheme.outlineVariant.copy(
+                        alpha = UthDimens.Opacity.AuthInputUnfocusedBorder,
+                    ),
+                ),
+                UthDimens.Radius.LgShape,
+            ),
     ) {
         items.forEachIndexed { index, item ->
             val isSelected = index == selectedIndex

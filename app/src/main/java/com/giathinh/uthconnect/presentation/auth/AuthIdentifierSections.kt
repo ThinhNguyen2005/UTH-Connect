@@ -22,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +38,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 
@@ -81,19 +81,11 @@ internal fun ModernIdentifierContent(
             enabled = enabled,
             singleLine = true,
             shape = textFieldShape,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = extended.surfaceSubtle,
-                unfocusedContainerColor = extended.surfaceSubtle,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(
-                    alpha = UthDimens.Opacity.AuthInputUnfocusedBorder,
-                ),
-            ),
+            colors = uthInputFieldColors(),
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Filled.Person,
                     contentDescription = null,
-                    tint = extended.textSecondary,
                     modifier = Modifier.size(UthDimens.Size.Icon),
                 )
             },
@@ -256,12 +248,8 @@ private fun FirstTimeSetupFields(
     onAction: (AuthAction) -> Unit,
     enabled: Boolean,
 ) {
-    val extended = UthTheme.extendedColors
     val textFieldShape = UthDimens.Radius.LgShape
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = extended.surfaceSubtle,
-        unfocusedContainerColor = extended.surfaceSubtle,
-    )
+    val fieldColors = uthInputFieldColors()
 
     OutlinedTextField(
         value = uiState.identifier,
@@ -469,6 +457,8 @@ internal fun PendingVerificationForm(
             label = { Text(stringResource(R.string.auth_verification_input_label)) },
             enabled = canEdit,
             singleLine = true,
+            shape = UthDimens.Radius.LgShape,
+            colors = uthInputFieldColors(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(),
         )

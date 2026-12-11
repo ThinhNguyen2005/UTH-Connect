@@ -42,6 +42,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
+import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -209,7 +210,8 @@ private fun PickerBottomPanel(
                     null
                 },
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.small,
+                shape = UthDimens.Radius.LgShape,
+                colors = uthInputFieldColors(),
                 singleLine = false,
                 maxLines = 2,
             )
