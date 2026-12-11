@@ -8,8 +8,9 @@ import com.giathinh.uthconnect.domain.model.ServerErrorCode
 import com.giathinh.uthconnect.domain.model.UserRole
 import com.giathinh.uthconnect.domain.repository.TicketQrCheckIn
 import com.giathinh.uthconnect.domain.repository.TicketQrCheckInStatus
-import com.giathinh.uthconnect.domain.repository.TicketRepository
+import com.giathinh.uthconnect.domain.usecase.CheckInTicketQrUseCase
 import com.giathinh.uthconnect.domain.usecase.GetProfileUseCase
+import com.giathinh.uthconnect.domain.usecase.SelfCheckInEventQrUseCase
 import com.giathinh.uthconnect.presentation.events.formatCheckInTime
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -21,7 +22,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class ScannerViewModel @Inject constructor(
-    private val tickets: TicketRepository,
+    private val checkInTicketQr: CheckInTicketQrUseCase,
+    private val selfCheckInEventQr: SelfCheckInEventQrUseCase,
     getProfile: GetProfileUseCase,
 ) : ViewModel() {
     private val state = MutableStateFlow(ScannerUiState())
@@ -47,12 +49,12 @@ class ScannerViewModel @Inject constructor(
                 if (!canScanTickets) {
                     emitFailure(ServerErrorCode.WrongQrTypeForStudent, detail = null)
                 } else {
-                    submitCheckIn { tickets.checkInTicketQr(kind.token) }
+                    submitCheckIn { checkInTicketQr(kind.token) }
                 }
             }
 
             is ScannedQrKind.EventCheckInQr -> {
-                submitCheckIn { tickets.selfCheckInEventQr(kind.token) }
+                submitCheckIn { selfCheckInEventQr(kind.token) }
             }
         }
     }
