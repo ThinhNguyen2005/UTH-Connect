@@ -271,7 +271,10 @@ private class StatefulFakeIncidentRepository(
 ) : IncidentRepository {
     var lastCampusFilter: String? = null
 
-    override suspend fun uploadIncidentImage(bytes: ByteArray): Result<String> = uploadResults.removeFirstOrNull() ?: Result.success("u/img.webp")
+    override suspend fun uploadIncidentImage(bytes: ByteArray): Result<String> {
+        val next = uploadResults.removeFirstOrNull()
+        return next ?: Result.success("u/img.webp")
+    }
 
     override suspend fun createReport(draft: IncidentDraft): Result<IncidentReport> = Result.success(sampleReport())
 
