@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.data.repository
 
 import android.app.Application
+import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.google.firebase.FirebaseApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -35,10 +36,13 @@ class CrashIdentityTest {
         val context = RuntimeEnvironment.getApplication()
         assertTrue(FirebaseApp.getApps(context).isEmpty())
 
+        AppErrorReporter.init(context)
         CrashIdentity.init(context)
-        CrashIdentity.set(userId = "user-123", role = "STUDENT", studentId = "2251120001")
+        CrashIdentity.set(userId = "user-123", role = "STUDENT")
         CrashIdentity.recordScreen("com.giathinh.uthconnect.presentation.home.HomeDestination")
         CrashIdentity.recordBreadcrumb("remote_config", "activated maint=false")
         CrashIdentity.clear()
+        AppErrorReporter.warn("TestTag", "warn", IllegalStateException("offline"))
+        AppErrorReporter.recordUnexpected("TestTag", "error", IllegalStateException("boom"))
     }
 }

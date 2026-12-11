@@ -6,7 +6,6 @@ import com.giathinh.uthconnect.BuildConfig
 import com.google.firebase.FirebaseApp
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.crashlytics.FirebaseCrashlytics
-import java.util.Locale
 
 private const val MAX_SCREEN_NAME_LENGTH = 40
 
@@ -25,22 +24,21 @@ internal object CrashIdentity {
     fun set(
         userId: String,
         role: String,
-        studentId: String = "",
     ) {
         withCrashlytics { crashlytics ->
             crashlytics.setUserId(userId)
             crashlytics.setCustomKey("user_role", role)
-            crashlytics.setCustomKey("student_id", studentId)
             crashlytics.setCustomKey("app_version", BuildConfig.VERSION_NAME)
         }
+        // user_role is owned exclusively by FirebaseAnalyticsTracker.setRole() so fallback labels
+        // such as "pending_profile" are never written to Analytics user properties.
         withAnalytics { analytics ->
             analytics.setUserId(userId.ifBlank { null })
-            analytics.setUserProperty("user_role", role.ifBlank { null }?.lowercase(Locale.ROOT))
         }
     }
 
     fun clear() {
-        set(userId = "", role = "", studentId = "")
+        set(userId = "", role = "")
         withCrashlytics { crashlytics ->
             crashlytics.setCustomKey("current_screen", "")
             crashlytics.setCustomKey("last_event", "")

@@ -124,7 +124,7 @@ class PreferencesSessionRepository @Inject constructor(
             _session.value = _session.value.copy(profile = profile)
             analytics.setRole(profile.role)
             client.userIdOrNull?.takeIf { it.isNotBlank() }?.let { uid ->
-                CrashIdentity.set(uid, profile.role.name, profile.studentId)
+                CrashIdentity.set(uid, profile.role.name)
             }
         }
     }
