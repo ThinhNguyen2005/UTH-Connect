@@ -1373,4 +1373,10 @@
     <string name="home_quick_lost_found">Đồ thất lạc</string>
     <string name="utilities_grid_tickets_desc">Mã động &amp; mã dự phòng</string>
     <string name="utilities_grid_schedule_desc">Xem lịch sự kiện tuần và theo dõi mốc thời gian.</string>
+
+    <string name="incident_check_fields">Vui lòng kiểm tra các trường được đánh dấu bên dưới.</string>
+    <string name="incident_photos_title">Ảnh hiện trạng</string>
+    <string name="incident_photo_hint">Chạm vào ảnh để xem lớn.</string>
+    <string name="incident_photo_loading">Đang tải ảnh…</string>
+    <string name="incident_photo_error">Không tải được ảnh</string>
 </resources>

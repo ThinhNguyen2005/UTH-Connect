@@ -185,6 +185,9 @@ object UthDimens {
         /** Ảnh thumbnail vuông trong danh sách bảng tin (trang chủ). */
         val Thumbnail: Dp = 80.dp
 
+        /** Chiều cao khung xem lớn ảnh hiện trạng sự cố trong dialog phóng to. */
+        val IncidentPhotoPreview: Dp = 320.dp
+
         /** Dải màu nhận diện bên trái thẻ vé dạng boarding pass (tab Vé). */
         val TicketStripe: Dp = 4.dp
 
