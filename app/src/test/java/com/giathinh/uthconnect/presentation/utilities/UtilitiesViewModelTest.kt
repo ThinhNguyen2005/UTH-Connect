@@ -197,8 +197,6 @@ class UtilitiesViewModelTest {
         override suspend fun updateProfile(profile: StudentProfile) {
             session.value = session.value.copy(profile = profile)
         }
-        override suspend fun enableBiometric(studentId: String) = Unit
-        override suspend fun disableBiometric() = Unit
         override suspend fun signOut() {
             session.value = StudentSession(isRestoring = false)
         }

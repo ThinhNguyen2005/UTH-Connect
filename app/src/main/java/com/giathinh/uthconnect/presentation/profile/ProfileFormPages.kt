@@ -362,8 +362,6 @@ internal fun DisplayFeedback(state: ProfileUiState) {
     val noticeRes = when (state.notice) {
         ProfileNotice.PasswordChanged -> R.string.auth_password_changed
         ProfileNotice.ContactSaved -> R.string.auth_contact_saved
-        ProfileNotice.BiometricEnabled -> R.string.auth_biometric_enabled
-        ProfileNotice.BiometricDisabled -> R.string.auth_biometric_disabled
         null -> null
     }
     noticeRes?.let {
@@ -387,7 +385,6 @@ internal fun DisplayFeedback(state: ProfileUiState) {
     val errorRes = when (state.failure) {
         ProfileFailure.LogoutFailed -> R.string.auth_logout_failed
         ProfileFailure.SaveFailed -> R.string.auth_save_failed
-        ProfileFailure.BiometricFailed -> R.string.auth_biometric_error
         ProfileFailure.LoadFailed -> R.string.auth_profile_error
         null -> null
     }

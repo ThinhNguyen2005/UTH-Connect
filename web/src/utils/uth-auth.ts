@@ -6,6 +6,7 @@ const vercelPreviewOriginPattern = /^https:\/\/uth-connect(?:-[a-z0-9-]+)?\.verc
 export const verificationPath = "/student-verification";
 export const verificationRetryPath = `${verificationPath}?retry=profile`;
 export const profileUnavailableMessage = "Chưa thể kiểm tra hồ sơ. Vui lòng thử lại.";
+export const forbiddenErrorMessage = "Không có quyền thực hiện thao tác này.";
 export const invalidIdentifierMessage = "Vui lòng nhập email sinh viên (.edu.vn) hoặc MSSV gồm 8–12 số.";
 
 export function isUniversityEmail(value: string | undefined): boolean {
@@ -216,4 +217,37 @@ export function protectedAuthRedirect(
     return role === "lecturer" ? null : "/";
   }
   return null;
+}
+
+function extractHttpStatus(error: unknown): number | null {
+  if (error === null || typeof error !== "object") return null;
+  const record = error as { status?: unknown; statusCode?: unknown };
+  if (typeof record.status === "number") return record.status;
+  if (typeof record.statusCode === "number") return record.statusCode;
+  return null;
+}
+
+export function resolveAuthProviderError<T>(error: T): {
+  logout?: boolean;
+  redirectTo?: string;
+  error: T | Error;
+} {
+  const status = extractHttpStatus(error);
+  if (status === 401) {
+    return {
+      logout: true,
+      redirectTo: "/login",
+      error,
+    };
+  }
+  if (status === 403) {
+    const forbiddenError = Object.assign(new Error(forbiddenErrorMessage), {
+      name: "ForbiddenError",
+      status: 403,
+      statusCode: 403,
+      cause: error,
+    });
+    return { error: forbiddenError };
+  }
+  return { error };
 }

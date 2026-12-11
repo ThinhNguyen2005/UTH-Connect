@@ -54,13 +54,6 @@ class ProfileViewModelTest {
         override suspend fun updateProfile(profile: StudentProfile) {
             state.value = state.value.copy(profile = profile)
         }
-        override suspend fun enableBiometric(studentId: String) {
-            state.value = state.value.copy(biometricStudentId = studentId)
-        }
-        override suspend fun disableBiometric() {
-            state.value = state.value.copy(biometricStudentId = null)
-        }
-        override suspend fun unlockWithBiometric() = Unit
         override suspend fun signOut() {
             if (failNextLogout) {
                 failNextLogout = false
@@ -147,19 +140,6 @@ class ProfileViewModelTest {
         assertFalse(vm.uiState.value.contactForm.errors.valid)
         assertTrue(vm.uiState.value.contactForm.errors.phoneError != null)
         assertTrue(vm.uiState.value.contactForm.errors.emailError != null)
-    }
-
-    @Test fun `biometric flag only enabled after explicit success action`() = runTest {
-        val vm = newVm(FakeSession(demo))
-        advanceUntilIdle()
-        vm.onAction(ProfileAction.RequestBiometricEnroll)
-        assertFalse(vm.uiState.value.biometricEnabled)
-        vm.onAction(ProfileAction.BiometricVerified)
-        advanceUntilIdle()
-        assertTrue(vm.uiState.value.biometricEnabled)
-        vm.onAction(ProfileAction.DisableBiometric)
-        advanceUntilIdle()
-        assertFalse(vm.uiState.value.biometricEnabled)
     }
 
     @Test fun `logout failure shows retry and one time event then retry succeeds`() = runTest {

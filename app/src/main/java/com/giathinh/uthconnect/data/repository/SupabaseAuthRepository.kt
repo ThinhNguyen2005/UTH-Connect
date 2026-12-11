@@ -244,9 +244,7 @@ class SupabaseAuthRepository @Inject constructor(
     }
 
     override suspend fun checkVerificationStatus(): Result<VerificationStatus?> = suspendResult {
-        val requests = client.table(
-            "student_verification_requests?select=status&order=created_at.desc&limit=1",
-        ).jsonArray
+        val requests = client.table(ownVerificationStatusQuery(client.userId)).jsonArray
         val latest = requests.firstOrNull()?.jsonObject
         when (latest?.string("status")) {
             "APPROVED" -> VerificationStatus.APPROVED
@@ -302,4 +300,9 @@ class SupabaseAuthRepository @Inject constructor(
         const val HTTP_BAD_REQUEST = 400
         const val HTTP_UNAUTHORIZED = 401
     }
+}
+
+internal fun ownVerificationStatusQuery(userId: String): String {
+    val encodedId = urlEncode(uuid(userId))
+    return "student_verification_requests?select=status&user_id=eq.$encodedId&order=created_at.desc&limit=1"
 }

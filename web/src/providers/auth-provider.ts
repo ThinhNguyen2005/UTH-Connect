@@ -8,6 +8,7 @@ import {
   isUniversityEmail,
   normalizeAndValidateUthIdentifier,
   profileUnavailableMessage,
+  resolveAuthProviderError,
   resolveAuthorizedDestination,
   verificationPath,
   verificationRetryPath,
@@ -362,16 +363,7 @@ export const authProvider: AuthProvider = {
     }
   },
 
-  onError: async (error) => {
-    if (error?.status === 401 || error?.status === 403) {
-      return {
-        logout: true,
-        redirectTo: "/login",
-        error,
-      };
-    }
-    return { error };
-  },
+  onError: async (error) => resolveAuthProviderError(error),
 
   getPermissions: async (): Promise<AppUserRole | null> => {
     const session = await getUniversitySession();

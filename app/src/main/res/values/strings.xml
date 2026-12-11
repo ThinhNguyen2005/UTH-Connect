@@ -363,7 +363,7 @@
     <string name="auth_verify_email_prompt">Chưa kích hoạt email?</string>
     <string name="auth_verify_email_action">Kích hoạt ngay</string>
     <string name="auth_network_error">Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng.</string>
-    <string name="auth_verification_submit">Lưu và vào ứng dụng</string>
+    <string name="auth_verification_submit">Gửi yêu cầu duyệt MSSV</string>
     <string name="auth_verification_input_label">Nhập MSSV của bạn (8–12 chữ số)</string>
     <string name="auth_verification_sent_success">Yêu cầu xác minh MSSV %1$s đã được gửi thành công và đang chờ Ban quản trị duyệt.</string>
     <string name="auth_verification_status_pending">Yêu cầu xác minh MSSV đang chờ Ban quản trị duyệt.</string>
@@ -386,9 +386,9 @@
     <string name="auth_google_signing_in">Đang đăng nhập bằng Google…</string>
     <string name="auth_google_unavailable">Thiết bị này chưa có tài khoản Google để đăng nhập.</string>
     <string name="auth_google_rejected">Không xác thực được với Google. Hãy thử lại hoặc đăng nhập bằng MSSV.</string>
-    <string name="auth_google_pending_title">Bổ sung mã số sinh viên</string>
-    <string name="auth_google_pending_body">Email %1$s đã được xác thực. Vui lòng nhập mã số sinh viên (8–12 số) của bạn để hoàn tất hồ sơ và truy cập đầy đủ tính năng.</string>
-    <string name="auth_google_pending_generic">Email sinh viên đã xác thực. Vui lòng nhập mã số sinh viên để hoàn tất.</string>
+    <string name="auth_student_verification_pending_title">Xác minh mã số sinh viên</string>
+    <string name="auth_student_verification_pending_body">Email %1$s đã được xác thực, nhưng MSSV chưa thể đối chiếu tự động và cần Ban quản trị duyệt.</string>
+    <string name="auth_student_verification_pending_generic">Email sinh viên đã được xác thực, nhưng MSSV cần Ban quản trị duyệt trước khi kích hoạt tài khoản.</string>
     <string name="auth_badge_pro">PRO</string>
     <string name="auth_lang_vi">VI</string>
     <string name="auth_lang_en">EN</string>
@@ -532,15 +532,8 @@
     <string name="auth_save_failed">Không lưu được dữ liệu. Vui lòng thử lại.</string>
     <string name="auth_save">Lưu thay đổi</string>
     <string name="auth_cancel">Hủy</string>
-    <string name="auth_biometric_enable">Bật đăng nhập bằng sinh trắc học</string>
-    <string name="auth_biometric_disable">Tắt đăng nhập bằng sinh trắc học</string>
-    <string name="auth_biometric_subtitle">Xác thực sinh trắc học đã đăng ký trong cài đặt thiết bị</string>
-    <string name="auth_biometric_note">Chỉ hoạt động khi thiết bị hỗ trợ và đã đăng ký sinh trắc học mạnh.</string>
-    <string name="auth_biometric_error">Sinh trắc học không khả dụng hoặc xác thực bị hủy. Hãy cài đặt vân tay hoặc đăng nhập bằng mật khẩu.</string>
-    <string name="auth_biometric_enabled">Đã bật sinh trắc học. Lần mở ứng dụng sau, hãy bấm nút sinh trắc học để đăng nhập.</string>
-    <string name="auth_biometric_disabled">Đã tắt đăng nhập sinh trắc học.</string>
     <string name="auth_logout_confirm_title">Xác nhận đăng xuất?</string>
-    <string name="auth_logout_confirm_body">Ứng dụng sẽ xóa phiên đã ghi nhớ và quyền đăng nhập sinh trắc học trên thiết bị. Bạn cần đăng nhập lại. Thông tin liên hệ đã lưu không bị xóa.</string>
+    <string name="auth_logout_confirm_body">Ứng dụng sẽ xóa phiên đã ghi nhớ trên thiết bị. Bạn cần đăng nhập lại. Thông tin liên hệ đã lưu không bị xóa.</string>
 
     <!-- Auth/Profile V3 -->
     <string name="auth_verified_demo_badge">Sinh viên UTH đã xác thực</string>

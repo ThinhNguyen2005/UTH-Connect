@@ -17,14 +17,7 @@ interface SessionRepository {
     ): Result<EmailOtpVerificationResult> = Result.failure(UnsupportedOperationException("Not implemented"))
     suspend fun updateProfile(profile: StudentProfile)
 
-    /** Only invoke after Android BiometricPrompt returned successful authentication. */
-    suspend fun enableBiometric(studentId: String)
-    suspend fun disableBiometric()
-
-    /** Default implementation for backward compatibility; biometric login is removed from Auth UI. */
-    suspend fun unlockWithBiometric() = Unit
-
-    /** Removes both remembered and biometric sign-in grants for this device. */
+    /** Removes the remembered sign-in session for this device. */
     suspend fun signOut()
 }
 
@@ -33,8 +26,6 @@ data class StudentSession(
     val profile: StudentProfile? = null,
     val remembered: Boolean = false,
     val failure: SessionFailure? = null,
-    /** A pending biometric credential; does NOT mean the user is authenticated. */
-    val biometricStudentId: String? = null,
 )
 
 enum class SessionFailure { RestoreFailed, WriteFailed }

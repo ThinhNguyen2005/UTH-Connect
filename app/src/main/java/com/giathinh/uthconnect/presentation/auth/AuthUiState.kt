@@ -47,10 +47,12 @@ data class AuthUiState(
     /** Google button only appears when the Supabase backend and a Web client ID are configured. */
     val googleSignInAvailable: Boolean = false,
     val isSigningInWithGoogle: Boolean = false,
-    /** Signed in with Google or credentials, but no administrator has confirmed the MSSV: browse-only. */
-    val googleVerification: GoogleVerificationNotice? = null,
+    /** Signed in, but no administrator has confirmed the MSSV: browse-only. */
+    val pendingStudentVerification: PendingStudentVerificationNotice? = null,
     val verificationStudentId: String = "",
     val isSubmittingVerification: Boolean = false,
+    val isCheckingVerificationStatus: Boolean = false,
+    val verificationStatusCheckFailed: Boolean = false,
     val verificationStatus: VerificationStatus? = null,
     val verificationNotice: AuthMessage? = null,
     val isSwitchingAccount: Boolean = false,
@@ -119,4 +121,4 @@ enum class AuthFailure {
 }
 
 /** Non-sensitive display data taken from the unverified profile row. */
-data class GoogleVerificationNotice(val email: String, val displayName: String)
+data class PendingStudentVerificationNotice(val email: String, val displayName: String)
