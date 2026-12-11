@@ -10,6 +10,7 @@ import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.usecase.GetHomeFeedUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,6 +48,8 @@ class HomeViewModel @Inject constructor(
     private val feedRefreshes = Channel<Unit>(Channel.CONFLATED)
     private var showLoadingOnNextRefresh = false
     private var hasResumedHome = false
+    private var lostFoundJob: Job? = null
+    private var lostFoundRequestId = 0L
 
     init {
         load()
@@ -55,7 +58,10 @@ class HomeViewModel @Inject constructor(
     /** Điểm vào duy nhất: Screen chỉ phát action, không tự nạp lại. */
     fun onAction(action: HomeAction) {
         when (action) {
-            HomeAction.Retry -> refreshFeed()
+            HomeAction.Retry -> {
+                refreshFeed()
+                refreshLostFound()
+            }
 
             is HomeAction.SelectCategory -> _uiState.update { it.copy(selectedCategory = action.category) }
 
@@ -118,7 +124,10 @@ class HomeViewModel @Inject constructor(
     }
 
     fun onHomeResumed() {
-        if (hasResumedHome) refreshFeed(silent = true)
+        if (hasResumedHome) {
+            refreshFeed(silent = true)
+            refreshLostFound()
+        }
         hasResumedHome = true
     }
 
@@ -190,10 +199,19 @@ class HomeViewModel @Inject constructor(
                 }
         }
 
-        viewModelScope.launch {
-            lostFoundRepository?.getListings()?.fold(
+        refreshLostFound()
+    }
+
+    private fun refreshLostFound() {
+        val repo = lostFoundRepository ?: return
+        lostFoundJob?.cancel()
+        val requestId = ++lostFoundRequestId
+        lostFoundJob = viewModelScope.launch {
+            repo.getListings().fold(
                 onSuccess = { listings ->
-                    _uiState.update { it.copy(lostFoundListings = listings) }
+                    if (requestId == lostFoundRequestId) {
+                        _uiState.update { it.copy(lostFoundListings = listings) }
+                    }
                 },
                 onFailure = {
                     // Non-fatal

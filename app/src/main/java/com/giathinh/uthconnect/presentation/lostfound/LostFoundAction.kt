@@ -2,7 +2,6 @@ package com.giathinh.uthconnect.presentation.lostfound
 
 import com.giathinh.uthconnect.domain.model.ItemCategory
 import com.giathinh.uthconnect.domain.model.ListingKind
-import com.giathinh.uthconnect.domain.model.LostFoundListing
 
 sealed interface LostFoundAction {
     data class SelectKind(val kind: ListingKind) : LostFoundAction
@@ -11,14 +10,13 @@ sealed interface LostFoundAction {
     data class SetOnlyMine(val onlyMine: Boolean) : LostFoundAction
     data class SetShowResolved(val showResolved: Boolean) : LostFoundAction
     data object ResetFilters : LostFoundAction
+    data object ResetSheetFilters : LostFoundAction
+    data object OpenFilters : LostFoundAction
+    data object CloseFilters : LostFoundAction
     data object Refresh : LostFoundAction
-    data class ToggleResolveListing(val id: String) : LostFoundAction
+    data object SilentRefresh : LostFoundAction
     data object OpenReportDialog : LostFoundAction
-    data class OpenEditDialog(val listing: LostFoundListing) : LostFoundAction
     data object CloseReportDialog : LostFoundAction
-    data class RequestDeleteListing(val listing: LostFoundListing) : LostFoundAction
-    data object CancelDeleteListing : LostFoundAction
-    data object ConfirmDeleteListing : LostFoundAction
     data class UpdateReportTitle(val title: String) : LostFoundAction
     data class UpdateReportDescription(val description: String) : LostFoundAction
     data class UpdateReportKind(val kind: ListingKind) : LostFoundAction
@@ -56,6 +54,5 @@ sealed interface LostFoundAction {
     data object RemoveReportImage : LostFoundAction
     data object SubmitReport : LostFoundAction
     data object DismissMessage : LostFoundAction
-    data object ShowDialerUnavailable : LostFoundAction
     data object Retry : LostFoundAction
 }

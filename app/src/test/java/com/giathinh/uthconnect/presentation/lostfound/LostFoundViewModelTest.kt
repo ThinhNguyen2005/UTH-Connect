@@ -5,14 +5,13 @@ import com.giathinh.uthconnect.domain.model.ItemCategory
 import com.giathinh.uthconnect.domain.model.ListingKind
 import com.giathinh.uthconnect.domain.model.LostFoundListing
 import com.giathinh.uthconnect.domain.repository.LostFoundRepository
-import com.giathinh.uthconnect.domain.usecase.DeleteLostFoundItemUseCase
 import com.giathinh.uthconnect.domain.usecase.GetLostFoundListingsUseCase
 import com.giathinh.uthconnect.domain.usecase.ReportLostFoundItemUseCase
-import com.giathinh.uthconnect.domain.usecase.ToggleResolveListingUseCase
-import com.giathinh.uthconnect.domain.usecase.UpdateLostFoundItemUseCase
 import com.giathinh.uthconnect.testing.MainDispatcherRule
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -35,9 +34,6 @@ class LostFoundViewModelTest {
     ): LostFoundViewModel = LostFoundViewModel(
         getListingsUseCase = GetLostFoundListingsUseCase(repository),
         reportItemUseCase = ReportLostFoundItemUseCase(repository),
-        updateItemUseCase = UpdateLostFoundItemUseCase(repository),
-        deleteItemUseCase = DeleteLostFoundItemUseCase(repository),
-        toggleResolveListingUseCase = ToggleResolveListingUseCase(repository),
     )
 
     /**
@@ -112,202 +108,6 @@ class LostFoundViewModelTest {
         // Xóa tìm kiếm -> quay về đủ 4 bài
         viewModel.onAction(LostFoundAction.UpdateSearchQuery(""))
         assertEquals(4, viewModel.uiState.value.filteredListings.size)
-    }
-
-    /**
-     * Verifies `toggleResolveListing_switchesResolvedStatus` behavior and invariants.
-     */
-    @Test
-    fun `toggleResolveListing_switchesResolvedStatus`() {
-        val viewModel = createViewModel(InMemoryLostFoundRepository())
-        val firstItem = viewModel.uiState.value.listings.first()
-        val firstId = firstItem.id
-        assertFalse("Ban đầu chưa được resolve", firstItem.isResolved)
-
-        // Bấm đánh dấu đã nhận lại
-        viewModel.onAction(LostFoundAction.ToggleResolveListing(firstId))
-        val resolvedItem = viewModel.uiState.value.listings.first { it.id == firstId }
-        assertTrue("Sau khi toggle, isResolved phải là true", resolvedItem.isResolved)
-
-        // Bấm toggle lại để hủy đánh dấu
-        viewModel.onAction(LostFoundAction.ToggleResolveListing(firstId))
-        val revertedItem = viewModel.uiState.value.listings.first { it.id == firstId }
-        assertFalse("Toggle lần 2 quay lại false", revertedItem.isResolved)
-    }
-
-    /**
-     * Verifies `toggleResolveListing_unauthorized_revertsOptimisticUpdateAndSetsAuthRequired` behavior.
-     */
-    @Test
-    fun `toggleResolveListing_unauthorized_revertsOptimisticUpdateAndSetsAuthRequired`() {
-        val delegate = InMemoryLostFoundRepository()
-        val repository = object : LostFoundRepository {
-            /**
-             * Verifies `getListings` behavior.
-             */
-            override suspend fun getListings(): Result<List<LostFoundListing>> = delegate.getListings()
-
-            /**
-             * Verifies `reportItem` behavior.
-             */
-            override suspend fun reportItem(
-                item: LostFoundListing,
-                imageBytes: ByteArray?,
-                imageMimeType: String?,
-            ): Result<LostFoundListing> = delegate.reportItem(item, imageBytes, imageMimeType)
-
-            override suspend fun updateItem(
-                item: LostFoundListing,
-                imageBytes: ByteArray?,
-                imageMimeType: String?,
-                removeExistingImage: Boolean,
-            ): Result<LostFoundListing> = delegate.updateItem(item, imageBytes, imageMimeType, removeExistingImage)
-
-            override suspend fun deleteItem(
-                id: String,
-                imageUrl: String?,
-            ): Result<Unit> = delegate.deleteItem(
-                id = id,
-                imageUrl = imageUrl,
-            )
-
-            /**
-             * Verifies `toggleResolved` behavior.
-             */
-            override suspend fun toggleResolved(
-                id: String,
-                isResolved: Boolean,
-            ): Result<Unit> = Result.failure(
-                com.giathinh.uthconnect.data.repository.SupabaseHttpException(
-                    java.net.HttpURLConnection.HTTP_UNAUTHORIZED,
-                    "Unauthorized",
-                ),
-            )
-        }
-        val viewModel = createViewModel(repository)
-        val firstId = viewModel.uiState.value.listings.first().id
-        assertFalse(viewModel.uiState.value.listings.first().isResolved)
-
-        viewModel.onAction(LostFoundAction.ToggleResolveListing(firstId))
-
-        val currentItem = viewModel.uiState.value.listings.first { it.id == firstId }
-        assertFalse("Optimistic update must be reverted on 401 error", currentItem.isResolved)
-        assertEquals(UserMessage.AuthRequired, viewModel.uiState.value.userMessage)
-    }
-
-    /**
-     * Verifies `toggleResolveListing_forbidden_revertsOptimisticUpdateAndSetsForbidden` behavior.
-     */
-    @Test
-    fun `toggleResolveListing_forbidden_revertsOptimisticUpdateAndSetsForbidden`() {
-        val delegate = InMemoryLostFoundRepository()
-        val repository = object : LostFoundRepository {
-            /**
-             * Verifies `getListings` behavior.
-             */
-            override suspend fun getListings(): Result<List<LostFoundListing>> = delegate.getListings()
-
-            /**
-             * Verifies `reportItem` behavior.
-             */
-            override suspend fun reportItem(
-                item: LostFoundListing,
-                imageBytes: ByteArray?,
-                imageMimeType: String?,
-            ): Result<LostFoundListing> = delegate.reportItem(item, imageBytes, imageMimeType)
-
-            override suspend fun updateItem(
-                item: LostFoundListing,
-                imageBytes: ByteArray?,
-                imageMimeType: String?,
-                removeExistingImage: Boolean,
-            ): Result<LostFoundListing> = delegate.updateItem(item, imageBytes, imageMimeType, removeExistingImage)
-
-            override suspend fun deleteItem(
-                id: String,
-                imageUrl: String?,
-            ): Result<Unit> = delegate.deleteItem(
-                id = id,
-                imageUrl = imageUrl,
-            )
-
-            /**
-             * Verifies `toggleResolved` behavior.
-             */
-            override suspend fun toggleResolved(
-                id: String,
-                isResolved: Boolean,
-            ): Result<Unit> = Result.failure(
-                com.giathinh.uthconnect.data.repository.SupabaseHttpException(
-                    java.net.HttpURLConnection.HTTP_FORBIDDEN,
-                    "Forbidden",
-                ),
-            )
-        }
-        val viewModel = createViewModel(repository)
-        val firstId = viewModel.uiState.value.listings.first().id
-        assertFalse(viewModel.uiState.value.listings.first().isResolved)
-
-        viewModel.onAction(LostFoundAction.ToggleResolveListing(firstId))
-
-        val currentItem = viewModel.uiState.value.listings.first { it.id == firstId }
-        assertFalse("Optimistic update must be reverted on 403 error", currentItem.isResolved)
-        assertEquals(UserMessage.Forbidden, viewModel.uiState.value.userMessage)
-    }
-
-    /**
-     * Verifies `toggleResolveListing_genericError_revertsOptimisticUpdateAndSetsUpdateStatusFailed` behavior.
-     */
-    @Test
-    fun `toggleResolveListing_genericError_revertsOptimisticUpdateAndSetsUpdateStatusFailed`() {
-        val delegate = InMemoryLostFoundRepository()
-        val repository = object : LostFoundRepository {
-            /**
-             * Verifies `getListings` behavior.
-             */
-            override suspend fun getListings(): Result<List<LostFoundListing>> = delegate.getListings()
-
-            /**
-             * Verifies `reportItem` behavior.
-             */
-            override suspend fun reportItem(
-                item: LostFoundListing,
-                imageBytes: ByteArray?,
-                imageMimeType: String?,
-            ): Result<LostFoundListing> = delegate.reportItem(item, imageBytes, imageMimeType)
-
-            override suspend fun updateItem(
-                item: LostFoundListing,
-                imageBytes: ByteArray?,
-                imageMimeType: String?,
-                removeExistingImage: Boolean,
-            ): Result<LostFoundListing> = delegate.updateItem(item, imageBytes, imageMimeType, removeExistingImage)
-
-            override suspend fun deleteItem(
-                id: String,
-                imageUrl: String?,
-            ): Result<Unit> = delegate.deleteItem(
-                id = id,
-                imageUrl = imageUrl,
-            )
-
-            /**
-             * Verifies `toggleResolved` behavior.
-             */
-            override suspend fun toggleResolved(
-                id: String,
-                isResolved: Boolean,
-            ): Result<Unit> = Result.failure(java.io.IOException("Network unavailable"))
-        }
-        val viewModel = createViewModel(repository)
-        val firstId = viewModel.uiState.value.listings.first().id
-        assertFalse(viewModel.uiState.value.listings.first().isResolved)
-
-        viewModel.onAction(LostFoundAction.ToggleResolveListing(firstId))
-
-        val currentItem = viewModel.uiState.value.listings.first { it.id == firstId }
-        assertFalse("Optimistic update must be reverted on network failure", currentItem.isResolved)
-        assertEquals(UserMessage.UpdateStatusFailed, viewModel.uiState.value.userMessage)
     }
 
     /**
@@ -671,161 +471,10 @@ class LostFoundViewModelTest {
     }
 
     /**
-     * Verifies that triggering [LostFoundAction.ShowDialerUnavailable] properly sets
-     * [UserMessage.DialerUnavailable] so the UI surfaces a user-facing explanation.
-     */
-    @Test
-    fun `showDialerUnavailable_setsUserMessageDialerUnavailable`() {
-        val viewModel = createViewModel()
-        assertNull("userMessage ban đầu phải là null", viewModel.uiState.value.userMessage)
-
-        viewModel.onAction(LostFoundAction.ShowDialerUnavailable)
-
-        assertEquals(
-            "userMessage phải là DialerUnavailable",
-            UserMessage.DialerUnavailable,
-            viewModel.uiState.value.userMessage,
-        )
-
-        viewModel.onAction(LostFoundAction.DismissMessage)
-        assertNull("userMessage sau khi dismiss phải là null", viewModel.uiState.value.userMessage)
-    }
-
-    /**
-     * Verifies `editListing_prefillsFormAndUpdatesListingSuccessfully` behavior and invariants.
-     */
-    @Test
-    fun `editListing_prefillsFormAndUpdatesListingSuccessfully`() {
-        val repository = InMemoryLostFoundRepository().apply {
-            setCurrentUserIdForTest("user-1")
-        }
-        val viewModel = createViewModel(repository)
-        assertEquals("user-1", viewModel.uiState.value.currentUserId)
-
-        viewModel.onAction(LostFoundAction.OpenReportDialog)
-        viewModel.onAction(LostFoundAction.UpdateReportTitle("Bình giữ nhiệt UTH"))
-        viewModel.onAction(LostFoundAction.UpdateReportDescription("Màu xanh navy rơi ở B201"))
-        viewModel.onAction(LostFoundAction.UpdateReportLocation("Phòng B201"))
-        viewModel.onAction(LostFoundAction.UpdateReportContactPhone("0912345678"))
-        viewModel.onAction(LostFoundAction.SubmitReport)
-        viewModel.onAction(LostFoundAction.DismissMessage)
-
-        val created = viewModel.uiState.value.listings.first { it.userId == "user-1" }
-        viewModel.onAction(LostFoundAction.OpenEditDialog(created))
-        assertTrue(viewModel.uiState.value.isReportDialogOpen)
-        assertEquals(created.id, viewModel.uiState.value.reportForm.editingListingId)
-        assertEquals("Bình giữ nhiệt UTH", viewModel.uiState.value.reportForm.title)
-
-        viewModel.onAction(LostFoundAction.UpdateReportTitle("Bình giữ nhiệt xanh"))
-        viewModel.onAction(LostFoundAction.UpdateReportLocation("Phòng B202"))
-        viewModel.onAction(LostFoundAction.SubmitReport)
-
-        val state = viewModel.uiState.value
-        assertFalse(state.isReportDialogOpen)
-        assertEquals(UserMessage.UpdateSuccess, state.userMessage)
-        val updated = state.listings.first { it.id == created.id }
-        assertEquals("Bình giữ nhiệt xanh", updated.title)
-        assertEquals("Phòng B202", updated.location)
-    }
-
-    /**
-     * Verifies `deleteListing_confirmRemovesItemAndSetsDeleteSuccess` behavior and invariants.
-     */
-    @Test
-    fun `deleteListing_confirmRemovesItemAndSetsDeleteSuccess`() {
-        val repository = InMemoryLostFoundRepository().apply {
-            setCurrentUserIdForTest("user-1")
-        }
-        val viewModel = createViewModel(repository)
-
-        viewModel.onAction(LostFoundAction.OpenReportDialog)
-        viewModel.onAction(LostFoundAction.UpdateReportTitle("Thẻ xe bị rơi"))
-        viewModel.onAction(LostFoundAction.UpdateReportLocation("Cổng CS1"))
-        viewModel.onAction(LostFoundAction.UpdateReportContactPhone("0912345678"))
-        viewModel.onAction(LostFoundAction.SubmitReport)
-        viewModel.onAction(LostFoundAction.DismissMessage)
-
-        val created = viewModel.uiState.value.listings.first { it.userId == "user-1" }
-        val countBeforeDelete = viewModel.uiState.value.listings.size
-
-        viewModel.onAction(LostFoundAction.RequestDeleteListing(created))
-        assertEquals(created, viewModel.uiState.value.pendingDeleteListing)
-
-        viewModel.onAction(LostFoundAction.CancelDeleteListing)
-        assertNull(viewModel.uiState.value.pendingDeleteListing)
-
-        viewModel.onAction(LostFoundAction.RequestDeleteListing(created))
-        viewModel.onAction(LostFoundAction.ConfirmDeleteListing)
-
-        val state = viewModel.uiState.value
-        assertNull(state.pendingDeleteListing)
-        assertTrue(state.deletingIds.isEmpty())
-        assertEquals(countBeforeDelete - 1, state.listings.size)
-        assertFalse(state.listings.any { it.id == created.id })
-        assertEquals(UserMessage.DeleteSuccess, state.userMessage)
-    }
-
-    /**
-     * Verifies `deleteListing_forbiddenOrFailure_keepsItemAndSetsErrorMessage` behavior and invariants.
-     */
-    @Test
-    fun `deleteListing_forbiddenOrFailure_keepsItemAndSetsErrorMessage`() {
-        var deleteResult: Result<Unit> = Result.failure(
-            com.giathinh.uthconnect.data.repository.SupabaseHttpException(
-                java.net.HttpURLConnection.HTTP_FORBIDDEN,
-                "Forbidden",
-            ),
-        )
-        val delegate = InMemoryLostFoundRepository()
-        val repository = object : LostFoundRepository {
-            override suspend fun getListings(): Result<List<LostFoundListing>> = delegate.getListings()
-
-            override suspend fun reportItem(
-                item: LostFoundListing,
-                imageBytes: ByteArray?,
-                imageMimeType: String?,
-            ): Result<LostFoundListing> = delegate.reportItem(item, imageBytes, imageMimeType)
-
-            override suspend fun updateItem(
-                item: LostFoundListing,
-                imageBytes: ByteArray?,
-                imageMimeType: String?,
-                removeExistingImage: Boolean,
-            ): Result<LostFoundListing> = delegate.updateItem(item, imageBytes, imageMimeType, removeExistingImage)
-
-            override suspend fun deleteItem(id: String, imageUrl: String?): Result<Unit> = deleteResult
-
-            override suspend fun toggleResolved(
-                id: String,
-                isResolved: Boolean,
-            ): Result<Unit> = delegate.toggleResolved(
-                id = id,
-                isResolved = isResolved,
-            )
-        }
-        val viewModel = createViewModel(repository)
-        val target = viewModel.uiState.value.listings.first()
-        val initialCount = viewModel.uiState.value.listings.size
-
-        viewModel.onAction(LostFoundAction.RequestDeleteListing(target))
-        viewModel.onAction(LostFoundAction.ConfirmDeleteListing)
-        assertEquals(initialCount, viewModel.uiState.value.listings.size)
-        assertTrue(viewModel.uiState.value.deletingIds.isEmpty())
-        assertEquals(UserMessage.Forbidden, viewModel.uiState.value.userMessage)
-
-        deleteResult = Result.failure(java.io.IOException("Network unavailable"))
-        viewModel.onAction(LostFoundAction.RequestDeleteListing(target))
-        viewModel.onAction(LostFoundAction.ConfirmDeleteListing)
-        assertEquals(initialCount, viewModel.uiState.value.listings.size)
-        assertTrue(viewModel.uiState.value.deletingIds.isEmpty())
-        assertEquals(UserMessage.DeleteFailed, viewModel.uiState.value.userMessage)
-    }
-
-    /**
      * Verifies `filters_onlyMine_hideResolved_resetFilters_andRefresh` behavior and invariants.
      */
     @Test
-    fun `filters_onlyMine_hideResolved_resetFilters_andRefresh`() {
+    fun `filters_onlyMine_hideResolved_resetFilters_andRefresh`() = runTest {
         val repository = InMemoryLostFoundRepository().apply {
             setCurrentUserIdForTest("user-1")
         }
@@ -844,7 +493,8 @@ class LostFoundViewModelTest {
         assertTrue(viewModel.uiState.value.filteredListings.isNotEmpty())
         assertTrue(viewModel.uiState.value.filteredListings.all { it.userId == "user-1" })
 
-        viewModel.onAction(LostFoundAction.ToggleResolveListing(ownedItem.id))
+        repository.toggleResolved(ownedItem.id, true)
+        viewModel.onAction(LostFoundAction.Refresh)
         viewModel.onAction(LostFoundAction.SetShowResolved(false))
         assertTrue(viewModel.uiState.value.filteredListings.isEmpty())
         assertTrue(viewModel.uiState.value.hasActiveFilters)
@@ -860,5 +510,269 @@ class LostFoundViewModelTest {
         viewModel.onAction(LostFoundAction.Refresh)
         assertFalse(viewModel.uiState.value.isRefreshing)
         assertEquals(9, viewModel.uiState.value.listings.size)
+    }
+
+    @Test
+    fun `filterSheet_toggleAndHasSheetFilters_andSilentRefresh`() {
+        val viewModel = createViewModel()
+        assertFalse(viewModel.uiState.value.isFilterDialogOpen)
+        assertFalse(viewModel.uiState.value.hasSheetFilters)
+
+        viewModel.onAction(LostFoundAction.OpenFilters)
+        assertTrue(viewModel.uiState.value.isFilterDialogOpen)
+
+        viewModel.onAction(LostFoundAction.UpdateSearchQuery("Ví"))
+        assertFalse(
+            "Search query alone must not highlight sheet filter trigger",
+            viewModel.uiState.value.hasSheetFilters,
+        )
+        assertTrue(viewModel.uiState.value.hasActiveFilters)
+
+        viewModel.onAction(LostFoundAction.SelectCategory(ItemCategory.WALLET_PAPERS))
+        assertTrue(viewModel.uiState.value.hasSheetFilters)
+
+        viewModel.onAction(LostFoundAction.CloseFilters)
+        assertFalse(viewModel.uiState.value.isFilterDialogOpen)
+
+        viewModel.onAction(LostFoundAction.SilentRefresh)
+        assertFalse(viewModel.uiState.value.isRefreshing)
+        assertEquals(8, viewModel.uiState.value.listings.size)
+    }
+
+    @Test
+    fun `mutationCancelsInFlightRefresh_clearsRefreshing_andSilentRefreshSkipsOpenDialog`() {
+        val refreshGate = CompletableDeferred<Unit>()
+        var loadCalls = 0
+        var refreshWasCancelled = false
+        val delegate = InMemoryLostFoundRepository()
+        val repository = object : LostFoundRepository {
+            override fun currentUserId(): String? = delegate.currentUserId()
+
+            override suspend fun getListings(): Result<List<LostFoundListing>> {
+                loadCalls++
+                if (loadCalls == 2) {
+                    try {
+                        refreshGate.await()
+                    } catch (e: CancellationException) {
+                        refreshWasCancelled = true
+                        throw e
+                    }
+                }
+                return delegate.getListings()
+            }
+
+            override suspend fun reportItem(
+                item: LostFoundListing,
+                imageBytes: ByteArray?,
+                imageMimeType: String?,
+            ): Result<LostFoundListing> = delegate.reportItem(item, imageBytes, imageMimeType)
+
+            override suspend fun updateItem(
+                item: LostFoundListing,
+                imageBytes: ByteArray?,
+                imageMimeType: String?,
+                removeExistingImage: Boolean,
+            ): Result<LostFoundListing> = delegate.updateItem(item, imageBytes, imageMimeType, removeExistingImage)
+
+            override suspend fun deleteItem(id: String, imageUrl: String?): Result<Unit> {
+                val result = delegate.deleteItem(id, imageUrl)
+                return result
+            }
+
+            override suspend fun toggleResolved(id: String, isResolved: Boolean): Result<Unit> {
+                val result = delegate.toggleResolved(id, isResolved)
+                return result
+            }
+        }
+        val viewModel = createViewModel(repository)
+        assertEquals(1, loadCalls)
+
+        // Start a hanging pull-to-refresh then submit a report; GET must be cancelled and isRefreshing cleared.
+        viewModel.onAction(LostFoundAction.Refresh)
+        assertTrue(viewModel.uiState.value.isRefreshing)
+        viewModel.onAction(LostFoundAction.OpenReportDialog)
+        viewModel.onAction(LostFoundAction.UpdateReportTitle("Bình nước UTH"))
+        viewModel.onAction(LostFoundAction.UpdateReportLocation("CS1"))
+        viewModel.onAction(LostFoundAction.UpdateReportContactPhone("0912345678"))
+        viewModel.onAction(LostFoundAction.SubmitReport)
+        assertTrue("In-flight GET coroutine must be cancelled on mutation", refreshWasCancelled)
+        assertFalse("Cancelling refresh on mutation must reset isRefreshing", viewModel.uiState.value.isRefreshing)
+        assertFalse(viewModel.uiState.value.isLoading)
+
+        // With no GET active, SilentRefresh must be skipped while report dialog is open...
+        val callsBeforeDialog = loadCalls
+        viewModel.onAction(LostFoundAction.OpenReportDialog)
+        viewModel.onAction(LostFoundAction.SilentRefresh)
+        assertEquals(callsBeforeDialog, loadCalls)
+
+        // ...and must run once the dialog is closed.
+        viewModel.onAction(LostFoundAction.CloseReportDialog)
+        viewModel.onAction(LostFoundAction.SilentRefresh)
+        assertEquals(callsBeforeDialog + 1, loadCalls)
+    }
+
+    @Test
+    fun `pending silent refresh queued while loading runs once report dialog closes`() {
+        val delegate = InMemoryLostFoundRepository()
+        val firstRefresh = CompletableDeferred<Result<List<LostFoundListing>>>()
+        var loadCalls = 0
+        val repository = object : LostFoundRepository {
+            override fun currentUserId(): String? = delegate.currentUserId()
+            override suspend fun getListings(): Result<List<LostFoundListing>> {
+                loadCalls++
+                return if (loadCalls == 2) firstRefresh.await() else delegate.getListings()
+            }
+
+            override suspend fun reportItem(
+                item: LostFoundListing,
+                imageBytes: ByteArray?,
+                imageMimeType: String?,
+            ): Result<LostFoundListing> = delegate.reportItem(item, imageBytes, imageMimeType)
+
+            override suspend fun updateItem(
+                item: LostFoundListing,
+                imageBytes: ByteArray?,
+                imageMimeType: String?,
+                removeExistingImage: Boolean,
+            ): Result<LostFoundListing> = delegate.updateItem(item, imageBytes, imageMimeType, removeExistingImage)
+
+            override suspend fun deleteItem(id: String, imageUrl: String?): Result<Unit> {
+                val result = delegate.deleteItem(id, imageUrl)
+                return result
+            }
+
+            override suspend fun toggleResolved(id: String, isResolved: Boolean): Result<Unit> {
+                val result = delegate.toggleResolved(id, isResolved)
+                return result
+            }
+        }
+        val viewModel = createViewModel(repository)
+        assertEquals(1, loadCalls)
+
+        // Start GET A, queue SilentRefresh, then open report dialog before GET A completes.
+        viewModel.onAction(LostFoundAction.Refresh)
+        assertEquals(2, loadCalls)
+        viewModel.onAction(LostFoundAction.SilentRefresh)
+        viewModel.onAction(LostFoundAction.OpenReportDialog)
+        firstRefresh.complete(Result.success(emptyList()))
+
+        // Dialog is still open, so queued silent refresh must wait.
+        assertEquals(2, loadCalls)
+
+        // Closing the dialog must flush the pending silent refresh automatically.
+        viewModel.onAction(LostFoundAction.CloseReportDialog)
+        assertEquals(3, loadCalls)
+    }
+
+    @Test
+    fun `recovery GET failure after cancelled initial load sets isError true and keeps submitError`() {
+        val initialLoad = CompletableDeferred<Result<List<LostFoundListing>>>()
+        var loadCalls = 0
+        val repository = object : LostFoundRepository {
+            override fun currentUserId(): String? = "u_test"
+            override suspend fun getListings(): Result<List<LostFoundListing>> {
+                loadCalls++
+                return if (loadCalls == 1) {
+                    initialLoad.await()
+                } else {
+                    Result.failure(IllegalStateException("offline"))
+                }
+            }
+
+            override suspend fun reportItem(
+                item: LostFoundListing,
+                imageBytes: ByteArray?,
+                imageMimeType: String?,
+            ): Result<LostFoundListing> = Result.failure(IllegalStateException("post failed"))
+
+            override suspend fun updateItem(
+                item: LostFoundListing,
+                imageBytes: ByteArray?,
+                imageMimeType: String?,
+                removeExistingImage: Boolean,
+            ): Result<LostFoundListing> = Result.success(item)
+
+            override suspend fun deleteItem(id: String, imageUrl: String?): Result<Unit> = Result.success(Unit)
+
+            override suspend fun toggleResolved(id: String, isResolved: Boolean): Result<Unit> = Result.success(Unit)
+        }
+        val viewModel = createViewModel(repository)
+        assertEquals(1, loadCalls)
+        assertTrue(viewModel.uiState.value.isLoading)
+
+        viewModel.onAction(LostFoundAction.OpenReportDialog)
+        viewModel.onAction(LostFoundAction.UpdateReportTitle("Ví da đen"))
+        viewModel.onAction(LostFoundAction.UpdateReportLocation("Cơ sở 1"))
+        viewModel.onAction(LostFoundAction.UpdateReportContactPhone("0901234567"))
+        viewModel.onAction(LostFoundAction.SubmitReport)
+
+        assertEquals(2, loadCalls)
+        assertTrue(
+            "Recovery GET failure before any successful load must set isError = true",
+            viewModel.uiState.value.isError,
+        )
+        assertEquals(UserMessage.PostFailed, viewModel.uiState.value.reportForm.submitError)
+    }
+
+    @Test
+    fun `resetSheetFilters preserves searchQuery while clearing sheet options`() {
+        val viewModel = createViewModel()
+        viewModel.onAction(LostFoundAction.UpdateSearchQuery("MacBook"))
+        viewModel.onAction(LostFoundAction.SelectCategory(ItemCategory.ELECTRONICS))
+        viewModel.onAction(LostFoundAction.SetShowResolved(false))
+        assertTrue(viewModel.uiState.value.hasSheetFilters)
+
+        viewModel.onAction(LostFoundAction.ResetSheetFilters)
+
+        val state = viewModel.uiState.value
+        assertEquals("MacBook", state.searchQuery)
+        assertEquals(ItemCategory.ALL, state.selectedCategory)
+        assertTrue(state.showResolved)
+        assertFalse(state.hasSheetFilters)
+    }
+
+    @Test
+    fun `recovery GET failure after successful POST keeps posted listing visible without full-screen error`() {
+        val initialLoad = CompletableDeferred<Result<List<LostFoundListing>>>()
+        var loadCalls = 0
+        val repository = object : LostFoundRepository {
+            override fun currentUserId(): String? = "u_test"
+
+            override suspend fun getListings(): Result<List<LostFoundListing>> {
+                loadCalls++
+                return if (loadCalls == 1) {
+                    initialLoad.await()
+                } else {
+                    Result.failure(IllegalStateException("offline"))
+                }
+            }
+
+            override suspend fun reportItem(
+                item: LostFoundListing,
+                imageBytes: ByteArray?,
+                imageMimeType: String?,
+            ): Result<LostFoundListing> = Result.success(item.copy(id = "created-1", userId = "u_test"))
+
+            override suspend fun updateItem(
+                item: LostFoundListing,
+                imageBytes: ByteArray?,
+                imageMimeType: String?,
+                removeExistingImage: Boolean,
+            ): Result<LostFoundListing> = Result.success(item)
+
+            override suspend fun deleteItem(id: String, imageUrl: String?): Result<Unit> = Result.success(Unit)
+
+            override suspend fun toggleResolved(id: String, isResolved: Boolean): Result<Unit> = Result.success(Unit)
+        }
+        val viewModel = createViewModel(repository)
+        viewModel.onAction(LostFoundAction.OpenReportDialog)
+        viewModel.onAction(LostFoundAction.UpdateReportTitle("Bình nước mới"))
+        viewModel.onAction(LostFoundAction.UpdateReportLocation("CS1"))
+        viewModel.onAction(LostFoundAction.UpdateReportContactPhone("0901234567"))
+        viewModel.onAction(LostFoundAction.SubmitReport)
+
+        assertEquals(2, loadCalls)
+        assertFalse("Posted listing must remain visible when recovery GET fails", viewModel.uiState.value.isError)
+        assertEquals(listOf("created-1"), viewModel.uiState.value.listings.map { it.id })
     }
 }
