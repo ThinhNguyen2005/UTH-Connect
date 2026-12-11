@@ -51,6 +51,8 @@ data class AuthUiState(
     val googleVerification: GoogleVerificationNotice? = null,
     val verificationStudentId: String = "",
     val isSubmittingVerification: Boolean = false,
+    val isCheckingVerificationStatus: Boolean = false,
+    val verificationStatusCheckFailed: Boolean = false,
     val verificationStatus: VerificationStatus? = null,
     val verificationNotice: AuthMessage? = null,
     val isSwitchingAccount: Boolean = false,

@@ -448,7 +448,17 @@ internal fun PendingVerificationForm(
         Spacer(Modifier.height(UthDimens.Spacing.Sm))
         Text(stringResource(it.labelRes), style = MaterialTheme.typography.bodySmall)
     }
-    if (!isPending) {
+    if (uiState.verificationStatusCheckFailed && !isPending) {
+        TextButton(
+            onClick = { onAction(AuthAction.RetryVerificationStatus) },
+            enabled = enabled && !uiState.isCheckingVerificationStatus,
+            modifier = Modifier
+                .heightIn(min = UthDimens.Size.MinTouchTarget)
+                .testTag("auth_verification_retry"),
+        ) {
+            Text(stringResource(R.string.auth_logout_retry))
+        }
+    } else if (!isPending && !uiState.isCheckingVerificationStatus) {
         val canEdit = enabled && !uiState.isSubmittingVerification
         Spacer(Modifier.height(UthDimens.Spacing.Sm))
         OutlinedTextField(

@@ -7,7 +7,13 @@
 drop trigger if exists on_auth_user_email_confirmed on auth.users;
 drop function if exists public.handle_auth_user_email_confirmed();
 
--- 2. Keep profiles.student_id_verified = false at signup and enqueue PENDING request when MSSV is provided
+-- 2. Enforce uniqueness only on verified profiles and PENDING requests (allow re-submitting rejected/mistyped MSSVs)
+alter table public.profiles drop constraint if exists profiles_student_id_key;
+create unique index if not exists idx_student_verif_pending_student_id_unique
+  on public.student_verification_requests (upper(btrim(student_id)))
+  where status = 'PENDING';
+
+-- 3. Keep profiles.student_id_verified = false at signup and enqueue PENDING request when MSSV is provided
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -22,6 +28,7 @@ declare
     ''
   )), '');
   v_student_id text := null;
+  v_req_id uuid := null;
 begin
   if v_raw_sid ~ '^[0-9]{8,12}$'
      and not exists (
@@ -82,7 +89,21 @@ begin
   if v_student_id is not null then
     insert into public.student_verification_requests(user_id, student_id, status)
     values (new.id, v_student_id, 'PENDING')
-    on conflict (user_id) where status = 'PENDING' do nothing;
+    on conflict do nothing
+    returning id into v_req_id;
+
+    if v_req_id is null and not exists (
+      select 1
+      from public.student_verification_requests r
+      where r.user_id = new.id
+        and r.status = 'PENDING'
+        and upper(btrim(r.student_id)) = upper(v_student_id)
+    ) then
+      update public.profiles
+      set student_id = null
+      where id = new.id
+        and not student_id_verified;
+    end if;
   end if;
 
   return new;
@@ -91,7 +112,7 @@ $$;
 
 revoke all on function public.handle_new_user() from public, anon, authenticated;
 
--- 3. Submit student_id as PENDING admin approval instead of self-approving
+-- 4. Submit student_id as PENDING admin approval instead of self-approving
 create or replace function public.submit_student_verification_request(p_student_id text)
 returns jsonb
 language plpgsql
@@ -105,6 +126,7 @@ declare
   v_confirmed_at timestamptz;
   v_is_verified boolean;
   v_req_id uuid;
+  v_constraint text;
 begin
   if v_uid is null then
     raise exception 'AUTH_REQUIRED' using errcode = '42501';
@@ -159,19 +181,28 @@ begin
       updated_at = now()
   where id = v_uid;
 
-  update public.student_verification_requests
-  set student_id = v_student_id,
-      created_at = now(),
-      rejection_reason = null
-  where user_id = v_uid
-    and status = 'PENDING'
-  returning id into v_req_id;
-
-  if v_req_id is null then
-    insert into public.student_verification_requests(user_id, student_id, status)
-    values (v_uid, v_student_id, 'PENDING')
+  begin
+    update public.student_verification_requests
+    set student_id = v_student_id,
+        created_at = now(),
+        rejection_reason = null
+    where user_id = v_uid
+      and status = 'PENDING'
     returning id into v_req_id;
-  end if;
+
+    if v_req_id is null then
+      insert into public.student_verification_requests(user_id, student_id, status)
+      values (v_uid, v_student_id, 'PENDING')
+      returning id into v_req_id;
+    end if;
+  exception
+    when unique_violation then
+      get stacked diagnostics v_constraint = constraint_name;
+      if v_constraint = 'idx_student_verif_pending_student_id_unique' then
+        raise exception 'STUDENT_ID_ALREADY_TAKEN' using errcode = '23505';
+      end if;
+      raise;
+  end;
 
   return jsonb_build_object('request_id', v_req_id, 'status', 'PENDING');
 end;
@@ -180,7 +211,7 @@ $$;
 revoke all on function public.submit_student_verification_request(text) from public, anon;
 grant execute on function public.submit_student_verification_request(text) to authenticated;
 
--- 4. Keep direct admin_verify_student approvals synchronized with student_verification_requests
+-- 5. Keep direct admin_verify_student approvals synchronized and reject competing PENDING requests
 create or replace function public.admin_verify_student(p_user_id uuid, p_student_id text)
 returns void
 language plpgsql
@@ -189,8 +220,9 @@ set search_path = ''
 as $$
 declare
   v_student_id text := btrim(p_student_id);
+  v_admin_uid uuid := (select auth.uid());
 begin
-  if (select auth.uid()) is null or not public.is_admin() then
+  if v_admin_uid is null or not public.is_admin() then
     raise exception 'FORBIDDEN' using errcode = '42501';
   end if;
 
@@ -208,9 +240,27 @@ begin
     raise exception 'STUDENT_ID_ALREADY_VERIFIED' using errcode = '42501';
   end if;
 
+  update public.student_verification_requests
+  set status = 'REJECTED',
+      rejection_reason = 'MSSV đã được xác minh cho tài khoản khác',
+      reviewed_at = now(),
+      reviewed_by = v_admin_uid
+  where user_id <> p_user_id
+    and status = 'PENDING'
+    and upper(btrim(student_id)) = upper(v_student_id);
+
+  update public.profiles
+  set student_id = null,
+      updated_at = now()
+  where id <> p_user_id
+    and not student_id_verified
+    and student_id is not null
+    and upper(btrim(student_id)) = upper(v_student_id);
+
   update public.profiles
   set student_id = v_student_id,
-      student_id_verified = true
+      student_id_verified = true,
+      updated_at = now()
   where id = p_user_id;
 
   if not found then
@@ -221,7 +271,7 @@ begin
   set student_id = v_student_id,
       status = 'APPROVED',
       reviewed_at = now(),
-      reviewed_by = (select auth.uid()),
+      reviewed_by = v_admin_uid,
       rejection_reason = null
   where user_id = p_user_id
     and status = 'PENDING';
@@ -230,3 +280,63 @@ $$;
 
 revoke all on function public.admin_verify_student(uuid, text) from public, anon;
 grant execute on function public.admin_verify_student(uuid, text) to authenticated;
+
+-- 6. Clear unverified profiles.student_id when an admin rejects a verification request
+create or replace function public.admin_review_student_verification(
+  p_request_id uuid,
+  p_decision text,
+  p_reason text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req record;
+  v_admin_uid uuid := (select auth.uid());
+begin
+  if v_admin_uid is null or not public.is_admin() then
+    raise exception 'FORBIDDEN' using errcode = '42501';
+  end if;
+
+  select * into v_req from public.student_verification_requests where id = p_request_id for update;
+  if not found then
+    raise exception 'REQUEST_NOT_FOUND' using errcode = 'P0002';
+  end if;
+
+  if v_req.status is distinct from 'PENDING' then
+    raise exception 'REQUEST_ALREADY_RESOLVED' using errcode = '42501';
+  end if;
+
+  if p_decision = 'APPROVED' then
+    perform public.admin_verify_student(v_req.user_id, v_req.student_id);
+    update public.student_verification_requests
+    set status = 'APPROVED',
+        reviewed_at = now(),
+        reviewed_by = v_admin_uid,
+        rejection_reason = null
+    where id = p_request_id;
+  elsif p_decision = 'REJECTED' then
+    update public.student_verification_requests
+    set status = 'REJECTED',
+        rejection_reason = p_reason,
+        reviewed_at = now(),
+        reviewed_by = v_admin_uid
+    where id = p_request_id;
+
+    update public.profiles
+    set student_id = null,
+        updated_at = now()
+    where id = v_req.user_id
+      and not student_id_verified
+      and student_id is not null
+      and upper(btrim(student_id)) = upper(btrim(v_req.student_id));
+  else
+    raise exception 'INVALID_DECISION' using errcode = '22023';
+  end if;
+end;
+$$;
+
+revoke all on function public.admin_review_student_verification(uuid, text, text) from public, anon;
+grant execute on function public.admin_review_student_verification(uuid, text, text) to authenticated;

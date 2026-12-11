@@ -5,6 +5,11 @@ import com.giathinh.uthconnect.domain.repository.VerificationStatus
 import com.giathinh.uthconnect.domain.validation.LoginValidator
 import javax.inject.Inject
 
+sealed interface VerificationStatusOutcome {
+    data class Resolved(val status: VerificationStatus?) : VerificationStatusOutcome
+    data object Failed : VerificationStatusOutcome
+}
+
 sealed interface SubmitVerificationOutcome {
     data class Success(
         val requestId: String,
@@ -21,7 +26,16 @@ class SubmitVerificationRequestUseCase @Inject constructor(
 ) {
     private val validator = LoginValidator()
 
-    suspend fun checkStatus(): VerificationStatus? = authRepository.checkVerificationStatus().getOrNull()
+    suspend fun checkStatus(): VerificationStatusOutcome = authRepository.checkVerificationStatus().fold(
+        onSuccess = { VerificationStatusOutcome.Resolved(it) },
+        onFailure = { error ->
+            if (error is UnsupportedOperationException) {
+                VerificationStatusOutcome.Resolved(null)
+            } else {
+                VerificationStatusOutcome.Failed
+            }
+        },
+    )
 
     suspend operator fun invoke(rawStudentId: String): SubmitVerificationOutcome {
         val studentId = rawStudentId.trim()

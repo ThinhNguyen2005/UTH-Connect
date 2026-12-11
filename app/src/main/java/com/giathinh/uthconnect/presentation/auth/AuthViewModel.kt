@@ -31,6 +31,7 @@ import com.giathinh.uthconnect.domain.usecase.SignUpUseCase
 import com.giathinh.uthconnect.domain.usecase.SubmitVerificationOutcome
 import com.giathinh.uthconnect.domain.usecase.SubmitVerificationRequestUseCase
 import com.giathinh.uthconnect.domain.usecase.UpdateSettingsUseCase
+import com.giathinh.uthconnect.domain.usecase.VerificationStatusOutcome
 import com.giathinh.uthconnect.domain.usecase.VerifyEmailOtpOutcome
 import com.giathinh.uthconnect.domain.validation.LoginFieldError
 import com.giathinh.uthconnect.domain.validation.LoginValidator
@@ -113,6 +114,7 @@ class AuthViewModel @Inject constructor(
     private var resendJob: Job? = null
     private var recoveryCooldownJob: Job? = null
     private var verificationJob: Job? = null
+    private var pendingVerificationRememberMe: Boolean = false
     private val deepLinks = AuthDeepLinkHandler(supabaseRestClient, analytics)
     private var pendingAuthLink: AuthDeepLinkTarget? = null
     private var verifyEmailGeneration: Long = 0L
@@ -259,6 +261,8 @@ class AuthViewModel @Inject constructor(
 
             AuthAction.SubmitVerificationRequest -> submitVerificationRequest()
 
+            AuthAction.RetryVerificationStatus -> retryVerificationStatus()
+
             // Reset password actions
             is AuthAction.ResetOtpChanged -> _uiState.update {
                 it.copy(
@@ -345,6 +349,7 @@ class AuthViewModel @Inject constructor(
         invalidateVerifyEmailRequests()
         recoveryCooldownJob?.cancel()
         verificationJob?.cancel()
+        pendingVerificationRememberMe = false
         deepLinks.cancel()
         _uiState.update { it.copy(isSwitchingAccount = true, isVerifyingAuthLink = false) }
         viewModelScope.launchReporting(LOG_TAG, "switchAccount", {
@@ -593,10 +598,13 @@ class AuthViewModel @Inject constructor(
     private suspend fun activatePendingStudentSession(rememberMe: Boolean, fallbackNotice: AuthMessage) {
         sessions.completePendingSession(rememberMe).fold(
             onSuccess = {
+                pendingVerificationRememberMe = false
                 analytics.track(AnalyticsEvent.AUTH_LOGIN_SUCCESS)
                 _uiState.update {
                     it.copy(
                         isSubmittingVerification = false,
+                        isCheckingVerificationStatus = false,
+                        verificationStatusCheckFailed = false,
                         verificationStatus = VerificationStatus.APPROVED,
                         googleVerification = null,
                         verificationStudentId = "",
@@ -608,12 +616,84 @@ class AuthViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isSubmittingVerification = false,
+                        isCheckingVerificationStatus = false,
                         verificationStatus = VerificationStatus.APPROVED,
                         verificationNotice = fallbackNotice,
                     )
                 }
             },
         )
+    }
+
+    private suspend fun enterVerificationFlow(
+        notice: GoogleVerificationNotice,
+        rememberMe: Boolean,
+        registeredEmail: String? = null,
+        fromOtpVerification: Boolean = false,
+        fromGoogleSignIn: Boolean = false,
+    ) {
+        pendingVerificationRememberMe = rememberMe
+        val outcome = submitVerification.checkStatus()
+        _uiState.update { state ->
+            val cleared = state.copy(
+                isVerifyingOtp = if (fromOtpVerification) false else state.isVerifyingOtp,
+                verifyOtp = if (fromOtpVerification) "" else state.verifyOtp,
+                verifyOtpError = if (fromOtpVerification) null else state.verifyOtpError,
+                isSigningInWithGoogle = if (fromGoogleSignIn) false else state.isSigningInWithGoogle,
+                isSigningIn = false,
+                failure = null,
+                screenStep = if (fromOtpVerification || fromGoogleSignIn) AuthScreenStep.Password else state.screenStep,
+                googleVerification = notice,
+                registeredEmail = registeredEmail ?: state.registeredEmail,
+                verificationStudentId = "",
+                isCheckingVerificationStatus = false,
+            )
+            when (outcome) {
+                is VerificationStatusOutcome.Resolved -> cleared.copy(
+                    verificationStatus = outcome.status,
+                    verificationStatusCheckFailed = false,
+                    verificationNotice = AuthMessage.VerificationPending.takeIf {
+                        outcome.status == VerificationStatus.PENDING
+                    },
+                )
+
+                VerificationStatusOutcome.Failed -> cleared.copy(
+                    verificationStatusCheckFailed = true,
+                    verificationNotice = AuthMessage.NetworkError,
+                )
+            }
+        }
+        if (outcome is VerificationStatusOutcome.Resolved && outcome.status == VerificationStatus.APPROVED) {
+            activatePendingStudentSession(rememberMe, AuthMessage.VerificationFailed)
+        }
+    }
+
+    private fun retryVerificationStatus() {
+        val snapshot = _uiState.value
+        val notice = snapshot.googleVerification ?: return
+        if (snapshot.isCheckingVerificationStatus) return
+        verificationJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isCheckingVerificationStatus = true,
+                verificationStatusCheckFailed = false,
+                verificationNotice = null,
+            )
+        }
+        verificationJob = viewModelScope.launchReporting(LOG_TAG, "retryVerificationStatus", {
+            _uiState.update {
+                it.copy(
+                    isCheckingVerificationStatus = false,
+                    verificationStatusCheckFailed = true,
+                    verificationNotice = AuthMessage.NetworkError,
+                )
+            }
+        }) {
+            enterVerificationFlow(
+                notice = notice,
+                rememberMe = pendingVerificationRememberMe,
+            )
+        }
     }
 
     private companion object {
@@ -752,23 +832,11 @@ class AuthViewModel @Inject constructor(
                     )
                 }
 
-                is VerifyEmailOtpOutcome.NeedsStudentId -> {
-                    val status = submitVerification.checkStatus()
-                    _uiState.update {
-                        it.copy(
-                            isVerifyingOtp = false,
-                            verifyOtp = "",
-                            verifyOtpError = null,
-                            screenStep = AuthScreenStep.Password,
-                            googleVerification = GoogleVerificationNotice(outcome.email, outcome.displayName),
-                            verificationStudentId = "",
-                            verificationStatus = status,
-                            verificationNotice = AuthMessage.VerificationPending.takeIf {
-                                status == VerificationStatus.PENDING
-                            },
-                        )
-                    }
-                }
+                is VerifyEmailOtpOutcome.NeedsStudentId -> enterVerificationFlow(
+                    notice = GoogleVerificationNotice(outcome.email, outcome.displayName),
+                    rememberMe = snapshot.rememberMe,
+                    fromOtpVerification = true,
+                )
 
                 VerifyEmailOtpOutcome.InvalidOtp -> _uiState.update {
                     it.copy(isVerifyingOtp = false, verifyOtpError = AuthMessage.InvalidOtp)
@@ -828,21 +896,11 @@ class AuthViewModel @Inject constructor(
                     _uiState.update { it.copy(isSigningInWithGoogle = false, identifier = "", password = "") }
                 }
 
-                is SignInWithGoogleResult.VerificationPending -> {
-                    val status = submitVerification.checkStatus()
-                    _uiState.update {
-                        it.copy(
-                            isSigningInWithGoogle = false,
-                            screenStep = AuthScreenStep.Password,
-                            googleVerification = GoogleVerificationNotice(outcome.email, outcome.displayName),
-                            verificationStudentId = "",
-                            verificationStatus = status,
-                            verificationNotice = AuthMessage.VerificationPending.takeIf {
-                                status == VerificationStatus.PENDING
-                            },
-                        )
-                    }
-                }
+                is SignInWithGoogleResult.VerificationPending -> enterVerificationFlow(
+                    notice = GoogleVerificationNotice(outcome.email, outcome.displayName),
+                    rememberMe = false,
+                    fromGoogleSignIn = true,
+                )
 
                 SignInWithGoogleResult.Rejected, SignInWithGoogleResult.Unsupported -> _uiState.update {
                     it.copy(isSigningInWithGoogle = false, failure = AuthFailure.GoogleRejected)
@@ -881,22 +939,11 @@ class AuthViewModel @Inject constructor(
                     )
                 }
 
-                is SignInResult.VerificationRequired -> {
-                    val status = submitVerification.checkStatus()
-                    _uiState.update {
-                        it.copy(
-                            isSigningIn = false,
-                            failure = null,
-                            googleVerification = GoogleVerificationNotice(outcome.email, outcome.displayName),
-                            registeredEmail = outcome.email,
-                            verificationStudentId = "",
-                            verificationStatus = status,
-                            verificationNotice = AuthMessage.VerificationPending.takeIf {
-                                status == VerificationStatus.PENDING
-                            },
-                        )
-                    }
-                }
+                is SignInResult.VerificationRequired -> enterVerificationFlow(
+                    notice = GoogleVerificationNotice(outcome.email, outcome.displayName),
+                    rememberMe = snapshot.rememberMe,
+                    registeredEmail = outcome.email,
+                )
 
                 SignInResult.InvalidCredentials -> {
                     _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.InvalidCredentials) }

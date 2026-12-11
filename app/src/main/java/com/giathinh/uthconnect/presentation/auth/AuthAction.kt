@@ -39,6 +39,7 @@ sealed interface AuthAction {
     /** Verification request actions */
     data class VerificationStudentIdChanged(val value: String) : AuthAction
     data object SubmitVerificationRequest : AuthAction
+    data object RetryVerificationStatus : AuthAction
 
     /** Reset password actions */
     data class ResetOtpChanged(val value: String) : AuthAction
