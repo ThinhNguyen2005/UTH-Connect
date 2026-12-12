@@ -11,6 +11,7 @@ export interface BookListingItem {
   contact: string;
   image_path: string | null;
   status: "AVAILABLE" | "SOLD";
+  is_hidden?: boolean;
   created_at: string;
   updated_at: string;
   profiles?: {
