@@ -1,9 +1,7 @@
 package com.giathinh.uthconnect.domain.repository
 
-import androidx.compose.runtime.Immutable
 import com.giathinh.uthconnect.domain.model.ReelSourceMetadata
 
-@Immutable
 data class ResolvedReelStream(
     val videoUrl: String,
     val audioUrl: String?,

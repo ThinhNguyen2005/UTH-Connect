@@ -27,6 +27,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.giathinh.uthconnect.core.designsystem.theme.UTHConnectTheme
 import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.data.push.PushIntentContract
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.presentation.navigation.UthApp
 import com.google.firebase.FirebaseApp
 import com.google.firebase.remoteconfig.ConfigUpdate
@@ -39,6 +40,7 @@ import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import java.util.Locale
+import javax.inject.Inject
 
 /**
  * Single activity duy nhất của app. Mọi màn hình là Composable nằm trong
@@ -51,6 +53,9 @@ import java.util.Locale
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var analyticsTracker: AnalyticsTracker
 
     private var pushNotificationId by mutableStateOf<String?>(null)
     private val remoteConfigCoordinator: RemoteConfigGateCoordinator by lazy {
@@ -120,6 +125,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     AppAvailability.AVAILABLE -> UthApp(
+                        analyticsTracker = analyticsTracker,
                         pushNotificationId = pushNotificationId,
                         onPushNavigationHandled = { id ->
                             if (pushNotificationId == id) {

@@ -9,7 +9,9 @@ import com.giathinh.uthconnect.domain.repository.StudentSession
 import com.giathinh.uthconnect.domain.repository.TicketQrCheckIn
 import com.giathinh.uthconnect.domain.repository.TicketQrCheckInStatus
 import com.giathinh.uthconnect.domain.repository.TicketRepository
+import com.giathinh.uthconnect.domain.usecase.CheckInTicketQrUseCase
 import com.giathinh.uthconnect.domain.usecase.GetProfileUseCase
+import com.giathinh.uthconnect.domain.usecase.SelfCheckInEventQrUseCase
 import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -26,7 +28,7 @@ class ScannerViewModelTest {
     fun `sinh viên quét mã sự kiện hợp lệ - điểm danh thành công và đếm số lượt`() {
         val session = FakeSession(studentProfile)
         val tickets = FakeTicketRepository()
-        val viewModel = ScannerViewModel(tickets, GetProfileUseCase(session))
+        val viewModel = createViewModel(tickets, session)
 
         viewModel.onToken(VALID_EVENT_QR)
 
@@ -50,7 +52,7 @@ class ScannerViewModelTest {
                 ),
             )
         }
-        val viewModel = ScannerViewModel(tickets, GetProfileUseCase(session))
+        val viewModel = createViewModel(tickets, session)
 
         viewModel.onToken(VALID_EVENT_QR)
 
@@ -76,7 +78,7 @@ class ScannerViewModelTest {
         )
         val session = FakeSession(studentProfile)
         val tickets = FakeTicketRepository()
-        val viewModel = ScannerViewModel(tickets, GetProfileUseCase(session))
+        val viewModel = createViewModel(tickets, session)
 
         serverTokens.forEach { (token, expected) ->
             tickets.selfCheckInResult = Result.failure(IllegalStateException(token))
@@ -90,7 +92,7 @@ class ScannerViewModelTest {
     fun `sinh viên quét nhầm mã vé sinh viên - báo WRONG_QR_TYPE_FOR_STUDENT và không gọi RPC`() {
         val session = FakeSession(studentProfile)
         val tickets = FakeTicketRepository()
-        val viewModel = ScannerViewModel(tickets, GetProfileUseCase(session))
+        val viewModel = createViewModel(tickets, session)
 
         viewModel.onToken(VALID_STUDENT_TICKET_QR)
 
@@ -103,7 +105,7 @@ class ScannerViewModelTest {
     fun `giảng viên quét nhầm mã vé sinh viên - bị chặn như người tham dự và không gọi RPC`() {
         val session = FakeSession(lecturerProfile)
         val tickets = FakeTicketRepository()
-        val viewModel = ScannerViewModel(tickets, GetProfileUseCase(session))
+        val viewModel = createViewModel(tickets, session)
 
         viewModel.onToken(VALID_STUDENT_TICKET_QR)
 
@@ -116,7 +118,7 @@ class ScannerViewModelTest {
     fun `quét mã rác không thuộc hệ thống - báo INVALID_QR`() {
         val session = FakeSession(studentProfile)
         val tickets = FakeTicketRepository()
-        val viewModel = ScannerViewModel(tickets, GetProfileUseCase(session))
+        val viewModel = createViewModel(tickets, session)
 
         viewModel.onToken("https://example.com/random")
 
@@ -129,7 +131,7 @@ class ScannerViewModelTest {
     fun `ban tổ chức quét được cả vé sinh viên và mã sự kiện (2 chiều)`() {
         val session = FakeSession(organizerProfile)
         val tickets = FakeTicketRepository()
-        val viewModel = ScannerViewModel(tickets, GetProfileUseCase(session))
+        val viewModel = createViewModel(tickets, session)
 
         viewModel.onToken(VALID_STUDENT_TICKET_QR)
         assertTrue(viewModel.uiState.value.checkInSucceeded)
@@ -149,12 +151,18 @@ class ScannerViewModelTest {
         val tickets = FakeTicketRepository().apply {
             ticketCheckInResult = Result.failure(IllegalStateException("FORBIDDEN"))
         }
-        val viewModel = ScannerViewModel(tickets, GetProfileUseCase(session))
+        val viewModel = createViewModel(tickets, session)
 
         viewModel.onToken(VALID_STUDENT_TICKET_QR)
 
         assertEquals(ServerErrorCode.Forbidden, viewModel.uiState.value.errorCode)
     }
+
+    private fun createViewModel(tickets: FakeTicketRepository, session: FakeSession) = ScannerViewModel(
+        CheckInTicketQrUseCase(tickets),
+        SelfCheckInEventQrUseCase(tickets),
+        GetProfileUseCase(session),
+    )
 
     private class FakeTicketRepository : TicketRepository {
         var ticketCheckInCalls = 0
