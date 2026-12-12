@@ -165,7 +165,6 @@ class UtilitiesViewModel @Inject constructor(
         tuitionReminderEnabled = tuitionReminderEnabled,
         trainingPointNotifEnabled = trainingPointNotifEnabled,
         languageTag = languageTag,
-        themeMode = themeMode,
         appVersion = appVersion,
         buildNumber = buildNumber,
         developer = developer,

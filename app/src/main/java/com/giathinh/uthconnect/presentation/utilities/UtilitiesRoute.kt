@@ -109,7 +109,6 @@ fun UtilitiesRoute(
                 onToggleTuitionReminder = { viewModel.onAction(UtilitiesAction.TuitionReminderChanged(it)) },
                 onToggleTrainingPointNotif = { viewModel.onAction(UtilitiesAction.TrainingPointNotifChanged(it)) },
                 onSelectLanguage = { viewModel.onAction(UtilitiesAction.LanguageSelected(it)) },
-                onSelectThemeMode = { viewModel.onAction(UtilitiesAction.ThemeModeSelected(it)) },
                 onBack = { navController.popBackStack() },
             )
         }
@@ -140,7 +139,6 @@ fun SettingsRoute(
         onToggleTuitionReminder = { viewModel.onAction(UtilitiesAction.TuitionReminderChanged(it)) },
         onToggleTrainingPointNotif = { viewModel.onAction(UtilitiesAction.TrainingPointNotifChanged(it)) },
         onSelectLanguage = { viewModel.onAction(UtilitiesAction.LanguageSelected(it)) },
-        onSelectThemeMode = { viewModel.onAction(UtilitiesAction.ThemeModeSelected(it)) },
         onBack = onBack,
     )
 }
