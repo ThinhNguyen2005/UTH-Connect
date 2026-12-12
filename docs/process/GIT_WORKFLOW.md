@@ -9,14 +9,10 @@
 
 | Nhánh | Commit | Trạng thái |
 |---|---|---|
-| `main` | `4e54f4b first commit` | có remote `origin` (GitHub) |
-| `develop` | `4e54f4b` (vừa tạo, **chưa push**) | nhánh tích hợp chung |
+| `main` | `0c931977` — merge PR #184 | có remote `origin` (GitHub) |
+| `develop` | `3aeaf221` — merge PR #75 | remote ref `origin/develop` tồn tại; vai trò và PR target hiện tại chưa xác nhận |
 
-Việc còn thiếu một lệnh — người giữ repo chạy (xem mục 2.3):
-
-```powershell
-cd "d:\UTH Connect"; git push -u origin develop
-```
+Các PR #182 (`fix/auth-mssv-403-biometric-cleanup`) và #184 (`feat/android-analytics`) được merge vào `main`. Đây là đích PR đã quan sát; vai trò hiện tại của `develop` và quy trình phát hành/tag chưa được xác nhận.
 
 **Không commit hộ nhau.** Mỗi người tự commit trên `feature/` của mình; khi làm xong, báo cho người giữ repo merge PR.
 
@@ -25,18 +21,17 @@ cd "d:\UTH Connect"; git push -u origin develop
 ## 2. Mô hình nhánh
 
 ```
-main            ← chỉ nhận từ develop khi bàn giao/demo; luôn build được; tag release
-  └── develop   ← nhánh tích hợp, nhận mọi feature đã review
-        └── feature/<tên-module>-<tên-bạn>   ← mỗi người một nhánh, ngắn (1–3 ngày)
-        └── hotfix/<vấn-đề>                  ← chỉ dùng khi main đã hỏng, xuất phát từ main
+main            ← đích PR đã quan sát (#182, #184)
+develop         ← nhánh tồn tại; vai trò hiện tại chưa xác nhận
+feature/<mô tả> ← nhánh công việc theo quy ước bên dưới
 ```
 
 Quy tắc cứng:
 
 1. **Không push trực tiếp vào `main` hoặc `develop`** (chặn bằng branch protection, mục 4).
-2. Feature nào cũng phải **tách từ `develop`**, không tách từ `main`.
+2. Điểm bắt đầu của nhánh công việc chưa được xác nhận.
 3. Một PR = **một module/một tính năng nhỏ**. PR trên ~400 dòng thay đổi → tách đôi.
-4. Merge vào `develop` bằng **Merge commit** (giữ lịch sử feature); `main` nhận từ `develop` bằng PR khi demo, có tag `v0.x`.
+4. Các PR #182 và #184 nhắm vào `main`. Luồng merge qua `develop` và quy trình tag chưa được xác nhận.
 5. Không `push --force` lên `main`/`develop`. Trên nhánh của chính mình, nếu cần rewrite thì dùng `--force-with-lease`.
 
 ### 2.1. Format tên nhánh (bắt buộc)
@@ -56,27 +51,21 @@ Nhánh phụ trợ: `chore/<việc>` (CI, gradle, docs), `fix/<lỗi>` (lỗi nh
 
 ```powershell
 cd "d:\UTH Connect"
-git switch develop; git pull --rebase origin develop
-git switch -c feature/timetable-khanh          # tạo nhánh từ develop
+git switch -c feature/<tên-module>-<tên-bạn>   # chọn điểm bắt đầu theo quy ước của nhóm
 # ... viết code, mỗi bước nhỏ thì commit ...
 git add <file>; git commit -m "feat(timetable): thêm màn danh sách môn học"
-git push -u origin feature/timetable-khanh      # rồi mở Pull Request trên GitHub
+git push -u origin feature/<tên-module>-<tên-bạn> # rồi mở PR nhắm vào main
 ```
 
-Trước khi mở PR, kéo thay đổi mới nhất của `develop` để khỏi xung đột:
+Nếu cần cập nhật nhánh theo đích PR đã quan sát (`main`):
 
 ```powershell
-git fetch origin; git rebase origin/develop
+git fetch origin; git rebase origin/main
 ```
 
 ### 2.3. Người giữ repo (1 người duy nhất)
 
-```powershell
-git push -u origin develop                      # tạo nhánh phát triển trên GitHub
-git switch develop; git pull                    # trước mỗi lần merge PR
-git switch main; git merge --no-ff develop; git push origin main   # khi demo/bàn giao
-git tag v0.1.0; git push origin v0.1.0
-```
+PR #182 và #184 đã được merge vào `main`. Vai trò hiện tại của `develop`, người merge và quy trình tag chưa được xác nhận.
 
 ---
 
@@ -203,9 +192,9 @@ Trạng thái PR: `Draft` khi đang làm → `Open` khi xin review → **chỉ n
 
 | Tình huống | Lệnh/cách an toàn |
 |---|---|
-| Nhánh tụt sau `develop` | `git fetch origin; git rebase origin/develop` (khi nhánh **chưa** có ai khác dùng) |
+| Nhánh tụt sau `main` | `git fetch origin; git rebase origin/main` (khi nhánh **chưa** có ai khác dùng) |
 | Xung đột khi rebase | giải quyết từng file, `git add <file>; git rebase --continue`; đừng `git checkout --theirs` bừa với `strings.xml`/`libs.versions.toml` |
-| Muốn lưu việc đang dở | `git switch -c wip/timetable-khanh; git add -A; git commit -m "wip: lưu trạng thái"; git switch develop` |
-| Commit nhầm vào `develop` (bị chặn push) | `git switch -c feature/<module>-<tên>` — commit đã nằm trên nhánh mới, reset `develop` về `origin/develop` |
+| Muốn lưu việc đang dở | `git switch -c wip/<mô tả>; git add -A; git commit -m "wip: lưu trạng thái"` |
+| Commit nhầm vào nhánh khác | Tạo nhánh công việc từ commit hiện tại để giữ thay đổi; cách hoàn tác phụ thuộc trạng thái push. |
 | Build fails sau pull | `cd "d:\UTH Connect"; .\gradlew.bat --stop` rồi build lại; máy RAM thấp dùng `.\gradlew.bat :app:assembleDebug "-Pkotlin.compiler.execution.strategy=in-process"` |
 | Cần hủy commit vừa push trên nhánh mình | `git revert <sha>` (an toàn hơn `reset --hard` + force) |

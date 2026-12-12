@@ -1,16 +1,14 @@
 package com.giathinh.uthconnect.data.repository
 
 import android.content.Context
-import android.os.Bundle
 import com.giathinh.uthconnect.BuildConfig
+import com.giathinh.uthconnect.domain.analytics.AnalyticsScreen
 import com.google.firebase.FirebaseApp
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 
-private const val MAX_SCREEN_NAME_LENGTH = 40
-
 /**
- * Coordinates Crashlytics user attribution, breadcrumbs, and Analytics user/screen context.
+ * Coordinates Crashlytics role attribution and screen breadcrumbs.
  * All Firebase calls are guarded so JVM unit tests without an initialized [FirebaseApp] remain no-ops.
  */
 internal object CrashIdentity {
@@ -21,43 +19,29 @@ internal object CrashIdentity {
         appContext = context.applicationContext
     }
 
-    fun set(
-        userId: String,
-        role: String,
-    ) {
+    fun set(role: String) {
         withCrashlytics { crashlytics ->
-            crashlytics.setUserId(userId)
             crashlytics.setCustomKey("user_role", role)
             crashlytics.setCustomKey("app_version", BuildConfig.VERSION_NAME)
-        }
-        // user_role is owned exclusively by FirebaseAnalyticsTracker.setRole() so fallback labels
-        // such as "pending_profile" are never written to Analytics user properties.
-        withAnalytics { analytics ->
-            analytics.setUserId(userId.ifBlank { null })
         }
     }
 
     fun clear() {
-        set(userId = "", role = "")
+        // Clear identifiers persisted by prior app versions on startup and sign-out.
+        withAnalytics { analytics -> analytics.setUserId(null) }
         withCrashlytics { crashlytics ->
+            crashlytics.setUserId("")
+            crashlytics.setCustomKey("user_role", "")
+            crashlytics.setCustomKey("app_version", "")
             crashlytics.setCustomKey("current_screen", "")
             crashlytics.setCustomKey("last_event", "")
         }
     }
 
-    fun recordScreen(rawRoute: String?) {
-        val screen = sanitizeScreenName(rawRoute)
+    fun recordScreen(screen: AnalyticsScreen) {
         withCrashlytics { crashlytics ->
-            crashlytics.setCustomKey("current_screen", screen)
-            crashlytics.log("screen:$screen")
-        }
-        withAnalytics { analytics ->
-            analytics.logEvent(
-                FirebaseAnalytics.Event.SCREEN_VIEW,
-                Bundle().apply {
-                    putString(FirebaseAnalytics.Param.SCREEN_NAME, screen)
-                },
-            )
+            crashlytics.setCustomKey("current_screen", screen.screenName)
+            crashlytics.log("screen:${screen.screenName}")
         }
     }
 
@@ -82,13 +66,4 @@ internal object CrashIdentity {
         if (!isFirebaseReady()) return
         runCatching { block(FirebaseAnalytics.getInstance(context)) }
     }
-}
-
-internal fun sanitizeScreenName(rawRoute: String?): String {
-    if (rawRoute.isNullOrBlank()) return "unknown"
-    val routeHead = rawRoute.substringBefore('?').substringBefore('/')
-    val simpleName = routeHead.substringAfterLast('.').ifBlank { "unknown" }
-    val cleaned = simpleName.replace(Regex("[^A-Za-z0-9_.]"), "_")
-        .take(MAX_SCREEN_NAME_LENGTH)
-    return cleaned.ifBlank { "unknown" }
 }

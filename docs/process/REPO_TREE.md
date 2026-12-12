@@ -109,9 +109,9 @@ app/src/main/java/com/giathinh/uthconnect/
 │   ├── repository/    demo/Firebase auth, session, Firestore events, fake data, announcements, utilities
 │   └── seed/          FirestoreEventSeeder.kt
 ├── domain/
-│   ├── model/         Announcement · Event · HomeFeed · User · StudentProfile · CourseSchedule · ServerErrorCode · …
-│   ├── repository/    Auth · Session · Event · Announcement · User · Schedule · Grade · Notification · Utilities
-│   ├── usecase/       SignIn · GetProfile · GetHomeFeed · GetAnnouncementDetail · GetUtilityModules
+│   ├── model/         Announcement · Event · HomeFeed · User · StudentProfile · CourseSchedule · ServerErrorCode · ReelVideo · …
+│   ├── repository/    Auth · Session · Event · Announcement · User · Schedule · Grade · Notification · Utilities · ReelStreamResolver · ReelsRepository
+│   ├── usecase/       SignIn · GetProfile · GetHomeFeed · GetAnnouncementDetail · GetUtilityModules · ResendSignupConfirmationUseCase · VerifyEmailTokenHashUseCase · CheckInTicketQrUseCase · IssueEventCheckInQrUseCase · SelfCheckInEventQrUseCase
 │   ├── qr/            QrFrameDecoder.kt — nén luminance + giải mã QR, thuần JVM          [checkin]
 │   └── validation/    LoginValidator.kt
 └── presentation/
@@ -193,9 +193,9 @@ Phân công khớp `docs/process/GIT_WORKFLOW.md` mục 3. Mỗi ô "được t�
 | **Bạn C** | `feature/auth-phu` | `auth/` · `profile/` (2 × 5 file) | `StudentProfile`, `AuthRepository`, `SessionRepository`, `StudentContactRepository`, `ChangePasswordUseCase`, `UpdateStudentContactUseCase`, validators | `DemoAuthRepository`, `PreferencesSessionRepository`, `AuthDataModule` | Auth/Profile unit + UI tests |
 | **Bạn D** | `feature/timetable-<tên>` | `schedule/` | `model/Course.kt` `model/Deadline.kt` `model/StudyGroup.kt` · `repository/TimetableRepository.kt` `repository/DeadlineRepository.kt` · `usecase/GetWeekScheduleUseCase.kt` `ScheduleReminderUseCase.kt` | `local/room/…` (Room) · `di/TimetableDataModule.kt` | `presentation/schedule/` |
 | **Bạn E** | `feature/lostfound-<tên>` | `utilities/` (đang có — kế thừa nguyên slice mẫu) · `lostfound/` | `model/LostFoundListing.kt` · `repository/LostFoundRepository.kt` · `usecase/…` | `repository/` `remote/firestore/LostFoundFirestoreRepository.kt` · `di/LostFoundDataModule.kt` | `presentation/utilities/` `presentation/lostfound/` |
-| **Anh Phú** | `feature/auth-phu` | `auth/` · `profile/` | model và hợp đồng auth/session | repository và DI auth/session | auth · profile |
+| **Anh Phú** | `feature/auth-phu` | `auth/` · `profile/` | model và hợp đồng auth/session · `ResendSignupConfirmationUseCase` · `VerifyEmailTokenHashUseCase` | repository và DI auth/session | auth · profile |
 | **Văn Tạ Huy Thiên** | `feature/events-van` | `events/` | Event · Registration · use case | repository và DI events | events |
-| **Đức Dịch Viết** | `feature/checking-duc-v2` | `tickets/` · `scanner/` · `attendance/` · `common/` (chỉ `ServerErrorMessage.kt`, xem mục 5) | Ticket · Attendance · AttendanceRoster · `model/ServerErrorCode.kt` · `qr/QrFrameDecoder.kt` · use case | repository và DI check-in/danh sách | tickets · scanner · attendance · `domain/qr/` · `domain/model/` |
+| **Đức Dịch Viết** | `feature/checking-duc-v2` | `tickets/` · `scanner/` · `attendance/` · `common/` (chỉ `ServerErrorMessage.kt`, xem mục 5) | Ticket · Attendance · AttendanceRoster · `model/ServerErrorCode.kt` · `qr/QrFrameDecoder.kt` · `CheckInTicketQrUseCase` · `IssueEventCheckInQrUseCase` · `SelfCheckInEventQrUseCase` | repository và DI check-in/danh sách | tickets · scanner · attendance · `domain/qr/` · `domain/model/` · `TicketQrUseCasesTest` |
 | **Đức Dịch Viết** | `feature/housing-duc-v2` (tiếp nối `feature/housing-duc` / `feature/retal-place`) | `housing/` | `HousingListing` · `CampusReference` · `ZaloLink` · `HousingRepository` · `HousingDraftStore` · `HousingImageCleanupStore` · use case | `SupabaseHousingRepository` · `DataStoreHousingDraftStore` · `DataStoreHousingImageCleanupStore` · `HousingDataModule` | housing (gồm `mylistings/`) |
 | **Trọng Nghĩa** | `feature/timetable-nghia` | `schedule/` | model và use case thời khóa biểu | repository và DI thời khóa biểu | schedule |
 | **Thắng Nguyễn Minh** | `feature/lostfound-thang` | `lostfound/` | model và use case Lost & Found | repository và DI Lost & Found | lostfound |
@@ -365,6 +365,7 @@ Không cần giữ cây đẹp theo ngữ pháp `tree` — cái cần là **tên
 | v1.5-checkin | 03/11/2026 | Thêm slice `presentation/attendance/`, domain model/repository/use case cho danh sách điểm danh và CSV, Supabase repository + Hilt binding, tests; nối graph type-safe từ sự kiện. Màn danh sách đọc `registrations` và `attendance` từ Supabase. Thêm migration `60000_preserve_attendance_history` và kiểm tra constraint trong SQL contract. |
 
 | Bản | Ngày | Thay đổi cấu trúc |
+| architecture-auth | 11/12/2026 | Auth thêm `ResendSignupConfirmationUseCase` và `VerifyEmailTokenHashUseCase`; Reels làm rõ hợp đồng domain `ReelVideo`, `ReelStreamResolver`, `ReelsRepository`; Events/Scanner thêm `CheckInTicketQrUseCase`, `IssueEventCheckInQrUseCase`, `SelfCheckInEventQrUseCase` và test mirror `TicketQrUseCasesTest`. |
 | v1.5-checkin | 03/11/2026 | QR máy đọc được bằng ZXing core; QR payload trong Ticket.kt, scanner xử lý mã đầy đủ; MockTicketRepository giữ Attendance trong bộ nhớ; thêm ScannerViewModelTest và TicketsQrEncodingTest. |
 | v1.3.1-auth | 31/10/2026 | AUTH-2.1: retry button on login errors; AuthAction.Retry, two ViewModel tests and AuthScreenUiTest. No other module changed. |
 | v1.3-auth | 31/10/2026 | AUTH-1/V3: UserRole and uthVerified, 2 demo accounts, badges, Retry logout, one-off events and tests. Owner review pending. |

@@ -1,22 +1,21 @@
 package com.giathinh.uthconnect.presentation.auth.navigation
 
-import com.giathinh.uthconnect.data.repository.SupabaseHttpException
-import com.giathinh.uthconnect.data.repository.SupabaseRestClient
 import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
 import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.analytics.NoopAnalyticsTracker
+import com.giathinh.uthconnect.domain.repository.HttpStatusError
+import com.giathinh.uthconnect.domain.usecase.VerifyEmailTokenHashUseCase
 import com.giathinh.uthconnect.presentation.auth.contract.AuthEvent
 import com.giathinh.uthconnect.presentation.auth.contract.AuthMessage
 import com.giathinh.uthconnect.presentation.auth.contract.AuthScreenStep
 import com.giathinh.uthconnect.presentation.auth.contract.AuthUiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import java.io.IOException
 import java.net.URI
 import java.net.URISyntaxException
@@ -84,7 +83,7 @@ object AuthDeepLinkParser {
 
 /** Owns pending verification in one ViewModel; the parser holds no session state. */
 internal class AuthDeepLinkHandler(
-    private val client: SupabaseRestClient,
+    private val verifyEmailTokenHash: VerifyEmailTokenHashUseCase,
     private val analytics: AnalyticsTracker = NoopAnalyticsTracker,
 ) {
     private val requestId = AtomicLong()
@@ -134,41 +133,52 @@ internal class AuthDeepLinkHandler(
 
     private data class LinkResult(val message: AuthMessage, val recoveryToken: String? = null)
 
-    private suspend fun resolve(target: AuthDeepLinkTarget): LinkResult = try {
-        when (target) {
-            is AuthDeepLinkTarget.PasswordRecovery -> {
-                val token = target.accessToken ?: target.tokenHash?.let { tokenHash ->
-                    val response = client.verifyEmailTokenHash(tokenHash, "recovery")
-                    (response["access_token"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
-                }
-                if (token == null) {
-                    LinkResult(AuthMessage.InvalidLink)
-                } else {
-                    LinkResult(AuthMessage.RecoveryVerified, token)
-                }
-            }
-
-            is AuthDeepLinkTarget.EmailVerification -> {
-                target.tokenHash?.let { client.verifyEmailTokenHash(it, target.type) }
-                val verified = target.tokenHash != null || target.accessToken != null
-                LinkResult(if (verified) AuthMessage.EmailVerified else AuthMessage.InvalidLink)
-            }
-
-            is AuthDeepLinkTarget.Error -> LinkResult(target.message)
-
-            AuthDeepLinkTarget.Unknown -> LinkResult(AuthMessage.InvalidLink)
+    private suspend fun resolve(target: AuthDeepLinkTarget): LinkResult = when (target) {
+        is AuthDeepLinkTarget.PasswordRecovery -> {
+            target.accessToken?.let { LinkResult(AuthMessage.RecoveryVerified, it) }
+                ?: target.tokenHash?.let { resolveTokenHash(it, "recovery", recovery = true) }
+                ?: LinkResult(AuthMessage.InvalidLink)
         }
-    } catch (error: SupabaseHttpException) {
-        LinkResult(verificationFailureMessage(error.status))
-    } catch (_: IOException) {
-        LinkResult(AuthMessage.NetworkError)
+
+        is AuthDeepLinkTarget.EmailVerification -> {
+            target.tokenHash?.let { resolveTokenHash(it, target.type) }
+                ?: LinkResult(
+                    if (target.accessToken != null) AuthMessage.EmailVerified else AuthMessage.InvalidLink,
+                )
+        }
+
+        is AuthDeepLinkTarget.Error -> LinkResult(target.message)
+
+        AuthDeepLinkTarget.Unknown -> LinkResult(AuthMessage.InvalidLink)
     }
 
-    private fun verificationFailureMessage(status: Int): AuthMessage = when (status) {
-        HTTP_TOO_MANY_REQUESTS -> AuthMessage.RateLimited
-        in HTTP_CLIENT_ERROR_RANGE -> AuthMessage.LinkExpired
+    private suspend fun resolveTokenHash(
+        tokenHash: String,
+        type: String,
+        recovery: Boolean = false,
+    ): LinkResult = verifyEmailTokenHash(tokenHash, type).fold(
+        onSuccess = { verified ->
+            if (recovery) {
+                verified.recoveryToken?.let { LinkResult(AuthMessage.RecoveryVerified, it) }
+                    ?: LinkResult(AuthMessage.InvalidLink)
+            } else {
+                LinkResult(AuthMessage.EmailVerified)
+            }
+        },
+        onFailure = { error ->
+            if (error is CancellationException) throw error
+            LinkResult(verificationFailureMessage(error))
+        },
+    )
+
+    private fun verificationFailureMessage(error: Throwable): AuthMessage = when {
+        error.httpStatus() == HTTP_TOO_MANY_REQUESTS -> AuthMessage.RateLimited
+        error.httpStatus()?.let { it in HTTP_CLIENT_ERROR_RANGE } == true -> AuthMessage.LinkExpired
+        error is IOException -> AuthMessage.NetworkError
         else -> AuthMessage.Unexpected
     }
+
+    private fun Throwable.httpStatus() = (this as? HttpStatusError)?.status
 
     private companion object {
         const val HTTP_TOO_MANY_REQUESTS = 429

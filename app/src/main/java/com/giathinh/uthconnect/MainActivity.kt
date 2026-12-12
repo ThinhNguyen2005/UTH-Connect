@@ -5,9 +5,11 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
@@ -25,7 +27,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.giathinh.uthconnect.core.designsystem.theme.UTHConnectTheme
 import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.data.push.PushIntentContract
-import com.giathinh.uthconnect.domain.repository.SettingsRepository
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.presentation.navigation.UthApp
 import com.google.firebase.FirebaseApp
 import com.google.firebase.remoteconfig.ConfigUpdate
@@ -53,7 +55,7 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
 
     @Inject
-    lateinit var settingsRepository: SettingsRepository
+    lateinit var analyticsTracker: AnalyticsTracker
 
     private var pushNotificationId by mutableStateOf<String?>(null)
     private val remoteConfigCoordinator: RemoteConfigGateCoordinator by lazy {
@@ -106,7 +108,10 @@ class MainActivity : ComponentActivity() {
             } else {
                 null
             }
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
         observeRemoteConfig()
         setContent {
             val gateUiState by remoteConfigCoordinator.state.collectAsStateWithLifecycle()
@@ -120,6 +125,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     AppAvailability.AVAILABLE -> UthApp(
+                        analyticsTracker = analyticsTracker,
                         pushNotificationId = pushNotificationId,
                         onPushNavigationHandled = { id ->
                             if (pushNotificationId == id) {
