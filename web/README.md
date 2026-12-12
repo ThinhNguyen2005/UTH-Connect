@@ -1,6 +1,8 @@
 # UTH Connect — Web Portal & Admin Dashboard
 
-Hệ thống Web Portal & Admin Dashboard đa phân quyền dành cho **Sinh viên, Giảng viên và Quản trị viên** Trường Đại học Giao thông vận tải TP.HCM (UTH), xây dựng trên nền tảng **Next.js 14 + Refine + Tailwind CSS + Supabase**.
+Hệ thống Web Portal & Admin Dashboard dành cho sinh viên, giảng viên và quản trị viên UTH, xây dựng trên Next.js App Router, Refine, Tailwind CSS, TypeScript và Supabase.
+
+Nguồn chuẩn cho sản phẩm, quyền và security là `docs/Design.md` cùng policy server; kiến trúc và quality gates ở `docs/CODING_STANDARDS.md`; token tại `docs/Design-system.md` mục 11; UX/accessibility ở `docs/UI-UX.md` mục 11–13; visual direction ở `docs/web/ANTI_AI_DESIGN_SYSTEM.md`. Bảng quyền và cây thư mục bên dưới là ghi chú onboarding cũ, không được dùng để quyết định quyền truy cập hoặc mô tả cây hiện hành.
 
 ---
 
@@ -21,7 +23,7 @@ Hệ thống Web Portal & Admin Dashboard đa phân quyền dành cho **Sinh vi�
 ```
 web/
 ├── .env.local                    # Biến môi trường Supabase URL & Anon Key
-├── tailwind.config.ts            # Cấu hình màu sắc Design System UTH (Navy #0F5FC2, Amber #F59E0B)
+├── tailwind.config.ts            # Có các giá trị palette cũ; token chuẩn nằm ở docs/Design-system.md
 ├── src/
 │   ├── app/                      # Next.js App Router
 │   │   ├── layout.tsx            # Root layout, Refine Provider

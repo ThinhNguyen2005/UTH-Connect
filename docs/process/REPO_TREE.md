@@ -2,11 +2,13 @@
 
 Scanner CHECKIN-2: `presentation/scanner/` gồm Screen, Route, ViewModel, UiState, Action và thành phần camera `QrCameraPreview.kt`; `domain/usecase/CheckInUseCase.kt` kiểm tra role và mã vé. QR trong `Ticket.kt` dùng payload ID vé đầy đủ; `MockTicketRepository` lưu Attendance trong bộ nhớ và cập nhật trạng thái vé. Test ở `test/.../domain/usecase/CheckInUseCaseTest.kt`, `test/.../presentation/scanner/ScannerViewModelTest.kt` và `test/.../presentation/tickets/TicketsQrEncodingTest.kt`. Build thêm ZXing core để tạo QR; mã demo chưa được backend ký/xác minh.
 
-> **Phiên bản:** v1.4 · **Cập nhật cấu trúc lúc:** 31/10/2026 · **Người giữ tài liệu:** chủ repo (`Thịnh`)
+> **Phiên bản:** v1.4 · **Snapshot cây ban đầu:** 31/10/2026 · **Nhật ký thay đổi gần nhất được ghi:** 03/12/2026 · **Người giữ tài liệu:** chủ repo (`Thịnh`)
 > **Phạm vi:** cây thư mục `app/src`, ai sở hữu nhánh nào, file nào được tạo/sửa trong phạm vi đó, và nghi thức gộp cây khi cả nhóm xong việc.
 > **Không chứa:** quy ước viết code (`docs/CODING_STANDARDS.md`), spec nghiệp vụ từng module (`README.md`, `docs/Design.md`), token UI (`docs/Design-system.md`), quy trình nhánh/PR (`docs/process/GIT_WORKFLOW.md`).
 >
 > **⚠ Luật bảo trì — đây là điều kiện merge, không phải lời khuyên:** mọi PR làm **thay đổi cấu trúc thư mục** (thêm/xoá package, thêm/xoá file thuộc một tầng, đổi chủ sở hữu, thêm dependency build làm đổi cây) **bắt buộc** phải cập nhật file này trong cùng commit: sửa mục 2 (cây thật), mục 3 (bảng phân công), thêm một dòng vào nhật ký mục 8. PR đổi cấu trúc mà không đổi `docs/process/REPO_TREE.md` → review từ chối, không cần lý do khác.
+
+> **Trạng thái kiểm chứng:** đây là snapshot và nhật ký cộng dồn, không phải inventory đầy đủ của working tree hiện tại; phần cây chưa được xác minh lại sau 03/12/2026. Trước khi dùng một đường dẫn hoặc quyền sở hữu làm bằng chứng, hãy kiểm tra repo hiện tại (`rg --files`, Git) và áp dụng ranh giới kiến trúc trong `docs/CODING_STANDARDS.md`. Tài liệu này mô tả cấu trúc/ownership; không tạo ngoại lệ cho các ranh giới đó.
 
 ---
 
@@ -20,9 +22,11 @@ Scanner CHECKIN-2: `presentation/scanner/` gồm Screen, Route, ViewModel, UiSta
 
 Giải thích vì sao chia theo cây dọc (vertical slice) chứ không phải cây ngang: mỗi module đi trọn `presentation → domain ← data`, nên hai người làm hai module không bao giờ đụng nhau. Chia ngang (người A viết hết `ui`, người B viết hết `data`) sẽ bắt 5 người sửa cùng một file.
 
+> Bảng phân công và ví dụ thành viên/nhánh dưới đây là snapshot của nhóm tại thời điểm ghi, không xác nhận người đang giữ nhiệm vụ hiện nay. Giữ mô hình ownership khi dự án đang dùng quy trình cộng tác này; đối chiếu đúng assignment hiện hành và dependency boundaries trong `docs/CODING_STANDARDS.md`.
+
 ---
 
-## 2. Cây hiện tại (đã kiểm chứng bằng `Get-ChildItem`, không phải cây trên giấy)
+## 2. Cây được ghi nhận (snapshot + thay đổi đã chú giải; cần xác minh trước khi dùng)
 
 - `core/util/SupabaseTimestamps.kt`: hàm dùng chung để đọc timestamp có offset từ PostgREST trên Android 12 và 13.
 

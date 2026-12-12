@@ -1,7 +1,7 @@
 # UTH Connect — Design System
 
-> **Phiên bản:** v2.0.0 · **Trạng thái:** nâng cấp từ v1.0.0 UTH Teal (`#15BEC3` / `#086F73`) lên chuẩn **Material 3 Expressive trên Compose BOM `2026.09.00` (`material3:1.4.0`)** với thang Surface Container 5 bậc, `UthSegmentedListItem`, `UthMinimalTopBar` và `tabular()` — áp dụng đồng bộ tại `core/designsystem/` và `presentation/utilities/`
-> **Phạm vi:** token màu, chữ, khoảng cách, bo góc, component, dark mode, đơn giản hóa layout, khả năng truy cập.
+> **Phiên bản đề xuất:** v2.1.0 (2026-12-12; chuẩn đích, chưa xác minh implementation) · **Nền tảng cũ:** v2.0.0 · **Trạng thái:** nâng cấp từ v1.0.0 UTH Teal (`#15BEC3` / `#086F73`) lên chuẩn **Material 3 Expressive trên Compose BOM `2026.09.00` (`material3:1.4.0`)** với thang Surface Container 5 bậc, `UthSegmentedListItem`, `UthMinimalTopBar` và `tabular()` — áp dụng đồng bộ tại `core/designsystem/` và `presentation/utilities/`
+> **Phạm vi:** nguồn chân lý token, component và nhận diện Android + Web (Web tại mục 11); UX flow/acceptance ở `docs/UI-UX.md`, thẩm mỹ Web ở `docs/web/ANTI_AI_DESIGN_SYSTEM.md`. Không tự đổi palette, font hoặc stack. Quyền ưu tiên theo `docs/Design.md`.
 > **Không chứa:** quy ước viết code (xem `docs/CODING_STANDARDS.md`), mô tả nghiệp vụ (xem `docs/Design.md`).
 > **Nguồn:** UTH Teal v1.0.0 (`#15BEC3` / `#086F73`) + Android Jetpack Compose Material 3 (`material3:1.4.0`) và Material 3 Expressive Guidelines (`m3.material.io`).
 
@@ -49,7 +49,7 @@
 | `OutlineVariant` | `#DCE8EA` | Viền Card mảnh (hairline) và divider phân tách nhẹ |
 | `TextPrimary` | `#0F172A` | Tiêu đề, nội dung quan trọng — **17.85:1** trên Surface / **17.01:1** trên Background (AAA) |
 | `TextSecondary` | `#475569` | Mô tả, subtitle — **7.58:1** trên Surface / **7.22:1** trên Background (AAA) |
-| `TextTertiary` | `#64748B` | Timestamp, caption phụ, trạng thái disabled — **4.76:1** trên Surface |
+| `TextTertiary` | `#64748B` | Timestamp/caption phụ khi đủ tương phản; **4.76:1** trên Surface, **4.27:1** trên SurfaceSubtle (chữ thường dùng TextSecondary) |
 | `Success` / `SuccessContainer` / `SuccessOnContainer` | `#10B981` / `#ECFDF5` / `#047857` | Check-in hợp lệ, đã trả đồ, đã nộp bài |
 | `Warning` / `WarningContainer` / `WarningOnContainer` | `#F59E0B` / `#FFFBEB` / `#92400E` | Deadline còn ≤ 7 ngày; cảnh báo ngoài khung giờ quét |
 | `Danger` / `ErrorContainer` / `ErrorOnContainer` | `#EF4444` / `#FEF2F2` / `#B91C1C` | Màu `Danger` chỉ cho icon/nền/viền; chữ lỗi dùng `ErrorOnContainer` |
@@ -89,7 +89,7 @@ Module **không** có màu riêng cho nút/bảng. Chỉ badge phân loại đư
 
 ### 1.4. Tương phản đã đo (WCAG 2.2)
 
-Tất cả tỷ số dưới đây tính theo công thức WCAG trên nền thực tế (light đo trước, dark đo sau).
+Tỷ số dưới đây tính theo công thức WCAG cho cặp màu sRGB opaque được liệt kê (light/dark). Không phải chứng nhận screenshot/implementation; alpha, overlay và nền render phải kiểm tra lại. So ngưỡng bằng giá trị chưa làm tròn.
 
 | Cặp | Ratio | Kết luận |
 |---|---|---|
@@ -101,7 +101,7 @@ Tất cả tỷ số dưới đây tính theo công thức WCAG trên nền th�
 | `UthGoldText` `#92400E` trên `UthGoldContainer` `#FEF3C7` | **6.37:1** | Đạt AA (badge MVP/nhắc nhẹ) |
 | `TextPrimary` `#0F172A` trên `Surface` `#FFFFFF` / `Background` `#F7FAFA` | **17.85:1** / **17.01:1** | Đạt AAA |
 | `TextSecondary` `#475569` trên `Surface` `#FFFFFF` / `Background` `#F7FAFA` | **7.58:1** / **7.22:1** | Đạt AAA |
-| `TextTertiary` `#64748B` trên `Surface` `#FFFFFF` | **4.76:1** | Đạt AA (dùng cho timestamp, caption, disabled) |
+| `TextTertiary` `#64748B` trên `Surface` `#FFFFFF` / `SurfaceSubtle` `#EDF4F5` | **4.76:1** / **4.27:1** | AA trên Surface; trên Subtle không đủ cho chữ thường — dùng TextSecondary |
 | `Outline` light `#5F767B` trên `Surface` `#FFFFFF` | **4.81:1** | Đạt non-text contrast ≥ 3:1 cho biên control |
 | Dark: `Outline` `#6E8D93` trên `Surface` `#122225` | **4.60:1** | Đạt non-text contrast ≥ 3:1 |
 | `Success` `#10B981` làm **chữ** trên trắng | **2.5:1** | ❌ → `SuccessOnContainer` `#047857` (5.2:1 trên container) |
@@ -203,18 +203,23 @@ Font: **Roboto** (khai sẵn của Material 3, không cần nhúng) — tương 
 | FAB | Dùng `FloatingActionButton` Material 3 với kích thước mặc định; đặt trong `Scaffold` để giữ insets và khoảng cách hệ thống. |
 | Loading indicator | `UthDimens.Size.Progress` 40.dp đường kính, nét `ProgressStroke` 3.dp, màu `primary`; đặt cạnh chữ `bodyMedium` màu `textSecondary`, cách `Md`. **Không** dùng overlay chặn tương tác khi tải danh sách |
 | Touch target | **≥ 48×48.dp** cho mọi phần tử bấm được (icon trong card cũng vậy) |
+| Auth form max width | `UthDimens.Layout.AuthContentMaxWidth` 480.dp |
+| Auth compact thresholds | `AuthCompactScreenWidth` 360.dp, `AuthCompactHeaderWidth` 280.dp, `AuthCompactViewportHeight` 600.dp trong `UthDimens.Layout`; ngưỡng bố cục nội bộ UTH, không phải window size class |
+| Auth Google footer | `UthDimens.Size.AuthGoogleButtonSize` 56.dp; `OutlinedButton` hình tròn, accessible name được bản địa hóa; chỉ hiển thị ở bước Password khi Google khả dụng |
+| Auth language selector | `UthDimens.Size.AuthLanguageVisualHeight` 32.dp cho visual; vùng chọn vẫn ≥ `MinTouchTarget` 48.dp |
 | Divider | 1.dp `Outline`, cách nội dung `Md` |
 | Ảnh bìa sự kiện | tỉ lệ 16:9, bo góc `Lg`, mặc định `SurfaceSubtle` khi chưa tải xong |
 | Khung QR trên vé | ≥ 220.dp vuông, nền trắng để tối đa tương phản với máy quét |
+| Thẻ carousel Trang chủ | `HomeEventCardWidth` 280.dp · `HomeHousingCardWidth` 220.dp · `HomeLostFoundCardWidth` 200.dp · `HomeBookCardWidth` 170.dp · `HomeBookCoverHeight` 68.dp |
 
 ---
 
 ## 4. Components
 
 ### 4.1. Primary Button
-- Cao 48.dp (`Size.ButtonHeight`), nền `primary` = **Deep Teal `#086F73`** (Dark `#4DD8DC`), chữ `onPrimary` trắng `labelLarge` (5.95:1 AA; Dark `#042F2E` 8.39:1 AAA), bo góc `Md`, padding ngang `Lg`. Text trên nút viết hoa bằng `text.uppercase()` — không nhập hoa sẵn trong `strings.xml`.
+- Cao 48.dp (`Size.ButtonHeight`), nền `primary` = **Deep Teal `#086F73`** (Dark `#4DD8DC`), chữ `onPrimary` trắng `labelLarge` (5.95:1 AA; Dark `#042F2E` 8.39:1 AAA), bo góc `Md`, padding ngang `Lg`. Nhãn là động từ rõ, sentence case theo locale; giữ style hiện có khi refactor thuần cấu trúc. Không bắt buộc uppercase toàn bộ; đổi style có chủ đích và test locale/TalkBack.
 - Trạng thái: pressed → state layer M3 8 % (không giảm opacity chữ); disabled → nền `surfaceVariant` + chữ `TextTertiary`; loading → spinner `onPrimary`, giữ nguyên chiều rộng, chặn chạm.
-- **Một** primary button mỗi màn hình. Hành động phụ dùng Text button / Outlined.
+- **Một** primary action nổi bật mỗi ngữ cảnh/tác vụ. Trong màn hình nhiều nghiệp vụ, phân cấp theo nhóm, không ép chỉ một button vật lý. Hành động phụ dùng Text button / Outlined.
 - Nút thương hiệu nổi (`UthTealBrand` `#15BEC3`, dùng cho FAB Quét QR hoặc CTA trên nền Hero Card đậm): bắt buộc dùng chữ/icon tối `#062426` (**7.13:1 AAA**). **Không** đặt chữ trắng trên `#15BEC3` (chỉ 2.29:1).
 
 ### 4.2. Card (sự kiện, phòng trọ, sách, lost & found)
@@ -241,8 +246,8 @@ Font: **Roboto** (khai sẵn của Material 3, không cần nhúng) — tương 
 
 ### 4.6. Ticket QR (màn `TicketQr`)
 - QR ≥ 220.dp, nền trắng, margin 16.dp, không đặt trên ảnh nền.
-- Đồng hồ đếm ngược hiệu lực token: `bodyMedium` `TextSecondary`; còn ≤ 10 giây → `WarningOnContainer` + tự làm mới.
-- Trong lúc refresh: hiện `SurfaceSubtle` mờ + label "Đang làm mới mã…", **không** hiện QR cũ.
+- Chỉ hiển thị countdown/tự làm mới nếu backend thực sự cấp token có hạn. QR ổn định hiện được mô tả ở Design.md mục 4.2: không dựng countdown giả hoặc khẳng định hết hạn sau 60 giây. Nếu token có hạn được duyệt sau này: dùng `bodyMedium`/`TextSecondary`, cảnh báo theo state thật.
+- Khi đang cấp lại token không còn hợp lệ: hiện `SurfaceSubtle` + label "Đang làm mới mã…", không hiển thị QR cũ như còn hiệu lực. Nếu QR ổn định vẫn hợp lệ, không tự che vì refresh dữ liệu phụ.
 - Mã 6 số dự phòng: `TitleLarge` Monospace, chữ "Mã dự phòng (khi không quét được)".
 
 ### 4.7. Attendance Scanner (màn `AttendanceScanner`)
@@ -272,43 +277,33 @@ Font: **Roboto** (khai sẵn của Material 3, không cần nhúng) — tương 
 - **Sheet nội dung khác:** dùng `ModalBottomSheet` của Material 3, shape `MaterialTheme.shapes.large` từ Design System và drag handle mặc định (`BottomSheetDefaults.DragHandle`). Để Material 3 quản lý insets, gesture và giới hạn chiều cao; nội dung dùng padding `UthDimens.Spacing.Lg` khi phù hợp bố cục.
 - **Dialog xác nhận:** chỉ dùng `AlertDialog` cho xác nhận nhanh không có ô nhập (tối đa 2 action); action phá huỷ (xóa sự kiện, hủy đăng ký hàng loạt) dùng `ErrorOnContainer` và phải có bước xác nhận.
 
-### 4.11. Auth Screen (Giao diện Xác thực / Đăng nhập Modern Minimalist)
+### 4.11. Auth Screen — native, bottom-anchored adaptive layout
 
-Màn hình đăng nhập áp dụng triết lý Modern Minimalist ("Hello Again"), tối giản phân cấp thị giác để tạo cảm giác nhẹ nhàng, hiện đại và tập trung cho sinh viên UTH.
+Mục tiêu: một form rõ ràng, không ép lấp viewport. Giữ UTH Teal, logo, `UthTypography`, color roles hiện có; dùng `AuthScaffold` có header/content/footer khi nhiều bước chia sẻ layout, theo Coding Standards mục 3.2. Thiết kế đích, không khẳng định code đã chuyển.
 
-#### A. Nguyên lý Bố cục
-- **Trực tiếp trên Canvas**: Không sử dụng `UthCard` bọc toàn bộ form đăng nhập (loại bỏ kiểu form-in-card thô cứng). Các input field, nút bấm và liên kết hỗ trợ nằm trực tiếp trên nền `MaterialTheme.colorScheme.background`.
-- **Lớp nền mỹ thuật (Artistic Ambient Canvas)**:
-  - Một `Canvas` đặt làm layer nền ngay bên trong `Box` gốc (`Modifier.fillMaxSize()`).
-  - Vẽ một hình tròn ambient mềm mại ở góc trên bên phải:
-    - Bán kính: `size.width * UthDimens.Layout.AuthAmbientRadiusFraction` (0.45f).
-    - Tâm vẽ: `Offset(size.width * UthDimens.Layout.AuthAmbientCenterFractionX, size.height * UthDimens.Layout.AuthAmbientCenterFractionY)` (1.05f, -0.05f).
-    - Màu sắc: `MaterialTheme.colorScheme.primaryContainer.copy(alpha = UthDimens.Opacity.AuthAmbientShape)` (0.45f).
-- **Window Insets bắt buộc**:
-  - `statusBarsPadding()`: Đẩy nội dung xuống dưới status bar / camera cutout.
-  - `navigationBarsPadding()`: Đẩy nội dung lên trên gesture pill hoặc thanh 3 phím điều hướng đáy.
-  - `imePadding()`: Tự động nâng nội dung khi bàn phím ảo xuất hiện.
-  - `verticalScroll(rememberScrollState())`: Cho phép cuộn form linh hoạt trên thiết bị có chiều cao khiêm tốn.
-  - Lề ngang màn hình: `UthDimens.Spacing.Xl` (24.dp).
+#### A. Bố cục
 
-#### B. Trường nhập liệu (Auth TextFields)
-- **Bo góc**: `UthDimens.Radius.Lg` = **16.dp** (`UthDimens.Radius.LgShape`), mang lại cảm giác bo tròn thân thiện hơn so với 8.dp (`Md`) của form thông thường.
-- **Nền input**: `UthTheme.extendedColors.surfaceSubtle` (sáng: `#EDF4F5`, tối: `#1A2F33`).
-- **Viền bình thường (unfocused)**: `MaterialTheme.colorScheme.outlineVariant` kết hợp alpha `UthDimens.Opacity.AuthInputUnfocusedBorder` (0.40f). Độ dày viền: `UthDimens.Size.Stroke` (1.dp).
-- **Viền đang nhập (focused)**: `MaterialTheme.colorScheme.primary` (`#086F73` / `#4DD8DC`).
-- **Chiều cao tối thiểu**: 56.dp (chuẩn Material 3).
-- **Icon đại diện**: `UthDimens.Size.Icon` (24.dp), màu `textSecondary`.
+- Header gọn: `UthBrandMark` + tên app + chọn VI/EN theo token; visual control nhỏ gọn nhưng target ≥ 48dp, trạng thái selected rõ và xuống dòng khi cần.
+- Content: tiêu đề trực tiếp (ví dụ `Đăng nhập`), mô tả ngắn không lặp; label bền vững, identifier/password, options, phản hồi, CTA chính và link đăng ký. Giữ spacing theo nhóm 8/12/16/24dp; không bọc cả form bằng card, không bắt buộc Canvas ambient hay decorative circle. Không dùng spacer lớn theo tỷ lệ chỉ để đẩy form xuống giữa.
+- Footer social login: ở bước hỗ trợ Google, có separator/label rõ và nút Google icon-only tròn theo branding chính thức, gần đáy khi đủ chiều cao. Target đề xuất 56dp, tối thiểu 48dp; icon asset và khoảng đệm theo Google (không đổi màu logo/tự vẽ); có accessible name `Đăng nhập với Google`, loading/disabled và lỗi có nghĩa. Không thêm provider chưa hỗ trợ. Nếu Google là lựa chọn quan trọng cần giữ đủ prominence. Không đưa form verification vào footer social.
+- Chiều rộng form tối đa `UthDimens.Layout.AuthContentMaxWidth` (480dp); ngưỡng layout gọn là `AuthCompactScreenWidth` (360dp), `AuthCompactHeaderWidth` (280dp) và `AuthCompactViewportHeight` (600dp), các giá trị nội bộ UTH không phải window size classes. Lề 24dp theo token; kiểm tra compact/landscape/split screen/font scale 200%. Header/content/footer cùng flow có thể cuộn; khi bàn phím/màn thấp, footer trở về luồng, không che trường/nút. Dùng constraints hữu hạn cho spacer thích ứng, không dựa vào `weight` trong vùng scroll vô hạn. Insets chỉ do một owner xử lý; status/nav bar icon tương phản theo theme.
+- Google footer dùng `UthDimens.Size.AuthGoogleButtonSize` (56dp) và chỉ xuất hiện ở bước Password khi khả dụng; ngôn ngữ trong separator/action phải lấy từ resource. Lựa chọn ngôn ngữ có visual height `AuthLanguageVisualHeight` (32dp) nhưng hitbox vẫn tối thiểu 48dp.
+- Không có entry point độc lập `auth_change_identifier`, `auth_verify_email_prompt`/`auth_verify_email_action` trên login theo yêu cầu thiết kế trước đó; vẫn giữ đường sửa identifier/quay lại hợp lệ và luồng verify email/recovery từ state/deep link theo nghiệp vụ. Không xóa action/resource khi còn caller.
 
-#### C. Chữ & Tương phản (WCAG AA/AAA)
-- **Tiêu đề "Chào bạn trở lại! / Hello Again!"**: `MaterialTheme.typography.headlineLarge` (32sp / 40sp / 600) màu `onBackground` — đạt **17.01:1 (AAA)**.
-- **Phụ đề**: `MaterialTheme.typography.bodyMedium` (14sp / 20sp / 400) màu `textSecondary` — đạt **7.22:1 (AAA)**.
-- **Nút đăng nhập chính**: `UthPrimaryButton` cao 48dp (`Size.ButtonHeight`), nền `primary` (`#086F73`), chữ trắng in hoa `labelLarge` (14sp / 20sp / 500) — đạt **5.95:1 (AA)**.
-- **Nút Google SSO**: `OutlinedButton` nền `surfaceSubtle`, viền `outlineVariant` alpha 0.45f, chữ `labelLarge` màu `onSurface`, icon Google kích thước `UthDimens.Size.IconInline` (18.dp).
-- **Footer Bảo mật**: Icon ổ khóa `UthDimens.Size.SecurityIconSize` (16.dp) + text `labelSmall` màu `textTertiary`, toàn bộ footer có độ mờ nhẹ `alpha = UthDimens.Opacity.AuthFooter` (0.45f).
+#### B. Trường và CTA
 
-#### D. Loại bỏ hoàn toàn Sinh trắc học (No Biometrics)
-- Màn hình Auth **không** chứa tab hoặc pill chuyển đổi giữa Mật khẩu và Sinh trắc học.
-- Đăng nhập chỉ gồm 2 phương thức: Mật khẩu (luồng thông minh Identifier -> Password) và Google SSO (@ut.edu.vn).
+- Auth có ngoại lệ radius `Lg` 16dp theo nhận diện hiện hành; field min 56dp, nền `surfaceSubtle`, label nổi hoặc label ngoài vẫn hiển thị khi nhập; hỗ trợ autofill/paste/password manager, IME Next/Done, show/hide có label truy cập.
+- Viền control dùng `outline` khi cần ranh giới; `outlineVariant` alpha thấp chỉ cho đường trang trí nếu fill/ràng buộc khác đã đạt non-text contrast. Focus dùng `primary`, lỗi có text/semantic; không tự giảm opacity chữ hoặc target.
+- Primary CTA dùng token button `Size.ButtonHeight` (48dp min hiện tại), có thể đề xuất Auth token 52–56dp nếu cần (cập nhật spec + token cùng PR). Nhãn dễ đọc, không bắt buộc uppercase. Một CTA chính, trạng thái loading không đổi kích thước; không disable pathway recovery ngoài ý đồ nghiệp vụ.
+- Không hiển thị footer “bảo mật cấp cao” như bằng chứng bảo mật; chỉ hiển thị thông tin quyền riêng tư/hỗ trợ nếu hữu ích, có nội dung xác thực. Không dùng alpha làm giảm chữ cần đọc xuống dưới ngưỡng.
+
+#### C. Trạng thái và phương thức
+
+- Idle/content, submitting, field error, invalid credentials, Google unavailable, pending student verification, recovery/verify và success khi áp dụng; preview và test luồng thật.
+- Auth UI không có pill/tab sinh trắc học; giữ hai phương thức đăng nhập đã chốt (mật khẩu và Google SSO). Không tự thay domain email, OTP, cooldown, deep links hoặc session. Kiểm tra spec và policy thực tế ở Design.md trước khi sửa.
+- [Google Identity branding](https://developers.google.com/identity/branding-guidelines) là nguồn cho asset và nút Google, ngoại lệ hợp lệ với icon đơn sắc của hệ thống.
+
+---
 
 ### 4.12. Utility Hub (`presentation/utilities/UtilitiesScreen.kt`)
 
@@ -380,9 +375,9 @@ Loại bỏ bố cục cũ nặng nề (header xanh đặc tràn toàn phần + 
 
 | Yêu cầu | Chuẩn áp dụng |
 |---|---|
-| Tương phản chữ | ≥ 4.5:1 (body), ≥ 3:1 (≥ 18 pt / icon UI) — theo bảng 1.4 |
+| Tương phản chữ | ≥ 4.5:1 (body), ≥ 3:1 (chữ lớn theo WCAG: 18pt thường hoặc 14pt đậm; tương đương 24px/18.66px web; icon/control mang thông tin theo tiêu chí áp dụng) — theo bảng 1.4 |
 | Vùng chạm | ≥ 48×48.dp, gap ≥ 8.dp |
-| TalkBack | Mọi icon-only button có `contentDescription`; QR có description "Mã vé sự kiện X, còn hiệu lực N giây"; kết quả quét đọc to trạng thái |
+| TalkBack | Mọi icon-only button có `contentDescription`; QR có description tên vé và thời hạn nếu backend thật sự có expiry; kết quả quét đọc to trạng thái |
 | Không chỉ bằng màu | Trạng thái luôn = icon + chữ (mục 1.4, 4.7, 4.8) |
 | Font scale | Layout không vỡ ở 200 %; ảnh bìa co lại trước, text không co |
 | Cảm ứng | Haptic cho kết quả check-in, không dùng khi scroll |
@@ -391,7 +386,7 @@ Loại bỏ bố cục cũ nặng nề (header xanh đặc tràn toàn phần + 
 
 ---
 
-## 7. Ánh xạ vào code (kiểm tra lại build khi nghiệm thu)
+## 7. Ánh xạ vào code (ghi nhận từ bản trước; kiểm tra lại repo/build khi nghiệm thu)
 
 | Token | File | Trạng thái |
 |---|---|---|
@@ -415,10 +410,10 @@ Toàn bộ màu phải đi qua `MaterialTheme.colorScheme.*`; token chưa có ch
 Checklist dưới đây kiểm tra **kết quả thị giác**; cách viết code để đạt được nó (lệnh grep quét literal, ranh giới tầng, quy ước token) ở `docs/CODING_STANDARDS.md` mục 7 và mục 12.
 
 - [ ] Không có `.dp`, `hex`, `.sp` hardcode trong Composable mới (ngoại trừ file token)
-- [ ] `@Preview` cho 4 trạng thái: loading / empty / error / có dữ liệu, cả light + dark
-- [ ] `@Preview(fontScale = 1.3f)` và test locale `en` không tràn/không cắt
+- [ ] `@Preview` cho các trạng thái áp dụng (loading / empty / error / content hoặc form-specific), cả light + dark
+- [ ] `@Preview(fontScale = 2f)` và kiểm tra thiết bị/font scale 200% khi phù hợp, locale `en` không tràn/không cắt
 - [ ] TalkBack đi hết luồng chính mà không gặp phần tử vô nghĩa
-- [ ] Tương phản đạt theo bảng 1.4 (dùng plugin contrast checker trong Android Studio)
+- [ ] Tương phản đạt trên nền render thật (alpha, pressed/selected, dark); bảng 1.4 là phép tính màu opaque, không thay test thực tế
 - [ ] Trạng thái có icon + chữ, không chỉ màu
 - [ ] Ảnh/Figma khớp với spec này; lệch phải ghi chú ở PR
 
@@ -484,8 +479,66 @@ Checklist dưới đây kiểm tra **kết quả thị giác**; cách viết cod
 ## 10. Câu hỏi còn mở
 
 1. Chốt font **Roboto** (mặc định, không nhúng — đang dùng) hay **Inter** (nhúng `res/font`)? Ảnh hưởng tới metric line-height.
-2. ~~Navy `#003366` + Gold `#F5A623` đã lấy đúng bộ nhận diện chưa?~~ **Đã chốt (2026-12-08):** chuyển sang **UTH Teal `#15BEC3` + `#086F73`** theo v1.0.0; mọi chỉnh sửa hex chỉ làm trong `Color.kt`.
+2. ~~Navy `#003366` + Gold `#F5A623` đã lấy đúng bộ nhận diện chưa?~~ **Đã chốt (2026-12-08):** chuyển sang **UTH Teal `#15BEC3` + `#086F73`** theo v1.0.0; Android chỉnh hex ở `Color.kt`; Web ở token/theme CSS hiện có. Thay đổi palette phải được duyệt.
 3. ~~`material-icons-core` đã đóng băng...~~ **Đã chốt (2026-11-05):** giữ `material-icons-core` cho khung nav + badge, icon nghiệp vụ là vector duotone đặt trong `res/drawable`.
 4. Admin Dashboard (web) dùng lại tông `#F7FAFA` / `#FFFFFF` / `#15BEC3` / `#086F73` kết hợp Tonal Layering của `docs/web/ANTI_AI_DESIGN_SYSTEM.md`.
 5. `#10B981`/`#F59E0B`/`#EF4444` là bảng Tailwind — giữ đồng bộ cặp `*Container`/`*OnContainer` đạt WCAG AA ở bảng 1.4.
 6. ~~Tab Cá nhân đã đăng nhập thì bottom nav giữ 4 tab hay thêm tab?~~ **Đã chốt:** khung 5 vị trí (`Trang chủ`, `Lịch`, `Quét QR` ở giữa, `Tiện ích`, `Cá nhân`); organizer và admin đi qua hành động theo vai trò hoặc màn quản lý trong tab Cá nhân.
+
+
+---
+
+## 11. Web Design Tokens — Portal và Admin Console
+
+**Nguồn token duy nhất cho Web:** mục này cùng mục 1 (semantic colors). Anti-AI Playbook quy định cách sử dụng/thẩm mỹ, không định nghĩa palette thứ hai. Dùng biến CSS/Tailwind theme hiện có; mapping dưới là hợp đồng vai trò (tên CSS minh họa, adapt vào token hiện hành). Không tự thay màu đang dùng trong PR refactor; nếu hiện trạng lệch, migration token riêng có preview/contrast test và phê duyệt. Không bắt buộc Web và Android dùng cùng radius/density/font; cùng nhận diện/ngữ nghĩa.
+
+### 11.1. Color roles
+
+| Semantic role | Light (giá trị đã có trong tài liệu) | Dark (khi Web hỗ trợ; từ mục 1.2) |
+|---|---|---|
+| Background / surface / subtle | `#F7FAFA` / `#FFFFFF` / `#EDF4F5` | `#0B1618` / `#122225` / `#1A2F33` |
+| Text primary / secondary | `#0F172A` / `#475569` | `#F1F8F9` / `#9BB4B8` |
+| Text muted, có điều kiện nền | `#64748B` trên trắng/Cool Mist | `#739096` trên Surface khi đạt 4.5:1 |
+| Brand / on brand | `#15BEC3` / `#062426` | cùng brand pair |
+| Portal primary / on primary | `#086F73` / `#FFFFFF` | `#4DD8DC` / `#042F2E` |
+| Admin action / on action (ngoại lệ đã có trong Anti-AI) | `#0F172A` / `#FFFFFF` | dùng primary pair của dark nếu được phê duyệt và kiểm chứng, không tự phát minh dark admin palette |
+| Outline control / subtle divider | `#5F767B` / `#DCE8EA` | `#6E8D93` / `#264147` |
+| Semantic status | Success/Warning/Error/Info container + onContainer ở mục 1 | cặp dark tương ứng ở mục 1.2 |
+
+- Brand vibrant trên trắng chỉ 2.29:1; không dùng làm chữ hoặc **focus indicator duy nhất** trên trắng. Focus/control dùng outline hoặc primary có contrast ≥3:1 khi tiêu chí áp dụng. Không dùng `#94A3B8` cho text/placeholder có ý nghĩa (2.56:1 trên trắng); chỉ trang trí/disabled thật, không làm mất thông tin. `#64748B` trên `#EDF4F5` chỉ 4.27:1; dùng text secondary khi nền subtle. Các tỷ số này tính từ sRGB opaque; alpha/overlay cần đo lại.
+- Active nav admin giữ cặp charcoal/white hoặc cặp brand được phê duyệt; phân biệt thêm bằng state/indicator, không chỉ màu. Các giá trị slate tương thích đang có chỉ được map qua token semantic, không tạo palette song song mới.
+- Không tự bật Dark Mode toàn Web nếu chưa có theme support; khi feature/theme đã hỗ trợ phải kiểm thử cả hai. Không bỏ dark mode Android.
+
+### 11.2. Typography, density và spacing (project design specification)
+
+| Vai trò | Portal | Admin |
+|---|---:|---:|
+| Page title | 24–32px / 1.25 | 24–28px / 1.25 |
+| Section heading | 18–20px | 16–20px |
+| Body | 14–16px / 1.5–1.6 | 14px / 1.5 |
+| Navigation | 14–16px | 14px / 20px |
+| Metadata/label phụ | 12–13px | 12–13px |
+| Data table | 14px | 14px; compact 13px khi có lý do và test |
+
+Inter hoặc system-ui theo code đã có; dùng rem/relative unit cho font, không khóa zoom; tiếng Việt đủ glyph/line height. Tabular numbers và canh phải cho số liệu so sánh, không ép mọi ID thành số. Không dùng 10–11px cho nội dung thao tác chính. Không tự đổi font toàn hệ thống. Các giá trị là mặc định UTH, không phải WCAG quy định cỡ chữ chung.
+
+Spacing tokens: 4/8/12/16/24/32/40/48px (2px micro gap khi cần); radius 4–6px tag, 8px input/button, 12px content card/popover/toast, 16px dialog. Circle/pill chỉ cho avatar, trạng thái/segmented control hoặc brand button đúng đặc tả. Ưu tiên tonal layering; border 1px/token cho ranh giới control, bảng, focus, separator hoặc điều hướng khi giúp đọc; không dùng viền để trang trí mọi card. Shadow token ambient đã có: `0 4px 20px -2px rgba(15,23,42,.04), 0 2px 6px -1px rgba(15,23,42,.02)` cho floating surface khi cần; không ép shadow thay contrast.
+
+| Layout/control | Giá trị mặc định |
+|---|---|
+| Desktop sidebar | 240–256px; collapsed 64px nếu thật sự cần |
+| Header | 56–64px |
+| Navigation row | 36–44px; vùng tương tác đáp ứng mục UX accessibility |
+| Data table row | 40–48px; cho phép cao hơn khi wrap; compact có kiểm thử |
+| Desktop controls | 32–40px visual height; target ≥24 CSS px hoặc ngoại lệ WCAG hợp lệ |
+| Touch controls Web | SHOULD ≥44×44 CSS px (khuyến nghị UTH); Android MUST ≥48×48dp |
+| Content padding | 16/24/32px theo viewport |
+| Breakpoint sidebar | 1024px mặc định; điều chỉnh theo fit thực tế |
+| Width | data pages fluid; form/detail/reading có max-width riêng theo UX |
+
+Không hardcode breakpoint vào JS khác CSS; dùng cùng cấu hình hoặc test đồng bộ. Chi tiết responsive, admin shell, data table, form, accessibility và motion theo UI-UX mục 11–13. Motion web dùng token 120–200ms cho phản hồi ngắn, `prefers-reduced-motion` tắt chuyển động không thiết yếu; không animate kích thước bảng gây layout shift.
+
+## 12. Governance và tham chiếu
+
+- Token có semantic name, platform mapping, role/state, light/dark khi hỗ trợ, mẫu sử dụng và contrast evidence. Thay token ảnh hưởng nhiều module cần review phạm vi và regression; không chép nguyên palette Carbon/Fiori, không nâng Material 3/Tailwind vì tên guideline.
+- Tài liệu tham chiếu: [Material 3](https://m3.material.io/), [Android adaptive apps](https://developer.android.com/develop/adaptive-apps), [WCAG 2.2](https://www.w3.org/TR/WCAG22/), [Carbon data table](https://carbondesignsystem.com/components/data-table/usage/), [Google branding](https://developers.google.com/identity/branding-guidelines). Phân biệt chuẩn kỹ thuật với lựa chọn design UTH.
