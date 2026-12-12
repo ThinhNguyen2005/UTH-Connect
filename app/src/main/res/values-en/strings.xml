@@ -306,9 +306,9 @@
     <plurals name="announcement_read_minutes">
         <item quantity="one">%1$d min read</item>
         <item quantity="other">%1$d min read</item>
+    </plurals>
     <string name="auth_login_title">Sign in</string>
     <string name="auth_login_subtitle">Welcome back to UTH Connect.</string>
-    </plurals>
     <!-- Authentication & Profile -->
     <string name="auth_brand">UTH Connect</string>
     <string name="auth_subtitle">Sign in</string>

@@ -1,6 +1,9 @@
 package com.giathinh.uthconnect.presentation.auth
 
 import com.giathinh.uthconnect.domain.analytics.AnalyticsScreen
+import com.giathinh.uthconnect.presentation.auth.contract.AuthScreenStep
+import com.giathinh.uthconnect.presentation.auth.contract.AuthUiState
+import com.giathinh.uthconnect.presentation.auth.contract.PendingStudentVerificationNotice
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

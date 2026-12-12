@@ -3,12 +3,12 @@ package com.giathinh.uthconnect.presentation.auth.navigation
 import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
 import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.analytics.NoopAnalyticsTracker
+import com.giathinh.uthconnect.domain.repository.HttpStatusError
+import com.giathinh.uthconnect.domain.usecase.VerifyEmailTokenHashUseCase
 import com.giathinh.uthconnect.presentation.auth.contract.AuthEvent
 import com.giathinh.uthconnect.presentation.auth.contract.AuthMessage
 import com.giathinh.uthconnect.presentation.auth.contract.AuthScreenStep
 import com.giathinh.uthconnect.presentation.auth.contract.AuthUiState
-import com.giathinh.uthconnect.domain.repository.HttpStatusError
-import com.giathinh.uthconnect.domain.usecase.VerifyEmailTokenHashUseCase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
