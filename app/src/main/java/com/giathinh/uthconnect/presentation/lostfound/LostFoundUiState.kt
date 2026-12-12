@@ -1,14 +1,19 @@
 package com.giathinh.uthconnect.presentation.lostfound
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.domain.model.ItemCategory
 import com.giathinh.uthconnect.domain.model.ListingKind
 import com.giathinh.uthconnect.domain.model.LostFoundListing
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 
 /**
  * Validation errors associated with reporting or editing a lost or found item.
  */
+@Immutable
 sealed interface FormValidationError {
     @get:StringRes
     val messageRes: Int
@@ -37,6 +42,7 @@ sealed interface FormValidationError {
 /**
  * One-off notification messages surfaced via snackbars.
  */
+@Immutable
 sealed interface UserMessage {
     @get:StringRes
     val messageRes: Int
@@ -51,6 +57,10 @@ sealed interface UserMessage {
 
     data object UpdateSuccess : UserMessage {
         override val messageRes: Int = R.string.lostfound_msg_update_success
+    }
+
+    data object UpdateFailed : UserMessage {
+        override val messageRes: Int = R.string.lostfound_msg_update_failed
     }
 
     data object DeleteSuccess : UserMessage {
@@ -81,6 +91,7 @@ sealed interface UserMessage {
 /**
  * State representing fields and validation of the report / edit item form.
  */
+@Immutable
 data class ReportFormState(
     val editingListingId: String? = null,
     val title: String = "",
@@ -94,11 +105,13 @@ data class ReportFormState(
     val imageMimeType: String? = null,
     val imagePreviewUri: String? = null,
     val existingImageUrl: String? = null,
+    val originalImageUrl: String? = null,
     val removeExistingImage: Boolean = false,
     val titleError: FormValidationError? = null,
     val descriptionError: FormValidationError? = null,
     val locationError: FormValidationError? = null,
     val phoneError: FormValidationError? = null,
+    val submitError: UserMessage? = null,
     val isSubmitting: Boolean = false,
     val isProcessingImage: Boolean = false,
 ) {
@@ -121,11 +134,13 @@ data class ReportFormState(
             imageMimeType == other.imageMimeType &&
             imagePreviewUri == other.imagePreviewUri &&
             existingImageUrl == other.existingImageUrl &&
+            originalImageUrl == other.originalImageUrl &&
             removeExistingImage == other.removeExistingImage &&
             titleError == other.titleError &&
             descriptionError == other.descriptionError &&
             locationError == other.locationError &&
             phoneError == other.phoneError &&
+            submitError == other.submitError &&
             isSubmitting == other.isSubmitting &&
             isProcessingImage == other.isProcessingImage
     }
@@ -146,11 +161,13 @@ data class ReportFormState(
         result = 31 * result + (imageMimeType?.hashCode() ?: 0)
         result = 31 * result + (imagePreviewUri?.hashCode() ?: 0)
         result = 31 * result + (existingImageUrl?.hashCode() ?: 0)
+        result = 31 * result + (originalImageUrl?.hashCode() ?: 0)
         result = 31 * result + removeExistingImage.hashCode()
         result = 31 * result + (titleError?.hashCode() ?: 0)
         result = 31 * result + (descriptionError?.hashCode() ?: 0)
         result = 31 * result + (locationError?.hashCode() ?: 0)
         result = 31 * result + (phoneError?.hashCode() ?: 0)
+        result = 31 * result + (submitError?.hashCode() ?: 0)
         result = 31 * result + isSubmitting.hashCode()
         result = 31 * result + isProcessingImage.hashCode()
         return result
@@ -160,6 +177,7 @@ data class ReportFormState(
 /**
  * UI state for the Lost & Found screen.
  */
+@Immutable
 data class LostFoundUiState(
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -170,17 +188,16 @@ data class LostFoundUiState(
     val searchQuery: String = "",
     val onlyMine: Boolean = false,
     val showResolved: Boolean = true,
-    val listings: List<LostFoundListing> = emptyList(),
+    val isFilterDialogOpen: Boolean = false,
+    val listings: ImmutableList<LostFoundListing> = persistentListOf(),
     val isReportDialogOpen: Boolean = false,
     val reportForm: ReportFormState = ReportFormState(),
-    val pendingDeleteListing: LostFoundListing? = null,
-    val deletingIds: Set<String> = emptySet(),
     val userMessage: UserMessage? = null,
 ) {
     /**
      * Returns the listing items matching active tab kind, selected category, ownership, resolved toggle, and search.
      */
-    val filteredListings: List<LostFoundListing>
+    val filteredListings: ImmutableList<LostFoundListing>
         get() = listings.filter { item ->
             val matchKind = item.kind == selectedKind
             val matchCategory = selectedCategory == ItemCategory.ALL || item.category == selectedCategory
@@ -191,15 +208,16 @@ data class LostFoundUiState(
                 item.description.contains(searchQuery, ignoreCase = true) ||
                 item.location.contains(searchQuery, ignoreCase = true)
             matchKind && matchCategory && matchMine && matchResolved && matchQuery
-        }
+        }.toImmutableList()
 
     val lostCount: Int get() = listings.count { it.kind == ListingKind.LOST }
     val foundCount: Int get() = listings.count { it.kind == ListingKind.FOUND }
-    val hasActiveFilters: Boolean
+    val hasSheetFilters: Boolean
         get() = selectedCategory != ItemCategory.ALL ||
-            searchQuery.isNotBlank() ||
             onlyMine ||
             !showResolved
+    val hasActiveFilters: Boolean
+        get() = hasSheetFilters || searchQuery.isNotBlank()
     val isEmpty: Boolean get() = !isLoading && !isError && filteredListings.isEmpty()
 }
 
@@ -207,7 +225,7 @@ internal fun shouldShowContactAction(
     isOwner: Boolean,
     isResolved: Boolean,
     contactPhone: String,
-): Boolean = !isOwner && !isResolved && contactPhone.isNotBlank()
+): Boolean = !isOwner && !isResolved && sanitizeDialablePhoneNumber(contactPhone).isNotEmpty()
 
 @StringRes
 internal fun resolveToggleActionLabelRes(

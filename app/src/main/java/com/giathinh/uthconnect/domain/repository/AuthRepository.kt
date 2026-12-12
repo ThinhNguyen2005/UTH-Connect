@@ -2,6 +2,8 @@ package com.giathinh.uthconnect.domain.repository
 
 import com.giathinh.uthconnect.domain.model.StudentProfile
 
+// The added auth-link operations share the same provider and session lifecycle as these auth operations.
+@Suppress("TooManyFunctions")
 interface AuthRepository {
     suspend fun authenticate(identifier: String, password: String): Result<StudentProfile?>
     suspend fun findStudent(studentId: String): Result<StudentProfile?>
@@ -25,6 +27,12 @@ interface AuthRepository {
      * Sends password recovery instructions to the student email.
      */
     suspend fun sendPasswordReset(email: String): Result<Unit> = Result.failure(UnsupportedOperationException("sendPasswordReset not implemented"))
+
+    /** Sends a signup confirmation email to an existing account. */
+    suspend fun resendSignupConfirmation(email: String): Result<Unit> = Result.failure(UnsupportedOperationException("resendSignupConfirmation not implemented"))
+
+    /** Verifies a provider token hash and returns any short-lived recovery token without persisting it. */
+    suspend fun verifyEmailTokenHash(tokenHash: String, type: String): Result<VerifiedEmailLink> = Result.failure(UnsupportedOperationException("verifyEmailTokenHash not implemented"))
 
     /** Verify a recovery OTP or token with the provider before changing a password. */
     suspend fun completePasswordReset(
@@ -58,6 +66,7 @@ interface AuthRepository {
 }
 
 data class SignUpResult(val needsEmailConfirmation: Boolean, val email: String)
+data class VerifiedEmailLink(val recoveryToken: String?)
 enum class VerificationStatus { PENDING, APPROVED, REJECTED }
 data class VerificationRequestResult(val requestId: String, val status: VerificationStatus)
 

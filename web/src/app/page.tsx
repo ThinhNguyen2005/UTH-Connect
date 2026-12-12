@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
-import { latestAnnouncementsKey } from "@/utils/portal-notifications";
+import { latestAnnouncementsKey, useNotificationAccount } from "@/utils/portal-notifications";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
@@ -22,12 +22,15 @@ import { AnnouncementThumbnail } from "@/components/announcements/AnnouncementMe
 import { announcementCategoryLabel, campusNoticeHref } from "@/utils/announcement-display";
 import type { HomeData } from "@/types/home";
 import type { AppUserIdentity } from "@/providers/auth-provider";
+import { resolveActiveHomeIdentity } from "@/utils/homeGreeting";
 import { announcementsPath, canComposeAnnouncements } from "@/utils/announcement-access";
 import { canManageEvents, normalizeRole, ROLE_META } from "@/utils/roles";
 
 export default function PortalHomePage() {
   const [mounted, setMounted] = useState(false);
-  const { data: user } = useGetIdentity<AppUserIdentity>();
+  const { data: identity } = useGetIdentity<AppUserIdentity>();
+  const sessionId = useNotificationAccount();
+  const user = resolveActiveHomeIdentity(mounted, identity, sessionId);
   const [stats, setStats] = useState({
     eventsCount: 0,
     notificationsCount: 0,
@@ -157,7 +160,7 @@ export default function PortalHomePage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            Xin chào, {mounted && user?.name ? user.name : "Sinh viên UTH"}
+            {user?.name?.trim() ? `Xin chào, ${user.name.trim()}` : "Xin chào!"}
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
             Cổng thông tin và tiện ích sinh viên Trường ĐH Giao thông vận tải TP.HCM
