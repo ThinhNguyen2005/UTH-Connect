@@ -31,6 +31,7 @@ import {
 } from "@/utils/incidentAdmin";
 import {
   INCIDENT_WORKLIST_PAGE_SIZE,
+  incidentStatusGroupFromQuery,
   loadIncidentWorklistPage,
 } from "@/utils/incidentWorklist";
 
@@ -107,8 +108,16 @@ function IncidentsContent() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [statusQueryChecked, setStatusQueryChecked] = useState(false);
   const running = useRef(false);
   const loadSeq = useRef(0);
+
+  useEffect(() => {
+    const statuses = new URLSearchParams(window.location.search).getAll("status");
+    const initialGroup = incidentStatusGroupFromQuery(statuses);
+    if (initialGroup !== "ALL") setStatusGroup(initialGroup);
+    setStatusQueryChecked(true);
+  }, []);
 
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
@@ -150,11 +159,12 @@ function IncidentsContent() {
   }, [search]);
 
   useEffect(() => {
+    if (!statusQueryChecked) return;
     void load();
     return () => {
       loadSeq.current += 1;
     };
-  }, [load]);
+  }, [load, statusQueryChecked]);
 
   const hasActiveFilter =
     severityFilter !== "ALL" ||

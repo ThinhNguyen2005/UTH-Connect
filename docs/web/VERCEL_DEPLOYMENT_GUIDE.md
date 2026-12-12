@@ -109,6 +109,7 @@ Cả hai endpoint phải trả về HTTP 200 OK và tải giao diện hoàn ch�
 ---
 
 ## 5. Quy Chuẩn Vận Hành & Giám Sát (Observability)
+- Cấu hình System Monitoring read-only và Google Cloud OIDC xem tại [SYSTEM_MONITORING.md](SYSTEM_MONITORING.md).
 - **Gói Vercel hiện hành**: Hobby / Pro (theo dõi usage tại `vercel.com/dashboard/usage`).
 - **Giám sát Logs**: Sử dụng `npx vercel logs --deployment <preview-url>` để kiểm tra runtime errors và status codes $\ge 500$.
 - **Người chịu trách nhiệm**: Quản trị viên dự án UTH Connect định kỳ rà soát build bandwidth và function execution time trước các kỳ cao điểm đăng ký tín chỉ và công bố sự kiện trường.

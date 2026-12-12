@@ -1,10 +1,12 @@
 import Link from "next/link";
 import type { OperationsMetricResult } from "@/utils/operationsDashboard";
+import { OperationsMetricInfo } from "./OperationsMetricInfo";
 
 interface OperationsMetricCardProps {
   label: string;
   description: string;
   href: string;
+  actionLabel: string;
   metric: OperationsMetricResult | null;
 }
 
@@ -12,29 +14,35 @@ export function OperationsMetricCard({
   label,
   description,
   href,
+  actionLabel,
   metric,
 }: OperationsMetricCardProps) {
   const value = metric?.status === "available" ? metric.value.toLocaleString("vi-VN") : null;
 
   return (
-    <article className="min-w-0 rounded-xl bg-white p-4 shadow-subtle sm:p-5">
-      <h2 className="text-sm font-medium text-slate-600">{label}</h2>
+    <article className="min-w-0 rounded-xl bg-white p-2.5 shadow-subtle sm:p-3 xl:py-2">
+      <div className="flex min-h-11 items-center justify-between gap-1 lg:min-h-8">
+        <h3 className="min-w-0 text-sm font-medium leading-5 text-slate-700">{label}</h3>
+        <OperationsMetricInfo label={label} iconOnly>
+          {description}
+        </OperationsMetricInfo>
+      </div>
       {value === null ? (
         <p
           aria-label={metric ? "Không tải được số liệu" : "Đang tải số liệu"}
-          className="mt-3 text-2xl font-semibold leading-none text-slate-500"
+          className="mt-1 text-3xl font-semibold leading-9 tabular-nums text-slate-500"
         >
-          {metric ? "—" : <span aria-hidden="true" className="inline-block h-7 w-12 rounded bg-slate-100" />}
+          {metric ? "—" : <span aria-hidden="true" className="inline-block h-8 w-12 rounded bg-slate-100" />}
         </p>
       ) : (
-        <p className="mt-3 text-2xl font-semibold leading-none tabular-nums text-slate-900">{value}</p>
+        <p className="mt-1 text-3xl font-semibold leading-9 tabular-nums text-slate-900">{value}</p>
       )}
-      <p className="mt-2 min-h-10 text-sm leading-5 text-slate-600">{value === null && metric ? "Không tải được số liệu. Thử tải lại." : description}</p>
+      {value === null && metric && <p role="status" className="text-sm text-slate-600">Không tải được số liệu.</p>}
       <Link
         href={href}
-        className="mt-3 inline-flex min-h-11 items-center gap-1 rounded-md text-sm font-semibold text-slate-900 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700"
+        className="mt-1 inline-flex min-h-11 max-w-full items-center gap-1 rounded-md text-sm font-semibold text-slate-900 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 lg:min-h-8 xl:mt-0"
       >
-        <span aria-label={`Mở trang quản lý ${label}`}>Mở trang quản lý</span> <span aria-hidden="true">→</span>
+        {actionLabel}
       </Link>
     </article>
   );

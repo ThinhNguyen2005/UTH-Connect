@@ -47,7 +47,6 @@ export function OperationsAccountAnalytics({
     <section aria-labelledby="operations-account-analytics-heading" className="rounded-xl bg-white p-4 shadow-subtle sm:p-5">
       <div>
         <h2 id="operations-account-analytics-heading" className="text-base font-semibold text-slate-900">Tài khoản và xác thực</h2>
-        <p className="mt-1 text-sm text-slate-600">Phân bố vai trò và trạng thái MSSV hiện tại.</p>
       </div>
 
       <section aria-labelledby="operations-role-heading" className="mt-5">
@@ -97,7 +96,7 @@ export function OperationsAccountAnalytics({
         ) : (
           <p className="mt-2 text-sm text-slate-600">Không tải được số liệu xác thực.</p>
         )}
-        <p className="mt-2 text-sm leading-5 text-slate-600">Tỷ lệ là trạng thái hiện tại, không phải tiến trình lịch sử.</p>
+        <p className="mt-2 text-sm leading-5 text-slate-600">Tỷ lệ xác thực hiện tại.</p>
       </section>
     </section>
   );

@@ -13,6 +13,20 @@ import {
 
 export const INCIDENT_WORKLIST_PAGE_SIZE = 25;
 
+export function incidentStatusGroupFromQuery(value: string | string[] | null): IncidentStatusGroup {
+  if (Array.isArray(value) && value.length !== 1) return "ALL";
+  const status = Array.isArray(value) ? value[0] : value;
+  switch (status) {
+    case "ALL": return "ALL";
+    case "OPEN": return "OPEN";
+    case "SUBMITTED": return "SUBMITTED";
+    case "PROCESSING": return "PROCESSING";
+    case "RESOLVED": return "RESOLVED";
+    case "CLOSED_OTHER": return "CLOSED_OTHER";
+    default: return "ALL";
+  }
+}
+
 export interface IncidentWorklistPage {
   items: IncidentRecord[];
   page: number;
@@ -43,6 +57,7 @@ interface IncidentQueryResult<T> {
 interface IncidentQuery<T> extends PromiseLike<IncidentQueryResult<T>> {
   eq(column: string, value: unknown): IncidentQuery<T>;
   in(column: string, values: string[]): IncidentQuery<T>;
+  regexIMatch(column: string, pattern: string): IncidentQuery<T>;
   or(filters: string): IncidentQuery<T>;
   order(column: string, options?: { ascending?: boolean }): IncidentQuery<T>;
   range(from: number, to: number): IncidentQuery<T>;
@@ -76,20 +91,13 @@ export function sanitizeIncidentSearchTerm(value: string): string {
   return value.trim().replace(/[\\%_(),*]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100);
 }
 
-function campusAliases(rawValue: string): string[] {
+function campusPattern(rawValue: string): string | null {
   const value = rawValue.trim();
   const canonical = normalizeEventCampus(value);
-  if (!canonical) return [value];
+  if (!canonical) return null;
   const number = canonical.slice(-1);
-  const aliases = [
-    canonical, `CS ${number}`, `CS-${number}`, `CS_${number}`, number,
-    `Cơ sở ${number}`, `Cơ sở${number}`, `Co so ${number}`, `Co so${number}`,
-    `Campus ${number}`, `Ca ${number}`,
-  ];
-  if (!aliases.some(alias => alias.toLocaleLowerCase("vi") === value.toLocaleLowerCase("vi"))) {
-    aliases.push(value);
-  }
-  return aliases;
+  // These prefixes preserve normalizeEventCampus behavior for persisted campus names with building details.
+  return `^((cs[ _-]*${number}|${number}|cơ\\s*sở\\s*${number}|co\\s*so\\s*${number}|ca\\s*${number}|campus\\s*${number}))($|[-\\s_(,.:/]).*`;
 }
 
 function searchExpression(term: string): { expression: string | null; impossible: boolean } {
@@ -125,7 +133,9 @@ function applyFilters(query: IncidentQuery<unknown>, filters: IncidentFilters): 
     : filters.statuses ?? groupedStatuses;
   if (statuses) query.in("status", statuses);
   if (filters.campus && filters.campus !== "ALL") {
-    query.in("campus", campusAliases(filters.campus));
+    const campus = campusPattern(filters.campus);
+    if (campus) query.regexIMatch("campus", campus);
+    else query.eq("campus", filters.campus.trim());
   }
   const { expression } = searchExpression(sanitizeIncidentSearchTerm(filters.search));
   if (expression) query.or(expression);
@@ -148,31 +158,31 @@ async function countRows(client: IncidentWorklistClient, filters: IncidentFilter
   return count;
 }
 
-function priorityBuckets(criteria: IncidentFilters): Array<{ severity?: IncidentSeverity; statuses: string[] }> {
+function priorityBuckets(criteria: IncidentFilters): Array<{ severity: IncidentSeverity | "ALL"; statuses: string[] }> {
   const openStatuses = statusesForGroup(criteria.statusGroup);
   const openAllowed = openStatuses === null || openStatuses.some(status => INCIDENT_OPEN_STATUSES.includes(status as never));
   const closedAllowed = openStatuses === null || openStatuses.some(status => CLOSED_STATUSES.includes(status));
   const severities = criteria.severity === "ALL" ? INCIDENT_SEVERITY_ORDER : [criteria.severity];
-  const buckets: Array<{ severity?: IncidentSeverity; statuses: string[] }> = [];
+  const buckets: Array<{ severity: IncidentSeverity | "ALL"; statuses: string[] }> = [];
 
   if (openAllowed) {
     for (const severity of severities) {
       buckets.push({ severity, statuses: INCIDENT_OPEN_STATUSES });
     }
   }
-  if (closedAllowed) buckets.push({ statuses: CLOSED_STATUSES });
+  if (closedAllowed) buckets.push({ severity: criteria.severity, statuses: CLOSED_STATUSES });
   return buckets;
 }
 
 async function loadBucket(
   client: IncidentWorklistClient,
   criteria: IncidentFilters,
-  bucket: { severity?: IncidentSeverity; statuses: string[] },
+  bucket: { severity: IncidentSeverity | "ALL"; statuses: string[] },
   from: number,
   to: number,
 ): Promise<IncidentRecord[]> {
   const filters: IncidentFilters = { ...criteria, statuses: bucket.statuses };
-  if (bucket.severity) filters.severity = bucket.severity;
+  filters.severity = bucket.severity;
   const query = applyFilters(
     client.from("incident_reports").select(INCIDENT_SELECT_COLUMNS) as IncidentQuery<unknown>,
     filters,
@@ -197,7 +207,7 @@ export async function loadIncidentWorklistPage(
   const buckets = priorityBuckets(filters);
   const bucketCounts = await Promise.all(buckets.map(bucket => countRows(client, {
     ...filters,
-    severity: bucket.severity ?? "ALL",
+    severity: bucket.severity,
     statuses: bucket.statuses,
   })));
   const totalCount = bucketCounts.reduce((sum, count) => sum + count, 0);

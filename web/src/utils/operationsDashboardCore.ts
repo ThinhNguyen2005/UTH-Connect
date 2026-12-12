@@ -11,6 +11,20 @@ export type OperationsTimestampResult =
   | { status: "available"; value: string | null }
   | { status: "error" };
 
+export interface OperationsCapacityEvent {
+  title: string;
+  startAt: string;
+  registered: number | null;
+  capacity: number | null;
+  capacityStatus: "finite" | "unlimited" | "unknown";
+  occupancyPercent: number | null;
+  remainingPlaces: number | null;
+}
+
+export type OperationsCapacityResult =
+  | { status: "available"; events: OperationsCapacityEvent[] }
+  | { status: "error" };
+
 export interface OperationsPeriodMetric {
   current: OperationsMetricResult;
   previous: OperationsMetricResult;
@@ -58,31 +72,29 @@ export interface OperationsDashboardSnapshot {
     verifiedStudents: OperationsMetricResult;
     oldestPendingAt: OperationsTimestampResult;
   };
+  eventCapacity: OperationsCapacityResult;
   queues: OperationsQueue[];
 }
 
-type CountResponse = { count: number | null; error: unknown | null };
-
-interface CountQuery extends PromiseLike<CountResponse> {
-  select(column: string, options: { count: "exact"; head: true }): CountQuery;
-  eq(column: string, value: string | boolean): CountQuery;
-  gte(column: string, value: string): CountQuery;
-  lt(column: string, value: string): CountQuery;
-  in(column: string, values: string[]): CountQuery;
+interface QueryResponse {
+  count: number | null;
+  data: unknown;
+  error: unknown | null;
 }
 
-interface TimestampQuery extends PromiseLike<{
-  data: Array<{ created_at: string }> | null;
-  error: unknown | null;
-}> {
-  eq(column: string, value: string | boolean): TimestampQuery;
-  order(column: string, options: { ascending: boolean }): TimestampQuery;
-  limit(count: number): TimestampQuery;
+interface Query extends PromiseLike<QueryResponse> {
+  select(column: string, options?: { count: "exact"; head: true }): Query;
+  eq(column: string, value: string | boolean): Query;
+  gte(column: string, value: string): Query;
+  gt(column: string, value: number): Query;
+  lt(column: string, value: string): Query;
+  in(column: string, values: string[]): Query;
+  order(column: string, options: { ascending: boolean }): Query;
+  limit(count: number): Query;
 }
 
 interface TableQuery {
-  select(column: string, options: { count: "exact"; head: true }): CountQuery;
-  select(column: string): TimestampQuery;
+  select(column: string, options?: { count: "exact"; head: true }): Query;
 }
 
 export interface OperationsDashboardClient {
@@ -102,9 +114,9 @@ interface PeriodWindows {
 
 const ERROR_RESULT: OperationsMetricResult = { status: "error" };
 const ERROR_TIMESTAMP: OperationsTimestampResult = { status: "error" };
-const FILTER_NOTE = "Mở danh sách quản lý; bộ lọc chưa được chuyển qua URL.";
+const ERROR_CAPACITY: OperationsCapacityResult = { status: "error" };
 
-async function countExact(run: () => PromiseLike<CountResponse>): Promise<OperationsMetricResult> {
+async function countExact(run: () => PromiseLike<QueryResponse>): Promise<OperationsMetricResult> {
   try {
     const { count, error } = await run();
     return error || count === null ? ERROR_RESULT : { status: "available", value: count };
@@ -192,10 +204,65 @@ async function getOldestPendingAt(client: OperationsDashboardClient): Promise<Op
       .eq("status", "PENDING")
       .order("created_at", { ascending: true })
       .limit(1);
-    if (error) return ERROR_TIMESTAMP;
-    return { status: "available", value: data?.[0]?.created_at ?? null };
+    if (error || !Array.isArray(data)) return ERROR_TIMESTAMP;
+    if (data.length === 0) return { status: "available", value: null };
+    const oldest = data[0] as { created_at?: unknown } | null;
+    if (!oldest || typeof oldest.created_at !== "string") return ERROR_TIMESTAMP;
+    return { status: "available", value: oldest.created_at };
   } catch {
     return ERROR_TIMESTAMP;
+  }
+}
+
+function parseCapacityEvents(data: unknown): OperationsCapacityEvent[] | null {
+  if (!Array.isArray(data)) return null;
+  const rows: OperationsCapacityEvent[] = [];
+  for (const value of data) {
+    if (!value || typeof value !== "object") return null;
+    const row = value as Record<string, unknown>;
+    if (typeof row.title !== "string" || typeof row.start_at !== "string") return null;
+
+    const registered = typeof row.current_registered === "number" &&
+      Number.isFinite(row.current_registered) && row.current_registered >= 0
+      ? row.current_registered
+      : null;
+    const capacity = typeof row.max_participants === "number" &&
+      Number.isFinite(row.max_participants) && row.max_participants >= 0
+      ? row.max_participants
+      : null;
+    const capacityStatus = registered === null || capacity === null
+      ? "unknown"
+      : capacity === 0 ? "unlimited" : "finite";
+    rows.push({
+      title: row.title,
+      startAt: row.start_at,
+      registered,
+      capacity,
+      capacityStatus,
+      occupancyPercent: capacityStatus === "finite" ? ((registered ?? 0) / (capacity ?? 1)) * 100 : null,
+      remainingPlaces: capacityStatus === "finite" ? (capacity ?? 0) - (registered ?? 0) : null,
+    });
+  }
+  return rows;
+}
+
+async function loadUpcomingEventCapacity(
+  client: OperationsDashboardClient,
+  now: string,
+): Promise<OperationsCapacityResult> {
+  try {
+    const { data, error } = await client.from("events")
+      .select("title,start_at,current_registered,max_participants")
+      .eq("status", "PUBLISHED")
+      .gte("start_at", now)
+      .order("start_at", { ascending: true })
+      .order("id", { ascending: true })
+      .limit(8);
+    if (error) return ERROR_CAPACITY;
+    const events = parseCapacityEvents(data);
+    return events ? { status: "available", events } : ERROR_CAPACITY;
+  } catch {
+    return ERROR_CAPACITY;
   }
 }
 
@@ -218,13 +285,16 @@ async function countUnresolvedIncidents(client: OperationsDashboardClient): Prom
     .in("status", ["SUBMITTED", "ACKNOWLEDGED", "IN_PROGRESS", "REOPENED"]));
 }
 
-async function countHousingStatus(
-  client: OperationsDashboardClient,
-  status: "PENDING" | "HIDDEN_BY_REPORTS",
-): Promise<OperationsMetricResult> {
+async function countPendingHousing(client: OperationsDashboardClient): Promise<OperationsMetricResult> {
   return countExact(() => client.from("housing_posts")
     .select("id", { count: "exact", head: true })
-    .eq("status", status));
+    .eq("status", "PENDING"));
+}
+
+async function countReportedHousing(client: OperationsDashboardClient): Promise<OperationsMetricResult> {
+  return countExact(() => client.from("housing_posts")
+    .select("id", { count: "exact", head: true })
+    .gt("report_count", 0));
 }
 
 async function countInWindow(
@@ -267,7 +337,6 @@ function queue(
     count: result.status === "available" ? result.value : null,
     href,
     status: result.status,
-    note: FILTER_NOTE,
   };
 }
 
@@ -314,11 +383,12 @@ export async function loadOperationsDashboardWithClient(
         verifiedStudents: ERROR_RESULT,
         oldestPendingAt: ERROR_TIMESTAMP,
       },
+      eventCapacity: ERROR_CAPACITY,
       queues: [
-        queue("verification", "Xác thực MSSV", "/admin/users", ERROR_RESULT),
-        queue("incidents", "Báo cáo sự cố", "/admin/incidents", ERROR_RESULT),
-        queue("housing-moderation", "Kiểm duyệt tin trọ", "/admin/moderation", ERROR_RESULT),
-        queue("housing-reports", "Tin trọ bị báo cáo", "/admin/moderation", ERROR_RESULT),
+        queue("verification", "Xác thực MSSV", "/admin/users?verification=PENDING", ERROR_RESULT),
+        queue("incidents", "Báo cáo sự cố", "/admin/incidents?status=OPEN", ERROR_RESULT),
+        queue("housing-moderation", "Kiểm duyệt tin trọ", "/admin/moderation?tab=pending", ERROR_RESULT),
+        queue("housing-reports", "Tin trọ có báo cáo", "/admin/moderation?tab=reported", ERROR_RESULT),
       ],
     };
   }
@@ -342,13 +412,14 @@ export async function loadOperationsDashboardWithClient(
     adminRole,
     verifiedStudents,
     oldestPendingAt,
+    eventCapacity,
   ] = await Promise.all([
     countProfiles(client),
     countPendingVerification(client),
     countUpcomingEvents(client, now),
     countUnresolvedIncidents(client),
-    countHousingStatus(client, "PENDING"),
-    countHousingStatus(client, "HIDDEN_BY_REPORTS"),
+    countPendingHousing(client),
+    countReportedHousing(client),
     countInWindow(client, "profiles", "created_at", windows.current),
     countInWindow(client, "profiles", "created_at", windows.previous),
     countInWindow(client, "registrations", "registered_at", windows.current),
@@ -361,6 +432,7 @@ export async function loadOperationsDashboardWithClient(
     countProfileRole(client, "admin"),
     countVerifiedStudents(client),
     getOldestPendingAt(client),
+    loadUpcomingEventCapacity(client, now),
   ]);
 
   return {
@@ -384,11 +456,12 @@ export async function loadOperationsDashboardWithClient(
       verifiedStudents,
       oldestPendingAt,
     },
+    eventCapacity,
     queues: [
-      queue("verification", "Xác thực MSSV", "/admin/users", pendingVerification),
-      queue("incidents", "Báo cáo sự cố", "/admin/incidents", unresolvedIncidents),
-      queue("housing-moderation", "Kiểm duyệt tin trọ", "/admin/moderation", pendingHousing),
-      queue("housing-reports", "Tin trọ bị báo cáo", "/admin/moderation", reportedHousing),
+      queue("verification", "Xác thực MSSV", "/admin/users?verification=PENDING", pendingVerification),
+      queue("incidents", "Báo cáo sự cố", "/admin/incidents?status=OPEN", unresolvedIncidents),
+      queue("housing-moderation", "Kiểm duyệt tin trọ", "/admin/moderation?tab=pending", pendingHousing),
+      queue("housing-reports", "Tin trọ có báo cáo", "/admin/moderation?tab=reported", reportedHousing),
     ],
   };
 }

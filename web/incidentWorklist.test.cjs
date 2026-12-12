@@ -52,6 +52,7 @@ function mockClient(rows) {
           const query = {
             columns, options, filters: [], ranges: [], orders: [], searchOr: null,
             eq(column, value) { this.filters.push(["eq", column, value]); return this; },
+            regexIMatch(column, value) { this.filters.push(["match", column, value, "imatch"]); return this; },
             in(column, values) { this.filters.push(["in", column, values]); return this; },
             or(expression) { this.searchOr = expression; return this; },
             order(column, order) { this.orders.push([column, order]); return this; },
@@ -62,16 +63,9 @@ function mockClient(rows) {
                 for (const [operator, column, value] of this.filters) {
                   if (operator === "eq" && row[column] !== value) return false;
                   if (operator === "in" && !value.includes(row[column])) return false;
+                  if (operator === "match" && !new RegExp(value, "i").test(String(row[column] ?? ""))) return false;
                 }
-                if (this.searchOr) {
-                  const found = this.searchOr.split(",").some(clause => {
-                    const [column, operator, raw] = clause.split(".");
-                    if (operator === "eq") return row[column] === raw;
-                    if (operator === "ilike") return String(row[column] ?? "").toLocaleLowerCase("vi").includes(raw.slice(1, -1).toLocaleLowerCase("vi"));
-                    return false;
-                  });
-                  if (!found) return false;
-                }
+                if (this.searchOr && !matchesExpression(this.searchOr, row)) return false;
                 return true;
               });
               if (this.options.head) return Promise.resolve({ data: null, count: matches.length, error: null }).then(resolve, reject);
@@ -94,6 +88,41 @@ function mockClient(rows) {
       };
     },
   };
+}
+
+function splitTopLevel(value) {
+  const parts = [];
+  let depth = 0, quoted = false, start = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    if (value[index] === '"') quoted = !quoted;
+    else if (!quoted && value[index] === "(") depth += 1;
+    else if (!quoted && value[index] === ")") depth -= 1;
+    else if (!quoted && depth === 0 && value[index] === ",") {
+      parts.push(value.slice(start, index));
+      start = index + 1;
+    }
+  }
+  parts.push(value.slice(start));
+  return parts;
+}
+
+function matchesExpression(expression, row) {
+  const group = expression.match(/^(and|or)\((.*)\)$/);
+  if (group) {
+    const results = splitTopLevel(group[2]).map(part => matchesExpression(part, row));
+    return group[1] === "and" ? results.every(Boolean) : results.some(Boolean);
+  }
+  const clauses = splitTopLevel(expression);
+  if (clauses.length > 1) return clauses.some(clause => matchesExpression(clause, row));
+  const [column, operator, ...rawParts] = expression.split(".");
+  const raw = rawParts.join(".").replace(/^"|"$/g, "");
+  if (operator === "eq") return row[column] === raw;
+  if (operator === "imatch") return new RegExp(raw, "i").test(String(row[column] ?? ""));
+  if (operator === "ilike") {
+    const pattern = raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".");
+    return new RegExp(`^${pattern}$`, "i").test(String(row[column] ?? ""));
+  }
+  return false;
 }
 
 test("incident worklist returns bounded priority pages and exact facet counts", async () => {
@@ -138,4 +167,58 @@ test("search consisting only of PostgREST metacharacters matches no records", as
   }, 0);
   assert.equal(result.totalCount, 0, JSON.stringify(client.queries.slice(0, 2).map(query => query.filters)));
   assert.ok(client.queries.every(query => query.filters.some(([operator, column, value]) => operator === "eq" && column === "id" && value === "00000000-0000-0000-0000-000000000000")));
+});
+
+test("HIGH plus ALL statuses counts and pages only HIGH incidents in closed statuses", async () => {
+  const rows = [
+    record(1, { severity: "HIGH", status: "RESOLVED" }),
+    record(2, { severity: "LOW", status: "CLOSED" }),
+    record(3, { severity: "HIGH", status: "REJECTED" }),
+    record(4, { severity: "CRITICAL", status: "SUBMITTED" }),
+  ];
+  const client = mockClient(rows);
+  const result = await worklist.loadIncidentWorklistPage(client, {
+    severity: "HIGH", statusGroup: "ALL", campus: "ALL", search: "",
+  }, 0);
+
+  assert.equal(result.totalCount, 2);
+  assert.deepEqual(result.items.map(item => item.id), [rows[2].id, rows[0].id]);
+  assert.ok(client.queries.filter(query => query.options.head && query.filters.some(([, column]) => column === "status")).every(query => {
+    const severity = query.filters.find(([, column]) => column === "severity");
+    return severity?.[2] === "HIGH";
+  }));
+});
+
+test("canonical campus filter includes persisted campus names with location suffixes", async () => {
+  const rows = [
+    record(1, { campus: "Cơ sở 1 - Võ Oanh", status: "SUBMITTED" }),
+    record(2, { campus: "CS2 - Võ Oanh", status: "SUBMITTED" }),
+    record(3, { campus: "CS10 - Test", status: "SUBMITTED" }),
+  ];
+  const client = mockClient(rows);
+  const result = await worklist.loadIncidentWorklistPage(client, {
+    severity: "ALL", statusGroup: "ALL", campus: "CS1", search: "",
+  }, 0);
+
+  assert.equal(result.totalCount, 1);
+  assert.equal(result.items[0].id, rows[0].id);
+  assert.ok(client.queries.some(query => query.filters.some(([, column, , operator]) => column === "campus" && operator === "imatch")));
+});
+
+test("incident worklist accepts only known status values for deep links", () => {
+  assert.equal(worklist.incidentStatusGroupFromQuery("ALL"), "ALL");
+  assert.equal(worklist.incidentStatusGroupFromQuery("OPEN"), "OPEN");
+  for (const status of ["SUBMITTED", "PROCESSING", "RESOLVED", "CLOSED_OTHER"]) {
+    assert.equal(worklist.incidentStatusGroupFromQuery(status), status);
+  }
+  for (const status of ["ACKNOWLEDGED", "IN_PROGRESS", "REOPENED", "CLOSED", "not-a-group"]) {
+    assert.equal(worklist.incidentStatusGroupFromQuery(status), "ALL");
+  }
+  assert.equal(worklist.incidentStatusGroupFromQuery("open"), "ALL");
+  assert.equal(worklist.incidentStatusGroupFromQuery(" OPEN "), "ALL");
+  assert.equal(worklist.incidentStatusGroupFromQuery("unknown,anything"), "ALL");
+  assert.equal(worklist.incidentStatusGroupFromQuery(null), "ALL");
+  assert.equal(worklist.incidentStatusGroupFromQuery(["OPEN", "PROCESSING"]), "ALL");
+  assert.equal(worklist.incidentStatusGroupFromQuery([]), "ALL");
+  assert.equal(worklist.incidentStatusGroupFromQuery(["OPEN"]), "OPEN");
 });

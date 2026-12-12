@@ -7,6 +7,7 @@ import { CheckCircle, ChevronDown, ChevronUp, RefreshCw, Search } from "lucide-r
 import { useGetIdentity } from "@refinedev/core";
 import type { AppUserIdentity, AppUserRole } from "@/providers/auth-provider";
 import { normalizeRole, ROLE_META } from "@/utils/roles";
+import { parseAdminUsersVerificationFilter } from "@/utils/adminWorklistFilters";
 import {
   ADMIN_USERS_PAGE_SIZE,
   fetchAdminUsersPage,
@@ -73,6 +74,7 @@ export default function AdminUsersPage() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<AdminUsersRoleFilter>("ALL");
   const [studentIdFilter, setStudentIdFilter] = useState<StudentIdFilter>("ALL");
+  const [filterReady, setFilterReady] = useState(false);
   const [showRoleDescriptions, setShowRoleDescriptions] = useState(false);
   const [requestsUnavailable, setRequestsUnavailable] = useState(false);
   const [profilesUnavailable, setProfilesUnavailable] = useState(false);
@@ -87,6 +89,17 @@ export default function AdminUsersPage() {
     }, 250);
     return () => window.clearTimeout(timer);
   }, [searchQuery]);
+
+  useEffect(() => {
+    const syncVerificationFilter = () => {
+      setStudentIdFilter(parseAdminUsersVerificationFilter(window.location.search));
+      setPage(0);
+      setFilterReady(true);
+    };
+    syncVerificationFilter();
+    window.addEventListener("popstate", syncVerificationFilter);
+    return () => window.removeEventListener("popstate", syncVerificationFilter);
+  }, []);
 
   const fetchUsers = useCallback(async () => {
     const seq = ++requestSeqRef.current;
@@ -113,9 +126,6 @@ export default function AdminUsersPage() {
 
       setProfilesUnavailable(Boolean(result.profileError));
       setRequestsUnavailable(Boolean(result.requestsError));
-      if (result.requestsError) {
-        setStudentIdFilter((filter) => (filter === "PENDING" || filter === "UNREQUESTED" ? "ALL" : filter));
-      }
       setLoadError(
         [
           result.profileError && `Không thể tải danh sách thành viên: ${result.profileError}`,
@@ -134,7 +144,6 @@ export default function AdminUsersPage() {
       if (controller.signal.aborted || seq !== requestSeqRef.current) return;
       setProfilesUnavailable(true);
       setRequestsUnavailable(true);
-      setStudentIdFilter((filter) => (filter === "PENDING" || filter === "UNREQUESTED" ? "ALL" : filter));
       setUsers([]);
       setTotalCount(0);
       setLoadError(
@@ -148,11 +157,12 @@ export default function AdminUsersPage() {
   }, [page, roleFilter, studentIdFilter, debouncedSearch]);
 
   useEffect(() => {
+    if (!filterReady) return;
     void fetchUsers();
     return () => {
       abortControllerRef.current?.abort();
     };
-  }, [fetchUsers]);
+  }, [fetchUsers, filterReady]);
 
   const handleRoleChange = async (userId: string, newRole: AppUserRole) => {
     const target = users.find((user) => user.id === userId);
@@ -339,6 +349,10 @@ export default function AdminUsersPage() {
               onClick={() => {
                 setStudentIdFilter(value);
                 setPage(0);
+                const url = new URL(window.location.href);
+                if (value === "PENDING") url.searchParams.set("verification", value);
+                else url.searchParams.delete("verification");
+                window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
                 studentIdFilter === value
@@ -502,16 +516,6 @@ export default function AdminUsersPage() {
                           </span>
                         )}
                         {studentIdBadge(u, requestsUnavailable)}
-                        {u.pendingStudentRequestId && (
-                          <button
-                            type="button"
-                            onClick={() => handleVerifyStudentId(u.id, u.pendingStudentRequestId!)}
-                            disabled={actionLoading === u.id}
-                            className="text-[10px] font-semibold text-white bg-slate-900 hover:bg-slate-800 px-2.5 py-1 rounded-lg transition active:scale-[0.98]"
-                          >
-                            Duyệt MSSV
-                          </button>
-                        )}
                       </div>
                     </td>
 

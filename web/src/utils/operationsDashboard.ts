@@ -3,6 +3,8 @@ import { loadOperationsDashboardWithClient } from "./operationsDashboardCore";
 import type { OperationsDashboardClient, OperationsDateRange } from "./operationsDashboardCore";
 
 export type {
+  OperationsCapacityEvent,
+  OperationsCapacityResult,
   OperationsDashboardSnapshot,
   OperationsDateRange,
   OperationsMetricResult,
