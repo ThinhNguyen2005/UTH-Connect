@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
-import { acceptSelectedIncidents } from "@/utils/incidentListActions";
+import { acceptSelectedIncidents, isEligibleDuplicateOriginal } from "@/utils/incidentListActions";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import {
   INCIDENT_SEVERITY_ORDER,
@@ -192,7 +192,7 @@ function IncidentsContent() {
 
   async function handleBulkAccept(asDuplicate = false) {
     if (running.current || loading) return;
-    const original = items.find((item) => item.id === duplicateId);
+    const original = items.find((item) => item.id === duplicateId && isEligibleDuplicateOriginal(item));
     const note = duplicateNote.trim();
     if (asDuplicate && (!original || !note || note.length > 1000)) return;
     const targets = items.filter((item) => selected.includes(item.id) && item.status === "SUBMITTED" && (!asDuplicate || item.id !== duplicateId));
@@ -496,10 +496,10 @@ function IncidentsContent() {
             <button type="button" onClick={() => void handleBulkAccept()} disabled={!selected.length || busyId !== null || loading} className="rounded-lg bg-slate-900 px-3 py-2 font-semibold text-white disabled:opacity-50">Tiếp nhận đã chọn ({selected.length})</button>
             <select aria-label="Chọn phiếu gốc để gộp trùng" value={duplicateId} onChange={(event) => setDuplicateId(event.target.value)} className="rounded-lg bg-white px-3 py-2">
               <option value="">Chọn phiếu gốc trên trang</option>
-              {items.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.room_code}</option>)}
+              {items.filter(isEligibleDuplicateOriginal).map((item) => <option key={item.id} value={item.id}>{item.code} · {item.room_code}</option>)}
             </select>
             <input aria-label="Lý do gộp trùng" placeholder="Lý do gộp trùng" maxLength={1000} value={duplicateNote} onChange={(event) => setDuplicateNote(event.target.value)} className="rounded-lg bg-white px-3 py-2" />
-            <button type="button" onClick={() => void handleBulkAccept(true)} disabled={!duplicateId || !duplicateNote.trim() || !selected.some((id) => id !== duplicateId) || busyId !== null || loading} className="rounded-lg bg-amber-800 px-3 py-2 font-semibold text-white disabled:opacity-50">Gộp trùng đã chọn</button>
+            <button type="button" onClick={() => void handleBulkAccept(true)} disabled={!items.some((item) => item.id === duplicateId && isEligibleDuplicateOriginal(item)) || !duplicateNote.trim() || !selected.some((id) => id !== duplicateId) || busyId !== null || loading} className="rounded-lg bg-amber-800 px-3 py-2 font-semibold text-white disabled:opacity-50">Gộp trùng đã chọn</button>
           </div>
           {/* Mobile & Tablet Cards */}
           <div className="md:hidden space-y-3">

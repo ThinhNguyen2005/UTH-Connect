@@ -7,7 +7,7 @@ import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { getBookImageUrl, deleteUnreferencedBookImage } from "@/utils/bookImages";
 import type { BookListingItem } from "@/types/books";
 import { getErrorMessage } from "@/utils/errorMessage";
-import { needsContactReview } from "@/utils/bookAdmin";
+import { bookMatchesStatus, getBookStats, needsContactReview } from "@/utils/bookAdmin";
 import { fetchAllRows } from "@/utils/supabasePaged";
 import {
   BookOpen,
@@ -64,19 +64,12 @@ export default function AdminBookManagementPage() {
   }, []);
 
   // Stats calculation
-  const stats = useMemo(() => {
-    const total = listings.length;
-    const available = listings.filter((l) => l.status === "AVAILABLE" && !l.is_hidden).length;
-    const sold = listings.filter((l) => l.status === "SOLD").length;
-    const exchange = listings.filter((l) => l.deal_type === "EXCHANGE").length;
-    return { total, available, sold, exchange };
-  }, [listings]);
+  const stats = useMemo(() => getBookStats(listings), [listings]);
 
   // Filtered listings
   const filteredListings = useMemo(() => {
     return listings.filter((item) => {
-      if (statusFilter === "HIDDEN" && !item.is_hidden) return false;
-      if (statusFilter !== "ALL" && statusFilter !== "HIDDEN" && (item.is_hidden || item.status !== statusFilter)) return false;
+      if (!bookMatchesStatus(item, statusFilter)) return false;
       if (dealFilter !== "ALL" && item.deal_type !== dealFilter) return false;
 
       if (searchQuery.trim()) {

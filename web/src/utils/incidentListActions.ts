@@ -17,3 +17,7 @@ export async function acceptSelectedIncidents<T extends { id: string; code: stri
   }
   return { succeeded, failed };
 }
+
+export function isEligibleDuplicateOriginal(item: { status: string }): boolean {
+  return item.status !== "DUPLICATE";
+}

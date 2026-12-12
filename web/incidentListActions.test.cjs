@@ -6,7 +6,13 @@ const source = fs.readFileSync(`${__dirname}/src/utils/incidentListActions.ts`, 
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 const mod = { exports: {} };
 new Function("module", "exports", code)(mod, mod.exports);
-const { acceptSelectedIncidents } = mod.exports;
+const { acceptSelectedIncidents, isEligibleDuplicateOriginal } = mod.exports;
+
+test("only non-duplicate reports are eligible as originals", () => {
+  assert.equal(isEligibleDuplicateOriginal({ status: "DUPLICATE" }), false);
+  assert.equal(isEligibleDuplicateOriginal({ status: "SUBMITTED" }), true);
+  assert.equal(isEligibleDuplicateOriginal({ status: "RESOLVED" }), true);
+});
 
 test("bulk acceptance skips other statuses and reports failures individually", async () => {
   const rows = [
@@ -42,4 +48,19 @@ test("contact review accepts phone formats and Zalo links while flagging malform
   assert.equal(needsContactReview("https://zalo.me/example"), false);
   assert.equal(needsContactReview("1234567890"), true);
   assert.equal(needsContactReview("097654624"), true);
+});
+
+test("sold KPI and sold filter consistently exclude hidden listings", () => {
+  const bookSource = fs.readFileSync(`${__dirname}/src/utils/bookAdmin.ts`, "utf8");
+  const bookCode = ts.transpileModule(bookSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  const bookMod = { exports: {} };
+  new Function("module", "exports", bookCode)(bookMod, bookMod.exports);
+  const { getBookStats, bookMatchesStatus } = bookMod.exports;
+  const hidden = { status: "SOLD", is_hidden: true, deal_type: "SALE" };
+  const visible = { status: "SOLD", is_hidden: false, deal_type: "SALE" };
+  assert.equal(getBookStats([hidden]).sold, 0);
+  assert.equal(bookMatchesStatus(hidden, "SOLD"), false);
+  assert.equal(bookMatchesStatus(hidden, "HIDDEN"), true);
+  assert.equal(getBookStats([hidden, visible]).sold, 1);
+  assert.deepEqual([hidden, visible].filter((item) => bookMatchesStatus(item, "SOLD")), [visible]);
 });
