@@ -483,3 +483,197 @@ test("EventEditorModal: sửa sự kiện cơ sở Online giữ nguyên p_campus
   assert.match(createHtml, /<option value="CS1" selected="">/);
   assert.doesNotMatch(createHtml, /\(giữ nguyên\)/);
 });
+
+test("getEventRowActionPlan giữ tối đa 1 nút vòng đời chính và gom tiện ích + Hủy vào menu", () => {
+  const { getEventRowActionPlan } = loadEventAdmin();
+
+  const draft = getEventRowActionPlan("DRAFT");
+  assert.equal(draft.primaryAction?.label, "Xuất bản");
+  assert.deepEqual(draft.inlineUtilities, []);
+  assert.deepEqual(draft.menuUtilities, ["edit"]);
+  assert.equal(draft.cancelAction?.status, "CANCELLED");
+
+  const published = getEventRowActionPlan("PUBLISHED");
+  assert.equal(published.primaryAction?.label, "Bắt đầu");
+  assert.deepEqual(published.inlineUtilities, []);
+  assert.deepEqual(published.menuUtilities, ["qr", "roster", "edit", "csv"]);
+  assert.equal(published.cancelAction?.status, "CANCELLED");
+
+  const happening = getEventRowActionPlan("HAPPENING");
+  assert.equal(happening.primaryAction?.label, "Kết thúc");
+  assert.deepEqual(happening.inlineUtilities, []);
+  assert.deepEqual(happening.menuUtilities, ["qr", "roster", "edit", "csv"]);
+  assert.equal(happening.cancelAction?.status, "CANCELLED");
+
+  const completed = getEventRowActionPlan("COMPLETED");
+  assert.equal(completed.primaryAction, null);
+  assert.deepEqual(completed.inlineUtilities, ["roster", "csv"]);
+  assert.deepEqual(completed.menuUtilities, []);
+  assert.equal(completed.cancelAction, null);
+
+  const cancelled = getEventRowActionPlan("CANCELLED");
+  assert.equal(cancelled.primaryAction, null);
+  assert.deepEqual(cancelled.inlineUtilities, ["roster"]);
+  assert.deepEqual(cancelled.menuUtilities, []);
+  assert.equal(cancelled.cancelAction, null);
+});
+
+test("filterAdminEvents và countAdminEventsByStatus lọc theo cơ sở, từ khóa và đếm đúng theo trạng thái", () => {
+  const { filterAdminEvents, countAdminEventsByStatus } = loadEventAdmin();
+  const sample = [
+    { id: "1", title: "Hội thảo Logistics 2026", status: "PUBLISHED", campus: "CS1" },
+    { id: "2", title: "Career Fair 2026", status: "PUBLISHED", campus: "Cơ sở 2" },
+    { id: "3", title: "Talkshow NCKH", status: "HAPPENING", campus: "cs1" },
+    { id: "4", title: "Nháp sự kiện Logistics", status: "DRAFT", campus: "CS1" },
+    { id: "5", title: "Sự kiện đã xong", status: "COMPLETED", campus: "CS3" },
+    { id: "6", title: "Sự kiện đã hủy", status: "CANCELLED", campus: "CS1" },
+  ];
+
+  const cs1Counts = countAdminEventsByStatus(sample, {
+    campus: "CS1",
+    search: "",
+  });
+  assert.deepEqual(cs1Counts, {
+    ALL: 4,
+    DRAFT: 1,
+    PUBLISHED: 1,
+    HAPPENING: 1,
+    COMPLETED: 0,
+    CANCELLED: 1,
+  });
+
+  const searchCounts = countAdminEventsByStatus(sample, {
+    campus: "ALL",
+    search: "logistics",
+  });
+  assert.equal(searchCounts.ALL, 2);
+  assert.equal(searchCounts.PUBLISHED, 1);
+  assert.equal(searchCounts.DRAFT, 1);
+
+  const filtered = filterAdminEvents(sample, {
+    status: "PUBLISHED",
+    campus: "CS2",
+    search: "career",
+  });
+  assert.deepEqual(
+    filtered.map((item) => item.id),
+    ["2"]
+  );
+});
+
+function loadEventAdminRowActions() {
+  const React = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const src = fs.readFileSync(
+    path.join(__dirname, "src/components/events/EventAdminRowActions.tsx"),
+    "utf8"
+  );
+  const code = ts.transpileModule(src, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+      jsx: ts.JsxEmit.React,
+      esModuleInterop: true,
+    },
+  }).outputText;
+  const mod = { exports: {} };
+  const eventAdmin = loadEventAdmin();
+  const modalFocusSrc = fs.readFileSync(
+    path.join(__dirname, "src/utils/modalFocus.ts"),
+    "utf8"
+  );
+  const modalFocusMod = { exports: {} };
+  new Function(
+    "require",
+    "module",
+    "exports",
+    ts.transpileModule(modalFocusSrc, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2020,
+        esModuleInterop: true,
+      },
+    }).outputText
+  )(require, modalFocusMod, modalFocusMod.exports);
+
+  function mockRequire(id) {
+    if (id === "react") return React;
+    if (id === "react-dom") return { createPortal: (node) => node };
+    if (id === "lucide-react") {
+      return new Proxy({}, { get: () => () => null });
+    }
+    if (id === "@/utils/eventAdmin") return eventAdmin;
+    if (id === "@/utils/modalFocus") return modalFocusMod.exports;
+    return require(id);
+  }
+
+  new Function("require", "module", "exports", code)(
+    mockRequire,
+    mod,
+    mod.exports
+  );
+  return {
+    EventAdminRowActions: mod.exports.EventAdminRowActions,
+    EventCancelConfirmModal: mod.exports.EventCancelConfirmModal,
+    renderToStaticMarkup,
+    React,
+  };
+}
+
+test("EventAdminRowActions render gọn đúng 1 nút chính + menu cho sự kiện hoạt động và không lộ nút Hủy", () => {
+  const {
+    EventAdminRowActions,
+    EventCancelConfirmModal,
+    renderToStaticMarkup,
+    React,
+  } = loadEventAdminRowActions();
+  const noop = () => {};
+
+  const publishedHtml = renderToStaticMarkup(
+    React.createElement(EventAdminRowActions, {
+      event: { id: "e1", title: "Hội thảo Logistics", status: "PUBLISHED" },
+      busy: false,
+      onStatusChange: noop,
+      onRequestCancel: noop,
+      onOpenRoster: noop,
+      onOpenEdit: noop,
+      onOpenQr: noop,
+      onExportCsv: noop,
+    })
+  );
+  assert.match(publishedHtml, />Bắt đầu<\/button>/);
+  assert.match(publishedHtml, /aria-haspopup="menu"/);
+  assert.doesNotMatch(publishedHtml, />Hủy</);
+  assert.doesNotMatch(publishedHtml, />QR</);
+  assert.doesNotMatch(publishedHtml, />CSV</);
+
+  const completedHtml = renderToStaticMarkup(
+    React.createElement(EventAdminRowActions, {
+      event: { id: "e2", title: "Career Fair", status: "COMPLETED" },
+      busy: false,
+      onStatusChange: noop,
+      onRequestCancel: noop,
+      onOpenRoster: noop,
+      onOpenEdit: noop,
+      onOpenQr: noop,
+      onExportCsv: noop,
+    })
+  );
+  assert.match(completedHtml, />Danh sách</);
+  assert.match(completedHtml, />CSV</);
+  assert.doesNotMatch(completedHtml, /aria-haspopup="menu"/);
+
+  const modalHtml = renderToStaticMarkup(
+    React.createElement(EventCancelConfirmModal, {
+      event: { id: "e1", title: "Hội thảo Logistics" },
+      busy: false,
+      onConfirm: noop,
+      onClose: noop,
+    })
+  );
+  assert.match(modalHtml, /role="dialog"/);
+  assert.match(modalHtml, /Xác nhận hủy sự kiện/);
+  assert.match(modalHtml, /Hội thảo Logistics/);
+  assert.match(modalHtml, />Giữ lại<\/button>/);
+  assert.match(modalHtml, />Xác nhận hủy<\/button>/);
+});
