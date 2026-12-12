@@ -143,7 +143,7 @@ internal fun HomeEventsSection(
                         event = event,
                         isRegistered = event.id in registeredIds,
                         onOpen = { onOpenEvent(event.id) },
-                        modifier = Modifier.width(280.dp),
+                        modifier = Modifier.width(UthDimens.Size.HomeEventCardWidth),
                     )
                 }
             }

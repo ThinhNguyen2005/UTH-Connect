@@ -172,7 +172,7 @@
 
     <!-- Tra cứu Học phí -->
     <string name="tuition_title">Tra cứu học phí</string>
-    <string name="tuition_semester">Học kỳ 1 (Năm học 2025 - 2026)</string>
+    <string name="tuition_semester">Học kỳ 1 (Năm học 2025 – 2026)</string>
     <string name="tuition_status_paid">ĐÃ HOÀN THÀNH</string>
     <string name="tuition_status_unpaid">CHƯA HOÀN THÀNH</string>
     <string name="tuition_total_amount">Tổng số tiền học phí</string>
@@ -194,7 +194,7 @@
 
     <!-- Điểm rèn luyện -->
     <string name="training_point_title">Điểm rèn luyện</string>
-    <string name="training_point_semester">Đánh giá rèn luyện HK1 (2025 - 2026)</string>
+    <string name="training_point_semester">Đánh giá rèn luyện HK1 (2025 – 2026)</string>
     <string name="training_point_rank_excellent">XUẤT SẮC</string>
     <string name="training_point_rank_good">TỐT</string>
     <string name="training_point_rank_fair">KHÁ</string>
@@ -587,8 +587,8 @@
     <string name="scanner_scan_again">Quét mã khác</string>
     <!-- Lost & Found -->
     <string name="lostfound_title">Đồ thất lạc</string>
-    <string name="lostfound_search_hint_lost">Tìm đồ thất lạc (ví, thẻ sinh viên...)</string>
-    <string name="lostfound_search_hint_found">Tìm đồ nhặt được...</string>
+    <string name="lostfound_search_hint_lost">Tìm đồ thất lạc (ví, thẻ sinh viên…)</string>
+    <string name="lostfound_search_hint_found">Tìm đồ nhặt được…</string>
     <string name="lostfound_search_desc">Tìm kiếm</string>
     <string name="lostfound_clear_search">Xóa tìm kiếm</string>
     <string name="lostfound_no_results_title">Không tìm thấy kết quả</string>
@@ -629,7 +629,7 @@
     <string name="lostfound_field_title">Tiêu đề tin đăng *</string>
     <string name="lostfound_field_title_hint">Ví dụ: Rơi ví da màu đen tại CS1</string>
     <string name="lostfound_field_desc">Mô tả chi tiết (không bắt buộc)</string>
-    <string name="lostfound_field_desc_hint">Đặc điểm nhận dạng, màu sắc, thời gian thất lạc...</string>
+    <string name="lostfound_field_desc_hint">Đặc điểm nhận dạng, màu sắc, thời gian thất lạc…</string>
     <string name="lostfound_desc_counter">%1$d ký tự</string>
     <string name="lostfound_field_kind">Loại tin</string>
     <string name="lostfound_field_category">Danh mục</string>
@@ -925,7 +925,7 @@
     <string name="housing_amenity_wifi">Wifi tốc độ cao</string>
     <string name="housing_price_all">Tất cả giá</string>
     <string name="housing_price_under_2m">&lt; 2 triệu</string>
-    <string name="housing_price_2m_to_3_5m">2 - 3.5 triệu</string>
+    <string name="housing_price_2m_to_3_5m">2 – 3.5 triệu</string>
     <string name="housing_price_over_3_5m">&gt; 3.5 triệu</string>
     <string name="housing_action_create">Đăng tin</string>
     <string name="housing_detail_title">Chi tiết phòng trọ</string>
@@ -969,9 +969,9 @@
     <string name="housing_create_type_label">Loại bài đăng</string>
     <string name="housing_create_campus_label">Cơ sở gần nhất</string>
     <string name="housing_create_title_label">Tiêu đề bài đăng</string>
-    <string name="housing_create_title_hint">VD: Phòng trọ gác lửng gần CS1, tìm 1 bạn nam...</string>
+    <string name="housing_create_title_hint">VD: Phòng trọ gác lửng gần CS1, tìm 1 bạn nam…</string>
     <string name="housing_create_desc_label">Mô tả chi tiết</string>
-    <string name="housing_create_desc_hint">Mô tả không gian phòng, chi phí điện nước, giờ giấc...</string>
+    <string name="housing_create_desc_hint">Mô tả không gian phòng, chi phí điện nước, giờ giấc…</string>
     <string name="housing_create_rent_label">Giá thuê/tháng</string>
     <string name="housing_create_deposit_label">Tiền cọc</string>
     <string name="housing_create_address_label">Địa chỉ phòng</string>
@@ -979,7 +979,7 @@
     <string name="housing_create_slots_label">Số chỗ còn trống</string>
     <string name="housing_create_gender_label">Yêu cầu giới tính bạn ghép</string>
     <string name="housing_create_schedule_label">Lưu ý giờ giấc / Lối sống</string>
-    <string name="housing_create_schedule_hint">VD: Giờ tự do, không hút thuốc, giữ yên lặng sau 23h...</string>
+    <string name="housing_create_schedule_hint">VD: Giờ tự do, không hút thuốc, giữ yên lặng sau 23h…</string>
     <string name="housing_create_amenities_label">Tiện ích phòng</string>
     <string name="housing_create_phone_label">Số điện thoại liên hệ</string>
     <string name="housing_create_phone_hint">VD: 0901234567</string>
@@ -1067,7 +1067,7 @@
     <string name="housing_create_electricity_hint">VD: 3.500</string>
     <string name="housing_create_water_label">Tiền nước</string>
     <string name="housing_create_water_hint">VD: 100.000</string>
-    <string name="housing_create_service_label">Dịch vụ (Wi-Fi, rác...)</string>
+    <string name="housing_create_service_label">Dịch vụ (Wi-Fi, rác…)</string>
     <string name="housing_create_service_hint">VD: 150.000</string>
     <string name="housing_unit_per_person">/ người</string>
     <string name="housing_unit_per_room">/ phòng</string>

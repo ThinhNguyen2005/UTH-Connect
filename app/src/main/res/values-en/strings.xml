@@ -166,7 +166,7 @@
 
     <!-- Tuition -->
     <string name="tuition_title">Tuition Lookup</string>
-    <string name="tuition_semester">Semester 1 (Academic Year 2025 - 2026)</string>
+    <string name="tuition_semester">Semester 1 (Academic Year 2025 – 2026)</string>
     <string name="tuition_status_paid">COMPLETED</string>
     <string name="tuition_status_unpaid">PENDING PAYMENT</string>
     <string name="tuition_total_amount">Total tuition fee</string>
@@ -188,7 +188,7 @@
 
     <!-- Training points -->
     <string name="training_point_title">Training Points</string>
-    <string name="training_point_semester">Evaluation Semester 1 (2025 - 2026)</string>
+    <string name="training_point_semester">Evaluation Semester 1 (2025 – 2026)</string>
     <string name="training_point_rank_excellent">EXCELLENT</string>
     <string name="training_point_rank_good">GOOD</string>
     <string name="training_point_rank_fair">FAIR</string>
@@ -566,8 +566,8 @@
     <string name="auth_login_retry">Retry sign-in</string>
     <!-- Lost & Found -->
     <string name="lostfound_title">Lost &amp; Found</string>
-    <string name="lostfound_search_hint_lost">Search lost items (wallet, student card...)</string>
-    <string name="lostfound_search_hint_found">Search found items...</string>
+    <string name="lostfound_search_hint_lost">Search lost items (wallet, student card…)</string>
+    <string name="lostfound_search_hint_found">Search found items…</string>
     <string name="lostfound_search_desc">Search</string>
     <string name="lostfound_clear_search">Clear search</string>
     <string name="lostfound_no_results_title">No results found</string>
@@ -605,7 +605,7 @@
     <string name="lostfound_field_title">Listing Title *</string>
     <string name="lostfound_field_title_hint">e.g. Lost black leather wallet at CS1</string>
     <string name="lostfound_field_desc">Detailed description (optional)</string>
-    <string name="lostfound_field_desc_hint">Identifying features, time, circumstances...</string>
+    <string name="lostfound_field_desc_hint">Identifying features, time, circumstances…</string>
     <string name="lostfound_desc_counter">%1$d characters</string>
     <string name="lostfound_field_kind">Type</string>
     <string name="lostfound_field_category">Category</string>
@@ -917,7 +917,7 @@
     <string name="housing_amenity_wifi">High-speed Wi-Fi</string>
     <string name="housing_price_all">All prices</string>
     <string name="housing_price_under_2m">&lt; 2M VND</string>
-    <string name="housing_price_2m_to_3_5m">2 - 3.5M VND</string>
+    <string name="housing_price_2m_to_3_5m">2 – 3.5M VND</string>
     <string name="housing_price_over_3_5m">&gt; 3.5M VND</string>
     <string name="housing_action_create">New Post</string>
     <string name="housing_detail_title">Housing Details</string>
@@ -961,9 +961,9 @@
     <string name="housing_create_type_label">Listing Type</string>
     <string name="housing_create_campus_label">Nearest Campus</string>
     <string name="housing_create_title_label">Post Title</string>
-    <string name="housing_create_title_hint">Ex: Mezzanine room near Campus 1, looking for 1 male...</string>
+    <string name="housing_create_title_hint">Ex: Mezzanine room near Campus 1, looking for 1 male…</string>
     <string name="housing_create_desc_label">Detailed Description</string>
-    <string name="housing_create_desc_hint">Describe room space, utility charges, hours...</string>
+    <string name="housing_create_desc_hint">Describe room space, utility charges, hours…</string>
     <string name="housing_create_rent_label">Monthly Rent (VND)</string>
     <string name="housing_create_deposit_label">Deposit (VND)</string>
     <string name="housing_create_address_label">Room Address</string>
@@ -971,7 +971,7 @@
     <string name="housing_create_slots_label">Available Slots</string>
     <string name="housing_create_gender_label">Roommate Gender Preference</string>
     <string name="housing_create_schedule_label">House Rules / Schedule</string>
-    <string name="housing_create_schedule_hint">Ex: Flexible hours, no smoking, quiet after 11 PM...</string>
+    <string name="housing_create_schedule_hint">Ex: Flexible hours, no smoking, quiet after 11 PM…</string>
     <string name="housing_create_amenities_label">Room Amenities</string>
     <string name="housing_create_phone_label">Contact Phone Number</string>
     <string name="housing_create_phone_hint">Ex: 0901234567</string>
@@ -1059,7 +1059,7 @@
     <string name="housing_create_electricity_hint">Ex: 3,500</string>
     <string name="housing_create_water_label">Water</string>
     <string name="housing_create_water_hint">Ex: 100,000</string>
-    <string name="housing_create_service_label">Service fee (Wi-Fi, trash...)</string>
+    <string name="housing_create_service_label">Service fee (Wi-Fi, trash…)</string>
     <string name="housing_create_service_hint">Ex: 150,000</string>
     <string name="housing_unit_per_person">/ person</string>
     <string name="housing_unit_per_room">/ room</string>
