@@ -23,6 +23,13 @@ import com.giathinh.uthconnect.domain.usecase.SignUpUseCase
 import com.giathinh.uthconnect.domain.usecase.SubmitVerificationRequestUseCase
 import com.giathinh.uthconnect.domain.usecase.UpdateSettingsUseCase
 import com.giathinh.uthconnect.domain.validation.LoginFieldError
+import com.giathinh.uthconnect.presentation.auth.contract.AuthAction
+import com.giathinh.uthconnect.presentation.auth.contract.AuthEvent
+import com.giathinh.uthconnect.presentation.auth.contract.AuthFailure
+import com.giathinh.uthconnect.presentation.auth.contract.AuthMessage
+import com.giathinh.uthconnect.presentation.auth.contract.AuthScreenStep
+import com.giathinh.uthconnect.presentation.auth.navigation.AuthDeepLinkParser
+import com.giathinh.uthconnect.presentation.auth.navigation.AuthDeepLinkTarget
 import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
