@@ -7,6 +7,7 @@ import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { getBookImageUrl, deleteBookImage } from "@/utils/bookImages";
 import type { BookListingItem } from "@/types/books";
 import { getErrorMessage } from "@/utils/errorMessage";
+import { needsContactReview } from "@/utils/bookAdmin";
 import {
   BookOpen,
   Search,
@@ -341,13 +342,15 @@ export default function AdminBookManagementPage() {
                           {item.title}
                         </Link>
                         <div className="text-xs text-slate-500 truncate">{item.subject}</div>
+                        {!item.image_path && <div className="text-[11px] font-medium text-amber-700">Thiếu ảnh bìa</div>}
+                        {needsContactReview(item.contact) && <div className="text-[11px] font-medium text-amber-700">Kiểm tra thông tin liên hệ</div>}
                       </div>
                     </div>
 
                     <div className="bg-[#F8FAFC] rounded-lg p-3 grid grid-cols-2 gap-2.5 text-xs">
                       <div className="min-w-0">
                         <div className="text-[10px] text-slate-400 uppercase font-semibold">Giá bán</div>
-                        <div className="mt-0.5 font-bold text-slate-900 tabular-nums">
+                        <div className="mt-0.5 font-bold text-slate-900 tabular-nums whitespace-nowrap">
                           {item.deal_type === "SALE" && item.price_vnd
                             ? `${new Intl.NumberFormat("vi-VN").format(item.price_vnd)} đ`
                             : "Trao đổi"}
@@ -443,7 +446,7 @@ export default function AdminBookManagementPage() {
                       <th className="py-3 px-4">Giá bán</th>
                       <th className="py-3 px-4">Trạng thái</th>
                       <th className="py-3 px-4">Ngày đăng</th>
-                      <th className="py-3 px-4 text-right">Thao tác</th>
+                      <th className="sticky right-0 z-10 bg-[#F8FAFC] py-3 px-4 text-right shadow-[-4px_0_8px_-6px_rgba(15,23,42,0.35)]">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -485,9 +488,9 @@ export default function AdminBookManagementPage() {
                             >
                               {item.title}
                             </Link>
-                            <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                              {item.subject}
-                            </div>
+                            <div className="text-[11px] text-slate-500 truncate mt-0.5">{item.subject}</div>
+                            {!item.image_path && <div className="text-[11px] font-medium text-amber-700">Thiếu ảnh bìa</div>}
+                            {needsContactReview(item.contact) && <div className="text-[11px] font-medium text-amber-700">Kiểm tra thông tin liên hệ</div>}
                           </td>
 
                           {/* Người đăng */}
@@ -526,7 +529,7 @@ export default function AdminBookManagementPage() {
                           {/* Giá bán */}
                           <td className="py-3 px-4">
                             {item.deal_type === "SALE" && item.price_vnd ? (
-                              <span className="font-bold text-slate-900 tabular-nums">
+                              <span className="font-bold text-slate-900 tabular-nums whitespace-nowrap">
                                 {new Intl.NumberFormat("vi-VN").format(item.price_vnd)} đ
                               </span>
                             ) : (
@@ -555,7 +558,7 @@ export default function AdminBookManagementPage() {
                           </td>
 
                           {/* Thao tác Admin */}
-                          <td className="py-3 px-4 text-right">
+                          <td className="sticky right-0 bg-white py-3 px-4 text-right shadow-[-4px_0_8px_-6px_rgba(15,23,42,0.35)]">
                             <div className="flex items-center justify-end gap-1.5">
                               <Link
                                 href={`/books/${item.id}`}

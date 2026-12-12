@@ -19,6 +19,7 @@ function loadTsModule(relativePath, mocks = {}) {
   const mod = { exports: {} };
   function mockRequire(id) {
     if (Object.hasOwn(mocks, id)) return mocks[id];
+    if (id === "@/utils/incidentListActions") return loadTsModule("src/utils/incidentListActions.ts");
     return require(id);
   }
   new Function("require", "module", "exports", code)(mockRequire, mod, mod.exports);

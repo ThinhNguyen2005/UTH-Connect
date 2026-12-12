@@ -15,6 +15,7 @@ import { AdminLayout } from "@/components/layout/AdminLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { normalizeEventCampus } from "@/utils/eventAdmin";
 import { fetchAllRows } from "@/utils/supabasePaged";
+import { acceptSelectedIncidents, paginateIncidents } from "@/utils/incidentListActions";
 import {
   INCIDENT_SELECT_COLUMNS,
   INCIDENT_SEVERITY_ORDER,
@@ -97,6 +98,8 @@ function IncidentsContent() {
   const [statusGroup, setStatusGroup] = useState<IncidentStatusGroup>("ALL");
   const [campusFilter, setCampusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<string[]>([]);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const running = useRef(false);
@@ -232,6 +235,31 @@ function IncidentsContent() {
       }),
     [items, severityFilter, statusGroup, campusFilter, search]
   );
+
+  const pageSize = 20;
+  const { pageCount, currentPage, items: pageItems } = paginateIncidents(filtered, page, pageSize);
+  const selectable = pageItems.filter((item) => item.status === "SUBMITTED");
+  useEffect(() => { setPage(1); setSelected([]); }, [severityFilter, statusGroup, campusFilter, search]);
+
+  async function handleBulkAccept() {
+    if (running.current || loading) return;
+    const targets = items.filter((item) => selected.includes(item.id) && item.status === "SUBMITTED");
+    if (!targets.length || !window.confirm(`Tiếp nhận ${targets.length} phiếu đã chọn?`)) return;
+    running.current = true;
+    setBusyId("bulk");
+    setNotice(null);
+    const result = await acceptSelectedIncidents(targets, selected, (item) =>
+        supabaseBrowserClient.rpc("transition_incident_report", {
+          p_incident_id: item.id, p_expected_version: item.row_version,
+          p_target_status: "ACKNOWLEDGED", p_note: null, p_duplicate_of_id: null,
+        })
+    );
+    setSelected([]);
+    await load();
+    setNotice({ kind: result.failed.length ? "error" : "success", text: `Đã tiếp nhận ${result.succeeded}/${targets.length} phiếu.${result.failed.length ? ` Chưa tiếp nhận: ${result.failed.join(", ")}. Hãy kiểm tra và thử lại.` : ""}` });
+    running.current = false;
+    setBusyId(null);
+  }
 
   async function handleQuickProgress(item: IncidentRecord) {
     const action = getQuickIncidentAction(item.status);
@@ -413,139 +441,23 @@ function IncidentsContent() {
         aria-label="Phân loại và lọc báo cáo sự cố"
         className="bg-white rounded-xl p-4 shadow-subtle space-y-3"
       >
-        {/* Row 1: Severity Classification + Search */}
-        <div className="flex flex-col md:flex-row md:items-center gap-2.5">
-          <div
-            className="flex flex-wrap items-center gap-1.5"
-            role="group"
-            aria-label="Phân loại mức độ sự cố"
-          >
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mr-1">
-              Mức độ:
-            </span>
-            <button
-              type="button"
-              aria-pressed={severityFilter === "ALL"}
-              onClick={() => setSeverityFilter("ALL")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition active:scale-[0.98] ${
-                severityFilter === "ALL"
-                  ? "bg-slate-900 text-white"
-                  : "bg-[#F1F5F9] text-slate-700 hover:bg-[#E2E8F0]"
-              }`}
-            >
-              Tất cả ({severityScopeItems.length})
-            </button>
-
-            {INCIDENT_SEVERITY_ORDER.map((sev) => {
-              const meta = getIncidentSeverityMeta(sev);
-              const active = severityFilter === sev;
-              const count = severityCounts[sev];
-              return (
-                <button
-                  key={sev}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setSeverityFilter(active ? "ALL" : sev)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition active:scale-[0.98] ${
-                    active
-                      ? "bg-slate-900 text-white"
-                      : `${meta.badgeClass} hover:opacity-90`
-                  }`}
-                >
-                  {meta.label} ({count})
-                </button>
-              );
-            })}
+        <div className="flex flex-col md:flex-row gap-2.5">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+            <input type="text" aria-label="Tìm mã phiếu, phòng, hạng mục hoặc tiêu đề" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm mã, phòng, hạng mục..." className="w-full pl-8 pr-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900" />
           </div>
-
-          <div className="flex items-center gap-2 md:ml-auto">
-            {hasActiveFilter && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-xs font-semibold text-slate-700 whitespace-nowrap transition active:scale-[0.98]"
-              >
-                <X className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
-                <span>Xóa bộ lọc</span>
-              </button>
-            )}
-
-            <div className="relative w-full md:w-64">
-              <Search
-                className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                aria-label="Tìm mã phiếu, phòng, hạng mục hoặc tiêu đề"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm mã, phòng, hạng mục..."
-                className="w-full pl-8 pr-3 py-1.5 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
-              />
-            </div>
-          </div>
+          <select aria-label="Lọc mức độ sự cố" value={severityFilter} onChange={(e) => setSeverityFilter(e.target.value as "ALL" | IncidentSeverity)} className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900">
+            <option value="ALL">Mọi mức độ ({severityScopeItems.length})</option>
+            {INCIDENT_SEVERITY_ORDER.map((sev) => <option key={sev} value={sev}>{getIncidentSeverityMeta(sev).label} ({severityCounts[sev]})</option>)}
+          </select>
+          <select aria-label="Lọc cơ sở" value={campusFilter} onChange={(e) => setCampusFilter(e.target.value)} className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900">
+            {STATIC_CAMPUSES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+            {extraCampuses.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+          {hasActiveFilter && <button type="button" onClick={resetFilters} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-[#F1F5F9] text-xs font-semibold text-slate-700 whitespace-nowrap"><X className="w-3.5 h-3.5" aria-hidden="true" /> Xóa bộ lọc</button>}
         </div>
-
-        {/* Row 2: Status Group + Campus */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div
-            className="flex flex-wrap items-center gap-1.5"
-            role="group"
-            aria-label="Lọc trạng thái xử lý"
-          >
-            {STATUS_TABS.map((tab) => {
-              const active = statusGroup === tab.value;
-              return (
-                <button
-                  key={tab.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setStatusGroup(tab.value)}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums whitespace-nowrap transition active:scale-[0.98] ${
-                    active
-                      ? "bg-[#086F73] text-white"
-                      : "bg-[#F8FAFC] text-slate-600 hover:bg-[#F1F5F9]"
-                  }`}
-                >
-                  {tab.label} ({statusCounts[tab.value]})
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1 shrink-0" role="group" aria-label="Lọc cơ sở">
-            {STATIC_CAMPUSES.map((c) => (
-              <button
-                key={c.value}
-                type="button"
-                aria-pressed={campusFilter === c.value}
-                onClick={() => setCampusFilter(c.value)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition active:scale-[0.98] ${
-                  campusFilter === c.value
-                    ? "bg-slate-900 text-white"
-                    : "bg-[#F1F5F9] text-slate-700 hover:bg-[#E2E8F0]"
-                }`}
-              >
-                {c.label}
-              </button>
-            ))}
-            {extraCampuses.map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={campusFilter === value}
-                onClick={() => setCampusFilter(value)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition active:scale-[0.98] ${
-                  campusFilter === value
-                    ? "bg-slate-900 text-white"
-                    : "bg-[#F1F5F9] text-slate-700 hover:bg-[#E2E8F0]"
-                }`}
-              >
-                {value}
-              </button>
-            ))}
-          </div>
+        <div className="flex items-center gap-1.5 overflow-x-auto" role="group" aria-label="Lọc trạng thái xử lý">
+          {STATUS_TABS.map((tab) => <button key={tab.value} type="button" aria-pressed={statusGroup === tab.value} onClick={() => setStatusGroup(tab.value)} className={`px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums whitespace-nowrap ${statusGroup === tab.value ? "bg-[#086F73] text-white" : "bg-[#F8FAFC] text-slate-600 hover:bg-[#F1F5F9]"}`}>{tab.label} ({statusCounts[tab.value]})</button>)}
         </div>
       </section>
 
@@ -615,9 +527,13 @@ function IncidentsContent() {
         </div>
       ) : (
         <>
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
+            <label className="inline-flex items-center gap-2"><input type="checkbox" checked={selectable.length > 0 && selectable.every((item) => selected.includes(item.id))} onChange={(e) => setSelected(e.target.checked ? selectable.map((item) => item.id) : [])} disabled={!selectable.length || busyId !== null} /> Chọn phiếu mới trên trang này</label>
+            <button type="button" onClick={() => void handleBulkAccept()} disabled={!selected.length || busyId !== null || loading} className="rounded-lg bg-slate-900 px-3 py-2 font-semibold text-white disabled:opacity-50">Tiếp nhận đã chọn ({selected.length})</button>
+          </div>
           {/* Mobile & Tablet Cards */}
           <div className="md:hidden space-y-3">
-            {filtered.map((item) => {
+            {pageItems.map((item) => {
               const sevMeta = getIncidentSeverityMeta(item.severity);
               const statusMeta = getIncidentStatusMeta(item.status);
               const quickAction = getQuickIncidentAction(item.status);
@@ -629,6 +545,7 @@ function IncidentsContent() {
                   className="bg-white rounded-xl p-4 shadow-subtle space-y-3"
                 >
                   <div className="flex gap-3 min-w-0">
+                    {item.status === "SUBMITTED" && <input type="checkbox" aria-label={`Chọn ${item.code}`} checked={selected.includes(item.id)} onChange={(e) => setSelected((prev) => e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id))} disabled={busyId !== null} />}
                     <Link
                       href={`/admin/incidents/${item.id}`}
                       aria-label={`Xem chi tiết ${item.code}`}
@@ -690,7 +607,7 @@ function IncidentsContent() {
                             : "bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-800"
                         }`}
                       >
-                        {item.status === "IN_PROGRESS" ? "Khắc phục" : "Xem"}
+                        {item.status === "IN_PROGRESS" ? "Khắc phục / Xem" : "Xem"}
                       </Link>
                     </div>
                   </div>
@@ -705,6 +622,7 @@ function IncidentsContent() {
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#F8FAFC] text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                   <tr>
+                    <th scope="col" className="py-3 px-4">Chọn</th>
                     <th scope="col" className="py-3 px-4">
                       Ảnh
                     </th>
@@ -720,13 +638,13 @@ function IncidentsContent() {
                     <th scope="col" className="py-3 px-4">
                       Trạng thái
                     </th>
-                    <th scope="col" className="py-3 px-4 text-right">
+                    <th scope="col" className="sticky right-0 z-10 bg-[#F8FAFC] py-3 px-4 text-right shadow-[-4px_0_8px_-6px_rgba(15,23,42,0.35)]">
                       Thao tác
                     </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((item) => {
+                  {pageItems.map((item) => {
                     const sevMeta = getIncidentSeverityMeta(item.severity);
                     const statusMeta = getIncidentStatusMeta(item.status);
                     const quickAction = getQuickIncidentAction(item.status);
@@ -737,6 +655,7 @@ function IncidentsContent() {
                         key={item.id}
                         className="odd:bg-white even:bg-[#F8FAFC]/60 hover:bg-[#F1F5F9]/70 transition align-middle"
                       >
+                        <td className="py-3 px-4">{item.status === "SUBMITTED" && <input type="checkbox" aria-label={`Chọn ${item.code}`} checked={selected.includes(item.id)} onChange={(e) => setSelected((prev) => e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id))} disabled={busyId !== null} />}</td>
                         <td className="py-3 px-4 w-16">
                           <Link
                             href={`/admin/incidents/${item.id}`}
@@ -797,7 +716,7 @@ function IncidentsContent() {
                           </span>
                         </td>
 
-                        <td className="py-3 px-4 whitespace-nowrap text-right">
+                        <td className="sticky right-0 bg-white py-3 px-4 whitespace-nowrap text-right shadow-[-4px_0_8px_-6px_rgba(15,23,42,0.35)]">
                           <div className="inline-flex items-center justify-end gap-1.5">
                             {quickAction && (
                               <button
@@ -819,7 +738,7 @@ function IncidentsContent() {
                               }`}
                             >
                               {item.status === "IN_PROGRESS"
-                                ? "Khắc phục"
+                                ? "Khắc phục / Xem"
                                 : "Xem"}
                             </Link>
                           </div>
@@ -831,6 +750,10 @@ function IncidentsContent() {
               </table>
             </div>
           </div>
+          <nav aria-label="Phân trang sự cố" className="flex items-center justify-between gap-3 text-xs text-slate-600">
+            <span>Trang {currentPage}/{pageCount} · {filtered.length} phiếu</span>
+            <div className="flex gap-2"><button type="button" disabled={currentPage <= 1} onClick={() => { setPage(currentPage - 1); setSelected([]); }} className="rounded-lg bg-white px-3 py-2 font-semibold disabled:opacity-40">Trước</button><button type="button" disabled={currentPage >= pageCount} onClick={() => { setPage(currentPage + 1); setSelected([]); }} className="rounded-lg bg-white px-3 py-2 font-semibold disabled:opacity-40">Sau</button></div>
+          </nav>
         </>
       )}
     </div>
