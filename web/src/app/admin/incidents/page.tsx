@@ -13,27 +13,27 @@ import {
 } from "lucide-react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
-import { normalizeEventCampus } from "@/utils/eventAdmin";
-import { fetchAllRows } from "@/utils/supabasePaged";
 import {
-  INCIDENT_SELECT_COLUMNS,
   INCIDENT_SEVERITY_ORDER,
   buildIncidentsCsv,
   describeIncidentAdminError,
-  filterAndSortIncidents,
   formatIncidentDateTime,
   getIncidentCategoryLabel,
   getIncidentSeverityMeta,
   getIncidentStatusMeta,
   getQuickIncidentAction,
   isIncidentConflictError,
-  matchesStatusGroup,
   resolveIncidentImageUrls,
   resolveIncidentListViewState,
   type IncidentRecord,
   type IncidentSeverity,
   type IncidentStatusGroup,
 } from "@/utils/incidentAdmin";
+import {
+  INCIDENT_WORKLIST_PAGE_SIZE,
+  incidentStatusGroupFromQuery,
+  loadIncidentWorklistPage,
+} from "@/utils/incidentWorklist";
 
 const STATUS_TABS: { value: IncidentStatusGroup; label: string }[] = [
   { value: "ALL", label: "Tất cả" },
@@ -86,6 +86,14 @@ function IncidentThumbnail({ paths }: { paths: string[] }) {
 
 function IncidentsContent() {
   const [items, setItems] = useState<IncidentRecord[]>([]);
+  const [page, setPage] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
+  const [severityCounts, setSeverityCounts] = useState<Record<IncidentSeverity, number>>({
+    CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0,
+  });
+  const [statusCounts, setStatusCounts] = useState<Record<IncidentStatusGroup, number>>({
+    ALL: 0, OPEN: 0, SUBMITTED: 0, PROCESSING: 0, RESOLVED: 0, CLOSED_OTHER: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{
@@ -97,29 +105,39 @@ function IncidentsContent() {
   const [statusGroup, setStatusGroup] = useState<IncidentStatusGroup>("ALL");
   const [campusFilter, setCampusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [statusQueryChecked, setStatusQueryChecked] = useState(false);
   const running = useRef(false);
   const loadSeq = useRef(0);
+
+  useEffect(() => {
+    const statuses = new URLSearchParams(window.location.search).getAll("status");
+    const initialGroup = incidentStatusGroupFromQuery(statuses);
+    if (initialGroup !== "ALL") setStatusGroup(initialGroup);
+    setStatusQueryChecked(true);
+  }, []);
 
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
     setLoading(true);
     try {
-      const { data, error: fetchError } = await fetchAllRows<IncidentRecord>(
-        async (from, to) => {
-          const { data: rows, error } = await supabaseBrowserClient
-            .from("incident_reports")
-            .select(INCIDENT_SELECT_COLUMNS)
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: true })
-            .range(from, to);
-          return { data: (rows as IncidentRecord[] | null) ?? null, error };
-        }
+      const result = await loadIncidentWorklistPage(
+        supabaseBrowserClient,
+        { severity: severityFilter, statusGroup, campus: campusFilter, search: debouncedSearch },
+        page,
       );
       if (seq !== loadSeq.current) return;
-      if (fetchError) throw fetchError;
-      setItems(data);
+      const lastPage = Math.max(0, Math.ceil(result.totalCount / INCIDENT_WORKLIST_PAGE_SIZE) - 1);
+      if (page > lastPage) {
+        setPage(lastPage);
+        return;
+      }
+      setItems(result.items);
+      setTotalCount(result.totalCount);
+      setSeverityCounts(result.severityCounts);
+      setStatusCounts(result.statusCounts);
       setLoadError(null);
       setHasLoadedOnce(true);
     } catch {
@@ -130,14 +148,23 @@ function IncidentsContent() {
         setLoading(false);
       }
     }
-  }, []);
+  }, [campusFilter, debouncedSearch, page, severityFilter, statusGroup]);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+      setPage(0);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    if (!statusQueryChecked) return;
     void load();
     return () => {
       loadSeq.current += 1;
     };
-  }, [load]);
+  }, [load, statusQueryChecked]);
 
   const hasActiveFilter =
     severityFilter !== "ALL" ||
@@ -146,92 +173,14 @@ function IncidentsContent() {
     search.trim().length > 0;
 
   function resetFilters() {
+    setPage(0);
     setSeverityFilter("ALL");
     setStatusGroup("ALL");
     setCampusFilter("ALL");
     setSearch("");
   }
 
-  const extraCampuses = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          items
-            .map((i) => (i.campus ?? "").trim())
-            .filter((value) => value.length > 0 && !normalizeEventCampus(value))
-        )
-      ).sort(),
-    [items]
-  );
-
-  // Faceted severity counts respect active status/campus/search filters.
-  const severityScopeItems = useMemo(
-    () =>
-      filterAndSortIncidents(items, {
-        severity: "ALL",
-        statusGroup,
-        campus: campusFilter,
-        search,
-      }),
-    [items, statusGroup, campusFilter, search]
-  );
-
-  const severityCounts = useMemo(() => {
-    const counts: Record<IncidentSeverity, number> = {
-      CRITICAL: 0,
-      HIGH: 0,
-      MEDIUM: 0,
-      LOW: 0,
-    };
-    for (const item of severityScopeItems) {
-      if (item.severity in counts) {
-        counts[item.severity as IncidentSeverity] += 1;
-      }
-    }
-    return counts;
-  }, [severityScopeItems]);
-
-  // Faceted status counts respect active severity/campus/search filters.
-  const statusScopeItems = useMemo(
-    () =>
-      filterAndSortIncidents(items, {
-        severity: severityFilter,
-        statusGroup: "ALL",
-        campus: campusFilter,
-        search,
-      }),
-    [items, severityFilter, campusFilter, search]
-  );
-
-  const statusCounts = useMemo(() => {
-    const counts: Record<IncidentStatusGroup, number> = {
-      ALL: statusScopeItems.length,
-      OPEN: 0,
-      SUBMITTED: 0,
-      PROCESSING: 0,
-      RESOLVED: 0,
-      CLOSED_OTHER: 0,
-    };
-    for (const item of statusScopeItems) {
-      if (matchesStatusGroup(item.status, "OPEN")) counts.OPEN += 1;
-      if (matchesStatusGroup(item.status, "SUBMITTED")) counts.SUBMITTED += 1;
-      if (matchesStatusGroup(item.status, "PROCESSING")) counts.PROCESSING += 1;
-      if (matchesStatusGroup(item.status, "RESOLVED")) counts.RESOLVED += 1;
-      if (matchesStatusGroup(item.status, "CLOSED_OTHER")) counts.CLOSED_OTHER += 1;
-    }
-    return counts;
-  }, [statusScopeItems]);
-
-  const filtered = useMemo(
-    () =>
-      filterAndSortIncidents(items, {
-        severity: severityFilter,
-        statusGroup,
-        campus: campusFilter,
-        search,
-      }),
-    [items, severityFilter, statusGroup, campusFilter, search]
-  );
+  const filtered = items;
 
   async function handleQuickProgress(item: IncidentRecord) {
     const action = getQuickIncidentAction(item.status);
@@ -309,8 +258,8 @@ function IncidentsContent() {
   const viewState = resolveIncidentListViewState({
     loading,
     hasLoadedOnce,
-    totalCount: items.length,
-    filteredCount: filtered.length,
+    totalCount,
+    filteredCount: totalCount,
     loadError,
   });
 
@@ -426,14 +375,14 @@ function IncidentsContent() {
             <button
               type="button"
               aria-pressed={severityFilter === "ALL"}
-              onClick={() => setSeverityFilter("ALL")}
+              onClick={() => { setPage(0); setSeverityFilter("ALL"); }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition active:scale-[0.98] ${
                 severityFilter === "ALL"
                   ? "bg-slate-900 text-white"
                   : "bg-[#F1F5F9] text-slate-700 hover:bg-[#E2E8F0]"
               }`}
             >
-              Tất cả ({severityScopeItems.length})
+              Tất cả ({Object.values(severityCounts).reduce((sum, count) => sum + count, 0)})
             </button>
 
             {INCIDENT_SEVERITY_ORDER.map((sev) => {
@@ -445,7 +394,7 @@ function IncidentsContent() {
                   key={sev}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setSeverityFilter(active ? "ALL" : sev)}
+                  onClick={() => { setPage(0); setSeverityFilter(active ? "ALL" : sev); }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition active:scale-[0.98] ${
                     active
                       ? "bg-slate-900 text-white"
@@ -501,7 +450,7 @@ function IncidentsContent() {
                   key={tab.value}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setStatusGroup(tab.value)}
+                  onClick={() => { setPage(0); setStatusGroup(tab.value); }}
                   className={`px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums whitespace-nowrap transition active:scale-[0.98] ${
                     active
                       ? "bg-[#086F73] text-white"
@@ -520,7 +469,7 @@ function IncidentsContent() {
                 key={c.value}
                 type="button"
                 aria-pressed={campusFilter === c.value}
-                onClick={() => setCampusFilter(c.value)}
+                onClick={() => { setPage(0); setCampusFilter(c.value); }}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition active:scale-[0.98] ${
                   campusFilter === c.value
                     ? "bg-slate-900 text-white"
@@ -530,21 +479,14 @@ function IncidentsContent() {
                 {c.label}
               </button>
             ))}
-            {extraCampuses.map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={campusFilter === value}
-                onClick={() => setCampusFilter(value)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition active:scale-[0.98] ${
-                  campusFilter === value
-                    ? "bg-slate-900 text-white"
-                    : "bg-[#F1F5F9] text-slate-700 hover:bg-[#E2E8F0]"
-                }`}
-              >
-                {value}
-              </button>
-            ))}
+            <input
+              type="text"
+              aria-label="Lọc theo cơ sở khác"
+              placeholder="Cơ sở khác"
+              value={campusFilter === "ALL" || STATIC_CAMPUSES.some(campus => campus.value === campusFilter) ? "" : campusFilter}
+              onChange={event => { setPage(0); setCampusFilter(event.target.value || "ALL"); }}
+              className="w-32 px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] text-xs text-slate-700 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900"
+            />
           </div>
         </div>
       </section>
@@ -832,6 +774,18 @@ function IncidentsContent() {
             </div>
           </div>
         </>
+      )}
+      {viewState === "content" && totalCount > 0 && (
+        <nav aria-label="Phân trang báo cáo sự cố" className="flex items-center justify-between gap-3 rounded-lg bg-white px-4 py-3 text-xs shadow-subtle">
+          <span className="text-slate-600 tabular-nums">
+            {page * INCIDENT_WORKLIST_PAGE_SIZE + 1}–{Math.min((page + 1) * INCIDENT_WORKLIST_PAGE_SIZE, totalCount)} / {totalCount}
+          </span>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setPage(value => Math.max(0, value - 1))} disabled={page === 0 || loading} className="rounded-md border border-slate-200 px-3 py-2 font-medium text-slate-700 disabled:opacity-50">Trước</button>
+            <span aria-live="polite" className="text-slate-600">Trang {page + 1} / {Math.max(1, Math.ceil(totalCount / INCIDENT_WORKLIST_PAGE_SIZE))}</span>
+            <button type="button" onClick={() => setPage(value => value + 1)} disabled={(page + 1) * INCIDENT_WORKLIST_PAGE_SIZE >= totalCount || loading} className="rounded-md border border-slate-200 px-3 py-2 font-medium text-slate-700 disabled:opacity-50">Sau</button>
+          </div>
+        </nav>
       )}
     </div>
   );

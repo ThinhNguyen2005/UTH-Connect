@@ -13,6 +13,7 @@ import {
   Calendar,
   FileSpreadsheet,
   Wrench,
+  Activity,
   LogOut,
   ExternalLink,
   Menu,
@@ -147,6 +148,11 @@ export const AdminLayout: React.FC<{
       name: "Xuất Báo cáo & Thống kê",
       href: "/admin/reports",
       icon: FileSpreadsheet,
+    },
+    {
+      name: "Giám sát hệ thống",
+      href: "/admin/monitoring",
+      icon: Activity,
     },
   ];
 

@@ -1,277 +1,222 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
-import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { OperationsActivitySummary } from "@/components/admin/operations/OperationsActivitySummary";
+import { OperationsAccountAnalytics } from "@/components/admin/operations/OperationsAccountAnalytics";
+import { OperationsMetricCard } from "@/components/admin/operations/OperationsMetricCard";
+import { OperationsWorkQueue } from "@/components/admin/operations/OperationsWorkQueue";
+import { OperationsEventCapacityList } from "@/components/admin/operations/OperationsEventCapacityList";
 import {
-  Users,
-  Home,
-  BookOpen,
-  Bell,
-  ArrowRight,
-  FileSpreadsheet,
-} from "lucide-react";
+  loadOperationsDashboard,
+  type OperationsDashboardSnapshot,
+  type OperationsDateRange,
+  type OperationsMetricResult,
+} from "@/utils/operationsDashboard";
+import {
+  formatBusinessTimestamp,
+  getBusinessCalendarDate,
+  isValidOperationsDateRange,
+  operationsRangeForDays,
+} from "@/utils/operationsDateRange";
+
+type PeriodPreset = "7" | "30" | "90" | "custom";
+
+function hasMetricError(metric: OperationsMetricResult): boolean {
+  return metric.status === "error";
+}
+
+function isCompleteSnapshot(snapshot: OperationsDashboardSnapshot): boolean {
+  return snapshot.authorization === "admin" &&
+    Object.values(snapshot.metrics).every((metric) => metric.status === "available") &&
+    Object.values(snapshot.activity).every(
+      (metric) => metric.current.status === "available" && metric.previous.status === "available",
+    ) &&
+    Object.values(snapshot.roleDistribution).every((metric) => metric.status === "available") &&
+    snapshot.accountVerification.eligibleStudents.status === "available" &&
+    snapshot.accountVerification.verifiedStudents.status === "available" &&
+    snapshot.accountVerification.oldestPendingAt.status === "available" &&
+    snapshot.eventCapacity.status === "available" &&
+    snapshot.queues.every((queue) => queue.status === "available" && queue.count !== null);
+}
 
 export default function AdminDashboardPage() {
-  const [stats, setStats] = useState({
-    totalUsers: 0,
-    students: 0,
-    organizers: 0,
-    lecturers: 0,
-    admins: 0,
-    verifiedStudents: 0,
-    events: 0,
-    housing: 0,
-    books: 0,
-    notifications: 0,
-  });
+  const [preset, setPreset] = useState<PeriodPreset>("30");
+  const [range, setRange] = useState<OperationsDateRange>(() => operationsRangeForDays(30));
+  const [customOpen, setCustomOpen] = useState(false);
+  const [draftFrom, setDraftFrom] = useState(range.from);
+  const [draftTo, setDraftTo] = useState(range.to);
+  const [snapshot, setSnapshot] = useState<OperationsDashboardSnapshot | null>(null);
+  const [lastSuccessfulAt, setLastSuccessfulAt] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadVersion, setReloadVersion] = useState(0);
+  const requestVersion = useRef(0);
 
   useEffect(() => {
-    let isMounted = true;
+    const requestId = ++requestVersion.current;
+    setLoading(true);
+    setLoadError(false);
 
-    async function loadStats() {
-      const [
-        { count: totalU },
-        { count: verifiedS },
-        { count: evtCount },
-        { count: notifCount },
-        { count: houseCount },
-        { count: bookCount },
-        { count: studentCount },
-        { count: organizerCount },
-        { count: lecCount },
-        { count: adminCount },
-      ] = await Promise.all([
-        supabaseBrowserClient.from("profiles").select("*", { count: "exact", head: true }),
-        supabaseBrowserClient.from("profiles").select("*", { count: "exact", head: true }).eq("student_id_verified", true),
-        supabaseBrowserClient.from("events").select("*", { count: "exact", head: true }),
-        supabaseBrowserClient.from("notifications").select("*", { count: "exact", head: true }),
-        supabaseBrowserClient.from("housing_posts").select("*", { count: "exact", head: true }),
-        supabaseBrowserClient.from("book_listings").select("*", { count: "exact", head: true }),
-        supabaseBrowserClient.from("profiles").select("*", { count: "exact", head: true }).eq("role", "student"),
-        supabaseBrowserClient.from("profiles").select("*", { count: "exact", head: true }).eq("role", "organizer"),
-        supabaseBrowserClient.from("profiles").select("*", { count: "exact", head: true }).eq("role", "lecturer"),
-        supabaseBrowserClient.from("profiles").select("*", { count: "exact", head: true }).eq("role", "admin"),
-      ]);
-
-      if (!isMounted) return;
-
-      setStats({
-        totalUsers: totalU || 0,
-        students: studentCount || 0,
-        organizers: organizerCount || 0,
-        lecturers: lecCount || 0,
-        admins: adminCount || 0,
-        verifiedStudents: verifiedS || 0,
-        events: evtCount || 0,
-        housing: houseCount || 0,
-        books: bookCount || 0,
-        notifications: notifCount || 0,
+    void loadOperationsDashboard(range)
+      .then((result) => {
+        if (requestId === requestVersion.current) {
+          setSnapshot(result);
+          if (isCompleteSnapshot(result)) setLastSuccessfulAt(result.attemptedAt);
+        }
+      })
+      .catch(() => {
+        if (requestId === requestVersion.current) setLoadError(true);
+      })
+      .finally(() => {
+        if (requestId === requestVersion.current) setLoading(false);
       });
-    }
-
-    loadStats();
 
     return () => {
-      isMounted = false;
+      requestVersion.current += 1;
     };
-  }, []);
+  }, [range, reloadVersion]);
+
+  const setPresetRange = (next: Exclude<PeriodPreset, "custom">) => {
+    setPreset(next);
+    setCustomOpen(false);
+    setRange(operationsRangeForDays(Number(next)));
+  };
+
+  const applyCustomRange = () => {
+    if (!isValidOperationsDateRange(draftFrom, draftTo)) return;
+    setPreset("custom");
+    setCustomOpen(false);
+    setRange({ from: draftFrom, to: draftTo });
+  };
+
+  const timestamp = lastSuccessfulAt ? formatBusinessTimestamp(lastSuccessfulAt) : null;
+  const attemptedTimestamp = snapshot ? formatBusinessTimestamp(snapshot.attemptedAt) : null;
+  const initialLoadFailed = loadError && snapshot === null;
+  const metricUnavailable = { status: "error" as const };
+  const accessDenied = snapshot?.authorization === "denied";
+  const authorizationUnavailable = snapshot?.authorization === "unavailable";
+  const metricError = snapshot
+    ? Object.values(snapshot.metrics).some(hasMetricError) ||
+      Object.values(snapshot.activity).some((metric) => hasMetricError(metric.current) || hasMetricError(metric.previous)) ||
+      Object.values(snapshot.roleDistribution).some(hasMetricError) ||
+      hasMetricError(snapshot.accountVerification.eligibleStudents) ||
+      hasMetricError(snapshot.accountVerification.verifiedStudents) ||
+      snapshot.accountVerification.oldestPendingAt.status === "error" ||
+      snapshot.eventCapacity.status === "error" ||
+      snapshot.queues.some((queue) => queue.status === "error")
+    : false;
+
+  const periodControls = (
+    <fieldset className="min-w-0">
+      <legend className="sr-only">Khoảng thời gian hoạt động</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {(["7", "30", "90"] as const).map((days) => (
+          <button
+            key={days}
+            type="button"
+            aria-pressed={preset === days}
+            onClick={() => setPresetRange(days)}
+            className={`min-h-11 rounded-md border px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 ${preset === days ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}
+          >
+            {days} ngày
+          </button>
+        ))}
+        <button
+          type="button"
+          aria-pressed={preset === "custom"}
+          aria-expanded={customOpen}
+          onClick={() => {
+            setDraftFrom(range.from);
+            setDraftTo(range.to);
+            setCustomOpen((open) => !open);
+          }}
+          className={`min-h-11 rounded-md border px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 ${preset === "custom" ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}
+        >
+          Tùy chỉnh
+        </button>
+      </div>
+      {customOpen && (
+        <div className="mt-3 flex flex-col gap-3 border-t border-slate-200 pt-3 sm:flex-row sm:items-end">
+          <div>
+            <label htmlFor="operations-date-from" className="mb-1 block text-sm font-medium text-slate-700">Từ ngày</label>
+            <input id="operations-date-from" type="date" value={draftFrom} max={draftTo || undefined} onChange={(event) => setDraftFrom(event.target.value)} className="min-h-11 w-full rounded-md border border-slate-400 bg-white px-3 text-sm text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-700 sm:w-auto" />
+          </div>
+          <div>
+            <label htmlFor="operations-date-to" className="mb-1 block text-sm font-medium text-slate-700">Đến ngày</label>
+            <input id="operations-date-to" type="date" value={draftTo} min={draftFrom || undefined} max={getBusinessCalendarDate()} onChange={(event) => setDraftTo(event.target.value)} className="min-h-11 w-full rounded-md border border-slate-400 bg-white px-3 text-sm text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-700 sm:w-auto" />
+          </div>
+          <button type="button" onClick={applyCustomRange} disabled={!isValidOperationsDateRange(draftFrom, draftTo) || draftTo > getBusinessCalendarDate()} className="min-h-11 rounded-md bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 disabled:cursor-not-allowed disabled:opacity-50">Áp dụng</button>
+          {isValidOperationsDateRange(draftFrom, draftTo) && draftTo > getBusinessCalendarDate() && <p className="text-sm text-red-700" role="alert">Ngày kết thúc không được ở tương lai.</p>}
+        </div>
+      )}
+    </fieldset>
+  );
 
   return (
     <AdminLayout>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            Bảng Điều Khiển Quản Trị Hệ Thống
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Giám sát tài khoản, phân quyền RBAC và kiểm duyệt dữ liệu toàn trường UTH
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Link
-            href="/admin/reports"
-            className="inline-flex items-center gap-1.5 px-3 py-2 bg-white text-slate-700 rounded-lg text-xs font-semibold shadow-subtle hover:bg-slate-50 transition active:scale-[0.98]"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 stroke-[1.5]" />
-            <span>Xuất Báo Cáo</span>
-          </Link>
-          <Link
-            href="/admin/users"
-            className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition active:scale-[0.98]"
-          >
-            <Users className="w-3.5 h-3.5 stroke-[1.5]" />
-            <span>Quản lý Phân quyền</span>
-          </Link>
-        </div>
-      </div>
-
-      {/* KPI Tonal Grid (No borders, high density tabular nums) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <div className="bg-white rounded-xl p-5 shadow-subtle">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Tổng tài khoản
-          </div>
-          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-            {stats.totalUsers}
-          </div>
-          <div className="text-[11px] text-slate-500 mt-1">Đồng bộ qua Supabase Auth</div>
-        </div>
-
-        <div className="bg-white rounded-xl p-5 shadow-subtle">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            MSSV đã duyệt
-          </div>
-          <div className="text-2xl font-bold text-emerald-700 mt-1 tabular-nums">
-            {stats.verifiedStudents}
-          </div>
-          <div className="text-[11px] text-slate-500 mt-1">Đủ điều kiện cấp Vé QR</div>
-        </div>
-
-        <div className="bg-white rounded-xl p-5 shadow-subtle">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Ban tổ chức (BTC)
-          </div>
-          <div className="text-2xl font-bold text-amber-700 mt-1 tabular-nums">
-            {stats.organizers}
-          </div>
-          <div className="text-[11px] text-slate-500 mt-1">Tạo sự kiện &amp; quét QR</div>
-        </div>
-
-        <div className="bg-white rounded-xl p-5 shadow-subtle">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Giảng viên
-          </div>
-          <div className="text-2xl font-bold text-sky-700 mt-1 tabular-nums">
-            {stats.lecturers}
-          </div>
-          <div className="text-[11px] text-slate-500 mt-1">Phát hành thông báo</div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        <div className="bg-white rounded-xl p-5 shadow-subtle">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Sinh viên / Admin
-          </div>
-          <div className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
-            {stats.students} SV · {stats.admins} Admin
-          </div>
-          <div className="text-[11px] text-slate-500 mt-1">Phân tách 4 vai trò RBAC</div>
-        </div>
-
-        <div className="bg-white rounded-xl p-5 shadow-subtle">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Sự kiện / Thông báo
-          </div>
-          <div className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
-            {stats.events} SK · {stats.notifications} TB
-          </div>
-          <div className="text-[11px] text-slate-500 mt-1">Hoạt động toàn trường</div>
-        </div>
-
-        <div className="bg-white rounded-xl p-5 shadow-subtle">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Tin trọ sinh viên
-          </div>
-          <div className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
-            {stats.housing}
-          </div>
-          <div className="text-[11px] text-slate-500 mt-1">Cần theo dõi & kiểm duyệt</div>
-        </div>
-      </div>
-
-      {/* Bento Modules Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
-        {/* Module 1: Phân quyền */}
-        <div className="bg-white rounded-xl p-5 shadow-subtle flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <Users className="w-4 h-4 stroke-[1.5] text-slate-600" />
-              <h3 className="text-sm font-bold text-slate-900">
-                Phân Quyền RBAC
-              </h3>
+      <div className="space-y-6">
+        <header className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Tổng quan điều hành</h1>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600" aria-live="polite">
+              <p>{timestamp ? `Cập nhật đầy đủ ${timestamp} (UTC+7)` : loading ? "Đang tải dữ liệu…" : "Chưa có lần tải đầy đủ thành công."}</p>
+              {attemptedTimestamp && snapshot?.attemptedAt !== lastSuccessfulAt && <p>Thử gần nhất {attemptedTimestamp} (UTC+7)</p>}
             </div>
-            <p className="text-xs text-slate-500 leading-relaxed mb-4">
-              Thay đổi vai trò người dùng giữa Sinh viên, Ban tổ chức, Giảng viên và Admin. Phê duyệt mã số sinh viên cấp thẻ.
-            </p>
           </div>
-          <Link
-            href="/admin/users"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 hover:text-blue-600 transition"
+          <button
+            type="button"
+            onClick={() => setReloadVersion((version) => version + 1)}
+            disabled={loading}
+            aria-busy={loading}
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 disabled:cursor-wait disabled:opacity-70"
           >
-            <span>Mở danh sách người dùng</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
+            <RefreshCw aria-hidden="true" className="h-4 w-4" />
+            {loading ? "Đang tải…" : "Làm mới"}
+          </button>
+        </header>
 
-        {/* Module 2: Kiểm duyệt tin trọ */}
-        <div className="bg-white rounded-xl p-5 shadow-subtle flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <Home className="w-4 h-4 stroke-[1.5] text-slate-600" />
-              <h3 className="text-sm font-bold text-slate-900">
-                Kiểm Duyệt Ghép Trọ
-              </h3>
-            </div>
-            <p className="text-xs text-slate-500 leading-relaxed mb-4">
-              Rà soát nội dung bài đăng tìm bạn ở ghép và phòng trọ của sinh viên gần các cơ sở UTH.
-            </p>
+        {(loadError || metricError || accessDenied || authorizationUnavailable) && (
+          <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm leading-5 text-amber-950">
+            {accessDenied
+              ? "Tài khoản hiện tại không được phép xem dữ liệu điều hành."
+              : authorizationUnavailable
+                ? "Không thể xác minh quyền truy cập. Dữ liệu điều hành chưa được hiển thị."
+                : loadError
+              ? "Không thể tải dữ liệu điều hành. Các số liệu cũ (nếu có) được giữ nguyên; hãy thử làm mới."
+              : "Một số nguồn dữ liệu chưa tải được. Các mục này hiển thị là chưa có số liệu, không được tính là 0."}
           </div>
-          <Link
-            href="/admin/moderation"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 hover:text-blue-600 transition"
-          >
-            <span>Quản lý bài đăng trọ ({stats.housing})</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
+        )}
 
-        {/* Module 3: Chợ sách giáo trình */}
-        <div className="bg-white rounded-xl p-5 shadow-subtle flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <BookOpen className="w-4 h-4 stroke-[1.5] text-slate-600" />
-              <h3 className="text-sm font-bold text-slate-900">
-                Chợ Sách Giáo Trình
-              </h3>
-            </div>
-            <p className="text-xs text-slate-500 leading-relaxed mb-4">
-              Giám sát toàn bộ tin mua bán, trao đổi sách giáo trình và tài liệu học tập của sinh viên.
-            </p>
+        <section aria-labelledby="operations-snapshot-heading">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="operations-snapshot-heading" className="text-base font-semibold text-slate-900">Hiện tại</h2>
+            <p className="text-sm text-slate-600">Không phụ thuộc khoảng ngày</p>
           </div>
-          <Link
-            href="/admin/books"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 hover:text-blue-600 transition"
-          >
-            <span>Quản lý chợ sách ({stats.books})</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
+          <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
+            <OperationsMetricCard label="Tài khoản" description="Tổng số hồ sơ tài khoản hiện có." href="/admin/users" actionLabel="Quản lý tài khoản" metric={snapshot?.metrics.accounts ?? (initialLoadFailed ? metricUnavailable : null)} />
+            <OperationsMetricCard label="Chờ xác thực MSSV" description="Yêu cầu xác thực đang ở trạng thái chờ." href="/admin/users?verification=PENDING" actionLabel="Duyệt yêu cầu" metric={snapshot?.metrics.pendingVerification ?? (initialLoadFailed ? metricUnavailable : null)} />
+            <OperationsMetricCard label="Sự kiện sắp diễn ra" description="Sự kiện đã xuất bản và chưa bắt đầu." href="/admin/events" actionLabel="Xem sự kiện" metric={snapshot?.metrics.upcomingEvents ?? (initialLoadFailed ? metricUnavailable : null)} />
+            <OperationsMetricCard label="Sự cố chưa xử lý" description="Sự cố đang được tiếp nhận hoặc xử lý." href="/admin/incidents?status=OPEN" actionLabel="Xem sự cố" metric={snapshot?.metrics.unresolvedIncidents ?? (initialLoadFailed ? metricUnavailable : null)} />
+          </div>
+        </section>
 
-        {/* Module 4: Soạn thảo thông báo trường */}
-        <div className="bg-white rounded-xl p-5 shadow-subtle flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <Bell className="w-4 h-4 stroke-[1.5] text-slate-600" />
-              <h3 className="text-sm font-bold text-slate-900">
-                Thông Báo Trường
-              </h3>
-            </div>
-            <p className="text-xs text-slate-500 leading-relaxed mb-4">
-              Phát hành các thông báo khẩn cấp, khảo thí, đào tạo và học phí tới sinh viên và giảng viên.
-            </p>
-          </div>
-          <Link
-            href="/admin/announcements"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 hover:text-blue-600 transition"
-          >
-            <span>Soạn thảo thông báo</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+        <OperationsWorkQueue
+          queues={snapshot?.queues ?? null}
+          oldestPendingAt={snapshot?.accountVerification.oldestPendingAt ?? null}
+          loadFailed={initialLoadFailed}
+        />
+
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(20rem,1fr)]">
+          <OperationsActivitySummary activity={snapshot?.activity ?? null} loading={loading && !initialLoadFailed} range={snapshot?.range ?? range} periodControls={periodControls} />
+          <OperationsAccountAnalytics
+            totalAccounts={snapshot?.metrics.accounts ?? null}
+            roleDistribution={snapshot?.roleDistribution ?? null}
+            accountVerification={snapshot?.accountVerification ?? null}
+          />
         </div>
+        <OperationsEventCapacityList result={snapshot?.eventCapacity ?? (initialLoadFailed ? { status: "error" } : null)} />
       </div>
     </AdminLayout>
   );

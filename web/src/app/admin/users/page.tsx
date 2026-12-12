@@ -7,6 +7,7 @@ import { CheckCircle, ChevronDown, ChevronUp, RefreshCw, Search } from "lucide-r
 import { useGetIdentity } from "@refinedev/core";
 import type { AppUserIdentity, AppUserRole } from "@/providers/auth-provider";
 import { normalizeRole, ROLE_META } from "@/utils/roles";
+import { parseAdminUsersVerificationFilter } from "@/utils/adminWorklistFilters";
 import {
   ADMIN_USERS_PAGE_SIZE,
   fetchAdminUsersPage,
@@ -24,31 +25,31 @@ function studentIdBadge(user: UserRow, requestsUnavailable: boolean) {
   const status = getStudentIdStatus(user, requestsUnavailable);
   if (status === "approved") {
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded whitespace-nowrap">
+      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded whitespace-nowrap">
         <CheckCircle className="w-3 h-3" /> Đã duyệt
       </span>
     );
   }
   if (status === "unavailable") {
-    return <span className="text-[10px] text-slate-500">Không tải được trạng thái</span>;
+    return <span className="text-xs text-slate-600">Không tải được trạng thái</span>;
   }
   if (status === "pending") {
     return (
-      <span className="text-[10px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded whitespace-nowrap">
+      <span className="text-xs font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded whitespace-nowrap">
         Chờ duyệt
       </span>
     );
   }
   if (status === "none") {
     return (
-      <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded whitespace-nowrap">
+      <span className="text-xs font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded whitespace-nowrap">
         Chưa có MSSV
       </span>
     );
   }
   return (
-    <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded whitespace-nowrap">
-      Chưa có yêu cầu
+    <span className="text-xs font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded whitespace-nowrap">
+      Chưa gửi yêu cầu
     </span>
   );
 }
@@ -73,6 +74,7 @@ export default function AdminUsersPage() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<AdminUsersRoleFilter>("ALL");
   const [studentIdFilter, setStudentIdFilter] = useState<StudentIdFilter>("ALL");
+  const [filterReady, setFilterReady] = useState(false);
   const [showRoleDescriptions, setShowRoleDescriptions] = useState(false);
   const [requestsUnavailable, setRequestsUnavailable] = useState(false);
   const [profilesUnavailable, setProfilesUnavailable] = useState(false);
@@ -87,6 +89,17 @@ export default function AdminUsersPage() {
     }, 250);
     return () => window.clearTimeout(timer);
   }, [searchQuery]);
+
+  useEffect(() => {
+    const syncVerificationFilter = () => {
+      setStudentIdFilter(parseAdminUsersVerificationFilter(window.location.search));
+      setPage(0);
+      setFilterReady(true);
+    };
+    syncVerificationFilter();
+    window.addEventListener("popstate", syncVerificationFilter);
+    return () => window.removeEventListener("popstate", syncVerificationFilter);
+  }, []);
 
   const fetchUsers = useCallback(async () => {
     const seq = ++requestSeqRef.current;
@@ -113,9 +126,6 @@ export default function AdminUsersPage() {
 
       setProfilesUnavailable(Boolean(result.profileError));
       setRequestsUnavailable(Boolean(result.requestsError));
-      if (result.requestsError) {
-        setStudentIdFilter((filter) => (filter === "PENDING" ? "ALL" : filter));
-      }
       setLoadError(
         [
           result.profileError && `Không thể tải danh sách thành viên: ${result.profileError}`,
@@ -134,7 +144,6 @@ export default function AdminUsersPage() {
       if (controller.signal.aborted || seq !== requestSeqRef.current) return;
       setProfilesUnavailable(true);
       setRequestsUnavailable(true);
-      setStudentIdFilter((filter) => (filter === "PENDING" ? "ALL" : filter));
       setUsers([]);
       setTotalCount(0);
       setLoadError(
@@ -148,11 +157,12 @@ export default function AdminUsersPage() {
   }, [page, roleFilter, studentIdFilter, debouncedSearch]);
 
   useEffect(() => {
+    if (!filterReady) return;
     void fetchUsers();
     return () => {
       abortControllerRef.current?.abort();
     };
-  }, [fetchUsers]);
+  }, [fetchUsers, filterReady]);
 
   const handleRoleChange = async (userId: string, newRole: AppUserRole) => {
     const target = users.find((user) => user.id === userId);
@@ -188,6 +198,11 @@ export default function AdminUsersPage() {
   };
 
   const handleVerifyStudentId = async (userId: string, requestId: string) => {
+    const target = users.find((user) => user.id === userId);
+    if (!target || !window.confirm(`Duyệt MSSV ${target.student_id ?? ""} cho ${target.display_name || target.email}?`)) {
+      return;
+    }
+
     setActionLoading(userId);
     try {
       const { error } = await supabaseBrowserClient.rpc("admin_review_student_verification", {
@@ -255,7 +270,7 @@ export default function AdminUsersPage() {
         </div>
       )}
 
-      <section className="bg-white rounded-xl p-4 shadow-subtle mb-5">
+      <section className="bg-white rounded-xl p-3 shadow-subtle mb-4">
         <button
           type="button"
           aria-expanded={showRoleDescriptions}
@@ -283,82 +298,85 @@ export default function AdminUsersPage() {
       </section>
 
       {/* Filter Bar */}
-      <div className="bg-white rounded-xl p-4 shadow-subtle mb-4 flex flex-col gap-3">
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            <div className="flex flex-wrap gap-1.5">
-              {ROLE_FILTERS.map((filter) => (
-                <button
-                  key={filter.value}
-                  type="button"
-                  aria-pressed={roleFilter === filter.value}
-                  onClick={() => {
-                    setRoleFilter(filter.value);
-                    setPage(0);
-                  }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition active:scale-[0.98] ${
-                    roleFilter === filter.value
-                      ? "bg-slate-900 text-white"
-                      : "bg-[#F1F5F9] text-slate-600 hover:bg-[#E2E8F0]"
-                  }`}
-                >
-                  {filter.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="relative w-full sm:w-72 sm:ml-auto">
-              <Search aria-hidden="true" className="w-3.5 h-3.5 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                aria-label="Tìm thành viên theo tên, email hoặc MSSV"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm tên, email hoặc MSSV..."
-                className="w-full pl-8 pr-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 placeholder:text-slate-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
-              />
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-1.5" aria-label="Lọc trạng thái MSSV">
-            {([
-              ["ALL", "Mọi trạng thái MSSV"],
-              ["APPROVED", "Đã duyệt"],
-              ["PENDING", "Chờ duyệt"],
-              ["NONE", "Chưa có MSSV"],
-            ] as [StudentIdFilter, string][]).map(([value, label]) => (
+      <div className="bg-white rounded-xl p-3 shadow-subtle mb-4 flex flex-col gap-3 2xl:flex-row 2xl:flex-wrap 2xl:items-center 2xl:justify-between">
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center 2xl:flex-nowrap">
+          <div className="flex flex-wrap gap-1.5 2xl:flex-nowrap">
+            {ROLE_FILTERS.map((filter) => (
               <button
-                key={value}
+                key={filter.value}
                 type="button"
-                aria-pressed={studentIdFilter === value}
-                disabled={requestsUnavailable && value === "PENDING"}
+                aria-pressed={roleFilter === filter.value}
                 onClick={() => {
-                  setStudentIdFilter(value);
+                  setRoleFilter(filter.value);
                   setPage(0);
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
-                  studentIdFilter === value
+                className={`whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-medium transition active:scale-[0.98] ${
+                  roleFilter === filter.value
                     ? "bg-slate-900 text-white"
                     : "bg-[#F1F5F9] text-slate-600 hover:bg-[#E2E8F0]"
                 }`}
               >
-                {label}
+                {filter.label}
               </button>
             ))}
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 tabular-nums">
-          <span>
-            {totalCount === 0
-              ? "Hiển thị 0 thành viên"
-              : `Hiển thị ${rangeStart}–${rangeEnd} / ${totalCount} thành viên`}
-          </span>
-          {totalCount > ADMIN_USERS_PAGE_SIZE && (
-            <span>
-              Trang {page + 1} / {totalPages}
-            </span>
-          )}
+          <div className="relative w-full shrink-0 sm:w-64 sm:ml-auto">
+            <Search aria-hidden="true" className="w-3.5 h-3.5 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              aria-label="Tìm thành viên theo tên, email hoặc MSSV"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm tên, email hoặc MSSV..."
+              className="w-full pl-8 pr-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 placeholder:text-slate-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
+            />
+          </div>
         </div>
+        <div className="flex flex-wrap gap-1.5 2xl:flex-nowrap" aria-label="Lọc trạng thái MSSV">
+          {([
+            ["ALL", "Mọi trạng thái MSSV"],
+            ["APPROVED", "Đã duyệt"],
+            ["PENDING", "Chờ duyệt"],
+            ["UNREQUESTED", "Chưa gửi yêu cầu"],
+            ["NONE", "Chưa có MSSV"],
+          ] as [StudentIdFilter, string][]).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={studentIdFilter === value}
+              disabled={requestsUnavailable && (value === "PENDING" || value === "UNREQUESTED")}
+              onClick={() => {
+                setStudentIdFilter(value);
+                setPage(0);
+                const url = new URL(window.location.href);
+                if (value === "PENDING") url.searchParams.set("verification", value);
+                else url.searchParams.delete("verification");
+                window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
+                studentIdFilter === value
+                  ? "bg-slate-900 text-white"
+                  : "bg-[#F1F5F9] text-slate-600 hover:bg-[#E2E8F0]"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 tabular-nums">
+        <span>
+          {totalCount === 0
+            ? "Hiển thị 0 thành viên"
+            : `Hiển thị ${rangeStart}–${rangeEnd} / ${totalCount} thành viên`}
+        </span>
+        {totalCount > ADMIN_USERS_PAGE_SIZE && (
+          <span>
+            Trang {page + 1} / {totalPages}
+          </span>
+        )}
       </div>
 
       {/* Mobile Card List */}
@@ -407,18 +425,19 @@ export default function AdminUsersPage() {
                       </span>
                     )}
                     {studentIdBadge(u, requestsUnavailable)}
-                    {u.pendingStudentRequestId && (
-                      <button
-                        type="button"
-                        onClick={() => handleVerifyStudentId(u.id, u.pendingStudentRequestId!)}
-                        disabled={actionLoading === u.id}
-                        className="text-[10px] font-semibold text-white bg-slate-900 hover:bg-slate-800 px-2.5 py-1 rounded-lg transition active:scale-[0.98]"
-                      >
-                        Duyệt MSSV
-                      </button>
-                    )}
                   </div>
                 </div>
+
+                {u.pendingStudentRequestId && (
+                  <button
+                    type="button"
+                    onClick={() => handleVerifyStudentId(u.id, u.pendingStudentRequestId!)}
+                    disabled={actionLoading === u.id}
+                    className="min-h-11 w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    Duyệt yêu cầu MSSV
+                  </button>
+                )}
 
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-medium text-slate-500">Phân quyền</span>
@@ -450,6 +469,7 @@ export default function AdminUsersPage() {
               <tr>
                 <th scope="col" className="py-3 px-5">Người dùng</th>
                 <th scope="col" className="py-3 px-5">Mã số SV (MSSV)</th>
+                <th scope="col" className="py-3 px-5">Xác minh MSSV</th>
                 <th scope="col" className="py-3 px-5">Vai trò hiện tại</th>
                 <th scope="col" className="py-3 px-5 text-right">Hành động Phân quyền</th>
               </tr>
@@ -457,19 +477,19 @@ export default function AdminUsersPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={4} className="py-8 text-center text-slate-500">
+                  <td colSpan={5} className="py-8 text-center text-slate-500">
                     Đang tải danh sách...
                   </td>
                 </tr>
               ) : profilesUnavailable ? (
                 <tr>
-                  <td colSpan={4} className="py-8 text-center text-slate-600">
+                  <td colSpan={5} className="py-8 text-center text-slate-600">
                     Danh sách thành viên tạm thời không khả dụng. Hãy thử tải lại.
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-8 text-center text-slate-500">
+                  <td colSpan={5} className="py-8 text-center text-slate-500">
                     {hasActiveFilter
                       ? "Không tìm thấy thành viên phù hợp với bộ lọc."
                       : "Chưa có tài khoản nào."}
@@ -496,17 +516,24 @@ export default function AdminUsersPage() {
                           </span>
                         )}
                         {studentIdBadge(u, requestsUnavailable)}
-                        {u.pendingStudentRequestId && (
-                          <button
-                            type="button"
-                            onClick={() => handleVerifyStudentId(u.id, u.pendingStudentRequestId!)}
-                            disabled={actionLoading === u.id}
-                            className="text-[10px] font-semibold text-white bg-slate-900 hover:bg-slate-800 px-2.5 py-1 rounded-lg transition active:scale-[0.98]"
-                          >
-                            Duyệt MSSV
-                          </button>
-                        )}
                       </div>
+                    </td>
+
+                    <td className="py-3.5 px-5">
+                      {u.pendingStudentRequestId ? (
+                        <button
+                          type="button"
+                          onClick={() => handleVerifyStudentId(u.id, u.pendingStudentRequestId!)}
+                          disabled={actionLoading === u.id}
+                          className="min-h-10 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                        >
+                          Duyệt yêu cầu
+                        </button>
+                      ) : (
+                        <span className="text-xs text-slate-500">
+                          {requestsUnavailable ? "Không tải được trạng thái" : "Không có yêu cầu chờ"}
+                        </span>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-5">

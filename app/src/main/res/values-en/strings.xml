@@ -307,12 +307,12 @@
         <item quantity="one">%1$d min read</item>
         <item quantity="other">%1$d min read</item>
     </plurals>
-    <string name="auth_login_title">Sign in</string>
-    <string name="auth_login_subtitle">Welcome back to UTH Connect.</string>
     <!-- Authentication & Profile -->
     <string name="auth_brand">UTH Connect</string>
     <string name="auth_subtitle">Sign in</string>
     <string name="auth_title">Welcome back</string>
+    <string name="auth_login_title">Sign in</string>
+    <string name="auth_login_subtitle">Welcome back to UTH Connect.</string>
     <string name="auth_title_hello_again">Hello Again!</string>
     <string name="auth_subtitle_welcome_back">"Connecting the community with UTH Connect"</string>
     <string name="auth_title_identifier">Welcome to UTH Connect</string>
@@ -328,12 +328,12 @@
     <string name="auth_new_student_subtitle">Complete your student information for first-time login</string>
     <string name="auth_new_student_name">Full Name</string>
     <string name="auth_new_student_faculty">Faculty / Department</string>
-    <string name="auth_login_identifier_label">Student email (.edu.vn) or Student ID</string>
     <string name="auth_new_student_password">Create Password</string>
     <string name="auth_new_student_confirm_password">Confirm Password</string>
     <string name="auth_new_student_submit">Complete Activation</string>
     <string name="auth_new_student_success">Account activated successfully! Please sign in with your new password.</string>
     <string name="auth_identifier_label">Student email (.edu.vn) or Student ID</string>
+    <string name="auth_login_identifier_label">Student email (.edu.vn) or Student ID</string>
     <string name="auth_password_label">Password</string>
     <string name="auth_remember">Remember me</string>
     <string name="auth_forgot">Forgot password?</string>
@@ -343,12 +343,12 @@
     <string name="auth_required">This field is required.</string>
     <string name="auth_invalid_identifier">Use an 8–12 digit ID or a valid .edu.vn student email.</string>
     <string name="auth_invalid_credentials">Incorrect ID/email or password.</string>
-    <string name="auth_forgot_email_placeholder">name@ut.edu.vn</string>
     <string name="auth_unexpected">Could not sign in. Please try again.</string>
     <string name="auth_restore_failed">Could not restore the old session. Sign in again.</string>
     <string name="auth_forgot_title">Password Recovery</string>
     <string name="auth_forgot_message">Enter your student email (.edu.vn) to receive a reset link.</string>
     <string name="auth_forgot_email_label">Student Email</string>
+    <string name="auth_forgot_email_placeholder">name@ut.edu.vn</string>
     <string name="auth_forgot_submit">Send Link</string>
     <string name="auth_forgot_success">If the account exists, instructions have been sent to your student email.</string>
     <string name="auth_forgot_rate_limit">Too many requests. Please wait a few minutes and try again.</string>

@@ -58,6 +58,10 @@ function createFakeClient({ profiles = [], pendingRequests = [], profilesError =
         state.filters.push({ op: "is", column, value });
         return builder;
       },
+      not(column, operator, value) {
+        state.filters.push({ op: "not", column, operator, value });
+        return builder;
+      },
       in(column, values) {
         state.filters.push({ op: "in", column, values });
         return builder;
@@ -94,6 +98,8 @@ function createFakeClient({ profiles = [], pendingRequests = [], profilesError =
             rows = rows.filter((row) => row[filter.column] === filter.value);
           } else if (filter.op === "is") {
             rows = rows.filter((row) => row[filter.column] === filter.value);
+          } else if (filter.op === "not" && filter.operator === "is") {
+            rows = rows.filter((row) => row[filter.column] !== filter.value);
           } else if (filter.op === "in") {
             const set = new Set(filter.values);
             rows = rows.filter((row) => set.has(row[filter.column]));
@@ -182,6 +188,7 @@ test("MSSV status reflects approval, a real pending request, absence, and unavai
   assert.equal(getStudentIdStatus({ student_id_verified: false, student_id: null, pendingStudentRequestId: null }, false), "none");
   assert.equal(getStudentIdStatus({ student_id_verified: false, student_id: "12345678", pendingStudentRequestId: null }, false), "unrequested");
   assert.equal(getStudentIdStatus({ student_id_verified: false, student_id: "12345678", pendingStudentRequestId: null }, true), "unavailable");
+  assert.equal(getStudentIdStatus({ student_id_verified: false, student_id: null, pendingStudentRequestId: null }, true), "none");
 });
 
 test("role changes require confirmation for unknown actor, self, and admin transitions", () => {
@@ -293,6 +300,25 @@ test("fetchAdminUsersPage handles PENDING filter across >1 page and server row c
   });
   assert.equal(page1.totalCount, 28);
   assert.equal(page1.users.length, 13);
+});
+
+test("fetchAdminUsersPage filters UNREQUESTED profiles separately from missing MSSV and pending requests", async () => {
+  const { fetchAdminUsersPage } = loadAdminUsers();
+  const { profiles, pendingRequests } = makeSampleDataset(140);
+  const client = createFakeClient({ profiles, pendingRequests, serverRowCap: 10 });
+
+  const page = await fetchAdminUsersPage(client, {
+    page: 0,
+    pageSize: 15,
+    roleFilter: "ALL",
+    studentIdFilter: "UNREQUESTED",
+    searchQuery: "",
+  });
+
+  assert.equal(page.totalCount, 56);
+  assert.equal(page.users.length, 15);
+  assert.ok(page.users.every((user) => user.student_id && !user.student_id_verified && !user.pendingStudentRequestId));
+  assert.ok(client.queryLog.some((query) => query.table === "student_verification_requests"));
 });
 
 test("fetchAdminUsersPage handles profile errors and partial pending-request errors cleanly", async () => {

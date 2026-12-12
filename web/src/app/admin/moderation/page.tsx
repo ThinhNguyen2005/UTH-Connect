@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { parseHousingModerationTab, type HousingModerationTab } from "@/utils/adminWorklistFilters";
 import { deleteListingWithImages } from "@/utils/housingImages";
 import { isReferencePoint } from "@/utils/campusReference";
 import { getSafeHttpsImages, resolveHousingZaloUrl } from "@/utils/zaloUrl";
@@ -54,7 +55,7 @@ export default function AdminModerationPage() {
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState("");
   const [intent, setIntent] = useState<Action | null>(null);
-  const [tab, setTab] = useState("pending");
+  const [tab, setTab] = useState<HousingModerationTab>("pending");
   const [pendingPosts, setPendingPosts] = useState<HousingModerationItem[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
   const [pendingPage, setPendingPage] = useState(0);
@@ -69,6 +70,16 @@ export default function AdminModerationPage() {
   const [allPage, setAllPage] = useState(0);
   const drawer = useRef<HTMLDialogElement>(null);
   const mutationRunning = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncTab = () => {
+      setTab(parseHousingModerationTab(window.location.search));
+    };
+    syncTab();
+    window.addEventListener("popstate", syncTab);
+    return () => window.removeEventListener("popstate", syncTab);
+  }, []);
 
   const fetchPosts = useCallback(async () => {
     setLoading(true);
@@ -208,14 +219,19 @@ export default function AdminModerationPage() {
     : null;
   return (
     <AdminLayout>
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div aria-busy={loading} className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div><h1 className="text-xl font-bold tracking-tight text-slate-900">Kiểm duyệt tin trọ</h1><p className="text-sm text-slate-500 mt-1">Xem nội dung, kiểm tra báo cáo và quyết định hiển thị tin.</p></div>
         <button type="button" onClick={fetchPosts} disabled={loading} className="bg-white hover:bg-[#F1F5F9] px-4 py-2 rounded-lg text-sm font-medium text-slate-700 transition active:scale-[0.98]">Làm mới</button>
       </div>
       {!selected && toast && <p role="status" className="bg-blue-50 text-blue-900 p-3 rounded-lg text-sm mb-4">{toast}</p>}
       <div role="group" aria-label="Lọc trạng thái kiểm duyệt" className="flex flex-wrap gap-2 mb-5">
         {[["pending", `Chờ duyệt (${pendingCount})`], ["open", `Đang hiện (${openCount})`], ["reported", `Có báo cáo (${reportedCount})`], ["all", `Tất cả (${allCount})`]].map(([value, label]) => (
-          <button key={value} type="button" onClick={() => setTab(value)} aria-pressed={tab === value} className={`px-4 py-2 rounded-lg text-sm font-medium tabular-nums transition active:scale-[0.98] ${tab === value ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-[#F1F5F9]"}`}>{label}</button>
+          <button key={value} type="button" onClick={() => {
+            setTab(value as HousingModerationTab);
+            const url = new URL(window.location.href);
+            url.searchParams.set("tab", value);
+            window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+          }} aria-pressed={tab === value} className={`px-4 py-2 rounded-lg text-sm font-medium tabular-nums transition active:scale-[0.98] ${tab === value ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-[#F1F5F9]"}`}>{label}</button>
         ))}
       </div>
       {tab === "all" && allCount > PAGE_SIZE && <nav aria-label="Trang tất cả tin trọ" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={allPage === 0 || loading} onClick={() => setAllPage(page => page - 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {allPage + 1} / {Math.ceil(allCount / PAGE_SIZE)}</span><button type="button" disabled={(allPage + 1) * PAGE_SIZE >= allCount || loading} onClick={() => setAllPage(page => page + 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Tiếp</button></nav>}
