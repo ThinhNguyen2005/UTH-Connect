@@ -80,6 +80,108 @@ export function isEventEditable(status: string): boolean {
   return status !== "COMPLETED" && status !== "CANCELLED";
 }
 
+export type EventUtilityActionId = "qr" | "roster" | "edit" | "csv";
+
+export interface EventRowActionPlan {
+  primaryAction: EventStatusAction | null;
+  inlineUtilities: EventUtilityActionId[];
+  menuUtilities: EventUtilityActionId[];
+  cancelAction: EventStatusAction | null;
+}
+
+export function getEventRowActionPlan(status: string): EventRowActionPlan {
+  const statusActions = getEventStatusActions(status);
+  const primaryAction =
+    statusActions.find((action) => action.tone !== "danger") ?? null;
+  const cancelAction =
+    statusActions.find((action) => action.tone === "danger") ?? null;
+
+  const utilities: EventUtilityActionId[] = [];
+  if (status === "PUBLISHED" || status === "HAPPENING") {
+    utilities.push("qr");
+  }
+  if (status !== "DRAFT") {
+    utilities.push("roster");
+  }
+  if (isEventEditable(status)) {
+    utilities.push("edit");
+  }
+  if (
+    status === "PUBLISHED" ||
+    status === "HAPPENING" ||
+    status === "COMPLETED"
+  ) {
+    utilities.push("csv");
+  }
+
+  if (primaryAction || cancelAction) {
+    return {
+      primaryAction,
+      inlineUtilities: [],
+      menuUtilities: utilities,
+      cancelAction,
+    };
+  }
+
+  return {
+    primaryAction: null,
+    inlineUtilities: utilities,
+    menuUtilities: [],
+    cancelAction: null,
+  };
+}
+
+export function filterAdminEvents<
+  T extends { title: string; status: string; campus?: string | null },
+>(
+  events: T[],
+  filters: { status: string; campus: string; search: string }
+): T[] {
+  const term = filters.search.trim().toLowerCase();
+  return events.filter((event) => {
+    if (filters.status !== "ALL" && event.status !== filters.status) {
+      return false;
+    }
+    if (
+      filters.campus !== "ALL" &&
+      normalizeEventCampus(event.campus) !== filters.campus
+    ) {
+      return false;
+    }
+    if (term && !event.title.toLowerCase().includes(term)) {
+      return false;
+    }
+    return true;
+  });
+}
+
+export function countAdminEventsByStatus<
+  T extends { title: string; status: string; campus?: string | null },
+>(
+  events: T[],
+  filters: { campus: string; search: string }
+): Record<"ALL" | AdminEventStatus, number> {
+  const scoped = filterAdminEvents(events, {
+    status: "ALL",
+    campus: filters.campus,
+    search: filters.search,
+  });
+  const counts: Record<"ALL" | AdminEventStatus, number> = {
+    ALL: scoped.length,
+    DRAFT: 0,
+    PUBLISHED: 0,
+    HAPPENING: 0,
+    COMPLETED: 0,
+    CANCELLED: 0,
+  };
+  for (const event of scoped) {
+    if (event.status in counts && event.status !== "ALL") {
+      counts[event.status as AdminEventStatus] += 1;
+    }
+  }
+  return counts;
+}
+
 export function validateEventForm(
   values: EventFormValues,
   options: { requireFutureStart: boolean; requireBanner?: boolean; now?: Date }

@@ -9,6 +9,10 @@ import { normalizeRole } from "@/utils/roles";
 import { EventCheckInQrModal } from "@/components/events/EventCheckInQrModal";
 import { EventAttendanceModal } from "@/components/events/EventAttendanceModal";
 import {
+  EventAdminRowActions,
+  EventCancelConfirmModal,
+} from "@/components/events/EventAdminRowActions";
+import {
   EventEditorModal,
   type AdminEventLike,
 } from "@/components/events/EventEditorModal";
@@ -19,23 +23,22 @@ import {
   type AttendanceRegistration,
 } from "@/utils/attendanceCsv";
 import {
+  countAdminEventsByStatus,
   describeEventAdminError,
-  getEventStatusActions,
-  isEventEditable,
+  filterAdminEvents,
   normalizeEventCampus,
+  type AdminEventStatus,
 } from "@/utils/eventAdmin";
 import { fetchAllRows } from "@/utils/supabasePaged";
 import {
   AlertCircle,
   Calendar,
   CheckCircle2,
-  Download,
   ExternalLink,
-  Pencil,
   Plus,
-  QrCode,
+  RefreshCw,
   Search,
-  Users,
+  X,
 } from "lucide-react";
 
 type AdminEvent = AdminEventLike;
@@ -54,7 +57,7 @@ const STATUS_BADGE: Record<string, { label: string; className: string }> = {
   CANCELLED: { label: "Đã hủy", className: "bg-red-50 text-red-700" },
 };
 
-const STATUS_FILTERS = [
+const STATUS_FILTERS: { label: string; value: "ALL" | AdminEventStatus }[] = [
   { label: "Tất cả", value: "ALL" },
   { label: "Bản nháp", value: "DRAFT" },
   { label: "Đang mở", value: "PUBLISHED" },
@@ -70,12 +73,6 @@ const CAMPUS_FILTERS = [
   { label: "Cơ sở 3", value: "CS3" },
 ];
 
-const TONE_CLASS: Record<string, string> = {
-  primary: "bg-uth-navy hover:bg-uth-navy-dark text-white",
-  neutral: "bg-slate-900 hover:bg-slate-800 text-white",
-  danger: "bg-red-50 hover:bg-red-100 text-red-700",
-};
-
 function formatDateTime(value: string): string {
   return new Date(value).toLocaleString("vi-VN", {
     timeZone: "Asia/Ho_Chi_Minh",
@@ -83,7 +80,8 @@ function formatDateTime(value: string): string {
 }
 
 export default function AdminEventsPage() {
-  const { data: user, isLoading: identityLoading } = useGetIdentity<AppUserIdentity>();
+  const { data: user, isLoading: identityLoading } =
+    useGetIdentity<AppUserIdentity>();
   const role = normalizeRole(user?.role);
   const isOrganizerOnly = role === "organizer";
   const [events, setEvents] = useState<AdminEvent[]>([]);
@@ -92,7 +90,9 @@ export default function AdminEventsPage() {
     kind: "success" | "error";
     text: string;
   } | null>(null);
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | AdminEventStatus>(
+    "ALL"
+  );
   const [campusFilter, setCampusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [editor, setEditor] = useState<
@@ -105,32 +105,34 @@ export default function AdminEventsPage() {
     id: string;
     title: string;
   } | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
-  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
 
   const loadEvents = useCallback(async () => {
     if (identityLoading) return;
-    if ((role !== "admin" && role !== "organizer") || (isOrganizerOnly && !user?.id)) {
+    if (
+      (role !== "admin" && role !== "organizer") ||
+      (isOrganizerOnly && !user?.id)
+    ) {
       setEvents([]);
       setLoading(false);
       return;
     }
     setLoading(true);
-    const { data, error } = await fetchAllRows<AdminEvent>(
-      async (from, to) => {
-        let query = supabaseBrowserClient
-          .from("events")
-          .select("*");
-        if (isOrganizerOnly && user?.id) {
-          query = query.eq("organizer_id", user.id);
-        }
-        const { data, error } = await query
-          .order("start_at", { ascending: false })
-          .order("id", { ascending: true })
-          .range(from, to);
-        return { data, error };
+    const { data, error } = await fetchAllRows<AdminEvent>(async (from, to) => {
+      let query = supabaseBrowserClient.from("events").select("*");
+      if (isOrganizerOnly && user?.id) {
+        query = query.eq("organizer_id", user.id);
       }
-    );
+      const { data, error } = await query
+        .order("start_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, to);
+      return { data, error };
+    });
     setLoading(false);
 
     if (error) {
@@ -147,22 +149,36 @@ export default function AdminEventsPage() {
     loadEvents();
   }, [loadEvents]);
 
-  const filteredEvents = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return events.filter((event) => {
-      if (statusFilter !== "ALL" && event.status !== statusFilter) return false;
-      if (
-        campusFilter !== "ALL" &&
-        normalizeEventCampus(event.campus) !== campusFilter
-      ) {
-        return false;
-      }
-      if (term && !event.title.toLowerCase().includes(term)) return false;
-      return true;
-    });
-  }, [events, statusFilter, campusFilter, search]);
+  const statusCounts = useMemo(
+    () => countAdminEventsByStatus(events, { campus: campusFilter, search }),
+    [events, campusFilter, search]
+  );
 
-  const handleStatusChange = async (eventId: string, status: string) => {
+  const filteredEvents = useMemo(
+    () =>
+      filterAdminEvents(events, {
+        status: statusFilter,
+        campus: campusFilter,
+        search,
+      }),
+    [events, statusFilter, campusFilter, search]
+  );
+
+  const hasActiveFilter =
+    statusFilter !== "ALL" ||
+    campusFilter !== "ALL" ||
+    search.trim().length > 0;
+
+  const resetFilters = () => {
+    setStatusFilter("ALL");
+    setCampusFilter("ALL");
+    setSearch("");
+  };
+
+  const handleStatusChange = async (
+    eventId: string,
+    status: AdminEventStatus
+  ) => {
     setProcessingId(eventId);
     setNotice(null);
     const { error } = await supabaseBrowserClient.rpc("set_event_status", {
@@ -173,10 +189,23 @@ export default function AdminEventsPage() {
 
     if (error) {
       setNotice({ kind: "error", text: describeEventAdminError(error) });
-      return;
+      return false;
     }
-    setNotice({ kind: "success", text: "Đã cập nhật trạng thái sự kiện." });
+    setNotice({
+      kind: "success",
+      text:
+        status === "CANCELLED"
+          ? "Đã hủy sự kiện."
+          : "Đã cập nhật trạng thái sự kiện.",
+    });
     await loadEvents();
+    return true;
+  };
+
+  const handleConfirmCancel = async () => {
+    if (!cancelTarget) return;
+    await handleStatusChange(cancelTarget.id, "CANCELLED");
+    setCancelTarget(null);
   };
 
   const handleExport = async (event: AdminEvent) => {
@@ -238,438 +267,415 @@ export default function AdminEventsPage() {
 
   return (
     <AdminLayout allowEventOrganizer>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            {isOrganizerOnly ? "Sự kiện của Ban tổ chức" : "Quản lý Sự kiện"}
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {isOrganizerOnly
-              ? "Tạo, sửa, xuất bản, mở QR và xuất CSV điểm danh cho các sự kiện bạn phụ trách"
-              : "Tạo, sửa, xuất bản sự kiện và quản lý điểm danh QR toàn trường"}
-          </p>
-        </div>
+      <div className="space-y-5">
+        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+              {isOrganizerOnly ? "Sự kiện của Ban tổ chức" : "Quản lý Sự kiện"}
+            </h1>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {isOrganizerOnly
+                ? "Tạo, sửa, xuất bản, mở QR và xuất CSV điểm danh cho các sự kiện bạn phụ trách"
+                : "Tạo, sửa, xuất bản sự kiện và quản lý điểm danh QR toàn trường"}
+            </p>
+          </div>
 
-        <button
-          type="button"
-          onClick={() => setEditor({ mode: "create" })}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold transition active:scale-[0.98]"
-        >
-          <Plus className="w-3.5 h-3.5 stroke-[1.75]" />
-          <span>Tạo sự kiện</span>
-        </button>
-      </div>
-
-      {notice && (
-        <div
-          className={`mb-5 rounded-xl p-3.5 flex items-start gap-2.5 ${
-            notice.kind === "success"
-              ? "bg-emerald-50 text-emerald-900"
-              : "bg-red-50 text-red-800"
-          }`}
-        >
-          {notice.kind === "success" ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-700 stroke-[1.75] shrink-0 mt-0.5" />
-          ) : (
-            <AlertCircle className="w-4 h-4 text-red-600 stroke-[1.75] shrink-0 mt-0.5" />
-          )}
-          <span className="text-xs leading-relaxed flex-1">{notice.text}</span>
-          <button
-            type="button"
-            onClick={() => setNotice(null)}
-            className="text-[11px] font-semibold opacity-75 hover:opacity-100"
-          >
-            Đóng
-          </button>
-        </div>
-      )}
-
-      <div className="flex flex-col gap-3 mb-5">
-        <div className="flex flex-wrap gap-1.5">
-          {STATUS_FILTERS.map((filter) => (
+          <div className="flex items-center gap-2 self-start sm:self-auto">
             <button
-              key={filter.value}
               type="button"
-              onClick={() => setStatusFilter(filter.value)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition active:scale-[0.98] ${
-                statusFilter === filter.value
-                  ? "bg-slate-900 text-white"
-                  : "bg-white text-slate-600 hover:bg-slate-100 shadow-subtle"
-              }`}
+              onClick={() => void loadEvents()}
+              disabled={loading || processingId !== null}
+              aria-label="Làm mới danh sách sự kiện"
+              title="Làm mới danh sách sự kiện"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 text-xs font-semibold text-slate-700 shadow-subtle transition active:scale-[0.98] disabled:opacity-50"
             >
-              {filter.label}
+              <RefreshCw
+                className={`w-3.5 h-3.5 stroke-[1.5] ${loading ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+              <span>Làm mới</span>
             </button>
-          ))}
-        </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-          <div className="flex flex-wrap gap-1.5">
-            {CAMPUS_FILTERS.map((filter) => (
-              <button
-                key={filter.value}
-                type="button"
-                onClick={() => setCampusFilter(filter.value)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition active:scale-[0.98] ${
-                  campusFilter === filter.value
-                    ? "bg-uth-navy text-white"
-                    : "bg-white text-slate-600 hover:bg-slate-100 shadow-subtle"
-                }`}
+            <button
+              type="button"
+              onClick={() => setEditor({ mode: "create" })}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold transition active:scale-[0.98]"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
+              <span>Tạo sự kiện</span>
+            </button>
+          </div>
+        </header>
+
+        {notice && (
+          <div
+            role={notice.kind === "error" ? "alert" : "status"}
+            aria-live={notice.kind === "error" ? "assertive" : "polite"}
+            className={`rounded-xl p-3.5 flex items-center gap-2.5 text-xs shadow-subtle ${
+              notice.kind === "success"
+                ? "bg-emerald-50 text-emerald-900"
+                : "bg-red-50 text-red-800"
+            }`}
+          >
+            {notice.kind === "success" ? (
+              <CheckCircle2
+                className="w-4 h-4 text-emerald-700 stroke-[1.75] shrink-0"
+                aria-hidden="true"
+              />
+            ) : (
+              <AlertCircle
+                className="w-4 h-4 text-red-600 stroke-[1.75] shrink-0"
+                aria-hidden="true"
+              />
+            )}
+            <span className="leading-relaxed flex-1">{notice.text}</span>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold hover:bg-black/5 transition"
+            >
+              Đóng
+            </button>
+          </div>
+        )}
+
+        <section
+          aria-label="Lọc và tìm kiếm sự kiện"
+          className="bg-white rounded-xl p-4 shadow-subtle"
+        >
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label="Lọc theo trạng thái sự kiện"
+            >
+              {STATUS_FILTERS.map((filter) => {
+                const active = statusFilter === filter.value;
+                return (
+                  <button
+                    key={filter.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setStatusFilter(filter.value)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums whitespace-nowrap transition active:scale-[0.98] ${
+                      active
+                        ? "bg-slate-900 text-white"
+                        : "bg-[#F1F5F9] text-slate-700 hover:bg-[#E2E8F0]"
+                    }`}
+                  >
+                    {filter.label} ({statusCounts[filter.value]})
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
+              <select
+                aria-label="Lọc theo cơ sở tổ chức"
+                value={campusFilter}
+                onChange={(e) => setCampusFilter(e.target.value)}
+                className="w-full sm:w-auto px-3 py-1.5 bg-[#F1F5F9] rounded-lg text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
               >
-                {filter.label}
-              </button>
-            ))}
-          </div>
+                {CAMPUS_FILTERS.map((filter) => (
+                  <option key={filter.value} value={filter.value}>
+                    {filter.label}
+                  </option>
+                ))}
+              </select>
 
-          <div className="relative sm:ml-auto sm:w-64">
-            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm theo tên sự kiện..."
-              className="w-full rounded-lg bg-white shadow-subtle pl-8 pr-3 py-1.5 text-xs outline-none transition focus:ring-1 focus:ring-slate-900"
-            />
-          </div>
-        </div>
-      </div>
+              <div className="relative w-full sm:w-60">
+                <Search
+                  className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  aria-label="Tìm theo tên sự kiện"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Tìm theo tên sự kiện..."
+                  className="w-full pl-8 pr-3 py-1.5 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
+                />
+              </div>
 
-      {loading ? (
-        <div className="py-12 text-center text-xs text-slate-400">
-          Đang tải danh sách sự kiện...
-        </div>
-      ) : filteredEvents.length === 0 ? (
-        <div className="py-12 bg-white rounded-xl shadow-subtle text-center">
-          <Calendar className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
-          <div className="text-sm font-semibold text-slate-800">
-            Không có sự kiện phù hợp
-          </div>
-          <p className="text-xs text-slate-400 mt-1">
-            Thử đổi bộ lọc hoặc tạo sự kiện mới.
-          </p>
-        </div>
-      ) : (
-        <>
-          <div className="lg:hidden space-y-3">
-            {filteredEvents.map((event) => {
-              const badge = STATUS_BADGE[event.status] || {
-                label: event.status,
-                className: "bg-slate-100 text-slate-600",
-              };
-              const statusActions = getEventStatusActions(event.status);
-              const canEdit = isEventEditable(event.status);
-              const canOpenQr =
-                event.status === "PUBLISHED" ||
-                event.status === "HAPPENING";
-              const canExport = canOpenQr || event.status === "COMPLETED";
-              const canViewRoster = event.status !== "DRAFT";
-              const busy = processingId === event.id;
-              const campusLabel =
-                normalizeEventCampus(event.campus) || event.campus?.trim() || "CS1";
-
-              return (
-                <div
-                  key={event.id}
-                  className="bg-white rounded-xl p-4 shadow-subtle space-y-3"
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-xs font-semibold text-slate-700 whitespace-nowrap transition active:scale-[0.98]"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded ${badge.className}`}
-                      >
-                        {badge.label}
-                      </span>
-                      <span className="inline-block text-[10px] font-semibold px-2 py-0.5 rounded bg-[#F1F5F9] text-slate-700">
-                        {campusLabel}
-                      </span>
-                    </div>
-                    <span className="text-[11px] font-medium text-slate-600 bg-[#F8FAFC] px-2 py-0.5 rounded tabular-nums">
-                      {event.current_registered || 0}
-                      {event.max_participants > 0
-                        ? ` / ${event.max_participants}`
-                        : " đăng ký"}
-                    </span>
-                  </div>
-
-                  <div>
-                    <Link
-                      href={`/events/${event.id}`}
-                      className="block text-sm font-bold text-slate-900 hover:text-uth-navy leading-snug break-words transition"
-                    >
-                      {event.title}
-                    </Link>
-                    <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] text-slate-400">
-                        {event.organizer_name || "Ban tổ chức"}
-                      </span>
-                      <Link
-                        href={`/events/${event.id}`}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-uth-navy hover:underline"
-                      >
-                        <span>Xem chi tiết</span>
-                        <ExternalLink className="w-3 h-3 stroke-[1.75]" />
-                      </Link>
-                    </div>
-                  </div>
-
-                  <div className="bg-[#F8FAFC] rounded-lg px-3 py-2 text-[11px] text-slate-600 tabular-nums space-y-0.5">
-                    <div>Bắt đầu: {formatDateTime(event.start_at)}</div>
-                    <div className="text-slate-400">
-                      Kết thúc: {formatDateTime(event.end_at)}
-                    </div>
-                  </div>
-
-                  {(canEdit || statusActions.length > 0 || canOpenQr || canExport || canViewRoster) && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {canViewRoster && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setRosterEvent({ id: event.id, title: event.title })
-                          }
-                          disabled={busy}
-                          className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-                        >
-                          <Users className="w-3 h-3 stroke-[1.75]" />
-                          <span>Danh sách</span>
-                        </button>
-                      )}
-                      {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => setEditor({ mode: "edit", event })}
-                          disabled={busy}
-                          className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-                        >
-                          <Pencil className="w-3 h-3 stroke-[1.75]" />
-                          <span>Sửa</span>
-                        </button>
-                      )}
-
-                      {statusActions.map((action) => (
-                        <button
-                          key={action.status}
-                          type="button"
-                          onClick={() => {
-                            if (
-                              action.tone === "danger" &&
-                              confirmCancelId !== event.id
-                            ) {
-                              setConfirmCancelId(event.id);
-                              return;
-                            }
-                            setConfirmCancelId(null);
-                            handleStatusChange(event.id, action.status);
-                          }}
-                          disabled={busy}
-                          className={`inline-flex items-center justify-center px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50 ${TONE_CLASS[action.tone]}`}
-                        >
-                          {action.tone === "danger" &&
-                          confirmCancelId === event.id
-                            ? "Xác nhận?"
-                            : action.label}
-                        </button>
-                      ))}
-
-                      {canOpenQr && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setQrEvent({ id: event.id, title: event.title })
-                          }
-                          disabled={busy}
-                          className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-uth-navy hover:bg-uth-navy-dark text-white text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-                        >
-                          <QrCode className="w-3 h-3 stroke-[1.75]" />
-                          <span>QR</span>
-                        </button>
-                      )}
-
-                      {canExport && (
-                        <button
-                          type="button"
-                          onClick={() => handleExport(event)}
-                          disabled={busy}
-                          className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-                        >
-                          <Download className="w-3 h-3 stroke-[1.75]" />
-                          <span>CSV</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                  <X className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
+                  <span>Xóa bộ lọc</span>
+                </button>
+              )}
+            </div>
           </div>
+        </section>
 
-          <div className="hidden lg:block bg-white rounded-xl shadow-subtle overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="bg-[#F8FAFC] text-left text-[10px] uppercase tracking-wider text-slate-400">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Sự kiện</th>
-                  <th className="px-4 py-3 font-semibold">Cơ sở</th>
-                  <th className="px-4 py-3 font-semibold">Thời gian</th>
-                  <th className="px-4 py-3 font-semibold">Đăng ký</th>
-                  <th className="px-4 py-3 font-semibold">Trạng thái</th>
-                  <th className="px-4 py-3 font-semibold text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredEvents.map((event) => {
-                  const badge = STATUS_BADGE[event.status] || {
-                    label: event.status,
-                    className: "bg-slate-100 text-slate-600",
-                  };
-                  const statusActions = getEventStatusActions(event.status);
-                  const canEdit = isEventEditable(event.status);
-                  const canOpenQr =
-                    event.status === "PUBLISHED" ||
-                    event.status === "HAPPENING";
-                  const canExport =
-                    canOpenQr || event.status === "COMPLETED";
-                  const canViewRoster = event.status !== "DRAFT";
-                  const busy = processingId === event.id;
+        {loading ? (
+          <div
+            role="status"
+            className="bg-white rounded-xl p-12 text-center text-xs text-slate-500 shadow-subtle"
+          >
+            Đang tải danh sách sự kiện...
+          </div>
+        ) : filteredEvents.length === 0 ? (
+          <div className="bg-white rounded-xl p-12 shadow-subtle text-center space-y-2">
+            <Calendar
+              className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto"
+              aria-hidden="true"
+            />
+            <div className="text-sm font-semibold text-slate-800">
+              Không có sự kiện phù hợp
+            </div>
+            <p className="text-xs text-slate-500">
+              {hasActiveFilter
+                ? "Thử đổi bộ lọc hoặc xóa từ khóa tìm kiếm."
+                : "Hãy tạo sự kiện mới để bắt đầu quản lý."}
+            </p>
+            {hasActiveFilter && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white transition active:scale-[0.98]"
+                >
+                  <X className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
+                  <span>Xóa bộ lọc</span>
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
+            {/* Narrow-viewport responsive cards */}
+            <div className="lg:hidden space-y-3">
+              {filteredEvents.map((event) => {
+                const badge = STATUS_BADGE[event.status] || {
+                  label: event.status,
+                  className: "bg-slate-100 text-slate-600",
+                };
+                const busy = processingId === event.id;
+                const campusLabel =
+                  normalizeEventCampus(event.campus) ||
+                  event.campus?.trim() ||
+                  "CS1";
 
-                  return (
-                    <tr
-                      key={event.id}
-                      className="odd:bg-white even:bg-[#F8FAFC]/60 hover:bg-[#F1F5F9]/70 transition"
-                    >
-                      <td className="px-4 py-3 align-top">
-                        <Link
-                          href={`/events/${event.id}`}
-                          className="font-semibold text-slate-900 hover:text-uth-navy transition line-clamp-2"
-                        >
-                          {event.title}
-                        </Link>
-                        <div className="text-[10px] text-slate-400 mt-0.5">
-                          {event.organizer_name || "Ban tổ chức"}
-                        </div>
-                        <Link
-                          href={`/events/${event.id}`}
-                          className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-uth-navy hover:underline"
-                        >
-                          <span>Xem chi tiết</span>
-                          <ExternalLink className="w-3 h-3 stroke-[1.75]" />
-                        </Link>
-                      </td>
-                      <td className="px-4 py-3 align-top text-slate-600 whitespace-nowrap">
-                        {normalizeEventCampus(event.campus) ||
-                          event.campus?.trim() ||
-                          "CS1"}
-                      </td>
-                      <td className="px-4 py-3 align-top">
-                        <div className="text-slate-700 tabular-nums">
-                          {formatDateTime(event.start_at)}
-                        </div>
-                        <div className="text-[10px] text-slate-400 tabular-nums">
-                          đến {formatDateTime(event.end_at)}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 align-top text-slate-700 tabular-nums">
-                        {event.current_registered || 0}
-                        {event.max_participants > 0
-                          ? ` / ${event.max_participants}`
-                          : ""}
-                      </td>
-                      <td className="px-4 py-3 align-top">
+                return (
+                  <div
+                    key={event.id}
+                    className="bg-white rounded-xl p-4 shadow-subtle space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded ${badge.className}`}
+                          className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded ${badge.className}`}
                         >
                           {badge.label}
                         </span>
-                      </td>
-                      <td className="px-4 py-3 align-top">
-                        <div className="ml-auto flex max-w-[320px] flex-wrap items-center justify-end gap-1.5">
-                          {canViewRoster && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setRosterEvent({ id: event.id, title: event.title })
-                              }
-                              disabled={busy}
-                              className="inline-flex items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+                        <span className="inline-block text-[11px] font-medium px-2 py-0.5 rounded bg-[#F1F5F9] text-slate-700">
+                          {campusLabel}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-medium text-slate-600 bg-[#F8FAFC] px-2 py-0.5 rounded tabular-nums">
+                        {event.current_registered || 0}
+                        {event.max_participants > 0
+                          ? ` / ${event.max_participants}`
+                          : " đăng ký"}
+                      </span>
+                    </div>
+
+                    <div>
+                      <Link
+                        href={`/events/${event.id}`}
+                        className="block text-sm font-semibold text-slate-900 hover:text-uth-navy leading-snug break-words transition"
+                      >
+                        {event.title}
+                      </Link>
+                      <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] text-slate-500">
+                          {event.organizer_name || "Ban tổ chức"}
+                        </span>
+                        <Link
+                          href={`/events/${event.id}`}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-uth-navy hover:underline"
+                        >
+                          <span>Xem chi tiết</span>
+                          <ExternalLink
+                            className="w-3 h-3 stroke-[1.75]"
+                            aria-hidden="true"
+                          />
+                        </Link>
+                      </div>
+                    </div>
+
+                    <div className="bg-[#F8FAFC] rounded-lg px-3 py-2 text-[11px] text-slate-600 tabular-nums space-y-0.5">
+                      <div>Bắt đầu: {formatDateTime(event.start_at)}</div>
+                      <div className="text-slate-400">
+                        Kết thúc: {formatDateTime(event.end_at)}
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end pt-0.5">
+                      <EventAdminRowActions
+                        event={event}
+                        busy={busy}
+                        onStatusChange={(id, status) => {
+                          void handleStatusChange(id, status);
+                        }}
+                        onRequestCancel={() =>
+                          setCancelTarget({ id: event.id, title: event.title })
+                        }
+                        onOpenRoster={() =>
+                          setRosterEvent({ id: event.id, title: event.title })
+                        }
+                        onOpenEdit={() => setEditor({ mode: "edit", event })}
+                        onOpenQr={() =>
+                          setQrEvent({ id: event.id, title: event.title })
+                        }
+                        onExportCsv={() => {
+                          void handleExport(event);
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Data-Dense Table */}
+            <div className="hidden lg:block bg-white rounded-xl shadow-subtle overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#F8FAFC] text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    <tr>
+                      <th scope="col" className="py-3 px-4">
+                        Sự kiện
+                      </th>
+                      <th scope="col" className="py-3 px-4">
+                        Cơ sở
+                      </th>
+                      <th scope="col" className="py-3 px-4">
+                        Thời gian
+                      </th>
+                      <th scope="col" className="py-3 px-4">
+                        Đăng ký
+                      </th>
+                      <th scope="col" className="py-3 px-4">
+                        Trạng thái
+                      </th>
+                      <th scope="col" className="py-3 px-4 text-right">
+                        Thao tác
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredEvents.map((event) => {
+                      const badge = STATUS_BADGE[event.status] || {
+                        label: event.status,
+                        className: "bg-slate-100 text-slate-600",
+                      };
+                      const busy = processingId === event.id;
+
+                      return (
+                        <tr
+                          key={event.id}
+                          className="odd:bg-white even:bg-[#F8FAFC]/60 hover:bg-[#F1F5F9]/70 transition align-middle"
+                        >
+                          <td className="py-3 px-4 min-w-[240px] max-w-md">
+                            <Link
+                              href={`/events/${event.id}`}
+                              className="font-semibold text-slate-900 hover:text-uth-navy transition line-clamp-2"
                             >
-                              <Users className="w-3 h-3 stroke-[1.75]" />
-                              <span>Danh sách</span>
-                            </button>
-                          )}
-                          {canEdit && (
-                            <button
-                              type="button"
-                              onClick={() =>
+                              {event.title}
+                            </Link>
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                              <span className="text-slate-500">
+                                {event.organizer_name || "Ban tổ chức"}
+                              </span>
+                              <Link
+                                href={`/events/${event.id}`}
+                                className="inline-flex items-center gap-1 font-medium text-uth-navy hover:underline"
+                              >
+                                <span>Xem chi tiết</span>
+                                <ExternalLink
+                                  className="w-3 h-3 stroke-[1.75]"
+                                  aria-hidden="true"
+                                />
+                              </Link>
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-4 text-slate-700 whitespace-nowrap font-medium">
+                            {normalizeEventCampus(event.campus) ||
+                              event.campus?.trim() ||
+                              "CS1"}
+                          </td>
+
+                          <td className="py-3 px-4 whitespace-nowrap tabular-nums">
+                            <div className="text-slate-700">
+                              {formatDateTime(event.start_at)}
+                            </div>
+                            <div className="text-[11px] text-slate-400">
+                              đến {formatDateTime(event.end_at)}
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-4 text-slate-700 font-medium whitespace-nowrap tabular-nums">
+                            {event.current_registered || 0}
+                            {event.max_participants > 0
+                              ? ` / ${event.max_participants}`
+                              : ""}
+                          </td>
+
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold ${badge.className}`}
+                            >
+                              {badge.label}
+                            </span>
+                          </td>
+
+                          <td className="py-3 px-4 whitespace-nowrap text-right">
+                            <EventAdminRowActions
+                              event={event}
+                              busy={busy}
+                              onStatusChange={(id, status) => {
+                                void handleStatusChange(id, status);
+                              }}
+                              onRequestCancel={() =>
+                                setCancelTarget({
+                                  id: event.id,
+                                  title: event.title,
+                                })
+                              }
+                              onOpenRoster={() =>
+                                setRosterEvent({
+                                  id: event.id,
+                                  title: event.title,
+                                })
+                              }
+                              onOpenEdit={() =>
                                 setEditor({ mode: "edit", event })
                               }
-                              disabled={busy}
-                              className="inline-flex items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-                            >
-                              <Pencil className="w-3 h-3 stroke-[1.75]" />
-                              <span>Sửa</span>
-                            </button>
-                          )}
-
-                          {statusActions.map((action) => (
-                            <button
-                              key={action.status}
-                              type="button"
-                              onClick={() => {
-                                if (
-                                  action.tone === "danger" &&
-                                  confirmCancelId !== event.id
-                                ) {
-                                  setConfirmCancelId(event.id);
-                                  return;
-                                }
-                                setConfirmCancelId(null);
-                                handleStatusChange(event.id, action.status);
-                              }}
-                              disabled={busy}
-                              className={`inline-flex items-center justify-center whitespace-nowrap px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50 ${TONE_CLASS[action.tone]}`}
-                            >
-                              {action.tone === "danger" &&
-                              confirmCancelId === event.id
-                                ? "Xác nhận?"
-                                : action.label}
-                            </button>
-                          ))}
-
-                          {canOpenQr && (
-                            <button
-                              type="button"
-                              onClick={() =>
+                              onOpenQr={() =>
                                 setQrEvent({ id: event.id, title: event.title })
                               }
-                              disabled={busy}
-                              className="inline-flex items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-uth-navy hover:bg-uth-navy-dark text-white text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-                            >
-                              <QrCode className="w-3 h-3 stroke-[1.75]" />
-                              <span>QR</span>
-                            </button>
-                          )}
-
-                          {canExport && (
-                            <button
-                              type="button"
-                              onClick={() => handleExport(event)}
-                              disabled={busy}
-                              className="inline-flex items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-                            >
-                              <Download className="w-3 h-3 stroke-[1.75]" />
-                              <span>CSV</span>
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-        </>
-      )}
+                              onExportCsv={() => {
+                                void handleExport(event);
+                              }}
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
 
       {editor && (
         <EventEditorModal
@@ -692,6 +698,17 @@ export default function AdminEventsPage() {
         <EventCheckInQrModal
           event={qrEvent}
           onClose={() => setQrEvent(null)}
+        />
+      )}
+
+      {cancelTarget && (
+        <EventCancelConfirmModal
+          event={cancelTarget}
+          busy={processingId === cancelTarget.id}
+          onConfirm={() => {
+            void handleConfirmCancel();
+          }}
+          onClose={() => setCancelTarget(null)}
         />
       )}
     </AdminLayout>
