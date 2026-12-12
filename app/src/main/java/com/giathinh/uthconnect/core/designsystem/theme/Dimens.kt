@@ -170,6 +170,12 @@ object UthDimens {
         /** Pill chuyển đổi ngôn ngữ VI / EN. */
         val LanguagePillWidth: Dp = 48.dp
         val LanguagePillHeight: Dp = 36.dp
+
+        /** Chiều cao visual của lựa chọn ngôn ngữ; hitbox vẫn dùng MinTouchTarget. */
+        val AuthLanguageVisualHeight: Dp = 32.dp
+
+        /** Kích thước nút Google icon-only ở footer đăng nhập. */
+        val AuthGoogleButtonSize: Dp = 56.dp
         val SecurityIconSize: Dp = 16.dp
 
         /**
@@ -233,6 +239,13 @@ object UthDimens {
 
         /** Container icon for notification cards (36.dp). */
         val NotificationIconContainer: Dp = 36.dp
+
+        /** Bề rộng card sự kiện / phòng trọ / sách / đồ thất lạc trong carousel ngang Trang chủ. */
+        val HomeEventCardWidth: Dp = 280.dp
+        val HomeHousingCardWidth: Dp = 220.dp
+        val HomeBookCardWidth: Dp = 170.dp
+        val HomeBookCoverHeight: Dp = 68.dp
+        val HomeLostFoundCardWidth: Dp = 200.dp
 
         /** Khung xem trước bản đồ ở màn chi tiết Ghép trọ (deep-link Chỉ đường, không embed map). */
         val MapPreviewHeight: Dp = 160.dp
@@ -409,6 +422,12 @@ object UthDimens {
         /** Cho phép mục điều hướng có đủ chỗ khi chữ được phóng lớn. */
         val LargeTextNavigationItemWidth: Dp = 144.dp
         const val LargeTextScale = 1.5f
+
+        /** Auth layout constraints; thresholds are UTH layout values, not window size classes. */
+        val AuthContentMaxWidth: Dp = 480.dp
+        val AuthCompactScreenWidth: Dp = 360.dp
+        val AuthCompactHeaderWidth: Dp = 280.dp
+        val AuthCompactViewportHeight: Dp = 600.dp
 
         /**
          * Mật độ lưới Tiện ích (`docs/Design-system.md` mục 4.12): khu "Tiện ích của tôi"

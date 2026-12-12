@@ -1,9 +1,11 @@
-package com.giathinh.uthconnect.presentation.auth
+package com.giathinh.uthconnect.presentation.auth.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,13 +15,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,26 +34,36 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
+import com.giathinh.uthconnect.presentation.auth.contract.AuthAction
+import com.giathinh.uthconnect.presentation.auth.contract.AuthFailure
+import com.giathinh.uthconnect.presentation.auth.contract.AuthScreenStep
+import com.giathinh.uthconnect.presentation.auth.contract.AuthUiState
+import com.giathinh.uthconnect.presentation.auth.ui.components.ModernPrimaryButton
+import com.giathinh.uthconnect.presentation.auth.ui.components.PendingStudentVerification
+import com.giathinh.uthconnect.presentation.auth.ui.failureRes
+import com.giathinh.uthconnect.presentation.auth.ui.identifierErrorRes
 
 /**
  * Giao diện Hello Again! (Password Step) chuẩn phong cách Minimalism:
  * Không lồng card thô cứng, khoảng cách thoáng đãng, các input bo góc 16dp mềm mại.
  */
 @Composable
-internal fun ModernPasswordContent(
+internal fun PasswordScreen(
     uiState: AuthUiState,
     onAction: (AuthAction) -> Unit,
     enabled: Boolean,
@@ -66,18 +78,16 @@ internal fun ModernPasswordContent(
         modifier = modifier,
         horizontalAlignment = Alignment.Start,
     ) {
-        Spacer(Modifier.height(UthDimens.Spacing.Sm))
-
         // Welcome Header
         Text(
-            text = stringResource(R.string.auth_title_hello_again),
+            text = stringResource(R.string.auth_login_title),
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
         )
         Spacer(Modifier.height(UthDimens.Spacing.Xs))
         Text(
-            text = stringResource(R.string.auth_subtitle_welcome_back),
+            text = stringResource(R.string.auth_login_subtitle),
             style = MaterialTheme.typography.bodyMedium,
             color = extended.textSecondary,
         )
@@ -134,17 +144,19 @@ internal fun ModernPasswordContent(
                     modifier = Modifier.size(UthDimens.Size.Icon),
                 )
             },
-            label = { Text(stringResource(R.string.auth_identifier_label)) },
+            label = { Text(stringResource(R.string.auth_login_identifier_label)) },
             isError = uiState.identifierError != null,
-            supportingText = {
-                uiState.identifierError?.let { Text(stringResource(identifierErrorRes(it))) }
+            supportingText = if (uiState.identifierError != null) {
+                { Text(stringResource(identifierErrorRes(uiState.identifierError))) }
+            } else {
+                null
             },
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Email,
                 imeAction = ImeAction.Next,
             ),
         )
-        Spacer(Modifier.height(UthDimens.Spacing.Sm))
+        Spacer(Modifier.height(UthDimens.Spacing.Md))
 
         // Field 2: Mật khẩu với Eye toggle
         OutlinedTextField(
@@ -191,8 +203,10 @@ internal fun ModernPasswordContent(
                 }
             },
             isError = uiState.passwordError != null,
-            supportingText = {
-                uiState.passwordError?.let { Text(stringResource(R.string.auth_required)) }
+            supportingText = if (uiState.passwordError != null) {
+                { Text(stringResource(R.string.auth_required)) }
+            } else {
+                null
             },
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password,
@@ -294,11 +308,96 @@ internal fun ModernPasswordContent(
                 .testTag("auth_sign_in"),
         )
 
-        AuthPasswordAlternatives(
-            uiState = uiState,
-            onAction = onAction,
+        PendingStudentVerification(uiState, onAction, enabled)
+        Spacer(Modifier.height(UthDimens.Spacing.Md))
+        AuthSignUpFooter(
             enabled = enabled,
-            canSignIn = canSignIn,
+            onClick = { onAction(AuthAction.SelectStep(AuthScreenStep.FirstTimeSetup)) },
+        )
+    }
+}
+
+@Composable
+private fun RememberMeOption(
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .heightIn(min = UthDimens.Size.MinTouchTarget)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onValueChange = onCheckedChange,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        Spacer(Modifier.width(UthDimens.Spacing.Xs))
+        Text(
+            text = stringResource(R.string.auth_remember),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+    }
+}
+
+@Composable
+private fun AuthSignUpFooter(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        if (largeText || maxWidth < UthDimens.Layout.AuthCompactHeaderWidth) {
+            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                AuthSignUpPrompt()
+                AuthSignUpLink(enabled, onClick)
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AuthSignUpPrompt(modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(UthDimens.Spacing.Xs))
+                AuthSignUpLink(enabled, onClick)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuthSignUpPrompt(modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(R.string.auth_dont_have_account),
+        style = MaterialTheme.typography.bodyMedium,
+        color = UthTheme.extendedColors.textSecondary,
+        textAlign = TextAlign.Center,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun AuthSignUpLink(enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .heightIn(min = UthDimens.Size.MinTouchTarget)
+            .clip(MaterialTheme.shapes.small)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = UthDimens.Spacing.Xs, vertical = UthDimens.Spacing.Xxs),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.auth_sign_up),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            textAlign = TextAlign.Center,
         )
     }
 }

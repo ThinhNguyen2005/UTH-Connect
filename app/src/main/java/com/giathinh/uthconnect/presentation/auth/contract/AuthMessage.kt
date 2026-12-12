@@ -1,4 +1,4 @@
-package com.giathinh.uthconnect.presentation.auth
+package com.giathinh.uthconnect.presentation.auth.contract
 
 import androidx.annotation.StringRes
 import com.giathinh.uthconnect.R

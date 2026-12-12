@@ -1,4 +1,4 @@
-package com.giathinh.uthconnect.presentation.auth
+package com.giathinh.uthconnect.presentation.auth.integration
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -11,7 +11,8 @@ import dagger.hilt.components.SingletonComponent
 
 /**
  * Credential Manager is platform UI, so it is driven from the
- * route and never from [AuthViewModel]. Hilt has no injection point inside a plain composable,
+ * route and never from [com.giathinh.uthconnect.presentation.auth.AuthViewModel]. Hilt has no injection
+ * point inside a plain composable,
  * hence this entry point: the route reaches the singleton without the ViewModel ever holding an
  * Android dependency.
  */

@@ -1,10 +1,14 @@
-package com.giathinh.uthconnect.presentation.auth
+package com.giathinh.uthconnect.presentation.auth.navigation
 
 import com.giathinh.uthconnect.data.repository.SupabaseHttpException
 import com.giathinh.uthconnect.data.repository.SupabaseRestClient
 import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
 import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.analytics.NoopAnalyticsTracker
+import com.giathinh.uthconnect.presentation.auth.contract.AuthEvent
+import com.giathinh.uthconnect.presentation.auth.contract.AuthMessage
+import com.giathinh.uthconnect.presentation.auth.contract.AuthScreenStep
+import com.giathinh.uthconnect.presentation.auth.contract.AuthUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
