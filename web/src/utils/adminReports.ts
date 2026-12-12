@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { escapeCsvCell, type AttendanceRecord, type AttendanceRegistration } from "./attendanceCsv";
 import type { BookListingItem } from "@/types/books";
 import type { HousingModerationItem } from "@/types/housing";
+import { fetchAllRows } from "./supabasePaged";
 
 type ReportClient = Pick<SupabaseClient, "from">;
 export interface ReportDownload { filename: string; csv: string; message: string }
@@ -32,11 +33,15 @@ interface ProfileReportRow {
 }
 
 export async function loadReportEvents(client: ReportClient): Promise<EventItem[]> {
-  const { data, error } = await client.from("events")
-  .select("id, title, campus, location, start_at, end_at, current_registered, max_participants, points, status, organizer_name")
-  .order("start_at", { ascending: false }).returns<EventItem[]>();
+  const { data, error } = await fetchAllRows<EventItem>(async (from, to) => {
+    const { data: rows, error: queryError } = await client.from("events")
+      .select("id, title, campus, location, start_at, end_at, current_registered, max_participants, points, status, organizer_name")
+      .order("start_at", { ascending: false }).order("id", { ascending: true })
+      .range(from, to).returns<EventItem[]>();
+    return { data: rows, error: queryError };
+  });
   if (error) throw error;
-  return data ?? [];
+  return data;
 }
 
 
@@ -52,14 +57,22 @@ export async function buildAttendanceReport(client: ReportClient, selectedEventI
   const eventTitle = event?.title || "Sự kiện";
 
   const [registrationResult, attendanceResult] = await Promise.all([
-    client
-      .from("registrations")
-      .select("user_id, student_id, display_name, email, status, registered_at")
-      .eq("event_id", selectedEventId).returns<AttendanceRegistration[]>(),
-    client
-      .from("attendance")
-      .select("user_id, status, checked_in_at, checked_in_by")
-      .eq("event_id", selectedEventId).returns<AttendanceRecord[]>(),
+    fetchAllRows<AttendanceRegistration>(async (from, to) => {
+      const { data, error } = await client
+        .from("registrations")
+        .select("user_id, student_id, display_name, email, status, registered_at")
+        .eq("event_id", selectedEventId).order("user_id", { ascending: true })
+        .range(from, to).returns<AttendanceRegistration[]>();
+      return { data, error };
+    }),
+    fetchAllRows<AttendanceRecord>(async (from, to) => {
+      const { data, error } = await client
+        .from("attendance")
+        .select("user_id, status, checked_in_at, checked_in_by")
+        .eq("event_id", selectedEventId).order("user_id", { ascending: true })
+        .range(from, to).returns<AttendanceRecord[]>();
+      return { data, error };
+    }),
   ]);
   if (registrationResult.error) throw registrationResult.error;
   if (attendanceResult.error) throw attendanceResult.error;
@@ -143,10 +156,14 @@ export async function buildEventsReport(client: ReportClient): Promise<ReportDow
 // 3. Xuất người dùng & phân quyền RBAC
 export async function buildUsersReport(client: ReportClient): Promise<ReportDownload> {
 
-  const { data: users, error } = await client
-    .from("profiles")
-    .select("id, email, display_name, role, student_id, student_id_verified, class_name, faculty, created_at")
-    .order("created_at", { ascending: false }).returns<ProfileReportRow[]>();
+  const { data: users, error } = await fetchAllRows<ProfileReportRow>(async (from, to) => {
+    const { data, error: queryError } = await client
+      .from("profiles")
+      .select("id, email, display_name, role, student_id, student_id_verified, class_name, faculty, created_at")
+      .order("created_at", { ascending: false }).order("id", { ascending: true })
+      .range(from, to).returns<ProfileReportRow[]>();
+    return { data, error: queryError };
+  });
   if (error) throw error;
 
   const rows: (string | number | null | undefined)[][] = [
@@ -177,11 +194,14 @@ export async function buildUsersReport(client: ReportClient): Promise<ReportDown
 // 4. Xuất tin trọ
 export async function buildHousingReport(client: ReportClient): Promise<ReportDownload> {
 
-  const { data: posts, error } = await client
-    .from("housing_posts")
-    .select("id, title, campus, monthly_rent_vnd, host_name, contact_phone, available_slots, status, created_at")
-    .order("created_at", { ascending: false })
-    .returns<Pick<HousingModerationItem, "id" | "title" | "campus" | "monthly_rent_vnd" | "host_name" | "contact_phone" | "available_slots" | "status" | "created_at">[]>();
+  const { data: posts, error } = await fetchAllRows<Pick<HousingModerationItem, "id" | "title" | "campus" | "monthly_rent_vnd" | "host_name" | "contact_phone" | "available_slots" | "status" | "created_at">>(async (from, to) => {
+    const { data, error: queryError } = await client
+      .from("housing_posts")
+      .select("id, title, campus, monthly_rent_vnd, host_name, contact_phone, available_slots, status, created_at")
+      .order("created_at", { ascending: false }).order("id", { ascending: true })
+      .range(from, to).returns<Pick<HousingModerationItem, "id" | "title" | "campus" | "monthly_rent_vnd" | "host_name" | "contact_phone" | "available_slots" | "status" | "created_at">[]>();
+    return { data, error: queryError };
+  });
   if (error) throw error;
 
   const rows: (string | number | null | undefined)[][] = [
@@ -212,11 +232,14 @@ export async function buildHousingReport(client: ReportClient): Promise<ReportDo
 // 5. Xuất chợ sách
 export async function buildBooksReport(client: ReportClient): Promise<ReportDownload> {
 
-  const { data: books, error } = await client
-    .from("book_listings")
-    .select("id, title, subject, price_vnd, deal_type, condition, status, seller_name, contact, created_at")
-    .order("created_at", { ascending: false })
-    .returns<Pick<BookListingItem, "id" | "title" | "subject" | "price_vnd" | "deal_type" | "condition" | "status" | "seller_name" | "contact" | "created_at">[]>();
+  const { data: books, error } = await fetchAllRows<Pick<BookListingItem, "id" | "title" | "subject" | "price_vnd" | "deal_type" | "condition" | "status" | "seller_name" | "contact" | "created_at">>(async (from, to) => {
+    const { data, error: queryError } = await client
+      .from("book_listings")
+      .select("id, title, subject, price_vnd, deal_type, condition, status, seller_name, contact, created_at")
+      .order("created_at", { ascending: false }).order("id", { ascending: true })
+      .range(from, to).returns<Pick<BookListingItem, "id" | "title" | "subject" | "price_vnd" | "deal_type" | "condition" | "status" | "seller_name" | "contact" | "created_at">[]>();
+    return { data, error: queryError };
+  });
   if (error) throw error;
 
   const rows: (string | number | null | undefined)[][] = [

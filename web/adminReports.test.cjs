@@ -13,11 +13,29 @@ function load(file, mocks = {}) {
   new Function("require", "module", "exports", code)(name => Object.hasOwn(mocks, name) ? mocks[name] : require(name), mod, mod.exports);
   return mod.exports;
 }
-const reports = load("src/utils/adminReports.ts", { "./attendanceCsv": load("src/utils/attendanceCsv.ts") });
+const reports = load("src/utils/adminReports.ts", {
+  "./attendanceCsv": load("src/utils/attendanceCsv.ts"),
+  "./supabasePaged": load("src/utils/supabasePaged.ts"),
+});
 function client(results) {
   const queries = [];
   return { queries, from(table) {
-    const q = { table, filters: [], select(value) { this.columns = value; return this; }, order() { return this; }, returns() { return this; }, eq(...args) { this.filters.push(args); return this; }, then(resolve, reject) { return Promise.resolve(results[table] ?? { data: [], error: null }).then(resolve, reject); } };
+    const q = {
+      table, filters: [], ranges: [], orders: [],
+      select(value) { this.columns = value; return this; },
+      order(...args) { this.orders.push(args); return this; },
+      range(from, to) { this.ranges.push([from, to]); return this; },
+      returns() { return this; },
+      eq(...args) { this.filters.push(args); return this; },
+      then(resolve, reject) {
+        const result = results[table] ?? { data: [], error: null };
+        const [from, to] = this.ranges.at(-1) ?? [0, undefined];
+        const page = result.error || (result.errorAt !== undefined && from >= result.errorAt)
+          ? { data: null, error: result.error ?? { message: "page failed" } }
+          : { ...result, data: (result.data ?? []).slice(from, to === undefined ? undefined : to + 1) };
+        return Promise.resolve(page).then(resolve, reject);
+      },
+    };
     queries.push(q); return q;
   } };
 }
@@ -69,12 +87,55 @@ test("event, housing and book exports retain their row values and filenames", as
   }
 });
 
+test("all report exports page past the API row cap with stable ordering and exact rows", async () => {
+  const rows = Array.from({ length: 1001 }, (_, index) => ({
+    id: `row-${index}`,
+    user_id: `user-${index}`,
+    title: `Title ${index}`,
+    display_name: `Name ${index}`,
+    start_at: "2026-12-07T03:00:00Z",
+    end_at: "2026-12-07T04:00:00Z",
+    created_at: "2026-12-07T03:00:00Z",
+  }));
+  const cases = [
+    ["buildEventsReport", "events", rows, [], /Title 1000/],
+    ["buildUsersReport", "profiles", rows, [], /Name 1000/],
+    ["buildHousingReport", "housing_posts", rows, [], /Title 1000/],
+    ["buildBooksReport", "book_listings", rows, [], /Title 1000/],
+  ];
+
+  for (const [fn, table, data, args, lastRow] of cases) {
+    const db = client({ [table]: { data, error: null } });
+    const report = await reports[fn](db, ...args);
+    assert.match(report.csv, lastRow);
+    assert.deepEqual(db.queries.map(query => query.ranges[0]), [[0, 999], [1000, 1999], [1001, 2000]]);
+    assert.deepEqual(db.queries[0].orders.at(-1), ["id", { ascending: true }]);
+  }
+
+  const attendanceDb = client({
+    registrations: { data: rows.map(row => ({ user_id: row.user_id, display_name: row.display_name })), error: null },
+    attendance: { data: rows.map(row => ({ user_id: row.user_id, checked_in_at: row.created_at })), error: null },
+  });
+  const attendance = await reports.buildAttendanceReport(attendanceDb, "event-a", [{ id: "event-a", title: "Demo" }]);
+  assert.match(attendance.csv, /Name 1000/);
+  assert.equal(attendanceDb.queries.length, 6);
+  assert.ok(attendanceDb.queries.every(query => query.ranges.length === 1));
+  assert.ok(attendanceDb.queries.every(query => query.filters.some(([key, value]) => key === "event_id" && value === "event-a")));
+});
+
 test("events and books exports request exactly their consumed columns", async () => {
   const db = client({});
   await reports.loadReportEvents(db);
   await reports.buildBooksReport(db);
   assert.equal(db.queries[0].columns, "id, title, campus, location, start_at, end_at, current_registered, max_participants, points, status, organizer_name");
-  assert.equal(db.queries[1].columns, "id, title, subject, price_vnd, deal_type, condition, status, seller_name, contact, created_at");
+  assert.equal(db.queries[2].columns, "id, title, subject, price_vnd, deal_type, condition, status, seller_name, contact, created_at");
+});
+
+test("an error on a later export page rejects the export instead of returning a partial file", async () => {
+  const failure = { message: "second page denied" };
+  const db = client({ book_listings: { data: Array.from({ length: 1001 }, (_, id) => ({ id: String(id) })), errorAt: 1000, error: failure } });
+  await assert.rejects(reports.buildBooksReport(db), error => error === failure);
+  assert.equal(db.queries.length, 2);
 });
 
 test("CSV download writes BOM, escapes formulas and releases its object URL", async () => {
