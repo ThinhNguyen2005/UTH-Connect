@@ -2,7 +2,7 @@ import { fetchAllRows } from "./supabasePaged";
 import type { AppUserRole } from "./roles";
 
 export type StudentIdStatus = "approved" | "pending" | "none" | "unrequested" | "unavailable";
-export type StudentIdFilter = "ALL" | "APPROVED" | "PENDING" | "NONE";
+export type StudentIdFilter = "ALL" | "APPROVED" | "PENDING" | "UNREQUESTED" | "NONE";
 export type AdminUsersRoleFilter = "ALL" | AppUserRole;
 
 export const ADMIN_USERS_PAGE_SIZE = 25;
@@ -60,6 +60,7 @@ interface ProfilesFilterBuilder {
   ): ProfilesFilterBuilder;
   eq(column: string, value: unknown): ProfilesFilterBuilder;
   is(column: string, value: null): ProfilesFilterBuilder;
+  not(column: string, operator: string, value: unknown): ProfilesFilterBuilder;
   in(column: string, values: string[]): ProfilesFilterBuilder;
   or(filters: string): ProfilesFilterBuilder;
   order(column: string, options?: { ascending?: boolean }): ProfilesFilterBuilder;
@@ -77,9 +78,9 @@ export function getStudentIdStatus(
   requestsUnavailable: boolean
 ): StudentIdStatus {
   if (user.student_id_verified) return "approved";
+  if (!user.student_id) return "none";
   if (requestsUnavailable) return "unavailable";
   if (user.pendingStudentRequestId) return "pending";
-  if (!user.student_id) return "none";
   return "unrequested";
 }
 
@@ -261,6 +262,91 @@ async function fetchPendingFilteredUsersPage(
   };
 }
 
+async function fetchUnrequestedFilteredUsersPage(
+  client: AdminUsersSupabaseClient,
+  page: number,
+  pageSize: number,
+  roleFilter: AdminUsersRoleFilter,
+  sanitizedSearch: string,
+  signal?: AbortSignal
+): Promise<AdminUsersPageResult> {
+  const profileResult = await fetchAllRows<ProfileListRow>(async (from, to) => {
+    let query = client
+      .from("profiles")
+      .select("id, email, display_name, student_id, student_id_verified, role, created_at")
+      .eq("student_id_verified", false)
+      .not("student_id", "is", null);
+    query = applyProfileFilters(query, roleFilter, "ALL", sanitizedSearch);
+    query = attachAbortSignal(
+      query.order("created_at", { ascending: false }).order("id", { ascending: true }).range(from, to),
+      signal
+    );
+    const { data, error } = await query.returns<ProfileListRow>();
+    return { data, error };
+  });
+
+  if (profileResult.error) {
+    return {
+      users: [],
+      totalCount: 0,
+      page: 0,
+      profileError: formatErrorMessage(profileResult.error, "Lỗi kết nối."),
+      requestsError: null,
+    };
+  }
+
+  const candidates = profileResult.data.filter((profile) => Boolean(profile.student_id));
+  const candidateIds = candidates.map((profile) => profile.id);
+  const pendingByUser = new Map<string, StudentVerificationRequestRow>();
+
+  for (let offset = 0; offset < candidateIds.length; offset += PROFILE_IN_CHUNK_SIZE) {
+    const chunk = candidateIds.slice(offset, offset + PROFILE_IN_CHUNK_SIZE);
+    const requestsResult = await fetchAllRows<StudentVerificationRequestRow>(async (from, to) => {
+      const query = attachAbortSignal(
+        client
+          .from("student_verification_requests")
+          .select("id, user_id, student_id, status, created_at")
+          .eq("status", "PENDING")
+          .in("user_id", chunk)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+        signal
+      );
+      const { data, error } = await query.returns<StudentVerificationRequestRow>();
+      return { data, error };
+    });
+
+    if (requestsResult.error) {
+      return {
+        users: [],
+        totalCount: 0,
+        page: 0,
+        profileError: null,
+        requestsError: formatErrorMessage(requestsResult.error, "Lỗi kết nối."),
+      };
+    }
+
+    for (const request of requestsResult.data) {
+      if (!pendingByUser.has(request.user_id)) pendingByUser.set(request.user_id, request);
+    }
+  }
+
+  const matchedUsers = candidates
+    .filter((profile) => !matchPendingRequestId(profile.student_id, pendingByUser.get(profile.id)))
+    .map((profile) => ({ ...profile, pendingStudentRequestId: null }));
+  const safePage = clampPage(page, matchedUsers.length, pageSize);
+  const start = safePage * pageSize;
+
+  return {
+    users: matchedUsers.slice(start, start + pageSize),
+    totalCount: matchedUsers.length,
+    page: safePage,
+    profileError: null,
+    requestsError: null,
+  };
+}
+
 export async function fetchAdminUsersPage(
   client: AdminUsersSupabaseClient,
   params: AdminUsersQueryParams
@@ -270,6 +356,17 @@ export async function fetchAdminUsersPage(
 
   if (params.studentIdFilter === "PENDING") {
     return fetchPendingFilteredUsersPage(
+      client,
+      params.page,
+      pageSize,
+      params.roleFilter,
+      sanitizedSearch,
+      params.signal
+    );
+  }
+
+  if (params.studentIdFilter === "UNREQUESTED") {
+    return fetchUnrequestedFilteredUsersPage(
       client,
       params.page,
       pageSize,
