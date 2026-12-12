@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -369,10 +370,16 @@ internal fun EmbeddedListingMiniMap(
                 view.onDetach()
             },
         )
+        val mapActionLabel = stringResource(R.string.housing_detail_map_preview)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clickable(onClick = onOpenMap),
+                .semantics { contentDescription = mapActionLabel }
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = mapActionLabel,
+                    onClick = onOpenMap,
+                ),
         )
         if (addressLabel.isNotBlank()) {
             Surface(

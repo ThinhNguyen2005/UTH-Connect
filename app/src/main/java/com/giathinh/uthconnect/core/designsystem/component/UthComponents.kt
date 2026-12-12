@@ -92,13 +92,17 @@ fun Modifier.uthCardShadow(shape: Shape): Modifier {
 fun UthCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
     contentPadding: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = MaterialTheme.shapes.medium
     val cardModifier = modifier.uthCardShadow(shape)
     val elevation = CardDefaults.cardElevation(defaultElevation = UthDimens.Elevation.None)
-    val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    val colors = CardDefaults.cardColors(
+        containerColor = MaterialTheme.colorScheme.surface,
+        disabledContainerColor = UthTheme.extendedColors.surfaceSubtle,
+    )
     val cardContent: @Composable ColumnScope.() -> Unit = {
         Column(
             modifier = if (contentPadding) Modifier.padding(UthDimens.Spacing.Lg) else Modifier,
@@ -117,6 +121,7 @@ fun UthCard(
     } else {
         Card(
             onClick = onClick,
+            enabled = enabled,
             modifier = cardModifier,
             shape = shape,
             elevation = elevation,
@@ -238,7 +243,12 @@ fun UthEmptyState(
             }
             Spacer(Modifier.height(UthDimens.Spacing.Lg))
         }
-        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+        )
         Spacer(Modifier.height(UthDimens.Spacing.Sm))
         Text(
             text = body,
@@ -366,6 +376,7 @@ fun UthMinimalTopBar(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    navigationEnabled: Boolean = true,
     trailingAction: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val isLight = UthTheme.extendedColors.isLight
@@ -409,12 +420,17 @@ fun UthMinimalTopBar(
         navigationIcon = {
             IconButton(
                 onClick = onNavigateBack,
+                enabled = navigationEnabled,
                 modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(R.string.nav_back),
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = if (navigationEnabled) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        UthTheme.extendedColors.textTertiary
+                    },
                 )
             }
         },

@@ -12,29 +12,29 @@ import {
   X,
 } from "lucide-react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
+import { acceptSelectedIncidents } from "@/utils/incidentListActions";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
-import { normalizeEventCampus } from "@/utils/eventAdmin";
-import { fetchAllRows } from "@/utils/supabasePaged";
-import { acceptSelectedIncidents, paginateIncidents } from "@/utils/incidentListActions";
 import {
-  INCIDENT_SELECT_COLUMNS,
   INCIDENT_SEVERITY_ORDER,
   buildIncidentsCsv,
   describeIncidentAdminError,
-  filterAndSortIncidents,
   formatIncidentDateTime,
   getIncidentCategoryLabel,
   getIncidentSeverityMeta,
   getIncidentStatusMeta,
   getQuickIncidentAction,
   isIncidentConflictError,
-  matchesStatusGroup,
   resolveIncidentImageUrls,
   resolveIncidentListViewState,
   type IncidentRecord,
   type IncidentSeverity,
   type IncidentStatusGroup,
 } from "@/utils/incidentAdmin";
+import {
+  INCIDENT_WORKLIST_PAGE_SIZE,
+  incidentStatusGroupFromQuery,
+  loadIncidentWorklistPage,
+} from "@/utils/incidentWorklist";
 
 const STATUS_TABS: { value: IncidentStatusGroup; label: string }[] = [
   { value: "ALL", label: "Tất cả" },
@@ -87,6 +87,14 @@ function IncidentThumbnail({ paths }: { paths: string[] }) {
 
 function IncidentsContent() {
   const [items, setItems] = useState<IncidentRecord[]>([]);
+  const [page, setPage] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
+  const [severityCounts, setSeverityCounts] = useState<Record<IncidentSeverity, number>>({
+    CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0,
+  });
+  const [statusCounts, setStatusCounts] = useState<Record<IncidentStatusGroup, number>>({
+    ALL: 0, OPEN: 0, SUBMITTED: 0, PROCESSING: 0, RESOLVED: 0, CLOSED_OTHER: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{
@@ -98,31 +106,44 @@ function IncidentsContent() {
   const [statusGroup, setStatusGroup] = useState<IncidentStatusGroup>("ALL");
   const [campusFilter, setCampusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<string[]>([]);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [statusQueryChecked, setStatusQueryChecked] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [customCampus, setCustomCampus] = useState(false);
+  const [duplicateId, setDuplicateId] = useState("");
+  const [duplicateNote, setDuplicateNote] = useState("");
   const running = useRef(false);
   const loadSeq = useRef(0);
 
+  useEffect(() => {
+    const statuses = new URLSearchParams(window.location.search).getAll("status");
+    const initialGroup = incidentStatusGroupFromQuery(statuses);
+    if (initialGroup !== "ALL") setStatusGroup(initialGroup);
+    setStatusQueryChecked(true);
+  }, []);
+
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
+    setSelected([]);
     setLoading(true);
     try {
-      const { data, error: fetchError } = await fetchAllRows<IncidentRecord>(
-        async (from, to) => {
-          const { data: rows, error } = await supabaseBrowserClient
-            .from("incident_reports")
-            .select(INCIDENT_SELECT_COLUMNS)
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: true })
-            .range(from, to);
-          return { data: (rows as IncidentRecord[] | null) ?? null, error };
-        }
+      const result = await loadIncidentWorklistPage(
+        supabaseBrowserClient,
+        { severity: severityFilter, statusGroup, campus: campusFilter, search: debouncedSearch },
+        page,
       );
       if (seq !== loadSeq.current) return;
-      if (fetchError) throw fetchError;
-      setItems(data);
+      const lastPage = Math.max(0, Math.ceil(result.totalCount / INCIDENT_WORKLIST_PAGE_SIZE) - 1);
+      if (page > lastPage) {
+        setPage(lastPage);
+        return;
+      }
+      setItems(result.items);
+      setTotalCount(result.totalCount);
+      setSeverityCounts(result.severityCounts);
+      setStatusCounts(result.statusCounts);
       setLoadError(null);
       setHasLoadedOnce(true);
     } catch {
@@ -133,14 +154,23 @@ function IncidentsContent() {
         setLoading(false);
       }
     }
-  }, []);
+  }, [campusFilter, debouncedSearch, page, severityFilter, statusGroup]);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+      setPage(0);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    if (!statusQueryChecked) return;
     void load();
     return () => {
       loadSeq.current += 1;
     };
-  }, [load]);
+  }, [load, statusQueryChecked]);
 
   const hasActiveFilter =
     severityFilter !== "ALL" ||
@@ -149,117 +179,50 @@ function IncidentsContent() {
     search.trim().length > 0;
 
   function resetFilters() {
+    setPage(0);
     setSeverityFilter("ALL");
     setStatusGroup("ALL");
     setCampusFilter("ALL");
+    setCustomCampus(false);
     setSearch("");
   }
 
-  const extraCampuses = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          items
-            .map((i) => (i.campus ?? "").trim())
-            .filter((value) => value.length > 0 && !normalizeEventCampus(value))
-        )
-      ).sort(),
-    [items]
-  );
+  const filtered = items;
+  const selectable = items.filter((item) => item.status === "SUBMITTED");
 
-  // Faceted severity counts respect active status/campus/search filters.
-  const severityScopeItems = useMemo(
-    () =>
-      filterAndSortIncidents(items, {
-        severity: "ALL",
-        statusGroup,
-        campus: campusFilter,
-        search,
-      }),
-    [items, statusGroup, campusFilter, search]
-  );
-
-  const severityCounts = useMemo(() => {
-    const counts: Record<IncidentSeverity, number> = {
-      CRITICAL: 0,
-      HIGH: 0,
-      MEDIUM: 0,
-      LOW: 0,
-    };
-    for (const item of severityScopeItems) {
-      if (item.severity in counts) {
-        counts[item.severity as IncidentSeverity] += 1;
-      }
-    }
-    return counts;
-  }, [severityScopeItems]);
-
-  // Faceted status counts respect active severity/campus/search filters.
-  const statusScopeItems = useMemo(
-    () =>
-      filterAndSortIncidents(items, {
-        severity: severityFilter,
-        statusGroup: "ALL",
-        campus: campusFilter,
-        search,
-      }),
-    [items, severityFilter, campusFilter, search]
-  );
-
-  const statusCounts = useMemo(() => {
-    const counts: Record<IncidentStatusGroup, number> = {
-      ALL: statusScopeItems.length,
-      OPEN: 0,
-      SUBMITTED: 0,
-      PROCESSING: 0,
-      RESOLVED: 0,
-      CLOSED_OTHER: 0,
-    };
-    for (const item of statusScopeItems) {
-      if (matchesStatusGroup(item.status, "OPEN")) counts.OPEN += 1;
-      if (matchesStatusGroup(item.status, "SUBMITTED")) counts.SUBMITTED += 1;
-      if (matchesStatusGroup(item.status, "PROCESSING")) counts.PROCESSING += 1;
-      if (matchesStatusGroup(item.status, "RESOLVED")) counts.RESOLVED += 1;
-      if (matchesStatusGroup(item.status, "CLOSED_OTHER")) counts.CLOSED_OTHER += 1;
-    }
-    return counts;
-  }, [statusScopeItems]);
-
-  const filtered = useMemo(
-    () =>
-      filterAndSortIncidents(items, {
-        severity: severityFilter,
-        statusGroup,
-        campus: campusFilter,
-        search,
-      }),
-    [items, severityFilter, statusGroup, campusFilter, search]
-  );
-
-  const pageSize = 20;
-  const { pageCount, currentPage, items: pageItems } = paginateIncidents(filtered, page, pageSize);
-  const selectable = pageItems.filter((item) => item.status === "SUBMITTED");
-  useEffect(() => { setPage(1); setSelected([]); }, [severityFilter, statusGroup, campusFilter, search]);
-
-  async function handleBulkAccept() {
+  async function handleBulkAccept(asDuplicate = false) {
     if (running.current || loading) return;
-    const targets = items.filter((item) => selected.includes(item.id) && item.status === "SUBMITTED");
-    if (!targets.length || !window.confirm(`Tiếp nhận ${targets.length} phiếu đã chọn?`)) return;
+    const original = items.find((item) => item.id === duplicateId);
+    const note = duplicateNote.trim();
+    if (asDuplicate && (!original || !note || note.length > 1000)) return;
+    const targets = items.filter((item) => selected.includes(item.id) && item.status === "SUBMITTED" && (!asDuplicate || item.id !== duplicateId));
+    const verb = asDuplicate ? "Đánh dấu trùng" : "Tiếp nhận";
+    if (!targets.length || !window.confirm(`${verb} ${targets.length} phiếu đã chọn${asDuplicate ? ` với phiếu gốc ${original?.code}` : ""}?`)) return;
     running.current = true;
+    loadSeq.current += 1;
     setBusyId("bulk");
     setNotice(null);
-    const result = await acceptSelectedIncidents(targets, selected, (item) =>
+    try {
+      const result = await acceptSelectedIncidents(targets, selected, (item) =>
         supabaseBrowserClient.rpc("transition_incident_report", {
           p_incident_id: item.id, p_expected_version: item.row_version,
-          p_target_status: "ACKNOWLEDGED", p_note: null, p_duplicate_of_id: null,
-        })
-    );
-    setSelected([]);
-    await load();
-    setNotice({ kind: result.failed.length ? "error" : "success", text: `Đã tiếp nhận ${result.succeeded}/${targets.length} phiếu.${result.failed.length ? ` Chưa tiếp nhận: ${result.failed.join(", ")}. Hãy kiểm tra và thử lại.` : ""}` });
-    running.current = false;
-    setBusyId(null);
+          p_target_status: asDuplicate ? "DUPLICATE" : "ACKNOWLEDGED",
+          p_note: asDuplicate ? note : null, p_duplicate_of_id: asDuplicate ? duplicateId : null,
+        }), asDuplicate ? duplicateId : undefined
+      );
+      setSelected([]);
+      if (asDuplicate) { setDuplicateId(""); setDuplicateNote(""); }
+      await load();
+      setNotice({
+        kind: result.failed.length ? "error" : "success",
+        text: `Đã xử lý ${result.succeeded}/${targets.length} phiếu.${result.failed.length ? ` Chưa xử lý: ${result.failed.join(", ")}. Hãy kiểm tra và thử lại.` : ""}`,
+      });
+    } finally {
+      running.current = false;
+      setBusyId(null);
+    }
   }
+
 
   async function handleQuickProgress(item: IncidentRecord) {
     const action = getQuickIncidentAction(item.status);
@@ -337,8 +300,8 @@ function IncidentsContent() {
   const viewState = resolveIncidentListViewState({
     loading,
     hasLoadedOnce,
-    totalCount: items.length,
-    filteredCount: filtered.length,
+    totalCount,
+    filteredCount: totalCount,
     loadError,
   });
 
@@ -446,18 +409,19 @@ function IncidentsContent() {
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
             <input type="text" aria-label="Tìm mã phiếu, phòng, hạng mục hoặc tiêu đề" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm mã, phòng, hạng mục..." className="w-full pl-8 pr-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900" />
           </div>
-          <select aria-label="Lọc mức độ sự cố" value={severityFilter} onChange={(e) => setSeverityFilter(e.target.value as "ALL" | IncidentSeverity)} className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900">
-            <option value="ALL">Mọi mức độ ({severityScopeItems.length})</option>
+          <select aria-label="Lọc mức độ sự cố" value={severityFilter} onChange={(e) => { setPage(0); setSeverityFilter(e.target.value as "ALL" | IncidentSeverity); }} className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900">
+            <option value="ALL">Mọi mức độ ({Object.values(severityCounts).reduce((sum, count) => sum + count, 0)})</option>
             {INCIDENT_SEVERITY_ORDER.map((sev) => <option key={sev} value={sev}>{getIncidentSeverityMeta(sev).label} ({severityCounts[sev]})</option>)}
           </select>
-          <select aria-label="Lọc cơ sở" value={campusFilter} onChange={(e) => setCampusFilter(e.target.value)} className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900">
+          <select aria-label="Lọc cơ sở" value={customCampus ? "OTHER" : campusFilter} onChange={(e) => { setPage(0); setCustomCampus(e.target.value === "OTHER"); setCampusFilter(e.target.value === "OTHER" ? "" : e.target.value); }} className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900">
             {STATIC_CAMPUSES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-            {extraCampuses.map((value) => <option key={value} value={value}>{value}</option>)}
+            <option value="OTHER">Cơ sở khác</option>
           </select>
+          {customCampus && <input type="text" aria-label="Lọc theo cơ sở khác" placeholder="Tên cơ sở" value={campusFilter} onChange={(e) => { setPage(0); setCampusFilter(e.target.value); }} className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-slate-900" />}
           {hasActiveFilter && <button type="button" onClick={resetFilters} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-[#F1F5F9] text-xs font-semibold text-slate-700 whitespace-nowrap"><X className="w-3.5 h-3.5" aria-hidden="true" /> Xóa bộ lọc</button>}
         </div>
         <div className="flex items-center gap-1.5 overflow-x-auto" role="group" aria-label="Lọc trạng thái xử lý">
-          {STATUS_TABS.map((tab) => <button key={tab.value} type="button" aria-pressed={statusGroup === tab.value} onClick={() => setStatusGroup(tab.value)} className={`px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums whitespace-nowrap ${statusGroup === tab.value ? "bg-[#086F73] text-white" : "bg-[#F8FAFC] text-slate-600 hover:bg-[#F1F5F9]"}`}>{tab.label} ({statusCounts[tab.value]})</button>)}
+          {STATUS_TABS.map((tab) => <button key={tab.value} type="button" aria-pressed={statusGroup === tab.value} onClick={() => { setPage(0); setStatusGroup(tab.value); }} className={`px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums whitespace-nowrap ${statusGroup === tab.value ? "bg-[#086F73] text-white" : "bg-[#F8FAFC] text-slate-600 hover:bg-[#F1F5F9]"}`}>{tab.label} ({statusCounts[tab.value]})</button>)}
         </div>
       </section>
 
@@ -528,12 +492,18 @@ function IncidentsContent() {
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
-            <label className="inline-flex items-center gap-2"><input type="checkbox" checked={selectable.length > 0 && selectable.every((item) => selected.includes(item.id))} onChange={(e) => setSelected(e.target.checked ? selectable.map((item) => item.id) : [])} disabled={!selectable.length || busyId !== null} /> Chọn phiếu mới trên trang này</label>
+            <label className="inline-flex items-center gap-2"><input type="checkbox" checked={selectable.length > 0 && selectable.every((item) => selected.includes(item.id))} onChange={(e) => setSelected(e.target.checked ? selectable.map((item) => item.id) : [])} disabled={!selectable.length || busyId !== null || loading} /> Chọn phiếu mới trên trang này</label>
             <button type="button" onClick={() => void handleBulkAccept()} disabled={!selected.length || busyId !== null || loading} className="rounded-lg bg-slate-900 px-3 py-2 font-semibold text-white disabled:opacity-50">Tiếp nhận đã chọn ({selected.length})</button>
+            <select aria-label="Chọn phiếu gốc để gộp trùng" value={duplicateId} onChange={(event) => setDuplicateId(event.target.value)} className="rounded-lg bg-white px-3 py-2">
+              <option value="">Chọn phiếu gốc trên trang</option>
+              {items.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.room_code}</option>)}
+            </select>
+            <input aria-label="Lý do gộp trùng" placeholder="Lý do gộp trùng" maxLength={1000} value={duplicateNote} onChange={(event) => setDuplicateNote(event.target.value)} className="rounded-lg bg-white px-3 py-2" />
+            <button type="button" onClick={() => void handleBulkAccept(true)} disabled={!duplicateId || !duplicateNote.trim() || !selected.some((id) => id !== duplicateId) || busyId !== null || loading} className="rounded-lg bg-amber-800 px-3 py-2 font-semibold text-white disabled:opacity-50">Gộp trùng đã chọn</button>
           </div>
           {/* Mobile & Tablet Cards */}
           <div className="md:hidden space-y-3">
-            {pageItems.map((item) => {
+            {filtered.map((item) => {
               const sevMeta = getIncidentSeverityMeta(item.severity);
               const statusMeta = getIncidentStatusMeta(item.status);
               const quickAction = getQuickIncidentAction(item.status);
@@ -545,7 +515,7 @@ function IncidentsContent() {
                   className="bg-white rounded-xl p-4 shadow-subtle space-y-3"
                 >
                   <div className="flex gap-3 min-w-0">
-                    {item.status === "SUBMITTED" && <input type="checkbox" aria-label={`Chọn ${item.code}`} checked={selected.includes(item.id)} onChange={(e) => setSelected((prev) => e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id))} disabled={busyId !== null} />}
+                    {item.status === "SUBMITTED" && <input type="checkbox" aria-label={`Chọn ${item.code}`} checked={selected.includes(item.id)} onChange={(e) => setSelected((prev) => e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id))} disabled={busyId !== null || loading} />}
                     <Link
                       href={`/admin/incidents/${item.id}`}
                       aria-label={`Xem chi tiết ${item.code}`}
@@ -644,7 +614,7 @@ function IncidentsContent() {
                   </tr>
                 </thead>
                 <tbody>
-                  {pageItems.map((item) => {
+                  {filtered.map((item) => {
                     const sevMeta = getIncidentSeverityMeta(item.severity);
                     const statusMeta = getIncidentStatusMeta(item.status);
                     const quickAction = getQuickIncidentAction(item.status);
@@ -655,7 +625,7 @@ function IncidentsContent() {
                         key={item.id}
                         className="odd:bg-white even:bg-[#F8FAFC]/60 hover:bg-[#F1F5F9]/70 transition align-middle"
                       >
-                        <td className="py-3 px-4">{item.status === "SUBMITTED" && <input type="checkbox" aria-label={`Chọn ${item.code}`} checked={selected.includes(item.id)} onChange={(e) => setSelected((prev) => e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id))} disabled={busyId !== null} />}</td>
+                        <td className="py-3 px-4">{item.status === "SUBMITTED" && <input type="checkbox" aria-label={`Chọn ${item.code}`} checked={selected.includes(item.id)} onChange={(e) => setSelected((prev) => e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id))} disabled={busyId !== null || loading} />}</td>
                         <td className="py-3 px-4 w-16">
                           <Link
                             href={`/admin/incidents/${item.id}`}
@@ -750,11 +720,19 @@ function IncidentsContent() {
               </table>
             </div>
           </div>
-          <nav aria-label="Phân trang sự cố" className="flex items-center justify-between gap-3 text-xs text-slate-600">
-            <span>Trang {currentPage}/{pageCount} · {filtered.length} phiếu</span>
-            <div className="flex gap-2"><button type="button" disabled={currentPage <= 1} onClick={() => { setPage(currentPage - 1); setSelected([]); }} className="rounded-lg bg-white px-3 py-2 font-semibold disabled:opacity-40">Trước</button><button type="button" disabled={currentPage >= pageCount} onClick={() => { setPage(currentPage + 1); setSelected([]); }} className="rounded-lg bg-white px-3 py-2 font-semibold disabled:opacity-40">Sau</button></div>
-          </nav>
         </>
+      )}
+      {viewState === "content" && totalCount > 0 && (
+        <nav aria-label="Phân trang báo cáo sự cố" className="flex items-center justify-between gap-3 rounded-lg bg-white px-4 py-3 text-xs shadow-subtle">
+          <span className="text-slate-600 tabular-nums">
+            {page * INCIDENT_WORKLIST_PAGE_SIZE + 1}–{Math.min((page + 1) * INCIDENT_WORKLIST_PAGE_SIZE, totalCount)} / {totalCount}
+          </span>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setPage(value => Math.max(0, value - 1))} disabled={page === 0 || loading} className="rounded-md border border-slate-200 px-3 py-2 font-medium text-slate-700 disabled:opacity-50">Trước</button>
+            <span aria-live="polite" className="text-slate-600">Trang {page + 1} / {Math.max(1, Math.ceil(totalCount / INCIDENT_WORKLIST_PAGE_SIZE))}</span>
+            <button type="button" onClick={() => setPage(value => value + 1)} disabled={(page + 1) * INCIDENT_WORKLIST_PAGE_SIZE >= totalCount || loading} className="rounded-md border border-slate-200 px-3 py-2 font-medium text-slate-700 disabled:opacity-50">Sau</button>
+          </div>
+        </nav>
       )}
     </div>
   );

@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.RoomAmenity
@@ -303,7 +304,8 @@ internal fun DescriptionContactCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .bringIntoViewOnFocus(),
-            shape = MaterialTheme.shapes.small,
+            shape = UthDimens.Radius.LgShape,
+            colors = uthInputFieldColors(),
             minLines = 3,
             maxLines = 6,
         )
@@ -329,7 +331,7 @@ internal fun DescriptionContactCard(
                 Icon(
                     imageVector = Icons.Filled.Phone,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(UthDimens.Size.IconInline),
                 )
             },
             supportingText = {
@@ -342,7 +344,8 @@ internal fun DescriptionContactCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .bringIntoViewOnFocus(),
-            shape = MaterialTheme.shapes.small,
+            shape = UthDimens.Radius.LgShape,
+            colors = uthInputFieldColors(),
             singleLine = true,
         )
     }

@@ -125,4 +125,11 @@ class LostFoundUiPolicyTest {
         }
         assertEquals(ItemCategory.entries.size, mapped.toSet().size)
     }
+
+    @Test
+    fun `lostFoundInitialsOf handles standard names and supplementary Unicode code points`() {
+        assertEquals("AN", lostFoundInitialsOf("An Nguyễn"))
+        assertEquals("𝒜N", lostFoundInitialsOf("𝒜 Nguyễn"))
+        assertEquals("?", lostFoundInitialsOf("   "))
+    }
 }

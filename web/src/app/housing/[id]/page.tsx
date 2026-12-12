@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { HousingDetail } from "@/types/housing";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
@@ -38,6 +39,7 @@ function SafeGalleryImage({ src, alt, className }: { src: string; alt: string; c
 }
 
 export default function HousingDetailPage({ params }: { params: { id: string } }) {
+  const router = useRouter();
   const [post, setPost] = useState<HousingDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -107,6 +109,7 @@ export default function HousingDetailPage({ params }: { params: { id: string } }
     if (rpcError) {
       setNotice("Không thể đánh dấu hết phòng. Vui lòng thử lại.");
     } else {
+      router.refresh();
       setStatusChanged("fulfilled");
       setNotice("Đã đánh dấu tin hết phòng và gỡ khỏi danh sách công khai.");
     }
@@ -128,6 +131,7 @@ export default function HousingDetailPage({ params }: { params: { id: string } }
     if (delError) {
       setNotice("Không thể xóa tin. Vui lòng thử lại.");
     } else {
+      router.refresh();
       setStatusChanged("deleted");
       setNotice("Đã xóa tin ghép trọ.");
     }

@@ -15,6 +15,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -26,6 +27,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val INCIDENT_PAGE_SIZE = 100
+private const val HTTP_NOT_FOUND = 404
 private const val MEDIA_UPLOADS_BUCKET = "media_uploads"
 private const val WEBP_HEADER_MIN_BYTES = 12
 private const val RIFF_MAGIC_END = 4
@@ -110,11 +112,21 @@ class SupabaseIncidentRepository @Inject constructor(
 
     override suspend fun getOpenReports(campus: String?): Result<List<IncidentSummary>> = suspendResult {
         val ownerId = uuid(client.userId)
-        val rows = client.rpc(
-            "list_open_incidents",
-            buildJsonObject { put("p_campus", campus) },
-            expectedUserId = ownerId,
-        ).jsonArray
+        val params = buildJsonObject { put("p_campus", campus) }
+        val rows = try {
+            client.rpc(
+                "list_open_incidents_with_images",
+                params,
+                expectedUserId = ownerId,
+            ).jsonArray
+        } catch (error: SupabaseHttpException) {
+            if (!isMissingIncidentImagesRpc(error)) throw error
+            client.rpc(
+                "list_open_incidents",
+                params,
+                expectedUserId = ownerId,
+            ).jsonArray
+        }
         check(client.userIdOrNull?.let { runCatching { uuid(it) }.getOrNull() } == ownerId) {
             "Session changed while loading incidents"
         }
@@ -212,7 +224,14 @@ internal fun JsonObject.toIncidentSummary(): IncidentSummary = IncidentSummary(
     status = IncidentStatus.valueOf(requireNotNull(string("status"))),
     createdAt = requireNotNull(string("created_at")),
     confirmationCount = getValue("confirmation_count").jsonPrimitive.long,
+    imagePaths = (get("image_paths") as? JsonArray)
+        ?.mapNotNull { it.jsonPrimitive.contentOrNull }
+        .orEmpty(),
 )
+
+internal fun isMissingIncidentImagesRpc(error: SupabaseHttpException): Boolean = error.status == HTTP_NOT_FOUND ||
+    error.errorCode.equals("PGRST202", ignoreCase = true) ||
+    error.message.orEmpty().contains("PGRST202", ignoreCase = true)
 
 internal fun isValidWebpImage(bytes: ByteArray): Boolean {
     if (bytes.size !in WEBP_HEADER_MIN_BYTES..ImageCompressor.MAX_BYTES) return false

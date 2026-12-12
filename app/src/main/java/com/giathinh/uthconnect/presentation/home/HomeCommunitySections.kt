@@ -133,7 +133,7 @@ private fun HomeHousingCard(
     }
 
     UthCard(
-        modifier = modifier.width(220.dp),
+        modifier = modifier.width(UthDimens.Size.HomeHousingCardWidth),
         onClick = onClick,
         contentPadding = false,
     ) {
@@ -151,7 +151,10 @@ private fun HomeHousingCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(
+                            horizontal = UthDimens.Spacing.Sm,
+                            vertical = UthDimens.Spacing.Xxs,
+                        ),
                     )
                 }
                 Surface(
@@ -162,7 +165,10 @@ private fun HomeHousingCard(
                         text = genderTag,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(
+                            horizontal = UthDimens.Spacing.Sm,
+                            vertical = UthDimens.Spacing.Xxs,
+                        ),
                     )
                 }
             }
@@ -173,7 +179,7 @@ private fun HomeHousingCard(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(UthDimens.Spacing.Xs))
             Text(
                 text = listing.title,
                 style = MaterialTheme.typography.bodyMedium,
@@ -181,7 +187,7 @@ private fun HomeHousingCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(UthDimens.Spacing.Xs))
             Text(
                 text = listing.addressLabel,
                 style = MaterialTheme.typography.bodySmall,
@@ -240,7 +246,7 @@ private fun HomeBookCard(
     }
 
     UthCard(
-        modifier = modifier.width(170.dp),
+        modifier = modifier.width(UthDimens.Size.HomeBookCardWidth),
         onClick = onClick,
         contentPadding = false,
     ) {
@@ -248,7 +254,7 @@ private fun HomeBookCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(68.dp)
+                    .height(UthDimens.Size.HomeBookCoverHeight)
                     .clip(UthDimens.Radius.MdShape)
                     .background(MaterialTheme.colorScheme.tertiaryContainer),
                 contentAlignment = Alignment.Center,
@@ -274,7 +280,7 @@ private fun HomeBookCard(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(UthDimens.Spacing.Xxs))
             Text(
                 text = listing.title,
                 style = MaterialTheme.typography.bodyMedium,
@@ -282,7 +288,7 @@ private fun HomeBookCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(UthDimens.Spacing.Xxs))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -305,7 +311,10 @@ private fun HomeBookCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(
+                            horizontal = UthDimens.Spacing.Sm,
+                            vertical = UthDimens.Spacing.Xxs,
+                        ),
                     )
                 }
             }
@@ -367,7 +376,7 @@ private fun HomeLostFoundCard(
     }
 
     UthCard(
-        modifier = modifier.width(200.dp),
+        modifier = modifier.width(UthDimens.Size.HomeLostFoundCardWidth),
         onClick = onClick,
         contentPadding = false,
     ) {
@@ -381,7 +390,10 @@ private fun HomeLostFoundCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = kindTextColor,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(
+                        horizontal = UthDimens.Spacing.Sm,
+                        vertical = UthDimens.Spacing.Xxs,
+                    ),
                 )
             }
             Spacer(Modifier.height(UthDimens.Spacing.Sm))
@@ -392,15 +404,15 @@ private fun HomeLostFoundCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(UthDimens.Spacing.Xs))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Default.LocationOn,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(UthDimens.Size.IconBadge),
                 )
-                Spacer(Modifier.width(2.dp))
+                Spacer(Modifier.width(UthDimens.Spacing.Xxs))
                 Text(
                     text = listing.location,
                     style = MaterialTheme.typography.labelSmall,
@@ -434,7 +446,7 @@ private fun HomeCommunityEmptyCard(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(UthDimens.Size.Icon),
             )
             Text(
                 text = message,

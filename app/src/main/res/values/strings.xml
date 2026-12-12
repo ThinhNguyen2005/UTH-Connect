@@ -172,7 +172,7 @@
 
     <!-- Tra cứu Học phí -->
     <string name="tuition_title">Tra cứu học phí</string>
-    <string name="tuition_semester">Học kỳ 1 (Năm học 2025 - 2026)</string>
+    <string name="tuition_semester">Học kỳ 1 (Năm học 2025 – 2026)</string>
     <string name="tuition_status_paid">ĐÃ HOÀN THÀNH</string>
     <string name="tuition_status_unpaid">CHƯA HOÀN THÀNH</string>
     <string name="tuition_total_amount">Tổng số tiền học phí</string>
@@ -194,7 +194,7 @@
 
     <!-- Điểm rèn luyện -->
     <string name="training_point_title">Điểm rèn luyện</string>
-    <string name="training_point_semester">Đánh giá rèn luyện HK1 (2025 - 2026)</string>
+    <string name="training_point_semester">Đánh giá rèn luyện HK1 (2025 – 2026)</string>
     <string name="training_point_rank_excellent">XUẤT SẮC</string>
     <string name="training_point_rank_good">TỐT</string>
     <string name="training_point_rank_fair">KHÁ</string>
@@ -223,16 +223,11 @@
     <string name="settings_notif_tuition_desc">Nhận thông báo khi gần đến hạn đóng học phí</string>
     <string name="settings_notif_training">Thông báo điểm rèn luyện</string>
     <string name="settings_notif_training_desc">Nhận thông báo khi có kết quả rèn luyện mới</string>
-    <string name="settings_appearance_header">Ngôn ngữ &amp; Giao diện</string>
+    <string name="settings_appearance_header">Tùy chọn</string>
     <string name="settings_language_title">Ngôn ngữ</string>
     <string name="settings_language_desc">Áp dụng cho toàn bộ ứng dụng ngay, không cần khởi động lại</string>
     <string name="settings_language_vi">Tiếng Việt</string>
     <string name="settings_language_en">English</string>
-    <string name="settings_theme_title">Giao diện</string>
-    <string name="settings_theme_desc">Chọn Sáng/Tối, hoặc để Hệ thống để theo cài đặt của máy</string>
-    <string name="settings_theme_system">Hệ thống</string>
-    <string name="settings_theme_light">Sáng</string>
-    <string name="settings_theme_dark">Tối</string>
     <string name="settings_app_info_header">Thông tin ứng dụng</string>
     <string name="settings_version_label">Phiên bản</string>
     <string name="settings_version_value">1.0.0 (Build 2026.1)</string>
@@ -321,9 +316,11 @@
     <!-- Authentication & Profile -->
     <string name="auth_brand">UTH Connect</string>
     <string name="auth_subtitle">Đăng nhập vào tài khoản sinh viên</string>
-    <string name="auth_title">Chào mừng trở lại</string>
+    <string name="auth_title">Đăng nhập</string>
+    <string name="auth_login_title">Đăng nhập</string>
+    <string name="auth_login_subtitle">Chào mừng bạn trở lại với UTH Connect.</string>
     <string name="auth_title_hello_again">Chào bạn trở lại!</string>
-    <string name="auth_subtitle_welcome_back">Chào mừng bạn quay lại với UTH Connect</string>
+    <string name="auth_subtitle_welcome_back">Kết nối cộng đồng với UTH Connect</string>
     <string name="auth_title_identifier">Bắt đầu với UTH Connect</string>
     <string name="auth_subtitle_identifier">Nhập MSSV hoặc Email trường để tiếp tục</string>
     <string name="auth_continue">Tiếp tục</string>
@@ -342,6 +339,7 @@
     <string name="auth_new_student_submit">Hoàn tất kích hoạt</string>
     <string name="auth_new_student_success">Kích hoạt tài khoản thành công! Hãy đăng nhập bằng mật khẩu vừa tạo.</string>
     <string name="auth_identifier_label">Email sinh viên (.edu.vn) hoặc MSSV</string>
+    <string name="auth_login_identifier_label">Email sinh viên (.edu.vn) hoặc MSSV</string>
     <string name="auth_password_label">Mật khẩu</string>
     <string name="auth_remember">Ghi nhớ đăng nhập</string>
     <string name="auth_forgot">Quên mật khẩu?</string>
@@ -356,6 +354,7 @@
     <string name="auth_forgot_title">Khôi phục mật khẩu</string>
     <string name="auth_forgot_message">Nhập email sinh viên (.edu.vn) để nhận liên kết đặt lại mật khẩu.</string>
     <string name="auth_forgot_email_label">Email sinh viên</string>
+    <string name="auth_forgot_email_placeholder">name@ut.edu.vn</string>
     <string name="auth_forgot_submit">Gửi liên kết</string>
     <string name="auth_forgot_success">Nếu tài khoản tồn tại trong hệ thống, hướng dẫn đặt lại mật khẩu đã được gửi đến hòm thư sinh viên của bạn.</string>
     <string name="auth_forgot_rate_limit">Bạn đã yêu cầu quá nhiều lần. Vui lòng chờ vài phút rồi thử lại.</string>
@@ -363,7 +362,7 @@
     <string name="auth_verify_email_prompt">Chưa kích hoạt email?</string>
     <string name="auth_verify_email_action">Kích hoạt ngay</string>
     <string name="auth_network_error">Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng.</string>
-    <string name="auth_verification_submit">Lưu và vào ứng dụng</string>
+    <string name="auth_verification_submit">Gửi yêu cầu duyệt MSSV</string>
     <string name="auth_verification_input_label">Nhập MSSV của bạn (8–12 chữ số)</string>
     <string name="auth_verification_sent_success">Yêu cầu xác minh MSSV %1$s đã được gửi thành công và đang chờ Ban quản trị duyệt.</string>
     <string name="auth_verification_status_pending">Yêu cầu xác minh MSSV đang chờ Ban quản trị duyệt.</string>
@@ -384,11 +383,11 @@
     <string name="auth_ok">Đồng ý</string>
     <string name="auth_google_sign_in">Tiếp tục với Google</string>
     <string name="auth_google_signing_in">Đang đăng nhập bằng Google…</string>
-    <string name="auth_google_unavailable">Thiết bị này chưa có tài khoản Google để đăng nhập.</string>
+    <string name="auth_google_unavailable">Chưa thể bắt đầu đăng nhập Google. Hãy thử lại hoặc kiểm tra tài khoản Google trên thiết bị.</string>
     <string name="auth_google_rejected">Không xác thực được với Google. Hãy thử lại hoặc đăng nhập bằng MSSV.</string>
-    <string name="auth_google_pending_title">Bổ sung mã số sinh viên</string>
-    <string name="auth_google_pending_body">Email %1$s đã được xác thực. Vui lòng nhập mã số sinh viên (8–12 số) của bạn để hoàn tất hồ sơ và truy cập đầy đủ tính năng.</string>
-    <string name="auth_google_pending_generic">Email sinh viên đã xác thực. Vui lòng nhập mã số sinh viên để hoàn tất.</string>
+    <string name="auth_student_verification_pending_title">Xác minh mã số sinh viên</string>
+    <string name="auth_student_verification_pending_body">Email %1$s đã được xác thực, nhưng MSSV chưa thể đối chiếu tự động và cần Ban quản trị duyệt.</string>
+    <string name="auth_student_verification_pending_generic">Email sinh viên đã được xác thực, nhưng MSSV cần Ban quản trị duyệt trước khi kích hoạt tài khoản.</string>
     <string name="auth_badge_pro">PRO</string>
     <string name="auth_lang_vi">VI</string>
     <string name="auth_lang_en">EN</string>
@@ -397,11 +396,9 @@
     <string name="auth_google_sso">Tài khoản Google SV (@ut.edu.vn)</string>
     <string name="auth_student_verified_badge">SV đã xác thực</string>
     <string name="auth_ssl_indicator">Bảo mật chuẩn mã hóa SSL 256-bit UTH</string>
-    <string name="auth_app_version">UTH Connect v0.3.1 (M3 Native)</string>
+    <string name="auth_app_version">UTH Connect v%1$s (M3 Native)</string>
     <string name="auth_profile_title">Thông tin cá nhân</string>
-    <string name="auth_profile_name">Họ và tên</string>
     <string name="auth_profile_student_id">Mã số sinh viên</string>
-    <string name="auth_profile_email">Email sinh viên</string>
     <string name="auth_profile_class">Lớp sinh hoạt</string>
     <string name="auth_profile_major">Ngành</string>
     <string name="auth_profile_faculty">Khoa</string>
@@ -527,24 +524,15 @@
     <string name="auth_contact_invalid_email">Email cá nhân không hợp lệ.</string>
     <string name="auth_contact_invalid_address">Địa chỉ không được vượt quá 200 ký tự.</string>
     <string name="auth_contact_saved">Đã lưu thông tin liên hệ thành công.</string>
-    <string name="profile_section_personal">Thông tin cá nhân</string>
     <string name="profile_section_school">Trường học</string>
     <string name="profile_section_contact">Địa chỉ &amp; Liên hệ</string>
     <string name="profile_tickets_desc">Xem vé QR và điểm danh sự kiện</string>
     <string name="profile_school_info_note">Dữ liệu học tập do nhà trường quản lý</string>
     <string name="auth_save_failed">Không lưu được dữ liệu. Vui lòng thử lại.</string>
     <string name="auth_save">Lưu thay đổi</string>
-    <string name="auth_back">Quay lại</string>
     <string name="auth_cancel">Hủy</string>
-    <string name="auth_biometric_enable">Bật đăng nhập bằng sinh trắc học</string>
-    <string name="auth_biometric_disable">Tắt đăng nhập bằng sinh trắc học</string>
-    <string name="auth_biometric_subtitle">Xác thực sinh trắc học đã đăng ký trong cài đặt thiết bị</string>
-    <string name="auth_biometric_note">Chỉ hoạt động khi thiết bị hỗ trợ và đã đăng ký sinh trắc học mạnh.</string>
-    <string name="auth_biometric_error">Sinh trắc học không khả dụng hoặc xác thực bị hủy. Hãy cài đặt vân tay hoặc đăng nhập bằng mật khẩu.</string>
-    <string name="auth_biometric_enabled">Đã bật sinh trắc học. Lần mở ứng dụng sau, hãy bấm nút sinh trắc học để đăng nhập.</string>
-    <string name="auth_biometric_disabled">Đã tắt đăng nhập sinh trắc học.</string>
     <string name="auth_logout_confirm_title">Xác nhận đăng xuất?</string>
-    <string name="auth_logout_confirm_body">Ứng dụng sẽ xóa phiên đã ghi nhớ và quyền đăng nhập sinh trắc học trên thiết bị. Bạn cần đăng nhập lại. Thông tin liên hệ đã lưu không bị xóa.</string>
+    <string name="auth_logout_confirm_body">Ứng dụng sẽ xóa phiên đã ghi nhớ trên thiết bị. Bạn cần đăng nhập lại. Thông tin liên hệ đã lưu không bị xóa.</string>
 
     <!-- Auth/Profile V3 -->
     <string name="auth_verified_demo_badge">Sinh viên UTH đã xác thực</string>
@@ -553,6 +541,8 @@
     <string name="auth_lecturer_badge">Giảng viên</string>
     <string name="auth_student_badge">Sinh viên</string>
     <string name="auth_admin_badge">Quản trị viên</string>
+    <string name="profile_subtitle">Thông tin tài khoản và thiết lập cá nhân</string>
+    <string name="profile_section_account">Tài khoản &amp; Bảo mật</string>
     <string name="profile_section_role_scope">Vai trò &amp; phạm vi quyền hạn</string>
     <string name="profile_role_title_student">Sinh viên UTH</string>
     <string name="profile_role_scope_student">Đăng ký sự kiện, mở vé QR &amp; tự điểm danh sự kiện; xem thời khóa biểu, deadline và đăng tin cộng đồng cá nhân.</string>
@@ -592,8 +582,8 @@
     <string name="scanner_scan_again">Quét mã khác</string>
     <!-- Lost & Found -->
     <string name="lostfound_title">Đồ thất lạc</string>
-    <string name="lostfound_search_hint_lost">Tìm đồ thất lạc (ví, thẻ sinh viên...)</string>
-    <string name="lostfound_search_hint_found">Tìm đồ nhặt được...</string>
+    <string name="lostfound_search_hint_lost">Tìm đồ thất lạc (ví, thẻ sinh viên…)</string>
+    <string name="lostfound_search_hint_found">Tìm đồ nhặt được…</string>
     <string name="lostfound_search_desc">Tìm kiếm</string>
     <string name="lostfound_clear_search">Xóa tìm kiếm</string>
     <string name="lostfound_no_results_title">Không tìm thấy kết quả</string>
@@ -634,7 +624,7 @@
     <string name="lostfound_field_title">Tiêu đề tin đăng *</string>
     <string name="lostfound_field_title_hint">Ví dụ: Rơi ví da màu đen tại CS1</string>
     <string name="lostfound_field_desc">Mô tả chi tiết (không bắt buộc)</string>
-    <string name="lostfound_field_desc_hint">Đặc điểm nhận dạng, màu sắc, thời gian thất lạc...</string>
+    <string name="lostfound_field_desc_hint">Đặc điểm nhận dạng, màu sắc, thời gian thất lạc…</string>
     <string name="lostfound_desc_counter">%1$d ký tự</string>
     <string name="lostfound_field_kind">Loại tin</string>
     <string name="lostfound_field_category">Danh mục</string>
@@ -667,6 +657,7 @@
     <string name="lostfound_msg_post_success">Đăng tin thành công!</string>
     <string name="lostfound_msg_post_failed">Đăng tin thất bại</string>
     <string name="lostfound_msg_update_success">Đã cập nhật bài đăng!</string>
+    <string name="lostfound_msg_update_failed">Không thể lưu thay đổi. Vui lòng thử lại.</string>
     <string name="lostfound_msg_delete_success">Đã xóa bài đăng</string>
     <string name="lostfound_msg_delete_failed">Không xóa được bài đăng</string>
     <string name="lostfound_edit_title">Sửa tin đồ thất lạc</string>
@@ -684,6 +675,34 @@
     <string name="lostfound_msg_dialer_unavailable">Thiết bị không hỗ trợ ứng dụng gọi điện</string>
     <string name="nav_back">Quay lại</string>
     <string name="lostfound_no_dialer_error">Thiết bị không có ứng dụng gọi điện phù hợp</string>
+    <plurals name="lostfound_visible_count">
+        <item quantity="other">%1$d tin đăng</item>
+    </plurals>
+    <string name="lostfound_loading">Đang tải danh sách đồ thất lạc</string>
+    <string name="lostfound_filter_trigger">Mở bộ lọc</string>
+    <string name="lostfound_filter_dialog_title">Bộ lọc tìm kiếm</string>
+    <string name="lostfound_filter_section_kind">Loại tin</string>
+    <string name="lostfound_filter_section_category">Danh mục đồ vật</string>
+    <string name="lostfound_filter_section_scope">Trạng thái &amp; Phạm vi</string>
+    <string name="lostfound_filter_apply">Xong</string>
+    <string name="lostfound_owner_badge">Của tôi</string>
+    <string name="lostfound_detail_share">Chia sẻ tin</string>
+    <string name="lostfound_detail_share_prefix">[UTH Connect - Đồ thất lạc] %1$s</string>
+    <string name="lostfound_detail_share_location">Khu vực: %1$s</string>
+    <string name="lostfound_detail_share_contact">Liên hệ: %1$s</string>
+    <string name="lostfound_detail_location_heading">Khu vực ghi nhận</string>
+    <string name="lostfound_detail_copy_location">Sao chép</string>
+    <string name="lostfound_location_copied">Đã sao chép vị trí</string>
+    <string name="lostfound_detail_posted_date">Đăng ngày %1$s</string>
+    <string name="lostfound_detail_poster_title">Người đăng tin</string>
+    <string name="lostfound_detail_description_heading">Mô tả chi tiết</string>
+    <string name="lostfound_detail_manage_title">Quản lý tin đăng</string>
+    <string name="lostfound_detail_privacy_note">Kiểm tra kỹ đặc điểm nhận dạng trước khi trao trả đồ</string>
+    <string name="lostfound_detail_no_image">Chưa có ảnh đính kèm</string>
+    <string name="lostfound_detail_not_found_title">Không tìm thấy tin đăng</string>
+    <string name="lostfound_detail_not_found_body">Tin đăng này có thể đã bị xóa hoặc không còn tồn tại.</string>
+    <string name="lostfound_detail_close_photo">Đóng xem ảnh</string>
+    <string name="lostfound_detail_share_unavailable">Không tìm thấy ứng dụng hỗ trợ chia sẻ</string>
     <string name="books_title">Chợ sách giáo trình</string>
     <string name="books_header_subtitle">Mua bán và trao đổi giáo trình cùng sinh viên UTH</string>
     <string name="books_deal_type">Hình thức giao dịch</string>
@@ -728,6 +747,7 @@
     <string name="books_clear_filters">Xóa bộ lọc</string>
     <string name="books_edit">Sửa bài đăng</string>
     <string name="books_delete">Xóa</string>
+    <string name="books_manage_actions">Quản lý bài đăng</string>
     <string name="books_delete_title">Xóa bài đăng này?</string>
     <string name="books_delete_body">Bạn không thể hoàn tác thao tác này.</string>
     <string name="books_cancel">Hủy</string>
@@ -929,7 +949,7 @@
     <string name="housing_amenity_wifi">Wifi tốc độ cao</string>
     <string name="housing_price_all">Tất cả giá</string>
     <string name="housing_price_under_2m">&lt; 2 triệu</string>
-    <string name="housing_price_2m_to_3_5m">2 - 3.5 triệu</string>
+    <string name="housing_price_2m_to_3_5m">2 – 3.5 triệu</string>
     <string name="housing_price_over_3_5m">&gt; 3.5 triệu</string>
     <string name="housing_action_create">Đăng tin</string>
     <string name="housing_detail_title">Chi tiết phòng trọ</string>
@@ -973,9 +993,9 @@
     <string name="housing_create_type_label">Loại bài đăng</string>
     <string name="housing_create_campus_label">Cơ sở gần nhất</string>
     <string name="housing_create_title_label">Tiêu đề bài đăng</string>
-    <string name="housing_create_title_hint">VD: Phòng trọ gác lửng gần CS1, tìm 1 bạn nam...</string>
+    <string name="housing_create_title_hint">VD: Phòng trọ gác lửng gần CS1, tìm 1 bạn nam…</string>
     <string name="housing_create_desc_label">Mô tả chi tiết</string>
-    <string name="housing_create_desc_hint">Mô tả không gian phòng, chi phí điện nước, giờ giấc...</string>
+    <string name="housing_create_desc_hint">Mô tả không gian phòng, chi phí điện nước, giờ giấc…</string>
     <string name="housing_create_rent_label">Giá thuê/tháng</string>
     <string name="housing_create_deposit_label">Tiền cọc</string>
     <string name="housing_create_address_label">Địa chỉ phòng</string>
@@ -983,7 +1003,7 @@
     <string name="housing_create_slots_label">Số chỗ còn trống</string>
     <string name="housing_create_gender_label">Yêu cầu giới tính bạn ghép</string>
     <string name="housing_create_schedule_label">Lưu ý giờ giấc / Lối sống</string>
-    <string name="housing_create_schedule_hint">VD: Giờ tự do, không hút thuốc, giữ yên lặng sau 23h...</string>
+    <string name="housing_create_schedule_hint">VD: Giờ tự do, không hút thuốc, giữ yên lặng sau 23h…</string>
     <string name="housing_create_amenities_label">Tiện ích phòng</string>
     <string name="housing_create_phone_label">Số điện thoại liên hệ</string>
     <string name="housing_create_phone_hint">VD: 0901234567</string>
@@ -1071,7 +1091,7 @@
     <string name="housing_create_electricity_hint">VD: 3.500</string>
     <string name="housing_create_water_label">Tiền nước</string>
     <string name="housing_create_water_hint">VD: 100.000</string>
-    <string name="housing_create_service_label">Dịch vụ (Wi-Fi, rác...)</string>
+    <string name="housing_create_service_label">Dịch vụ (Wi-Fi, rác…)</string>
     <string name="housing_create_service_hint">VD: 150.000</string>
     <string name="housing_unit_per_person">/ người</string>
     <string name="housing_unit_per_room">/ phòng</string>
@@ -1373,4 +1393,18 @@
     <string name="home_quick_lost_found">Đồ thất lạc</string>
     <string name="utilities_grid_tickets_desc">Mã động &amp; mã dự phòng</string>
     <string name="utilities_grid_schedule_desc">Xem lịch sự kiện tuần và theo dõi mốc thời gian.</string>
+
+    <string name="incident_check_fields">Vui lòng kiểm tra các trường được đánh dấu bên dưới.</string>
+    <string name="incident_photos_title">Ảnh hiện trạng</string>
+    <string name="incident_photo_hint">Chạm vào ảnh để xem lớn.</string>
+    <string name="incident_photo_loading">Đang tải ảnh…</string>
+    <string name="incident_photo_error">Không tải được ảnh</string>
+    <string name="incident_header_subtitle">Phản ánh và theo dõi xử lý cơ sở vật chất</string>
+    <string name="incident_load_error_title">Không thể tải danh sách báo cáo</string>
+    <string name="incident_retry_action">Thử lại</string>
+    <string name="incident_feedback_submitted">Đã gửi báo cáo sự cố thành công.</string>
+    <string name="incident_feedback_confirmed">Đã xác nhận cùng gặp sự cố này.</string>
+    <string name="incident_feedback_cancelled">Đã hủy báo cáo sự cố.</string>
+    <string name="incident_feedback_closed">Đã xác nhận đóng báo cáo sự cố.</string>
+    <string name="incident_feedback_reopened">Đã gửi yêu cầu mở lại báo cáo sự cố.</string>
 </resources>

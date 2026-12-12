@@ -7,17 +7,17 @@ import com.giathinh.uthconnect.domain.repository.AuthRepository
 import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.StudentSession
 import com.giathinh.uthconnect.domain.usecase.AccessStudentSessionUseCase
-import com.giathinh.uthconnect.domain.usecase.SignInResult
 import com.giathinh.uthconnect.domain.usecase.SignInUseCase
 import com.giathinh.uthconnect.domain.usecase.SignInWithGoogleUseCase
 import com.giathinh.uthconnect.domain.validation.LoginFieldError
 import com.giathinh.uthconnect.domain.validation.LoginValidator
+import com.giathinh.uthconnect.presentation.auth.contract.AuthAction
+import com.giathinh.uthconnect.presentation.auth.contract.AuthFailure
+import com.giathinh.uthconnect.presentation.auth.contract.AuthScreenStep
 import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -86,34 +86,11 @@ class AuthAdversarialStressTest {
                 isRestoring = false,
                 profile = profile,
                 remembered = remember,
-                biometricStudentId = if (remember) profile.studentId else null,
             )
         }
 
         override suspend fun updateProfile(profile: StudentProfile) {
             _session.value = _session.value.copy(profile = profile)
-        }
-
-        override suspend fun enableBiometric(studentId: String) {
-            _session.value = _session.value.copy(biometricStudentId = studentId)
-        }
-
-        override suspend fun disableBiometric() {
-            _session.value = _session.value.copy(biometricStudentId = null)
-        }
-
-        override suspend fun unlockWithBiometric() {
-            val bioId = _session.value.biometricStudentId ?: return
-            _session.value = _session.value.copy(
-                profile = StudentProfile(
-                    studentId = bioId,
-                    email = "$bioId@ut.edu.vn",
-                    displayName = "Sinh vien",
-                    className = "CN23A",
-                    major = "CNTT",
-                    faculty = "Khoa CNTT",
-                ),
-            )
         }
 
         override suspend fun signOut() {
@@ -371,7 +348,7 @@ class AuthAdversarialStressTest {
         assertEquals(1, auth.authCallCount.get())
     }
 
-    // ───────────────────────────────────────── 6. BIOMETRIC STATE TRANSITIONS & RESET ─────────────────────────────────────────
+    // --- 6. ACCOUNT SWITCH & RESET LIFECYCLE ---
 
     @Test
     fun `switch account reset lifecycle preserves clean password step`() = runTest {

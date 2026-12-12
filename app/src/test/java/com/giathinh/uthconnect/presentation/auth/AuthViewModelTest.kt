@@ -1,11 +1,16 @@
 package com.giathinh.uthconnect.presentation.auth
 
-import com.giathinh.uthconnect.data.repository.SupabaseRestClient
+import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
+import com.giathinh.uthconnect.domain.analytics.AnalyticsScreen
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
+import com.giathinh.uthconnect.domain.analytics.CheckInFailureReason
 import com.giathinh.uthconnect.domain.model.AppSettings
 import com.giathinh.uthconnect.domain.model.LANGUAGE_TAG_VIETNAMESE
 import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.model.ThemeMode
+import com.giathinh.uthconnect.domain.model.UserRole
 import com.giathinh.uthconnect.domain.repository.AuthRepository
+import com.giathinh.uthconnect.domain.repository.HttpStatusError
 import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.SettingsRepository
 import com.giathinh.uthconnect.domain.repository.SignUpResult
@@ -13,16 +18,26 @@ import com.giathinh.uthconnect.domain.repository.StudentSession
 import com.giathinh.uthconnect.domain.repository.StudentVerificationRequiredException
 import com.giathinh.uthconnect.domain.repository.VerificationRequestResult
 import com.giathinh.uthconnect.domain.repository.VerificationStatus
+import com.giathinh.uthconnect.domain.repository.VerifiedEmailLink
 import com.giathinh.uthconnect.domain.usecase.AccessStudentSessionUseCase
 import com.giathinh.uthconnect.domain.usecase.CompletePasswordResetUseCase
 import com.giathinh.uthconnect.domain.usecase.ForgotPasswordUseCase
 import com.giathinh.uthconnect.domain.usecase.GetSettingsUseCase
+import com.giathinh.uthconnect.domain.usecase.ResendSignupConfirmationUseCase
 import com.giathinh.uthconnect.domain.usecase.SignInUseCase
 import com.giathinh.uthconnect.domain.usecase.SignInWithGoogleUseCase
 import com.giathinh.uthconnect.domain.usecase.SignUpUseCase
 import com.giathinh.uthconnect.domain.usecase.SubmitVerificationRequestUseCase
 import com.giathinh.uthconnect.domain.usecase.UpdateSettingsUseCase
+import com.giathinh.uthconnect.domain.usecase.VerifyEmailTokenHashUseCase
 import com.giathinh.uthconnect.domain.validation.LoginFieldError
+import com.giathinh.uthconnect.presentation.auth.contract.AuthAction
+import com.giathinh.uthconnect.presentation.auth.contract.AuthEvent
+import com.giathinh.uthconnect.presentation.auth.contract.AuthFailure
+import com.giathinh.uthconnect.presentation.auth.contract.AuthMessage
+import com.giathinh.uthconnect.presentation.auth.contract.AuthScreenStep
+import com.giathinh.uthconnect.presentation.auth.navigation.AuthDeepLinkParser
+import com.giathinh.uthconnect.presentation.auth.navigation.AuthDeepLinkTarget
 import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -56,8 +71,19 @@ class AuthViewModelTest {
         "Khoa Công nghệ thông tin",
     )
 
-    private class FakeSession : SessionRepository {
+    private class RecordingAnalytics : AnalyticsTracker {
+        val events = mutableListOf<AnalyticsEvent>()
+        override fun track(event: AnalyticsEvent) {
+            events += event
+        }
+        override fun trackScreen(screen: AnalyticsScreen) = Unit
+        override fun trackCheckInFailure(reason: CheckInFailureReason) = Unit
+        override fun setRole(role: UserRole?) = Unit
+    }
+
+    private inner class FakeSession : SessionRepository {
         private val state = MutableStateFlow(StudentSession())
+        var pendingSessionResult: Result<StudentProfile> = Result.success(demo)
         override val session: StateFlow<StudentSession> = state
         override suspend fun restore() {
             state.value = StudentSession(isRestoring = false)
@@ -65,12 +91,14 @@ class AuthViewModelTest {
         override suspend fun start(profile: StudentProfile, remember: Boolean) {
             state.value = StudentSession(isRestoring = false, profile = profile, remembered = remember)
         }
+        override suspend fun completePendingSession(remember: Boolean): Result<StudentProfile> {
+            pendingSessionResult.exceptionOrNull()?.let { return Result.failure(it) }
+            state.value = StudentSession(isRestoring = false, profile = demo, remembered = remember)
+            return pendingSessionResult
+        }
         override suspend fun updateProfile(profile: StudentProfile) {
             state.value = state.value.copy(profile = profile)
         }
-        override suspend fun enableBiometric(studentId: String) = Unit
-        override suspend fun disableBiometric() = Unit
-        override suspend fun unlockWithBiometric() = Unit
         override suspend fun signOut() {
             state.value = StudentSession(isRestoring = false)
         }
@@ -295,7 +323,16 @@ class AuthViewModelTest {
         assertEquals(0, vm.uiState.value.verifyEmailCooldownSeconds)
     }
 
-    private fun newViewModelWithSignUp(session: FakeSession, authOverride: AuthRepository? = null): AuthViewModel {
+    private fun newViewModelWithSignUp(
+        session: FakeSession,
+        authOverride: AuthRepository? = null,
+        analytics: AnalyticsTracker = object : AnalyticsTracker {
+            override fun track(event: AnalyticsEvent) = Unit
+            override fun trackScreen(screen: AnalyticsScreen) = Unit
+            override fun trackCheckInFailure(reason: CheckInFailureReason) = Unit
+            override fun setRole(role: UserRole?) = Unit
+        },
+    ): AuthViewModel {
         val auth = authOverride ?: object : AuthRepository {
             override suspend fun authenticate(
                 identifier: String,
@@ -336,9 +373,11 @@ class AuthViewModelTest {
             forgotPassword = ForgotPasswordUseCase(auth),
             completePasswordReset = CompletePasswordResetUseCase(auth),
             submitVerification = SubmitVerificationRequestUseCase(auth),
-            supabaseRestClient = SupabaseRestClient(),
+            resendSignupConfirmation = ResendSignupConfirmationUseCase(auth),
+            verifyEmailTokenHash = VerifyEmailTokenHashUseCase(auth),
             getSettings = GetSettingsUseCase(settingsRepo),
             updateSettings = UpdateSettingsUseCase(settingsRepo),
+            analytics = analytics,
         )
     }
 
@@ -351,7 +390,7 @@ class AuthViewModelTest {
         advanceUntilIdle()
 
         assertFalse(auth.hasCredentials)
-        assertNull(vm.uiState.value.googleVerification)
+        assertNull(vm.uiState.value.pendingStudentVerification)
         assertEquals(AuthScreenStep.Password, vm.uiState.value.screenStep)
     }
 
@@ -366,6 +405,53 @@ class AuthViewModelTest {
         auth.requestGate.complete(Unit)
         advanceUntilIdle()
         assertEquals(VerificationStatus.PENDING, vm.uiState.value.verificationStatus)
+    }
+
+    @Test fun `accepted verification request tracks once and does not count pending as activated`() = runTest {
+        val analytics = RecordingAnalytics()
+        val auth = PendingAuth()
+        val vm = newViewModelWithSignUp(FakeSession(), auth, analytics)
+        signInPending(vm)
+        vm.onAction(AuthAction.VerificationStudentIdChanged("2023040123"))
+        vm.onAction(AuthAction.SubmitVerificationRequest)
+        auth.requestGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(AnalyticsEvent.VERIFICATION_SUBMITTED), analytics.events)
+    }
+
+    @Test fun `approved verification tracks activation only after pending session succeeds`() = runTest {
+        val analytics = RecordingAnalytics()
+        val auth = PendingAuth(submitStatus = VerificationStatus.APPROVED)
+        val session = FakeSession()
+        val vm = newViewModelWithSignUp(session, auth, analytics)
+        signInPending(vm)
+        vm.onAction(AuthAction.VerificationStudentIdChanged("2023040123"))
+        vm.onAction(AuthAction.SubmitVerificationRequest)
+        auth.requestGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                AnalyticsEvent.VERIFICATION_SUBMITTED,
+                AnalyticsEvent.AUTH_LOGIN_SUCCESS,
+                AnalyticsEvent.VERIFICATION_ACTIVATED,
+            ),
+            analytics.events,
+        )
+
+        val failedAnalytics = RecordingAnalytics()
+        val failedSession = FakeSession()
+        failedSession.pendingSessionResult = Result.failure(IllegalStateException("offline"))
+        val failedAuth = PendingAuth(submitStatus = VerificationStatus.APPROVED)
+        val failedVm = newViewModelWithSignUp(failedSession, failedAuth, failedAnalytics)
+        signInPending(failedVm)
+        failedVm.onAction(AuthAction.VerificationStudentIdChanged("2023040123"))
+        failedVm.onAction(AuthAction.SubmitVerificationRequest)
+        failedAuth.requestGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(AnalyticsEvent.VERIFICATION_SUBMITTED), failedAnalytics.events)
     }
 
     @Test fun `latest recovery link waits for pending account cleanup`() = runTest {
@@ -410,21 +496,118 @@ class AuthViewModelTest {
         assertEquals(AuthDeepLinkTarget.PasswordRecovery(null, "fixture"), recovery)
     }
 
+    @Test fun `resending confirmation uses AuthRepository and preserves success cooldown state`() = runTest {
+        val auth = PendingAuth()
+        val vm = newViewModelWithSignUp(FakeSession(), auth)
+        vm.onAction(AuthAction.IdentifierChanged("2023040123"))
+        vm.onAction(AuthAction.SelectStep(AuthScreenStep.VerifyEmail))
+        val event = async { vm.events.first() }
+
+        vm.onAction(AuthAction.ResendVerificationEmail)
+        runCurrent()
+
+        assertEquals(1, auth.resendCalls)
+        assertEquals("2023040123@ut.edu.vn", auth.resentEmail)
+        assertTrue(vm.uiState.value.verifyEmailSent)
+        assertEquals(60, vm.uiState.value.verifyEmailCooldownSeconds)
+        assertEquals(AuthEvent.GeneralMessage(AuthMessage.VerificationEmailSent), event.await())
+    }
+
+    @Test fun `resend rate limit remains a UI owned failure with cooldown`() = runTest {
+        val auth = PendingAuth().apply { resendResult = Result.failure(ProviderHttpError(429, "rate_limit")) }
+        val vm = newViewModelWithSignUp(FakeSession(), auth)
+        vm.onAction(AuthAction.IdentifierChanged("2023040123"))
+        vm.onAction(AuthAction.SelectStep(AuthScreenStep.VerifyEmail))
+
+        vm.onAction(AuthAction.ResendVerificationEmail)
+        runCurrent()
+
+        assertEquals(AuthFailure.RateLimited, vm.uiState.value.failure)
+        assertEquals(60, vm.uiState.value.verifyEmailCooldownSeconds)
+        assertFalse(vm.uiState.value.verifyEmailSent)
+    }
+
+    @Test fun `email verification hash reaches AuthRepository with provider type`() = runTest {
+        val auth = PendingAuth()
+        val vm = newViewModelWithSignUp(FakeSession(), auth)
+        val event = async { vm.events.first() }
+
+        vm.onAction(AuthAction.HandleDeepLink("uthconnect://auth/verify?type=signup&token_hash=signup-hash"))
+        advanceUntilIdle()
+
+        assertEquals(1, auth.tokenVerificationCalls)
+        assertEquals("signup-hash", auth.verifiedTokenHash)
+        assertEquals("signup", auth.verifiedTokenType)
+        assertEquals(AuthEvent.GeneralMessage(AuthMessage.EmailVerified), event.await())
+    }
+
+    @Test fun `recovery hash yields only the one time recovery token`() = runTest {
+        val auth = PendingAuth().apply {
+            tokenVerificationResult = Result.success(VerifiedEmailLink("recovery-token"))
+        }
+        val vm = newViewModelWithSignUp(FakeSession(), auth)
+
+        val recoveryLink = "uthconnect://auth/reset-password?type=recovery&token_hash=recovery-hash"
+        vm.onAction(AuthAction.HandleDeepLink(recoveryLink))
+        advanceUntilIdle()
+
+        assertEquals("recovery-hash", auth.verifiedTokenHash)
+        assertEquals("recovery", auth.verifiedTokenType)
+        assertEquals("recovery-token", vm.uiState.value.recoveryAccessToken)
+        assertEquals(AuthScreenStep.ResetPassword, vm.uiState.value.screenStep)
+    }
+
+    @Test fun `invalid email token hash maps provider client failure to expired link`() = runTest {
+        val auth = PendingAuth().apply {
+            tokenVerificationResult = Result.failure(ProviderHttpError(400, "otp_expired"))
+        }
+        val vm = newViewModelWithSignUp(FakeSession(), auth)
+        val event = async { vm.events.first() }
+
+        vm.onAction(AuthAction.HandleDeepLink("uthconnect://auth/verify?type=email&token_hash=expired"))
+        advanceUntilIdle()
+
+        assertEquals(AuthEvent.GeneralMessage(AuthMessage.LinkExpired), event.await())
+    }
+
     private fun signInPending(vm: AuthViewModel) {
         vm.onAction(AuthAction.IdentifierChanged("2023040123"))
         vm.onAction(AuthAction.PasswordChanged("fixture"))
         vm.onAction(AuthAction.Submit)
-        assertTrue(vm.uiState.value.googleVerification != null)
+        assertTrue(vm.uiState.value.pendingStudentVerification != null)
     }
 
-    private class PendingAuth(private val signOutGate: CompletableDeferred<Unit>? = null) : AuthRepository {
+    private class ProviderHttpError(
+        override val status: Int,
+        override val errorCode: String?,
+    ) : IllegalStateException("provider request failed"),
+        HttpStatusError
+
+    private class PendingAuth(
+        private val signOutGate: CompletableDeferred<Unit>? = null,
+        private val existingStatusResult: Result<VerificationStatus?> = Result.success(null),
+        private val submitStatus: VerificationStatus = VerificationStatus.PENDING,
+    ) : AuthRepository {
         val requestGate = CompletableDeferred<Unit>()
+        var resendCalls = 0
+            private set
+        var resentEmail: String? = null
+            private set
+        var resendResult: Result<Unit> = Result.success(Unit)
+        var tokenVerificationCalls = 0
+            private set
+        var verifiedTokenHash: String? = null
+            private set
+        var verifiedTokenType: String? = null
+            private set
+        var tokenVerificationResult: Result<VerifiedEmailLink> = Result.success(VerifiedEmailLink(null))
         var hasCredentials = false
             private set
         var verificationCalls = 0
             private set
         var passwordResetCalls = 0
             private set
+        var nextStatusResult: Result<VerificationStatus?> = existingStatusResult
 
         override suspend fun authenticate(identifier: String, password: String): Result<StudentProfile?> {
             hasCredentials = true
@@ -439,6 +622,19 @@ class AuthViewModelTest {
             newPassword: String,
         ): Result<Boolean> = Result.success(false)
 
+        override suspend fun resendSignupConfirmation(email: String): Result<Unit> {
+            resendCalls++
+            resentEmail = email
+            return resendResult
+        }
+
+        override suspend fun verifyEmailTokenHash(tokenHash: String, type: String): Result<VerifiedEmailLink> {
+            tokenVerificationCalls++
+            verifiedTokenHash = tokenHash
+            verifiedTokenType = type
+            return tokenVerificationResult
+        }
+
         override suspend fun signOut() {
             signOutGate?.await()
             hasCredentials = false
@@ -447,8 +643,10 @@ class AuthViewModelTest {
         override suspend fun submitVerificationRequest(studentId: String): Result<VerificationRequestResult> {
             verificationCalls++
             requestGate.await()
-            return Result.success(VerificationRequestResult("fixture", VerificationStatus.PENDING))
+            return Result.success(VerificationRequestResult("fixture", submitStatus))
         }
+
+        override suspend fun checkVerificationStatus(): Result<VerificationStatus?> = nextStatusResult
 
         override suspend fun completePasswordReset(
             email: String,
@@ -633,5 +831,106 @@ class AuthViewModelTest {
         assertEquals("student@ut.edu.vn", vm.uiState.value.identifier)
         assertEquals("", vm.uiState.value.password)
         assertEquals("", vm.uiState.value.confirmPassword)
+    }
+
+    @Test fun `submitting MSSV keeps pending approval status without opening session`() = runTest {
+        val session = FakeSession()
+        val auth = PendingAuth()
+        val vm = newViewModelWithSignUp(session, auth)
+        signInPending(vm)
+
+        vm.onAction(AuthAction.VerificationStudentIdChanged("2023040123"))
+        vm.onAction(AuthAction.SubmitVerificationRequest)
+        auth.requestGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(VerificationStatus.PENDING, vm.uiState.value.verificationStatus)
+        assertEquals(AuthMessage.VerificationPending, vm.uiState.value.verificationNotice)
+        assertNull(vm.uiState.value.student)
+        assertNull(session.session.value.profile)
+    }
+
+    @Test fun `signing in with existing pending MSSV request shows PENDING status immediately`() = runTest {
+        val vm = newViewModelWithSignUp(
+            FakeSession(),
+            PendingAuth(existingStatusResult = Result.success(VerificationStatus.PENDING)),
+        )
+
+        vm.onAction(AuthAction.IdentifierChanged("student@ut.edu.vn"))
+        vm.onAction(AuthAction.PasswordChanged("secret"))
+        vm.onAction(AuthAction.Submit)
+        advanceUntilIdle()
+
+        assertEquals(VerificationStatus.PENDING, vm.uiState.value.verificationStatus)
+        assertFalse(vm.uiState.value.verificationStatusCheckFailed)
+        assertEquals(AuthMessage.VerificationPending, vm.uiState.value.verificationNotice)
+        assertNull(vm.uiState.value.student)
+    }
+
+    @Test fun `verification status check failure blocks MSSV form and retry restores PENDING`() = runTest {
+        val auth = PendingAuth(existingStatusResult = Result.failure(java.io.IOException("network down")))
+        val vm = newViewModelWithSignUp(FakeSession(), auth)
+
+        vm.onAction(AuthAction.IdentifierChanged("student@ut.edu.vn"))
+        vm.onAction(AuthAction.PasswordChanged("secret"))
+        vm.onAction(AuthAction.Submit)
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.verificationStatusCheckFailed)
+        assertNull(vm.uiState.value.verificationStatus)
+        assertEquals(AuthMessage.NetworkError, vm.uiState.value.verificationNotice)
+
+        auth.nextStatusResult = Result.success(VerificationStatus.PENDING)
+        vm.onAction(AuthAction.RetryVerificationStatus)
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.verificationStatusCheckFailed)
+        assertEquals(VerificationStatus.PENDING, vm.uiState.value.verificationStatus)
+        assertEquals(AuthMessage.VerificationPending, vm.uiState.value.verificationNotice)
+    }
+
+    @Test fun `approved verification status immediately activates pending student session`() = runTest {
+        val session = FakeSession()
+        val auth = PendingAuth(existingStatusResult = Result.success(VerificationStatus.APPROVED))
+        val vm = newViewModelWithSignUp(session, auth)
+
+        vm.onAction(AuthAction.IdentifierChanged("student@ut.edu.vn"))
+        vm.onAction(AuthAction.PasswordChanged("secret"))
+        vm.onAction(AuthAction.Submit)
+        advanceUntilIdle()
+
+        assertEquals(VerificationStatus.APPROVED, vm.uiState.value.verificationStatus)
+        assertNull(vm.uiState.value.pendingStudentVerification)
+        assertFalse(vm.uiState.value.verificationStatusCheckFailed)
+        assertEquals(demo.studentId, session.session.value.profile?.studentId)
+        assertTrue(session.session.value.remembered)
+    }
+
+    @Test fun `approved verification status keeps retry when pending session activation fails`() = runTest {
+        val session = FakeSession().apply {
+            pendingSessionResult = Result.failure(java.io.IOException("network down"))
+        }
+        val auth = PendingAuth(existingStatusResult = Result.success(VerificationStatus.APPROVED))
+        val vm = newViewModelWithSignUp(session, auth)
+
+        vm.onAction(AuthAction.RememberChanged(false))
+        vm.onAction(AuthAction.IdentifierChanged("student@ut.edu.vn"))
+        vm.onAction(AuthAction.PasswordChanged("secret"))
+        vm.onAction(AuthAction.Submit)
+        advanceUntilIdle()
+
+        assertEquals(VerificationStatus.APPROVED, vm.uiState.value.verificationStatus)
+        assertTrue(vm.uiState.value.verificationStatusCheckFailed)
+        assertEquals(AuthMessage.VerificationFailed, vm.uiState.value.verificationNotice)
+        assertNull(vm.uiState.value.student)
+
+        session.pendingSessionResult = Result.success(demo)
+        vm.onAction(AuthAction.RetryVerificationStatus)
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.verificationStatusCheckFailed)
+        assertNull(vm.uiState.value.pendingStudentVerification)
+        assertEquals(demo.studentId, session.session.value.profile?.studentId)
+        assertFalse(session.session.value.remembered)
     }
 }

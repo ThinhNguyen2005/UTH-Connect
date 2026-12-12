@@ -170,6 +170,7 @@ test("auth-provider, verify-otp, callback và trang create client bảo vệ đ�
     2,
     "auth-provider login and register immediate session must both use getPostLoginRedirect"
   );
+  assert.match(authProviderSrc, /roleMatchesLoginAudience\(profile\?\.role, audience\)/);
 
   const verifyOtpSrc = fs.readFileSync(
     path.join(__dirname, "src/app/verify-otp/page.tsx"),
@@ -188,6 +189,13 @@ test("auth-provider, verify-otp, callback và trang create client bảo vệ đ�
     callbackSrc.includes("getRoleWorkspaceHref("),
     "auth callback must route via getRoleWorkspaceHref"
   );
+  assert.match(callbackSrc, /roleMatchesLoginAudience\(profile\?\.role, audience\)/);
+
+  const staffLoginSrc = fs.readFileSync(
+    path.join(__dirname, "src/app/staff-login/page.tsx"),
+    "utf8"
+  );
+  assert.match(staffLoginSrc, /LoginPage/);
 
   const eventCreateSrc = fs.readFileSync(
     path.join(__dirname, "src/app/events/create/page.tsx"),
@@ -202,14 +210,16 @@ test("auth-provider, verify-otp, callback và trang create client bảo vệ đ�
       eventCreateSrc.indexOf("if (!canCreate)") < eventCreateSrc.indexOf("<form"),
     "events/create must guard with explicit access-denied return before rendering <form>"
   );
-  assert.ok(
-    notifCreateSrc.indexOf("if (!canPublish)") !== -1 &&
-      notifCreateSrc.indexOf("if (!canPublish)") < notifCreateSrc.indexOf("<form"),
-    "notifications/create must guard with explicit access-denied return before rendering <form>"
+  const announcementAdmin = fs.readFileSync(
+    path.join(__dirname, "src/app/admin/announcements/page.tsx"),
+    "utf8"
   );
+  assert.match(notifCreateSrc, /redirect\(announcementsPath\)/);
+  assert.doesNotMatch(notifCreateSrc, /<form/);
+  assert.match(announcementAdmin, /<AdminLayout allowAnnouncementStaff>\s*<AnnouncementsWorkspace\s*\/>/);
 });
 
-test("guest UI tách biệt guest/loading/authenticated và giữ nguyên guard phân quyền", () => {
+test("portal UI giữ guard phân quyền và mọi route ứng dụng yêu cầu phiên đăng nhập", () => {
   const sidebarSrc = fs.readFileSync(
     path.join(__dirname, "src/components/layout/AppSidebar.tsx"),
     "utf8"
@@ -243,7 +253,8 @@ test("guest UI tách biệt guest/loading/authenticated và giữ nguyên guard 
   assert.match(portalSrc, /user \? normalizeRole\(user\.role\) : null/);
   assert.match(guardSrc, /canAccessAdminRoute\(role, cleanPath\)/);
   assert.match(guardSrc, /isLoading \|\| !mounted/);
-  assert.match(authPathSrc, /inSection\(path, "\/settings"\)/);
+  assert.match(authPathSrc, /return !publicAuthPaths\.has\(cleanPathname\(path\)\)/);
+  assert.match(authPathSrc, /"\/staff-login"/);
   assert.doesNotMatch(guardSrc, /bg-red-50|border-t border-slate-100/);
   assert.match(adminLayoutSrc, /export const metadata/);
   assert.match(securitySrc, /rounded-md bg-emerald-100/);

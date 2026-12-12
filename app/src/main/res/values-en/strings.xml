@@ -166,7 +166,7 @@
 
     <!-- Tuition -->
     <string name="tuition_title">Tuition Lookup</string>
-    <string name="tuition_semester">Semester 1 (Academic Year 2025 - 2026)</string>
+    <string name="tuition_semester">Semester 1 (Academic Year 2025 – 2026)</string>
     <string name="tuition_status_paid">COMPLETED</string>
     <string name="tuition_status_unpaid">PENDING PAYMENT</string>
     <string name="tuition_total_amount">Total tuition fee</string>
@@ -188,7 +188,7 @@
 
     <!-- Training points -->
     <string name="training_point_title">Training Points</string>
-    <string name="training_point_semester">Evaluation Semester 1 (2025 - 2026)</string>
+    <string name="training_point_semester">Evaluation Semester 1 (2025 – 2026)</string>
     <string name="training_point_rank_excellent">EXCELLENT</string>
     <string name="training_point_rank_good">GOOD</string>
     <string name="training_point_rank_fair">FAIR</string>
@@ -217,16 +217,11 @@
     <string name="settings_notif_tuition_desc">Receive notifications near payment deadline</string>
     <string name="settings_notif_training">Training points update</string>
     <string name="settings_notif_training_desc">Receive notification when new score is published</string>
-    <string name="settings_appearance_header">Language &amp; Appearance</string>
+    <string name="settings_appearance_header">Preferences</string>
     <string name="settings_language_title">Language</string>
     <string name="settings_language_desc">Applies across the app immediately, no restart needed</string>
     <string name="settings_language_vi">Tiếng Việt</string>
     <string name="settings_language_en">English</string>
-    <string name="settings_theme_title">Appearance</string>
-    <string name="settings_theme_desc">Pick Light or Dark, or choose System to follow the device setting</string>
-    <string name="settings_theme_system">System</string>
-    <string name="settings_theme_light">Light</string>
-    <string name="settings_theme_dark">Dark</string>
     <string name="settings_app_info_header">Application Information</string>
     <string name="settings_version_label">Version</string>
     <string name="settings_version_value">1.0.0 (Build 2026.1)</string>
@@ -314,10 +309,12 @@
     </plurals>
     <!-- Authentication & Profile -->
     <string name="auth_brand">UTH Connect</string>
-    <string name="auth_subtitle">Sign in to your student account</string>
+    <string name="auth_subtitle">Sign in</string>
     <string name="auth_title">Welcome back</string>
+    <string name="auth_login_title">Sign in</string>
+    <string name="auth_login_subtitle">Welcome back to UTH Connect.</string>
     <string name="auth_title_hello_again">Hello Again!</string>
-    <string name="auth_subtitle_welcome_back">"Welcome back you've been missed."</string>
+    <string name="auth_subtitle_welcome_back">"Connecting the community with UTH Connect"</string>
     <string name="auth_title_identifier">Welcome to UTH Connect</string>
     <string name="auth_subtitle_identifier">Enter your Student ID or University Email</string>
     <string name="auth_continue">Continue</string>
@@ -336,6 +333,7 @@
     <string name="auth_new_student_submit">Complete Activation</string>
     <string name="auth_new_student_success">Account activated successfully! Please sign in with your new password.</string>
     <string name="auth_identifier_label">Student email (.edu.vn) or Student ID</string>
+    <string name="auth_login_identifier_label">Student email (.edu.vn) or Student ID</string>
     <string name="auth_password_label">Password</string>
     <string name="auth_remember">Remember me</string>
     <string name="auth_forgot">Forgot password?</string>
@@ -350,6 +348,7 @@
     <string name="auth_forgot_title">Password Recovery</string>
     <string name="auth_forgot_message">Enter your student email (.edu.vn) to receive a reset link.</string>
     <string name="auth_forgot_email_label">Student Email</string>
+    <string name="auth_forgot_email_placeholder">name@ut.edu.vn</string>
     <string name="auth_forgot_submit">Send Link</string>
     <string name="auth_forgot_success">If the account exists, instructions have been sent to your student email.</string>
     <string name="auth_forgot_rate_limit">Too many requests. Please wait a few minutes and try again.</string>
@@ -357,7 +356,7 @@
     <string name="auth_verify_email_prompt">Email not verified?</string>
     <string name="auth_verify_email_action">Verify now</string>
     <string name="auth_network_error">Network connection error. Please check your network.</string>
-    <string name="auth_verification_submit">Save and continue</string>
+    <string name="auth_verification_submit">Submit MSSV for approval</string>
     <string name="auth_verification_input_label">Enter your Student ID (8–12 digits)</string>
     <string name="auth_verification_sent_success">Verification request for Student ID %1$s submitted successfully and is pending admin approval.</string>
     <string name="auth_verification_status_pending">Student ID verification request is pending administrator review.</string>
@@ -378,11 +377,11 @@
     <string name="auth_ok">OK</string>
     <string name="auth_google_sign_in">Continue with Google</string>
     <string name="auth_google_signing_in">Signing in with Google…</string>
-    <string name="auth_google_unavailable">This device has no Google account to sign in with.</string>
+    <string name="auth_google_unavailable">Google sign-in could not start. Try again or check the Google account on this device.</string>
     <string name="auth_google_rejected">Google sign-in failed. Try again or sign in with your student ID.</string>
-    <string name="auth_google_pending_title">Complete your Student ID</string>
-    <string name="auth_google_pending_body">Your email %1$s is verified. Enter your 8–12 digit student ID to complete your profile and unlock all features.</string>
-    <string name="auth_google_pending_generic">Your student email is verified. Enter your student ID to continue.</string>
+    <string name="auth_student_verification_pending_title">Verify your Student ID</string>
+    <string name="auth_student_verification_pending_body">Your email %1$s is verified, but your student ID cannot be matched automatically and requires administrator approval.</string>
+    <string name="auth_student_verification_pending_generic">Your student email is verified, but your student ID requires administrator approval before full access.</string>
     <string name="auth_badge_pro">PRO</string>
     <string name="auth_lang_vi">VI</string>
     <string name="auth_lang_en">EN</string>
@@ -391,11 +390,9 @@
     <string name="auth_google_sso">Student Google Account (@ut.edu.vn)</string>
     <string name="auth_student_verified_badge">Verified Student</string>
     <string name="auth_ssl_indicator">Secured by UTH 256-bit SSL encryption</string>
-    <string name="auth_app_version">UTH Connect v0.3.1 (M3 Native)</string>
+    <string name="auth_app_version">UTH Connect v%1$s (M3 Native)</string>
     <string name="auth_profile_title">Personal profile</string>
-    <string name="auth_profile_name">Full name</string>
     <string name="auth_profile_student_id">Student ID</string>
-    <string name="auth_profile_email">Student email</string>
     <string name="auth_profile_class">Class</string>
     <string name="auth_profile_major">Major</string>
     <string name="auth_profile_faculty">Faculty</string>
@@ -521,24 +518,15 @@
     <string name="auth_contact_invalid_email">Invalid personal email address.</string>
     <string name="auth_contact_invalid_address">Address must not exceed 200 characters.</string>
     <string name="auth_contact_saved">Contact information saved successfully.</string>
-    <string name="profile_section_personal">Personal Information</string>
     <string name="profile_section_school">School &amp; Academic</string>
     <string name="profile_section_contact">Address &amp; Contact</string>
     <string name="profile_tickets_desc">View QR tickets and event check-in</string>
     <string name="profile_school_info_note">Academic data managed by university</string>
     <string name="auth_save_failed">Could not save changes. Please retry.</string>
     <string name="auth_save">Save changes</string>
-    <string name="auth_back">Back</string>
     <string name="auth_cancel">Cancel</string>
-    <string name="auth_biometric_enable">Enable biometric sign-in</string>
-    <string name="auth_biometric_disable">Disable biometric sign-in</string>
-    <string name="auth_biometric_subtitle">Verify using biometrics enrolled in device settings</string>
-    <string name="auth_biometric_note">Requires strong biometrics enrolled on the device.</string>
-    <string name="auth_biometric_error">Biometrics unavailable or canceled. Enroll a fingerprint or use a password.</string>
-    <string name="auth_biometric_enabled">Biometric sign-in enabled. Next time, tap the biometric button to sign in.</string>
-    <string name="auth_biometric_disabled">Biometric sign-in disabled.</string>
     <string name="auth_logout_confirm_title">Sign out?</string>
-    <string name="auth_logout_confirm_body">Saved session and biometric sign-in permission on this device will be cleared. You will need to sign in again. Saved contact data stays.</string>
+    <string name="auth_logout_confirm_body">Saved session on this device will be cleared. You will need to sign in again. Saved contact data stays.</string>
 
     <!-- Auth/Profile V3 -->
     <string name="auth_verified_demo_badge">Verified UTH Student</string>
@@ -547,6 +535,8 @@
     <string name="auth_lecturer_badge">Lecturer</string>
     <string name="auth_student_badge">Student</string>
     <string name="auth_admin_badge">Administrator</string>
+    <string name="profile_subtitle">Account profile and personal settings</string>
+    <string name="profile_section_account">Account &amp; Security</string>
     <string name="profile_section_role_scope">Role &amp; permissions</string>
     <string name="profile_role_title_student">UTH Student</string>
     <string name="profile_role_scope_student">Register for events, use personal QR tickets &amp; self check-in; manage timetable, deadlines, and personal community posts.</string>
@@ -571,8 +561,8 @@
     <string name="auth_login_retry">Retry sign-in</string>
     <!-- Lost & Found -->
     <string name="lostfound_title">Lost &amp; Found</string>
-    <string name="lostfound_search_hint_lost">Search lost items (wallet, student card...)</string>
-    <string name="lostfound_search_hint_found">Search found items...</string>
+    <string name="lostfound_search_hint_lost">Search lost items (wallet, student card…)</string>
+    <string name="lostfound_search_hint_found">Search found items…</string>
     <string name="lostfound_search_desc">Search</string>
     <string name="lostfound_clear_search">Clear search</string>
     <string name="lostfound_no_results_title">No results found</string>
@@ -610,7 +600,7 @@
     <string name="lostfound_field_title">Listing Title *</string>
     <string name="lostfound_field_title_hint">e.g. Lost black leather wallet at CS1</string>
     <string name="lostfound_field_desc">Detailed description (optional)</string>
-    <string name="lostfound_field_desc_hint">Identifying features, time, circumstances...</string>
+    <string name="lostfound_field_desc_hint">Identifying features, time, circumstances…</string>
     <string name="lostfound_desc_counter">%1$d characters</string>
     <string name="lostfound_field_kind">Type</string>
     <string name="lostfound_field_category">Category</string>
@@ -639,6 +629,7 @@
     <string name="lostfound_msg_post_success">Item posted successfully!</string>
     <string name="lostfound_msg_post_failed">Failed to post item</string>
     <string name="lostfound_msg_update_success">Listing updated!</string>
+    <string name="lostfound_msg_update_failed">Failed to save changes. Please try again.</string>
     <string name="lostfound_msg_delete_success">Listing deleted</string>
     <string name="lostfound_msg_delete_failed">Failed to delete listing</string>
     <string name="lostfound_edit_title">Edit Lost / Found Item</string>
@@ -659,6 +650,35 @@
     <string name="lostfound_msg_dialer_unavailable">No dialer app available on this device</string>
     <string name="nav_back">Back</string>
     <string name="lostfound_no_dialer_error">No app available to make phone calls</string>
+    <plurals name="lostfound_visible_count">
+        <item quantity="one">%1$d listing</item>
+        <item quantity="other">%1$d listings</item>
+    </plurals>
+    <string name="lostfound_loading">Loading lost and found listings</string>
+    <string name="lostfound_filter_trigger">Open filters</string>
+    <string name="lostfound_filter_dialog_title">Search filters</string>
+    <string name="lostfound_filter_section_kind">Listing type</string>
+    <string name="lostfound_filter_section_category">Item category</string>
+    <string name="lostfound_filter_section_scope">Status &amp; Scope</string>
+    <string name="lostfound_filter_apply">Done</string>
+    <string name="lostfound_owner_badge">Mine</string>
+    <string name="lostfound_detail_share">Share listing</string>
+    <string name="lostfound_detail_share_prefix">[UTH Connect - Lost &amp; Found] %1$s</string>
+    <string name="lostfound_detail_share_location">Location: %1$s</string>
+    <string name="lostfound_detail_share_contact">Contact: %1$s</string>
+    <string name="lostfound_detail_location_heading">Recorded location</string>
+    <string name="lostfound_detail_copy_location">Copy</string>
+    <string name="lostfound_location_copied">Location copied</string>
+    <string name="lostfound_detail_posted_date">Posted on %1$s</string>
+    <string name="lostfound_detail_poster_title">Posted by</string>
+    <string name="lostfound_detail_description_heading">Detailed description</string>
+    <string name="lostfound_detail_manage_title">Manage listing</string>
+    <string name="lostfound_detail_privacy_note">Verify identifying details carefully before handing over items</string>
+    <string name="lostfound_detail_no_image">No photo attached</string>
+    <string name="lostfound_detail_not_found_title">Listing not found</string>
+    <string name="lostfound_detail_not_found_body">This listing may have been deleted or is no longer available.</string>
+    <string name="lostfound_detail_close_photo">Close photo preview</string>
+    <string name="lostfound_detail_share_unavailable">No app available to share this listing</string>
     <string name="books_title">Textbook market</string>
     <string name="books_header_subtitle">Buy and exchange textbooks with UTH students</string>
     <string name="books_deal_type">Listing type</string>
@@ -703,6 +723,7 @@
     <string name="books_clear_filters">Clear filters</string>
     <string name="books_edit">Edit listing</string>
     <string name="books_delete">Delete</string>
+    <string name="books_manage_actions">Manage listing</string>
     <string name="books_delete_title">Delete this listing?</string>
     <string name="books_delete_body">You cannot undo this action.</string>
     <string name="books_cancel">Cancel</string>
@@ -921,7 +942,7 @@
     <string name="housing_amenity_wifi">High-speed Wi-Fi</string>
     <string name="housing_price_all">All prices</string>
     <string name="housing_price_under_2m">&lt; 2M VND</string>
-    <string name="housing_price_2m_to_3_5m">2 - 3.5M VND</string>
+    <string name="housing_price_2m_to_3_5m">2 – 3.5M VND</string>
     <string name="housing_price_over_3_5m">&gt; 3.5M VND</string>
     <string name="housing_action_create">New Post</string>
     <string name="housing_detail_title">Housing Details</string>
@@ -965,9 +986,9 @@
     <string name="housing_create_type_label">Listing Type</string>
     <string name="housing_create_campus_label">Nearest Campus</string>
     <string name="housing_create_title_label">Post Title</string>
-    <string name="housing_create_title_hint">Ex: Mezzanine room near Campus 1, looking for 1 male...</string>
+    <string name="housing_create_title_hint">Ex: Mezzanine room near Campus 1, looking for 1 male…</string>
     <string name="housing_create_desc_label">Detailed Description</string>
-    <string name="housing_create_desc_hint">Describe room space, utility charges, hours...</string>
+    <string name="housing_create_desc_hint">Describe room space, utility charges, hours…</string>
     <string name="housing_create_rent_label">Monthly Rent (VND)</string>
     <string name="housing_create_deposit_label">Deposit (VND)</string>
     <string name="housing_create_address_label">Room Address</string>
@@ -975,7 +996,7 @@
     <string name="housing_create_slots_label">Available Slots</string>
     <string name="housing_create_gender_label">Roommate Gender Preference</string>
     <string name="housing_create_schedule_label">House Rules / Schedule</string>
-    <string name="housing_create_schedule_hint">Ex: Flexible hours, no smoking, quiet after 11 PM...</string>
+    <string name="housing_create_schedule_hint">Ex: Flexible hours, no smoking, quiet after 11 PM…</string>
     <string name="housing_create_amenities_label">Room Amenities</string>
     <string name="housing_create_phone_label">Contact Phone Number</string>
     <string name="housing_create_phone_hint">Ex: 0901234567</string>
@@ -1063,7 +1084,7 @@
     <string name="housing_create_electricity_hint">Ex: 3,500</string>
     <string name="housing_create_water_label">Water</string>
     <string name="housing_create_water_hint">Ex: 100,000</string>
-    <string name="housing_create_service_label">Service fee (Wi-Fi, trash...)</string>
+    <string name="housing_create_service_label">Service fee (Wi-Fi, trash…)</string>
     <string name="housing_create_service_hint">Ex: 150,000</string>
     <string name="housing_unit_per_person">/ person</string>
     <string name="housing_unit_per_room">/ room</string>
@@ -1375,4 +1396,18 @@
     <string name="home_quick_lost_found">Lost &amp; Found</string>
     <string name="utilities_grid_tickets_desc">Dynamic QR &amp; backup code</string>
     <string name="utilities_grid_schedule_desc">Browse weekly campus events and schedules.</string>
+
+    <string name="incident_check_fields">Please check the highlighted fields below.</string>
+    <string name="incident_photos_title">Incident photos</string>
+    <string name="incident_photo_hint">Tap a photo to view it larger.</string>
+    <string name="incident_photo_loading">Loading photo…</string>
+    <string name="incident_photo_error">Could not load photo</string>
+    <string name="incident_header_subtitle">Report and track campus facility issues</string>
+    <string name="incident_load_error_title">Unable to load incident reports</string>
+    <string name="incident_retry_action">Retry</string>
+    <string name="incident_feedback_submitted">Incident report submitted successfully.</string>
+    <string name="incident_feedback_confirmed">Confirmed that you also experienced this issue.</string>
+    <string name="incident_feedback_cancelled">Incident report cancelled.</string>
+    <string name="incident_feedback_closed">Incident report marked as closed.</string>
+    <string name="incident_feedback_reopened">Reopen request submitted for this report.</string>
 </resources>

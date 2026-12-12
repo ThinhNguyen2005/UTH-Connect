@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
@@ -23,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -43,6 +45,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -53,6 +56,7 @@ import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UTHConnectTheme
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
+import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.model.UtilityModuleId
 import com.giathinh.uthconnect.presentation.announcement.AnnouncementDetailDestination
 import com.giathinh.uthconnect.presentation.announcement.announcementGraph
@@ -72,6 +76,7 @@ import com.giathinh.uthconnect.presentation.housing.housingGraph
 import com.giathinh.uthconnect.presentation.incidents.IncidentsDestination
 import com.giathinh.uthconnect.presentation.incidents.incidentsGraph
 import com.giathinh.uthconnect.presentation.lostfound.LostFoundDestination
+import com.giathinh.uthconnect.presentation.lostfound.LostFoundDetailDestination
 import com.giathinh.uthconnect.presentation.lostfound.lostFoundGraph
 import com.giathinh.uthconnect.presentation.notification.NotificationBadgeViewModel
 import com.giathinh.uthconnect.presentation.notification.NotificationDestination
@@ -97,12 +102,28 @@ import com.giathinh.uthconnect.presentation.utilities.UtilitiesRoute
  */
 @Composable
 fun UthApp(
+    analyticsTracker: AnalyticsTracker,
     pushNotificationId: String? = null,
     onPushNavigationHandled: (String) -> Unit = {},
 ) {
+    val screenReporter = remember(analyticsTracker) {
+        AnalyticsScreenReporter(analyticsTracker::trackScreen)
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateAsState()
+    LaunchedEffect(screenReporter, lifecycleState) {
+        if (lifecycleState == Lifecycle.State.RESUMED) {
+            withFrameNanos { }
+            screenReporter.onResumed()
+        } else {
+            screenReporter.onPaused()
+        }
+    }
     AuthRoute(
+        onScreen = screenReporter::report,
         signedInContent = {
             SignedInUthApp(
+                screenReporter = screenReporter,
                 pushNotificationId = pushNotificationId,
                 onPushNavigationHandled = onPushNavigationHandled,
             )
@@ -124,6 +145,7 @@ fun UthApp(
  */
 @Composable
 private fun SignedInUthApp(
+    screenReporter: AnalyticsScreenReporter,
     navController: NavHostController = rememberNavController(),
     pushNotificationId: String? = null,
     onPushNavigationHandled: (String) -> Unit = {},
@@ -152,6 +174,15 @@ private fun SignedInUthApp(
             reelsWarmupViewModel.onSignedInSessionEnded()
         }
     }
+    DisposableEffect(navController) {
+        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+            destination.rootAnalyticsScreen()?.let(screenReporter::report)
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose {
+            navController.removeOnDestinationChangedListener(listener)
+        }
+    }
 
     LaunchedEffect(pushNotificationId) {
         pushNotificationId?.let { id ->
@@ -165,7 +196,9 @@ private fun SignedInUthApp(
         destination.hasRoute<HousingDestination>() ||
             destination.hasRoute<HousingDetailDestination>() ||
             destination.hasRoute<BooksDestination>() ||
+            destination.hasRoute<IncidentsDestination>() ||
             destination.hasRoute<LostFoundDestination>() ||
+            destination.hasRoute<LostFoundDetailDestination>() ||
             destination.hasRoute<EventsDestination>() ||
             destination.hasRoute<EventDetailDestination>() ||
             destination.hasRoute<TicketsDestination>() ||
@@ -173,7 +206,8 @@ private fun SignedInUthApp(
             destination.hasRoute<ScheduleDestination>() ||
             destination.hasRoute<NotificationDestination>() ||
             destination.hasRoute<SettingsDestination>() ||
-            destination.hasRoute<UtilitiesDestination>()
+            destination.hasRoute<UtilitiesDestination>() ||
+            destination.hasRoute<ProfileDestination>()
     } == true
     val showBottomBar = selectedDestination != null && selectedDestination != UthDestination.SCANNER
     val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
@@ -223,7 +257,11 @@ private fun SignedInUthApp(
         }
     }
 
-    CompositionLocalProvider(LocalUthBottomBarPadding provides bottomBarContentPadding) {
+    val rootContentColor = if (isImmersiveReels) Color.White else MaterialTheme.colorScheme.onBackground
+    CompositionLocalProvider(
+        LocalUthBottomBarPadding provides bottomBarContentPadding,
+        LocalContentColor provides rootContentColor,
+    ) {
         if (showBottomBar && largeText) {
             val scaffoldInsets = if (drawsEdgeToEdgeHeader) {
                 WindowInsets(0)
@@ -252,6 +290,7 @@ private fun SignedInUthApp(
             ) { innerPadding ->
                 UthNavHost(
                     navController = navController,
+                    screenReporter = screenReporter,
                     unreadNotificationCount = unreadNotificationCount,
                     isReelsSelected = isImmersiveReels,
                     isHostResumed = isHostResumed,
@@ -293,6 +332,7 @@ private fun SignedInUthApp(
                 ) {
                     UthNavHost(
                         navController = navController,
+                        screenReporter = screenReporter,
                         unreadNotificationCount = unreadNotificationCount,
                         isReelsSelected = isImmersiveReels,
                         isHostResumed = isHostResumed,
@@ -334,6 +374,7 @@ private fun SignedInUthApp(
 @Composable
 private fun UthNavHost(
     navController: NavHostController,
+    screenReporter: AnalyticsScreenReporter,
     unreadNotificationCount: Int,
     isReelsSelected: Boolean,
     isHostResumed: Boolean,
@@ -383,8 +424,8 @@ private fun UthNavHost(
                 onOpenAllBooks = {
                     navController.navigate(BooksDestination)
                 },
-                onOpenLostFoundDetail = {
-                    navController.navigate(LostFoundDestination)
+                onOpenLostFoundDetail = { listingId ->
+                    navController.navigate(LostFoundDetailDestination(listingId = listingId))
                 },
                 onOpenAllLostFound = {
                     navController.navigate(LostFoundDestination)
@@ -417,6 +458,7 @@ private fun UthNavHost(
         }
         composable<UtilitiesDestination> {
             UtilitiesRoute(
+                onScreen = screenReporter::report,
                 onNavigateToTickets = { navController.navigate(TicketsDestination) },
                 onNavigateToSchedule = { navController.navigate(ScheduleDestination) },
                 onOpenModule = { module ->

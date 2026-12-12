@@ -4,10 +4,11 @@ import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
-import { getBookImageUrl, deleteBookImage } from "@/utils/bookImages";
+import { getBookImageUrl, deleteUnreferencedBookImage } from "@/utils/bookImages";
 import type { BookListingItem } from "@/types/books";
 import { getErrorMessage } from "@/utils/errorMessage";
 import { needsContactReview } from "@/utils/bookAdmin";
+import { fetchAllRows } from "@/utils/supabasePaged";
 import {
   BookOpen,
   Search,
@@ -17,6 +18,8 @@ import {
   XCircle,
   Loader2,
   RefreshCw,
+  EyeOff,
+  Eye,
 } from "lucide-react";
 
 const CONDITION_LABEL: Record<string, string> = {
@@ -31,7 +34,7 @@ export default function AdminBookManagementPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "AVAILABLE" | "SOLD">("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "AVAILABLE" | "SOLD" | "HIDDEN">("ALL");
   const [dealFilter, setDealFilter] = useState<"ALL" | "SALE" | "EXCHANGE">("ALL");
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -39,10 +42,13 @@ export default function AdminBookManagementPage() {
     setLoading(true);
     setError(null);
     try {
-      const { data, error: err } = await supabaseBrowserClient
-        .from("book_listings")
-        .select("*, profiles:owner_user_id(display_name, email, student_id)")
-        .order("created_at", { ascending: false }).returns<BookListingItem[]>();
+      const { data, error: err } = await fetchAllRows<BookListingItem>(async (from, to) => {
+        const result = await supabaseBrowserClient.from("book_listings")
+          .select("*, profiles:owner_user_id(display_name, email, student_id)")
+          .order("created_at", { ascending: false }).order("id", { ascending: true })
+          .range(from, to).returns<BookListingItem[]>();
+        return { data: result.data, error: result.error };
+      });
 
       if (err) throw err;
       setListings(data || []);
@@ -60,7 +66,7 @@ export default function AdminBookManagementPage() {
   // Stats calculation
   const stats = useMemo(() => {
     const total = listings.length;
-    const available = listings.filter((l) => l.status === "AVAILABLE").length;
+    const available = listings.filter((l) => l.status === "AVAILABLE" && !l.is_hidden).length;
     const sold = listings.filter((l) => l.status === "SOLD").length;
     const exchange = listings.filter((l) => l.deal_type === "EXCHANGE").length;
     return { total, available, sold, exchange };
@@ -69,7 +75,8 @@ export default function AdminBookManagementPage() {
   // Filtered listings
   const filteredListings = useMemo(() => {
     return listings.filter((item) => {
-      if (statusFilter !== "ALL" && item.status !== statusFilter) return false;
+      if (statusFilter === "HIDDEN" && !item.is_hidden) return false;
+      if (statusFilter !== "ALL" && statusFilter !== "HIDDEN" && (item.is_hidden || item.status !== statusFilter)) return false;
       if (dealFilter !== "ALL" && item.deal_type !== dealFilter) return false;
 
       if (searchQuery.trim()) {
@@ -93,13 +100,10 @@ export default function AdminBookManagementPage() {
     setBusyId(item.id);
 
     try {
-      const { error: updErr } = await supabaseBrowserClient
-        .from("book_listings")
-        .update({
-          status: nextStatus,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", item.id);
+      const { error: updErr } = await supabaseBrowserClient.rpc("admin_moderate_book", {
+        p_listing_id: item.id,
+        p_action: nextStatus === "SOLD" ? "MARK_SOLD" : "MARK_AVAILABLE",
+      });
 
       if (updErr) throw updErr;
 
@@ -108,6 +112,24 @@ export default function AdminBookManagementPage() {
       );
     } catch (err: unknown) {
       alert("Lỗi khi cập nhật trạng thái: " + getErrorMessage(err, "Thao tác thất bại"));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleToggleHidden = async (item: BookListingItem) => {
+    if (busyId) return;
+    const isHidden = !item.is_hidden;
+    if (!window.confirm(`${isHidden ? "Ẩn" : "Hiện lại"} tin sách "${item.title}"?`)) return;
+    setBusyId(item.id);
+    try {
+      const { error: rpcError } = await supabaseBrowserClient.rpc("admin_moderate_book", {
+        p_listing_id: item.id, p_action: isHidden ? "HIDE" : "RESTORE",
+      });
+      if (rpcError) throw rpcError;
+      setListings((prev) => prev.map((entry) => entry.id === item.id ? { ...entry, is_hidden: isHidden } : entry));
+    } catch (err: unknown) {
+      alert("Không thể thay đổi hiển thị: " + getErrorMessage(err, "Vui lòng thử lại"));
     } finally {
       setBusyId(null);
     }
@@ -123,18 +145,20 @@ export default function AdminBookManagementPage() {
 
     setBusyId(item.id);
     try {
-      if (item.image_path) {
-        await deleteBookImage(item.image_path);
-      }
-
-      const { error: delErr } = await supabaseBrowserClient
+      const { data, error: delErr } = await supabaseBrowserClient
         .from("book_listings")
         .delete()
-        .eq("id", item.id);
+        .eq("id", item.id)
+        .select("id")
+        .maybeSingle();
 
       if (delErr) throw delErr;
+      if (!data) throw new Error("Tin không còn tồn tại hoặc bạn không có quyền xóa.");
 
       setListings((prev) => prev.filter((l) => l.id !== item.id));
+      if (item.image_path && !(await deleteUnreferencedBookImage(item.image_path))) {
+        alert("Đã xóa tin, nhưng chưa dọn được ảnh. Vui lòng liên hệ quản trị viên.");
+      }
     } catch (err: unknown) {
       alert("Không thể xóa bài đăng: " + getErrorMessage(err, "Đã xảy ra lỗi"));
     } finally {
@@ -241,13 +265,14 @@ export default function AdminBookManagementPage() {
               value={statusFilter}
               onChange={(e) => {
                 const value = e.target.value;
-                if (value === "ALL" || value === "AVAILABLE" || value === "SOLD") setStatusFilter(value);
+                if (value === "ALL" || value === "AVAILABLE" || value === "SOLD" || value === "HIDDEN") setStatusFilter(value);
               }}
               className="w-full md:w-auto min-w-0 px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-slate-900"
             >
               <option value="ALL">Mọi trạng thái</option>
               <option value="AVAILABLE">Còn sách (AVAILABLE)</option>
               <option value="SOLD">Đã bán (SOLD)</option>
+              <option value="HIDDEN">Tin đã ẩn</option>
             </select>
 
             <select
@@ -324,6 +349,7 @@ export default function AdminBookManagementPage() {
                           >
                             {isSold ? "Đã bán" : "Đang rao"}
                           </span>
+                          {item.is_hidden && <span className="rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">ĐÃ ẨN</span>}
                           <span
                             className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
                               item.deal_type === "SALE"
@@ -388,6 +414,10 @@ export default function AdminBookManagementPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-end gap-2">
+                      <button type="button" onClick={() => void handleToggleHidden(item)} disabled={busyId !== null} aria-label={`${item.is_hidden ? "Hiện lại" : "Ẩn"} ${item.title}`} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-800 text-xs font-semibold disabled:opacity-50">
+                        {item.is_hidden ? <Eye className="w-3.5 h-3.5" aria-hidden="true" /> : <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />}
+                        {item.is_hidden ? "Hiện lại" : "Ẩn tin"}
+                      </button>
                       <Link
                         href={`/books/${item.id}`}
                         target="_blank"
@@ -541,6 +571,7 @@ export default function AdminBookManagementPage() {
 
                           {/* Trạng thái */}
                           <td className="py-3 px-4">
+                            {item.is_hidden && <span className="block mb-1 text-[10px] font-bold text-amber-800">ĐÃ ẨN</span>}
                             {isSold ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 uppercase">
                                 Đã bán
@@ -560,6 +591,9 @@ export default function AdminBookManagementPage() {
                           {/* Thao tác Admin */}
                           <td className="sticky right-0 bg-white py-3 px-4 text-right shadow-[-4px_0_8px_-6px_rgba(15,23,42,0.35)]">
                             <div className="flex items-center justify-end gap-1.5">
+                              <button type="button" onClick={() => void handleToggleHidden(item)} disabled={busyId !== null} title={item.is_hidden ? "Hiện lại tin" : "Ẩn tin"} aria-label={`${item.is_hidden ? "Hiện lại" : "Ẩn"} ${item.title}`} className="p-1.5 rounded-lg text-amber-800 hover:bg-amber-50 disabled:opacity-50">
+                                {item.is_hidden ? <Eye className="w-3.5 h-3.5" aria-hidden="true" /> : <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />}
+                              </button>
                               <Link
                                 href={`/books/${item.id}`}
                                 target="_blank"

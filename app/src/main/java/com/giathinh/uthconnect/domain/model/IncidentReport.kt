@@ -83,4 +83,5 @@ data class IncidentSummary(
     val status: IncidentStatus,
     val createdAt: String,
     val confirmationCount: Long,
+    val imagePaths: List<String> = emptyList(),
 )

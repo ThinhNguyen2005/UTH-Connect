@@ -375,3 +375,79 @@ test("AdminLayout: mobile drawer hiển thị đúng điều hướng cho cả 3
   assert.match(lecHtml, /Soạn thảo Thông báo/);
   assert.doesNotMatch(lecHtml, /Quản lý Sự kiện/);
 });
+
+test("AdminLayout: desktop sidebar stays in the viewport and scrolls independently", () => {
+  const tree = loadAdminLayoutWithDomHarness().tree;
+  const desktopSidebar = findElements(tree, (el) => el.type === "aside")[0];
+  const mobileDrawer = findElements(tree, (el) => el.type === "dialog")[0];
+
+  assert.match(desktopSidebar.props.className, /sticky top-14/);
+  assert.match(desktopSidebar.props.className, /h-\[calc\(100dvh-3\.5rem\)\]/);
+  assert.match(desktopSidebar.props.className, /overflow-y-auto/);
+  assert.equal(mobileDrawer, undefined);
+});
+
+test("AdminLayout: removes unverified RLS/audit notice and provides 44px mobile touch targets", () => {
+  const closedTree = loadAdminLayoutWithDomHarness({ initialOpen: false }).tree;
+  const closedHtml = renderToStaticMarkup(closedTree);
+  assert.doesNotMatch(closedHtml, /Bảo mật RLS Cấp cao/);
+  assert.doesNotMatch(closedHtml, /Tất cả các thao tác tại trang này được ghi log/);
+
+  const menuButton = findElements(
+    closedTree,
+    (el) => el.type === "button" && el.props?.["aria-controls"] === "admin-mobile-drawer"
+  )[0];
+  assert.match(menuButton.props.className, /\bh-11\b/);
+  assert.match(menuButton.props.className, /\bw-11\b/);
+});
+
+test("AdminGuard: denies non-admin roles on /admin/users and allows admin", () => {
+  const roles = loadTsModule("src/utils/roles.ts");
+  const uthAuth = loadTsModule("src/utils/uth-auth.ts");
+  const announcementAccess = loadTsModule("src/utils/announcement-access.ts", {
+    "@/utils/roles": roles,
+  });
+
+  function renderGuardFor(user, pathname) {
+    const mockReact = {
+      ...React,
+      useState: () => [true, () => {}],
+      useEffect: () => {},
+    };
+    const { AdminGuard } = loadTsModule("src/components/auth/AdminGuard.tsx", {
+      react: mockReact,
+      "next/navigation": { usePathname: () => pathname },
+      "next/link": ({ children, ...props }) => React.createElement("a", props, children),
+      "@refinedev/core": {
+        useGetIdentity: () => ({ data: user, isLoading: false }),
+      },
+      "lucide-react": new Proxy({}, { get: () => () => null }),
+      "@/providers/auth-provider": { isLoggingOut: () => false },
+      "@/utils/announcement-access": announcementAccess,
+      "@/utils/uth-auth": uthAuth,
+      "@/utils/roles": roles,
+    });
+    return renderToStaticMarkup(
+      React.createElement(
+        AdminGuard,
+        null,
+        React.createElement("div", null, "SENSITIVE_ADMIN_USERS_CONTENT")
+      )
+    );
+  }
+
+  for (const deniedRole of ["student", "organizer", "lecturer", "unknown"]) {
+    const html = renderGuardFor(
+      { id: "u-1", email: "user@ut.edu.vn", role: deniedRole },
+      "/admin/users"
+    );
+    assert.doesNotMatch(html, /SENSITIVE_ADMIN_USERS_CONTENT/, `role ${deniedRole} must be denied`);
+    assert.match(html, /Khu Vực Không Thuộc Quyền Hạn/);
+  }
+
+  const adminHtml = renderGuardFor(
+    { id: "u-admin", email: "admin@ut.edu.vn", role: "admin" },
+    "/admin/users"
+  );
+  assert.match(adminHtml, /SENSITIVE_ADMIN_USERS_CONTENT/);
+});

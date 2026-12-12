@@ -7,17 +7,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -26,21 +30,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
+import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
+import com.giathinh.uthconnect.core.designsystem.component.UthSnackbarHost
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.IncidentCategory
 import com.giathinh.uthconnect.domain.model.IncidentReport
@@ -58,27 +66,23 @@ fun IncidentsScreen(
     onPickPhotos: () -> Unit,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
+    val hasOpenSheet = uiState.showCreateSheet || uiState.selectedReport != null
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets(0),
+        snackbarHost = {
+            if (!hasOpenSheet) {
+                UthSnackbarHost(hostState = snackbarHostState)
+            }
+        },
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.incident_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.common_back),
-                        )
-                    }
-                },
-                actions = {
+            UthBrandTopBar(
+                title = stringResource(R.string.incident_title),
+                subtitle = stringResource(R.string.incident_header_subtitle),
+                onNavigateBack = onNavigateBack,
+                trailingAction = {
                     IconButton(
                         onClick = { onAction(IncidentsAction.Refresh) },
                         enabled = !uiState.isRefreshing,
@@ -86,6 +90,7 @@ fun IncidentsScreen(
                         Icon(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = stringResource(R.string.incident_refresh),
+                            tint = MaterialTheme.colorScheme.onPrimary,
                         )
                     }
                 },
@@ -93,6 +98,7 @@ fun IncidentsScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
+                modifier = Modifier.navigationBarsPadding(),
                 onClick = { onAction(IncidentsAction.OpenCreateSheet) },
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = { Text(stringResource(R.string.incident_create_action)) },
@@ -112,6 +118,7 @@ fun IncidentsScreen(
     if (uiState.showCreateSheet) {
         IncidentCreateBottomSheet(
             form = uiState.form,
+            error = uiState.error,
             onAction = onAction,
             onPickPhotos = onPickPhotos,
         )
@@ -122,9 +129,11 @@ fun IncidentsScreen(
             report = report,
             history = uiState.statusHistory,
             isLoadingHistory = uiState.isLoadingDetail,
+            detailError = uiState.detailError,
             isTransitioning = uiState.isTransitioning,
             reopenNote = uiState.reopenNote,
             onAction = onAction,
+            snackbarHostState = snackbarHostState,
         )
     }
 }
@@ -171,7 +180,8 @@ private fun IncidentTopControls(
         }
     }
 
-    uiState.error?.let { errorCode ->
+    val activeLoadError = uiState.loadError
+    if (activeLoadError != null && uiState.activeListState == IncidentListState.CONTENT) {
         Surface(
             color = MaterialTheme.colorScheme.errorContainer,
             modifier = Modifier
@@ -187,13 +197,16 @@ private fun IncidentTopControls(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(errorCode.messageRes()),
+                    text = stringResource(activeLoadError.messageRes()),
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = { onAction(IncidentsAction.DismissError) }) {
-                    Text(stringResource(R.string.common_close))
+                TextButton(
+                    onClick = { onAction(IncidentsAction.Refresh) },
+                    enabled = !uiState.isRefreshing,
+                ) {
+                    Text(stringResource(R.string.incident_retry_action))
                 }
             }
         }
@@ -205,22 +218,44 @@ private fun IncidentBodyContent(
     uiState: IncidentsUiState,
     onAction: (IncidentsAction) -> Unit,
 ) {
-    if (uiState.isLoading) {
-        UthContentSkeleton()
-        return
-    }
-    when (uiState.selectedTab) {
-        IncidentTab.MY_REPORTS -> MyReportsList(
-            reports = uiState.myReports,
-            onOpenDetail = { onAction(IncidentsAction.OpenDetail(it)) },
+    when (uiState.activeListState) {
+        IncidentListState.LOADING -> UthContentSkeleton()
+
+        IncidentListState.ERROR -> UthEmptyState(
+            title = stringResource(R.string.incident_load_error_title),
+            body = stringResource((uiState.loadError ?: IncidentErrorCode.LOAD_FAILED).messageRes()),
+            icon = Icons.Default.Warning,
+            actionLabel = stringResource(R.string.incident_retry_action),
+            onAction = { onAction(IncidentsAction.Refresh) },
+            modifier = Modifier.fillMaxSize(),
         )
 
-        IncidentTab.CAMPUS_FEED -> CampusOpenFeedList(
-            items = uiState.openFeed,
-            confirmingIds = uiState.confirmingIds,
-            confirmedIds = uiState.confirmedIds,
-            onConfirm = { onAction(IncidentsAction.ConfirmOpenIncident(it)) },
-        )
+        IncidentListState.EMPTY -> {
+            val isMine = uiState.selectedTab == IncidentTab.MY_REPORTS
+            UthEmptyState(
+                title = stringResource(
+                    if (isMine) R.string.incident_empty_mine_title else R.string.incident_empty_feed_title,
+                ),
+                body = stringResource(
+                    if (isMine) R.string.incident_empty_mine_desc else R.string.incident_empty_feed_desc,
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        IncidentListState.CONTENT -> when (uiState.selectedTab) {
+            IncidentTab.MY_REPORTS -> MyReportsList(
+                reports = uiState.myReports,
+                onOpenDetail = { onAction(IncidentsAction.OpenDetail(it)) },
+            )
+
+            IncidentTab.CAMPUS_FEED -> CampusOpenFeedList(
+                items = uiState.openFeed,
+                confirmingIds = uiState.confirmingIds,
+                confirmedIds = uiState.confirmedIds,
+                onConfirm = { onAction(IncidentsAction.ConfirmOpenIncident(it)) },
+            )
+        }
     }
 }
 
@@ -229,16 +264,15 @@ private fun MyReportsList(
     reports: List<IncidentReport>,
     onOpenDetail: (String) -> Unit,
 ) {
-    if (reports.isEmpty()) {
-        IncidentEmptyBox(
-            title = stringResource(R.string.incident_empty_mine_title),
-            subtitle = stringResource(R.string.incident_empty_mine_desc),
-        )
-        return
-    }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(UthDimens.Spacing.Lg),
+        contentPadding = PaddingValues(
+            start = UthDimens.Spacing.Lg,
+            top = UthDimens.Spacing.Lg,
+            end = UthDimens.Spacing.Lg,
+            bottom = UthDimens.Spacing.Lg + UthDimens.Size.FabBottomClearance + navBarBottom,
+        ),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
     ) {
         items(reports, key = IncidentReport::id) { report ->
@@ -291,16 +325,15 @@ private fun CampusOpenFeedList(
     confirmedIds: Set<String>,
     onConfirm: (String) -> Unit,
 ) {
-    if (items.isEmpty()) {
-        IncidentEmptyBox(
-            title = stringResource(R.string.incident_empty_feed_title),
-            subtitle = stringResource(R.string.incident_empty_feed_desc),
-        )
-        return
-    }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(UthDimens.Spacing.Lg),
+        contentPadding = PaddingValues(
+            start = UthDimens.Spacing.Lg,
+            top = UthDimens.Spacing.Lg,
+            end = UthDimens.Spacing.Lg,
+            bottom = UthDimens.Spacing.Lg + UthDimens.Size.FabBottomClearance + navBarBottom,
+        ),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
     ) {
         items(items, key = IncidentSummary::id) { item ->
@@ -328,6 +361,26 @@ private fun CampusOpenFeedList(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
+                Spacer(Modifier.height(UthDimens.Spacing.Xs))
+                Text(
+                    text = "${stringResource(item.category.labelRes())} · " +
+                        stringResource(item.severity.labelRes()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (item.imagePaths.isNotEmpty()) {
+                    Spacer(Modifier.height(UthDimens.Spacing.Xs))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                    ) {
+                        item.imagePaths.forEachIndexed { index, path ->
+                            IncidentImage(path = path, index = index)
+                        }
+                    }
+                }
                 Spacer(Modifier.height(UthDimens.Spacing.Xs))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -362,23 +415,13 @@ private fun CampusOpenFeedList(
     }
 }
 
-@Composable
-private fun IncidentEmptyBox(title: String, subtitle: String) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(UthDimens.Spacing.Xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(UthDimens.Spacing.Xs))
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+@StringRes
+internal fun IncidentFeedbackKind.messageRes(): Int = when (this) {
+    IncidentFeedbackKind.REPORT_SUBMITTED -> R.string.incident_feedback_submitted
+    IncidentFeedbackKind.REPORT_CONFIRMED -> R.string.incident_feedback_confirmed
+    IncidentFeedbackKind.REPORT_CANCELLED -> R.string.incident_feedback_cancelled
+    IncidentFeedbackKind.REPORT_CLOSED -> R.string.incident_feedback_closed
+    IncidentFeedbackKind.REPORT_REOPENED -> R.string.incident_feedback_reopened
 }
 
 @StringRes

@@ -264,9 +264,6 @@ class AuthSecurityAdversarialChallengeTest {
                 sessionStarted = true
             }
             override suspend fun updateProfile(profile: StudentProfile) = Unit
-            override suspend fun enableBiometric(studentId: String) = Unit
-            override suspend fun disableBiometric() = Unit
-            override suspend fun unlockWithBiometric() = Unit
             override suspend fun signOut() = Unit
         }
 
@@ -310,11 +307,9 @@ class AuthSecurityAdversarialChallengeTest {
             isRestoring = false,
             profile = verifiedStudent,
             remembered = false,
-            biometricStudentId = null,
         )
 
         assertFalse("Supabase session must NOT be marked remembered", ephemeralSession.remembered)
-        assertNull("Biometric student ID must be null under ephemeral session", ephemeralSession.biometricStudentId)
         assertNotNull("Profile must be present in active memory", ephemeralSession.profile)
     }
 

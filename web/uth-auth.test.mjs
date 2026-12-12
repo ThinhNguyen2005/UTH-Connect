@@ -5,8 +5,12 @@ import { test } from "node:test";
 import {
   acceptsLegacyAuthCallback,
   buildLoginRedirect,
+  isPendingStudentSignup,
   normalizeAndValidateUthIdentifier,
   protectedAuthRedirect,
+  isProtectedAuthPath,
+  roleMatchesLoginAudience,
+  resolveAuthProviderError,
   resolvePostAuthDestination,
   safeAuthDestination,
   trustedSiteOrigin,
@@ -43,6 +47,11 @@ test("middleware uses live role and verification state for protected routes", ()
   const user = { email: "student@ut.edu.vn", app_metadata: { role: "admin" } };
   const verified = { student_id: "12345678", student_id_verified: true };
   assert.equal(protectedAuthRedirect("/admin/users", null, null), "/login");
+  assert.equal(protectedAuthRedirect("/events", null, null), "/login");
+  assert.equal(protectedAuthRedirect("/notifications", null, null), "/login");
+  assert.equal(protectedAuthRedirect("/books", null, null), "/login");
+  assert.equal(protectedAuthRedirect("/staff-login", null, null), null);
+  assert.equal(protectedAuthRedirect("/student-verification", null, null), "/login");
   assert.equal(protectedAuthRedirect("/events/create", user, null), "/student-verification");
   assert.equal(protectedAuthRedirect("/student-verification", user, null), null);
   assert.equal(protectedAuthRedirect("/settings/security", user, verified), null);
@@ -112,14 +121,56 @@ test("buildLoginRedirect preserves safe protected path and query while skipping 
     buildLoginRedirect("/settings/security", "?tab=sessions"),
     "/login?redirect=%2Fsettings%2Fsecurity%3Ftab%3Dsessions",
   );
-  assert.equal(buildLoginRedirect("/admin/events"), "/login?redirect=%2Fadmin%2Fevents");
-  assert.equal(buildLoginRedirect("/events/create", "?draft=1"), "/login?redirect=%2Fevents%2Fcreate%3Fdraft%3D1");
+  assert.equal(buildLoginRedirect("/admin/events"), "/staff-login?redirect=%2Fadmin%2Fevents");
+  assert.equal(buildLoginRedirect("/events/create", "?draft=1"), "/staff-login?redirect=%2Fevents%2Fcreate%3Fdraft%3D1");
+  assert.equal(buildLoginRedirect("/notifications/create"), "/staff-login?redirect=%2Fnotifications%2Fcreate");
   assert.equal(buildLoginRedirect("/"), "/login");
   assert.equal(buildLoginRedirect("/login", "?redirect=%2Fadmin"), "/login");
+  assert.equal(buildLoginRedirect("/staff-login"), "/login");
   assert.equal(buildLoginRedirect("/student-verification"), "/login");
   assert.equal(buildLoginRedirect("/auth/callback", "?code=123"), "/login");
   assert.equal(buildLoginRedirect("//evil.example"), "/login");
   assert.equal(buildLoginRedirect("https://evil.example/admin"), "/login");
+});
+
+test("all app routes require authentication and audience selection never grants a role", () => {
+  for (const path of ["/", "/events", "/notifications", "/housing", "/books", "/campuses", "/admin/events"]) {
+    assert.equal(isProtectedAuthPath(path), true, `${path} should require a session`);
+  }
+  for (const path of ["/login", "/staff-login", "/register", "/forgot-password", "/reset-password", "/verify-otp", "/verify-email", "/auth/callback"]) {
+    assert.equal(isProtectedAuthPath(path), false, `${path} must remain available to signed-out users`);
+  }
+  assert.equal(isProtectedAuthPath("/student-verification"), true, "verification requires an authenticated student");
+  assert.equal(roleMatchesLoginAudience("student", "student"), true);
+  assert.equal(roleMatchesLoginAudience("student", "staff"), false);
+  assert.equal(roleMatchesLoginAudience("organizer", "staff"), true);
+  assert.equal(roleMatchesLoginAudience("lecturer", "staff"), true);
+  assert.equal(roleMatchesLoginAudience("admin", "staff"), true);
+  assert.equal(roleMatchesLoginAudience("unknown", "staff"), false);
+  assert.equal(roleMatchesLoginAudience("unknown", "student"), false);
+  assert.equal(roleMatchesLoginAudience(null, "student"), false);
+  assert.equal(isPendingStudentSignup(null, "student", "signup"), true);
+  assert.equal(isPendingStudentSignup(" ", "student", "email"), true);
+  assert.equal(isPendingStudentSignup(null, "staff", "signup"), false);
+  assert.equal(isPendingStudentSignup("organizer", "student", "signup"), false);
+  assert.equal(isPendingStudentSignup(null, "student", "recovery"), false);
+});
+
+test("auth callback keeps password recovery outside login-audience checks and matcher skips non-pages", () => {
+  const webRoot = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+  const callbackSrc = fs.readFileSync(path.join(webRoot, "src/app/auth/callback/route.ts"), "utf8");
+  const middlewareSrc = fs.readFileSync(path.join(webRoot, "src/middleware.ts"), "utf8");
+  assert.match(callbackSrc, /searchParams\.get\("audience"\) === "staff" \? "staff" : "student"/);
+  assert.match(callbackSrc, /if \(recovery\) return redirect\("\/reset-password"\);[\s\S]*?const \{ data: profile/);
+  assert.match(callbackSrc, /isPendingStudentSignup\(profile\?\.role, audience, type\)/);
+  const matcherSource = middlewareSrc.match(/^\s*"([^"\n]+)"\s*,?$/m)?.[1];
+  assert.ok(matcherSource, "middleware matcher should be a configured route pattern");
+  const matcher = new RegExp(`^${JSON.parse(`"${matcherSource}"`)}`);
+  for (const path of ["/api", "/api/users", "/robots.txt", "/sitemap.xml", "/manifest.json"]) {
+    assert.equal(matcher.test(path), false, `${path} should bypass page auth middleware`);
+  }
+  assert.equal(matcher.test("/apiary"), true, "similarly named application pages remain protected");
+  assert.equal(matcher.test("/events"), true);
 });
 
 test("resolvePostAuthDestination honors requested URL only when authorized for role", () => {
@@ -170,4 +221,33 @@ test("logout and redirect wiring stays intact across RefineWrapper, middleware, 
   assert.match(middleware, /buildLoginRedirect\(pathname,\s*request\.nextUrl\.search\)/);
   assert.match(loginPage, /params\.get\("redirect"\)/);
   assert.match(callbackRoute, /resolveAuthorizedDestination\(/);
+});
+
+test("resolveAuthProviderError logs out only on 401 and keeps session with permission message on 403", () => {
+  const unauthorizedByStatus = resolveAuthProviderError({ status: 401, message: "JWT expired" });
+  assert.equal(unauthorizedByStatus.logout, true);
+  assert.equal(unauthorizedByStatus.redirectTo, "/login");
+
+  const unauthorizedByStatusCode = resolveAuthProviderError({ statusCode: 401 });
+  assert.equal(unauthorizedByStatusCode.logout, true);
+  assert.equal(unauthorizedByStatusCode.redirectTo, "/login");
+
+  for (const forbiddenInput of [{ status: 403, message: "Forbidden" }, { statusCode: 403 }]) {
+    const res = resolveAuthProviderError(forbiddenInput);
+    assert.equal(res.logout, undefined);
+    assert.equal(res.redirectTo, undefined);
+    assert.ok(res.error instanceof Error);
+    assert.match(res.error.message, /Không có quyền/);
+  }
+
+  const serverError = { status: 500, message: "Internal Server Error" };
+  const serverRes = resolveAuthProviderError(serverError);
+  assert.equal(serverRes.logout, undefined);
+  assert.equal(serverRes.redirectTo, undefined);
+  assert.equal(serverRes.error, serverError);
+
+  const webRoot = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+  const authProviderSrc = fs.readFileSync(path.join(webRoot, "src/providers/auth-provider.ts"), "utf8");
+  assert.match(authProviderSrc, /resolveAuthProviderError\(/);
+  assert.doesNotMatch(authProviderSrc, /error\?\.status\s*===\s*403/);
 });

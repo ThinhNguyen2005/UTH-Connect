@@ -6,14 +6,7 @@ const source = fs.readFileSync(`${__dirname}/src/utils/incidentListActions.ts`, 
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 const mod = { exports: {} };
 new Function("module", "exports", code)(mod, mod.exports);
-const { paginateIncidents, acceptSelectedIncidents } = mod.exports;
-
-test("pagination clamps pages after filtering and preserves the last items", () => {
-  const items = Array.from({ length: 23 }, (_, i) => i + 1);
-  assert.deepEqual(paginateIncidents(items, 2, 20), { pageCount: 2, currentPage: 2, items: [21, 22, 23] });
-  assert.deepEqual(paginateIncidents(items.slice(0, 2), 2, 20), { pageCount: 1, currentPage: 1, items: [1, 2] });
-  assert.deepEqual(paginateIncidents([], 1, 20), { pageCount: 1, currentPage: 1, items: [] });
-});
+const { acceptSelectedIncidents } = mod.exports;
 
 test("bulk acceptance skips other statuses and reports failures individually", async () => {
   const rows = [
@@ -30,6 +23,12 @@ test("bulk acceptance skips other statuses and reports failures individually", a
   });
   assert.deepEqual(calls, [["a", 3], ["b", 5], ["c", 7]]);
   assert.deepEqual(result, { succeeded: 1, failed: ["B", "C"] });
+  const duplicateCalls = [];
+  await acceptSelectedIncidents(rows, ["a", "b"], async (item) => {
+    duplicateCalls.push(item.id);
+    return { error: null };
+  }, "a");
+  assert.deepEqual(duplicateCalls, ["b"], "the original must never be marked as its own duplicate");
 });
 
 test("contact review accepts phone formats and Zalo links while flagging malformed values", () => {

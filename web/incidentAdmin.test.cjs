@@ -5,6 +5,14 @@ const path = require("node:path");
 const ts = require("typescript");
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
+const emptyIncidentWorklist = {
+  incidentStatusGroupFromQuery: () => "ALL",
+  loadIncidentWorklistPage: async () => ({
+    items: [], page: 0, pageSize: 25, totalCount: 0,
+    severityCounts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 },
+    statusCounts: { ALL: 0, OPEN: 0, SUBMITTED: 0, PROCESSING: 0, RESOLVED: 0, CLOSED_OTHER: 0 },
+  }),
+};
 
 function loadTsModule(relativePath, mocks = {}) {
   const src = fs.readFileSync(path.join(__dirname, relativePath), "utf8");
@@ -20,6 +28,7 @@ function loadTsModule(relativePath, mocks = {}) {
   function mockRequire(id) {
     if (Object.hasOwn(mocks, id)) return mocks[id];
     if (id === "@/utils/incidentListActions") return loadTsModule("src/utils/incidentListActions.ts");
+    if (id === "@/utils/incidentWorklist") return emptyIncidentWorklist;
     return require(id);
   }
   new Function("require", "module", "exports", code)(mockRequire, mod, mod.exports);
@@ -303,14 +312,10 @@ test("AdminIncidentsPage & AdminIncidentDetailPage: tách sang trang riêng, đ�
   // đồng thời thumbnail lọc bỏ "../invalid.webp" nên chỉ còn 1 ảnh hợp lệ (không hiện +1 sai).
   let listStateCall = 0;
   const listStates = [
-    [sample, cs2Critical],
-    false,
-    null,
-    null,
-    "ALL",
-    "ALL",
-    "CS1",
-    "",
+    [sample], 0, 1,
+    { CRITICAL: 0, HIGH: 1, MEDIUM: 0, LOW: 0 },
+    { ALL: 2, OPEN: 2, SUBMITTED: 1, PROCESSING: 1, RESOLVED: 0, CLOSED_OTHER: 0 },
+    false, null, null, "ALL", "ALL", "CS1", "", "", true, null,
   ];
   const mockReactForList = {
     ...React,
@@ -333,7 +338,7 @@ test("AdminIncidentsPage & AdminIncidentDetailPage: tách sang trang riêng, đ�
   }).default;
 
   const listHtml = renderToStaticMarkup(React.createElement(ListPage));
-  assert.match(listHtml, /Tất cả \(1\)/);
+  assert.match(listHtml, /Mọi mức độ \(1\)/);
   assert.match(listHtml, /Khẩn cấp \(0\)/);
   assert.match(listHtml, /Cao \(1\)/);
   assert.match(listHtml, /Xóa bộ lọc/);
@@ -498,7 +503,12 @@ test("AdminIncidentsPage: khóa thao tác nhanh khi đang loading và dùng row_
   });
 
   const sample = makeIncident({ status: "SUBMITTED", row_version: 2 });
-  const states = [[sample], true, null, null, "ALL", "ALL", "ALL", ""];
+  const states = [
+    [sample], 0, 1,
+    { CRITICAL: 0, HIGH: 1, MEDIUM: 0, LOW: 0 },
+    { ALL: 1, OPEN: 1, SUBMITTED: 1, PROCESSING: 0, RESOLVED: 0, CLOSED_OTHER: 0 },
+    true, null, null, "ALL", "ALL", "ALL", "", "", true, null,
+  ];
   const refs = [];
   let stateCursor = 0;
   let refCursor = 0;
@@ -576,7 +586,7 @@ test("AdminIncidentsPage: khóa thao tác nhanh khi đang loading và dùng row_
   assert.equal(rpcCalls, 0);
 
   // Khi loading=false, bấm Tiếp nhận cập nhật status + dùng đúng nextVersion (9) trả về từ RPC và không kẹt loading
-  states[1] = false;
+  states[5] = false;
   const readyTree = renderTree();
   const readyQuickButtons = findElements(
     readyTree,
@@ -585,7 +595,7 @@ test("AdminIncidentsPage: khóa thao tác nhanh khi đang loading và dùng row_
   assert.ok(readyQuickButtons.every((btn) => btn.props.disabled === false));
   await readyQuickButtons[0].props.onClick();
   assert.equal(rpcCalls, 1);
-  assert.equal(states[1], false);
+  assert.equal(states[5], false);
   assert.equal(states[0][0].status, "ACKNOWLEDGED");
   assert.equal(states[0][0].row_version, 9);
 });
@@ -778,7 +788,14 @@ test("Gộp trùng giữ cả xác nhận và cảnh báo tải phiếu gốc; l
 });
 
 test("Issue #166: tách lỗi tải khỏi rỗng thật, thử lại thành công xóa loadError (giữ notice) và refresh lỗi giữ dữ liệu cũ", async () => {
+  const originalWindow = global.window;
+  global.window = { setTimeout, clearTimeout, location: { search: "?status=OPEN" } };
   const incidentAdmin = loadIncidentAdmin();
+  const eventAdmin = loadTsModule("src/utils/eventAdmin.ts");
+  const incidentWorklist = loadTsModule("src/utils/incidentWorklist.ts", {
+    "./eventAdmin": eventAdmin,
+    "./incidentAdmin": incidentAdmin,
+  });
   const { resolveIncidentListViewState } = incidentAdmin;
 
   assert.equal(
@@ -813,7 +830,6 @@ test("Issue #166: tách lỗi tải khỏi rỗng thật, thử lại thành cô
   );
 
   // Full render simulation of IncidentsContent: fail -> retry success -> refresh fail -> empty success
-  const eventAdmin = loadTsModule("src/utils/eventAdmin.ts");
   let mode = "fail";
   const sample = makeIncident({ id: "11111111-2222-3333-4444-555555555555", code: "INC-2026-000166", image_paths: [] });
   const mockSupabase = {
@@ -832,12 +848,12 @@ test("Issue #166: tách lỗi tải khỏi rỗng thật, thử lại thành cô
   let refCursor = 0;
   const states = [];
   const refs = [];
-  let effectFn = null;
+  const effectFns = [];
   const Page = loadTsModule("src/app/admin/incidents/page.tsx", {
     react: {
       ...React,
       useEffect(fn) {
-        if (!effectFn) effectFn = fn;
+        effectFns.push(fn);
       },
       useCallback: (fn) => fn,
       useMemo: (fn) => fn(),
@@ -859,6 +875,19 @@ test("Issue #166: tách lỗi tải khỏi rỗng thật, thử lại thành cô
     "next/link": ({ children, ...props }) => React.createElement("a", props, children),
     "lucide-react": new Proxy({}, { get: () => () => null }),
     "@/components/layout/AdminLayout": { AdminLayout: ({ children }) => children },
+    "@/utils/incidentWorklist": {
+      incidentStatusGroupFromQuery: incidentWorklist.incidentStatusGroupFromQuery,
+      loadIncidentWorklistPage: async (_client, criteria) => {
+        assert.equal(criteria.statusGroup, "OPEN");
+        if (mode === "fail") throw new Error("network");
+        return {
+          items: mode === "empty" ? [] : [sample], page: 0, pageSize: 25,
+          totalCount: mode === "empty" ? 0 : 1,
+          severityCounts: { CRITICAL: 0, HIGH: 1, MEDIUM: 0, LOW: 0 },
+          statusCounts: { ALL: mode === "empty" ? 0 : 1, OPEN: 1, SUBMITTED: 1, PROCESSING: 0, RESOLVED: 0, CLOSED_OTHER: 0 },
+        };
+      },
+    },
     "@/utils/supabase-client": { supabaseBrowserClient: mockSupabase },
     "@/utils/eventAdmin": eventAdmin,
     "@/utils/supabasePaged": supabasePaged,
@@ -873,11 +902,13 @@ test("Issue #166: tách lỗi tải khỏi rỗng thật, thử lại thành cô
 
   // 1) Initial load fails -> must show error + Retry, NEVER "Hiện chưa có báo cáo"
   render();
-  effectFn();
+  effectFns[0]();
+  render();
+  effectFns.at(-1)();
   await new Promise((r) => setTimeout(r, 15));
   let tree = render();
   let html = renderToStaticMarkup(tree);
-  assert.match(html, /Không thể tải danh sách báo cáo sự cố/);
+  assert.match(html, /Không tải được báo cáo sự cố/);
   assert.match(html, /Thử lại/);
   assert.doesNotMatch(html, /Hiện chưa có báo cáo sự cố nào/);
 
@@ -936,6 +967,8 @@ test("Issue #166: tách lỗi tải khỏi rỗng thật, thử lại thành cô
   assert.match(html, /Hiện chưa có báo cáo sự cố nào/);
   assert.match(html, /Đã chuyển phiếu INC-2026-000166 sang &quot;Đã tiếp nhận&quot;/);
   assert.doesNotMatch(html, /Không tải được báo cáo sự cố/);
+  if (originalWindow === undefined) delete global.window;
+  else global.window = originalWindow;
 });
 
 

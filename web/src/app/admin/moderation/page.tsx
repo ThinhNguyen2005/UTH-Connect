@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { parseHousingModerationTab, type HousingModerationTab } from "@/utils/adminWorklistFilters";
 import { deleteListingWithImages } from "@/utils/housingImages";
 import { isReferencePoint } from "@/utils/campusReference";
 import { getSafeHttpsImages, resolveHousingZaloUrl } from "@/utils/zaloUrl";
@@ -42,6 +44,7 @@ type Action = "approve" | "reject" | "hide" | "delete";
 type Report = { reason: string; created_at: string };
 
 export default function AdminModerationPage() {
+  const router = useRouter();
   const [posts, setPosts] = useState<HousingModerationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState("");
@@ -52,7 +55,7 @@ export default function AdminModerationPage() {
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState("");
   const [intent, setIntent] = useState<Action | null>(null);
-  const [tab, setTab] = useState("pending");
+  const [tab, setTab] = useState<HousingModerationTab>("pending");
   const [pendingPosts, setPendingPosts] = useState<HousingModerationItem[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
   const [pendingPage, setPendingPage] = useState(0);
@@ -63,32 +66,51 @@ export default function AdminModerationPage() {
   const [reportedCount, setReportedCount] = useState(0);
   const [reportedPage, setReportedPage] = useState(0);
   const [imageIndex, setImageIndex] = useState(0);
+  const [allCount, setAllCount] = useState(0);
+  const [allPage, setAllPage] = useState(0);
   const drawer = useRef<HTMLDialogElement>(null);
   const mutationRunning = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncTab = () => {
+      setTab(parseHousingModerationTab(window.location.search));
+    };
+    syncTab();
+    window.addEventListener("popstate", syncTab);
+    return () => window.removeEventListener("popstate", syncTab);
+  }, []);
 
   const fetchPosts = useCallback(async () => {
     setLoading(true);
     try {
       const [allResult, pendingResult, openResult, reportedResult] = await Promise.all([
         supabaseBrowserClient.from("housing_posts")
-          .select("*, profiles:author_id(display_name, email)").order("created_at", { ascending: false }).returns<HousingModerationItem[]>(),
+          .select("*, profiles:author_id(display_name, email)", { count: "exact" })
+          .order("created_at", { ascending: false }).order("id", { ascending: true })
+          .range(allPage * PAGE_SIZE, (allPage + 1) * PAGE_SIZE - 1).returns<HousingModerationItem[]>(),
         supabaseBrowserClient.from("housing_posts")
           .select("*, profiles:author_id(display_name, email)", { count: "exact" })
-          .eq("status", "PENDING").order("created_at", { ascending: false })
+          .eq("status", "PENDING").order("created_at", { ascending: false }).order("id", { ascending: true })
           .range(pendingPage * PAGE_SIZE, (pendingPage + 1) * PAGE_SIZE - 1).returns<HousingModerationItem[]>(),
         supabaseBrowserClient.from("housing_posts")
           .select("*, profiles:author_id(display_name, email)", { count: "exact" })
-          .eq("status", "OPEN").order("created_at", { ascending: false })
+          .eq("status", "OPEN").order("created_at", { ascending: false }).order("id", { ascending: true })
           .range(openPage * PAGE_SIZE, (openPage + 1) * PAGE_SIZE - 1).returns<HousingModerationItem[]>(),
         supabaseBrowserClient.from("housing_posts")
           .select("*, profiles:author_id(display_name, email)", { count: "exact" })
-          .gt("report_count", 0).order("created_at", { ascending: false })
+          .gt("report_count", 0).order("created_at", { ascending: false }).order("id", { ascending: true })
           .range(reportedPage * PAGE_SIZE, (reportedPage + 1) * PAGE_SIZE - 1).returns<HousingModerationItem[]>(),
       ]);
       if (allResult.error) throw allResult.error;
       if (pendingResult.error) throw pendingResult.error;
       if (openResult.error) throw openResult.error;
       if (reportedResult.error) throw reportedResult.error;
+      const lastAllPage = Math.max(0, Math.ceil((allResult.count || 0) / PAGE_SIZE) - 1);
+      if (allPage > lastAllPage) {
+        setAllPage(lastAllPage);
+        return;
+      }
       const lastPendingPage = Math.max(0, Math.ceil((pendingResult.count || 0) / PAGE_SIZE) - 1);
       if (pendingPage > lastPendingPage) {
         setPendingPage(lastPendingPage);
@@ -105,6 +127,7 @@ export default function AdminModerationPage() {
         return;
       }
       setPosts(allResult.data || []);
+      setAllCount(allResult.count || 0);
       setPendingPosts(pendingResult.data || []);
       setPendingCount(pendingResult.count || 0);
       setOpenPosts(openResult.data || []);
@@ -113,6 +136,7 @@ export default function AdminModerationPage() {
       setReportedCount(reportedResult.count || 0);
     } catch {
       setPosts([]);
+      setAllCount(0);
       setPendingPosts([]);
       setPendingCount(0);
       setOpenPosts([]);
@@ -121,7 +145,7 @@ export default function AdminModerationPage() {
       setReportedCount(0);
       setToast("Không tải được tin trọ. Vui lòng thử làm mới.");
     } finally { setLoading(false); }
-  }, [pendingPage, openPage, reportedPage]);
+  }, [allPage, pendingPage, openPage, reportedPage]);
 
   useEffect(() => { void fetchPosts(); }, [fetchPosts]);
 
@@ -179,6 +203,7 @@ export default function AdminModerationPage() {
       drawer.current?.close();
       setToast(action === "delete" ? "Đã xóa tin, báo cáo và tệp ảnh." : action === "hide" ? "Đã ẩn tin khỏi bảng tin sinh viên." : action === "approve" ? "Đã duyệt tin." : "Đã từ chối tin.");
       await fetchPosts();
+      router.refresh();
     } catch {
       setToast("Không thực hiện được thao tác. Hãy làm mới để kiểm tra trạng thái tin trước khi thử lại.");
     } finally { mutationRunning.current = false; setBusy(false); }
@@ -194,16 +219,22 @@ export default function AdminModerationPage() {
     : null;
   return (
     <AdminLayout>
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div aria-busy={loading} className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div><h1 className="text-xl font-bold tracking-tight text-slate-900">Kiểm duyệt tin trọ</h1><p className="text-sm text-slate-500 mt-1">Xem nội dung, kiểm tra báo cáo và quyết định hiển thị tin.</p></div>
         <button type="button" onClick={fetchPosts} disabled={loading} className="bg-white hover:bg-[#F1F5F9] px-4 py-2 rounded-lg text-sm font-medium text-slate-700 transition active:scale-[0.98]">Làm mới</button>
       </div>
       {!selected && toast && <p role="status" className="bg-blue-50 text-blue-900 p-3 rounded-lg text-sm mb-4">{toast}</p>}
       <div role="group" aria-label="Lọc trạng thái kiểm duyệt" className="flex flex-wrap gap-2 mb-5">
-        {[["pending", `Chờ duyệt (${pendingCount})`], ["open", `Đang hiện (${openCount})`], ["reported", `Có báo cáo (${reportedCount})`], ["all", `Tất cả (${posts.length})`]].map(([value, label]) => (
-          <button key={value} type="button" onClick={() => setTab(value)} aria-pressed={tab === value} className={`px-4 py-2 rounded-lg text-sm font-medium tabular-nums transition active:scale-[0.98] ${tab === value ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-[#F1F5F9]"}`}>{label}</button>
+        {[["pending", `Chờ duyệt (${pendingCount})`], ["open", `Đang hiện (${openCount})`], ["reported", `Có báo cáo (${reportedCount})`], ["all", `Tất cả (${allCount})`]].map(([value, label]) => (
+          <button key={value} type="button" onClick={() => {
+            setTab(value as HousingModerationTab);
+            const url = new URL(window.location.href);
+            url.searchParams.set("tab", value);
+            window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+          }} aria-pressed={tab === value} className={`px-4 py-2 rounded-lg text-sm font-medium tabular-nums transition active:scale-[0.98] ${tab === value ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-[#F1F5F9]"}`}>{label}</button>
         ))}
       </div>
+      {tab === "all" && allCount > PAGE_SIZE && <nav aria-label="Trang tất cả tin trọ" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={allPage === 0 || loading} onClick={() => setAllPage(page => page - 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {allPage + 1} / {Math.ceil(allCount / PAGE_SIZE)}</span><button type="button" disabled={(allPage + 1) * PAGE_SIZE >= allCount || loading} onClick={() => setAllPage(page => page + 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Tiếp</button></nav>}
       {tab === "pending" && pendingCount > PAGE_SIZE && <nav aria-label="Trang chờ duyệt" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={pendingPage === 0 || loading} onClick={() => setPendingPage(page => page - 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {pendingPage + 1} / {Math.ceil(pendingCount / PAGE_SIZE)}</span><button type="button" disabled={(pendingPage + 1) * PAGE_SIZE >= pendingCount || loading} onClick={() => setPendingPage(page => page + 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Tiếp</button></nav>}
       {tab === "open" && openCount > PAGE_SIZE && <nav aria-label="Trang tin đang hiện" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={openPage === 0 || loading} onClick={() => setOpenPage(page => page - 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {openPage + 1} / {Math.ceil(openCount / PAGE_SIZE)}</span><button type="button" disabled={(openPage + 1) * PAGE_SIZE >= openCount || loading} onClick={() => setOpenPage(page => page + 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Tiếp</button></nav>}
       {tab === "reported" && reportedCount > PAGE_SIZE && <nav aria-label="Trang tin có báo cáo" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={reportedPage === 0 || loading} onClick={() => setReportedPage(page => page - 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {reportedPage + 1} / {Math.ceil(reportedCount / PAGE_SIZE)}</span><button type="button" disabled={(reportedPage + 1) * PAGE_SIZE >= reportedCount || loading} onClick={() => setReportedPage(page => page + 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Tiếp</button></nav>}
@@ -240,7 +271,7 @@ export default function AdminModerationPage() {
                   className={`text-xs tabular-nums px-2 py-0.5 rounded ${
                     post.report_count
                       ? "bg-red-50 font-semibold text-red-700"
-                      : "bg-[#F8FAFC] text-slate-400"
+                      : "bg-[#F8FAFC] text-slate-600"
                   }`}
                 >
                   Báo cáo: {post.report_count || 0}
@@ -285,7 +316,7 @@ export default function AdminModerationPage() {
               <td className="p-4 whitespace-nowrap"><span className="inline-block px-2 py-0.5 rounded text-xs font-medium bg-uth-navy-subtle text-uth-navy">{CAMPUS_LABEL[post.campus] || post.campus || "Chưa rõ"}</span></td>
               <td className="p-4 tabular-nums whitespace-nowrap text-slate-900">{new Intl.NumberFormat("vi-VN").format(post.monthly_rent_vnd)} đ</td>
               <td className="p-4"><span className={`inline-block px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${post.status === "PENDING" ? "bg-amber-50 text-amber-700" : post.status === "OPEN" ? "bg-emerald-50 text-emerald-700" : "bg-[#F1F5F9] text-slate-600"}`}>{STATUS_LABEL[post.status]}</span></td>
-              <td className="p-4 tabular-nums"><button type="button" onClick={() => openPost(post)} className={post.report_count ? "font-semibold text-red-700 underline" : "text-slate-400"}>{post.report_count || 0}</button></td>
+              <td className="p-4 tabular-nums"><button type="button" onClick={() => openPost(post)} className={post.report_count ? "font-semibold text-red-700 underline" : "text-slate-600"}>{post.report_count || 0}</button></td>
               <td className="p-4"><button type="button" onClick={() => openPost(post)} className="rounded-lg bg-[#F1F5F9] hover:bg-slate-200 text-slate-800 px-3 py-2 whitespace-nowrap text-xs font-medium transition active:scale-[0.98]">Xem chi tiết</button></td>
             </tr>
           ))}</tbody>

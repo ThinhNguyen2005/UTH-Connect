@@ -10,17 +10,17 @@ import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.StudentSession
 import com.giathinh.uthconnect.domain.repository.StudentVerificationRequiredException
 import com.giathinh.uthconnect.domain.usecase.AccessStudentSessionUseCase
-import com.giathinh.uthconnect.domain.usecase.SignInResult
 import com.giathinh.uthconnect.domain.usecase.SignInUseCase
-import com.giathinh.uthconnect.domain.usecase.SignInWithGoogleResult
 import com.giathinh.uthconnect.domain.usecase.SignInWithGoogleUseCase
 import com.giathinh.uthconnect.domain.validation.LoginFieldError
 import com.giathinh.uthconnect.domain.validation.LoginValidator
+import com.giathinh.uthconnect.presentation.auth.contract.AuthAction
+import com.giathinh.uthconnect.presentation.auth.contract.AuthFailure
+import com.giathinh.uthconnect.presentation.auth.contract.AuthScreenStep
 import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -73,35 +73,11 @@ class AuthE2EWorkflowTest {
                 isRestoring = false,
                 profile = profile,
                 remembered = remember,
-                biometricStudentId = if (remember) profile.studentId else null,
             )
         }
 
         override suspend fun updateProfile(profile: StudentProfile) {
             _session.value = _session.value.copy(profile = profile)
-        }
-
-        override suspend fun enableBiometric(studentId: String) {
-            _session.value = _session.value.copy(biometricStudentId = studentId)
-        }
-
-        override suspend fun disableBiometric() {
-            _session.value = _session.value.copy(biometricStudentId = null)
-        }
-
-        override suspend fun unlockWithBiometric() {
-            val bioId = _session.value.biometricStudentId ?: return
-            _session.value = _session.value.copy(
-                profile = StudentProfile(
-                    studentId = bioId,
-                    email = "$bioId@ut.edu.vn",
-                    displayName = "Sinh viên đã lưu",
-                    className = "CN23A",
-                    major = "Công nghệ thông tin",
-                    faculty = "Khoa CNTT",
-                    uthVerified = true,
-                ),
-            )
         }
 
         override suspend fun signOut() {
@@ -320,7 +296,7 @@ class AuthE2EWorkflowTest {
             "auth_retry",
             "auth_error",
             "auth_google_sign_in",
-            "auth_google_pending",
+            "auth_student_verification_pending",
             "auth_switch_account",
             "auth_footer_security",
             "auth_footer_version",
@@ -353,7 +329,6 @@ class AuthE2EWorkflowTest {
         assertEquals("", vm.uiState.value.password)
         assertEquals("2023040123", vm.uiState.value.student?.studentId)
         assertTrue(session.session.value.remembered)
-        assertEquals("2023040123", session.session.value.biometricStudentId)
     }
 
     @Test
@@ -368,7 +343,6 @@ class AuthE2EWorkflowTest {
         // Assert: Session established in-memory, remember=false adhering to ephemeral session security
         assertEquals("2023040123", vm.uiState.value.student?.studentId)
         assertFalse(session.session.value.remembered)
-        assertNull(session.session.value.biometricStudentId)
     }
 
     @Test
@@ -388,9 +362,9 @@ class AuthE2EWorkflowTest {
         // Assert: User is NOT admitted to app; verification banner is populated; no session created
         assertNull(vm.uiState.value.student)
         assertNull(session.session.value.profile)
-        assertNotNull(vm.uiState.value.googleVerification)
-        assertEquals("pending.student@ut.edu.vn", vm.uiState.value.googleVerification?.email)
-        assertEquals("Lê Văn Pending", vm.uiState.value.googleVerification?.displayName)
+        assertNotNull(vm.uiState.value.pendingStudentVerification)
+        assertEquals("pending.student@ut.edu.vn", vm.uiState.value.pendingStudentVerification?.email)
+        assertEquals("Lê Văn Pending", vm.uiState.value.pendingStudentVerification?.displayName)
         assertFalse(vm.uiState.value.isSigningInWithGoogle)
     }
 

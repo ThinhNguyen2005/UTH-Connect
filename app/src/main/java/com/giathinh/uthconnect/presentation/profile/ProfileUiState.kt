@@ -5,7 +5,7 @@ import com.giathinh.uthconnect.domain.validation.ContactValidation
 import com.giathinh.uthconnect.domain.validation.PasswordValidation
 
 enum class ProfilePage { Overview, ChangePassword, EditContact }
-enum class ProfileFailure { LogoutFailed, LoadFailed, SaveFailed, BiometricFailed }
+enum class ProfileFailure { LogoutFailed, LoadFailed, SaveFailed }
 
 /** Each event is consumed once by ProfileRoute. Keep persistent form failures in UiState. */
 sealed interface ProfileEvent {
@@ -14,7 +14,7 @@ sealed interface ProfileEvent {
     data object ContactSaved : ProfileEvent
 }
 
-enum class ProfileNotice { PasswordChanged, ContactSaved, BiometricEnabled, BiometricDisabled }
+enum class ProfileNotice { PasswordChanged, ContactSaved }
 
 data class PasswordForm(
     val current: String = "",
@@ -41,7 +41,6 @@ data class ProfileUiState(
     val passwordForm: PasswordForm = PasswordForm(),
     val contactForm: ContactForm = ContactForm(),
     val confirmLogout: Boolean = false,
-    val biometricEnabled: Boolean = false,
     val notice: ProfileNotice? = null,
 ) {
     val isEmpty get() = !isLoading && student == null && failure == null

@@ -24,7 +24,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Only student ID / biometric opt-in; never password, raw biometric, session token. */
+/** Coordinates active student session state backed by Keystore-encrypted SecureSessionStore. */
 @Singleton
 @Suppress("LongParameterList")
 class PreferencesSessionRepository @Inject constructor(
@@ -84,7 +84,7 @@ class PreferencesSessionRepository @Inject constructor(
     override suspend fun start(profile: StudentProfile, remember: Boolean) {
         mutex.withLock {
             client.setRememberSession(remember)
-            check(prefs.edit().remove(KEY_ID).remove(KEY_BIO_ID).commit()) { "Cannot clear old preferences" }
+            check(prefs.edit().remove(KEY_ID).commit()) { "Cannot clear old preferences" }
             _session.value = StudentSession(
                 isRestoring = false,
                 profile = profile,
@@ -100,7 +100,7 @@ class PreferencesSessionRepository @Inject constructor(
         mutex.withLock {
             val profile = supabaseAuth.currentVerifiedProfile()
             client.setRememberSession(remember)
-            check(prefs.edit().remove(KEY_ID).remove(KEY_BIO_ID).commit()) { "Cannot clear old preferences" }
+            check(prefs.edit().remove(KEY_ID).commit()) { "Cannot clear old preferences" }
             _session.value = StudentSession(
                 isRestoring = false,
                 profile = profile,
@@ -123,25 +123,7 @@ class PreferencesSessionRepository @Inject constructor(
             check(_session.value.profile?.studentId == profile.studentId) { "No active session" }
             _session.value = _session.value.copy(profile = profile)
             analytics.setRole(profile.role)
-        }
-    }
-
-    override suspend fun enableBiometric(studentId: String) {
-        mutex.withLock {
-            error("Biometric login is not enabled without a signed-in Supabase session")
-        }
-    }
-
-    override suspend fun disableBiometric() {
-        mutex.withLock {
-            check(prefs.edit().remove(KEY_BIO_ID).commit()) { "Cannot disable biometric preference" }
-            _session.value = _session.value.copy(biometricStudentId = null)
-        }
-    }
-
-    override suspend fun unlockWithBiometric() {
-        mutex.withLock {
-            error("Biometric unlock is disabled")
+            CrashIdentity.set(profile.role.name)
         }
     }
 
@@ -149,6 +131,7 @@ class PreferencesSessionRepository @Inject constructor(
     override suspend fun signOut() {
         mutex.withLock {
             analytics.setRole(null)
+            CrashIdentity.clear()
             pushNotificationCoordinator.signOutStarted()
             // Device cleanup is best effort. Local credentials must still be revoked when
             // the network is unavailable; a later login reclaims the installation row.
@@ -181,8 +164,8 @@ class PreferencesSessionRepository @Inject constructor(
                         auth.signOut()
                     } finally {
                         _session.value = StudentSession(isRestoring = false)
-                        // Explicit log-out REVOKES device remembered sign-in and biometric opt-in.
-                        check(prefs.edit().remove(KEY_ID).remove(KEY_BIO_ID).commit()) { "Cannot revoke session" }
+                        // Explicit log-out revokes the remembered session on this device.
+                        check(prefs.edit().remove(KEY_ID).commit()) { "Cannot revoke session" }
                     }
                 }
             }
@@ -191,7 +174,6 @@ class PreferencesSessionRepository @Inject constructor(
 
     private companion object {
         const val KEY_ID = "remembered_student_id"
-        const val KEY_BIO_ID = "biometric_student_id"
         const val TAG = "PreferencesSessionRepository"
         const val PUSH_CLEANUP_TIMEOUT_MS = 5_000L
         const val NANOS_PER_MILLISECOND = 1_000_000L

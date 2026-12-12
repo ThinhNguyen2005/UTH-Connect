@@ -2,11 +2,13 @@
 
 Scanner CHECKIN-2: `presentation/scanner/` gồm Screen, Route, ViewModel, UiState, Action và thành phần camera `QrCameraPreview.kt`; `domain/usecase/CheckInUseCase.kt` kiểm tra role và mã vé. QR trong `Ticket.kt` dùng payload ID vé đầy đủ; `MockTicketRepository` lưu Attendance trong bộ nhớ và cập nhật trạng thái vé. Test ở `test/.../domain/usecase/CheckInUseCaseTest.kt`, `test/.../presentation/scanner/ScannerViewModelTest.kt` và `test/.../presentation/tickets/TicketsQrEncodingTest.kt`. Build thêm ZXing core để tạo QR; mã demo chưa được backend ký/xác minh.
 
-> **Phiên bản:** v1.4 · **Cập nhật cấu trúc lúc:** 31/10/2026 · **Người giữ tài liệu:** chủ repo (`Thịnh`)
+> **Phiên bản:** v1.4 · **Snapshot cây ban đầu:** 31/10/2026 · **Nhật ký thay đổi gần nhất được ghi:** 03/12/2026 · **Người giữ tài liệu:** chủ repo (`Thịnh`)
 > **Phạm vi:** cây thư mục `app/src`, ai sở hữu nhánh nào, file nào được tạo/sửa trong phạm vi đó, và nghi thức gộp cây khi cả nhóm xong việc.
 > **Không chứa:** quy ước viết code (`docs/CODING_STANDARDS.md`), spec nghiệp vụ từng module (`README.md`, `docs/Design.md`), token UI (`docs/Design-system.md`), quy trình nhánh/PR (`docs/process/GIT_WORKFLOW.md`).
 >
 > **⚠ Luật bảo trì — đây là điều kiện merge, không phải lời khuyên:** mọi PR làm **thay đổi cấu trúc thư mục** (thêm/xoá package, thêm/xoá file thuộc một tầng, đổi chủ sở hữu, thêm dependency build làm đổi cây) **bắt buộc** phải cập nhật file này trong cùng commit: sửa mục 2 (cây thật), mục 3 (bảng phân công), thêm một dòng vào nhật ký mục 8. PR đổi cấu trúc mà không đổi `docs/process/REPO_TREE.md` → review từ chối, không cần lý do khác.
+
+> **Trạng thái kiểm chứng:** đây là snapshot và nhật ký cộng dồn, không phải inventory đầy đủ của working tree hiện tại; phần cây chưa được xác minh lại sau 03/12/2026. Trước khi dùng một đường dẫn hoặc quyền sở hữu làm bằng chứng, hãy kiểm tra repo hiện tại (`rg --files`, Git) và áp dụng ranh giới kiến trúc trong `docs/CODING_STANDARDS.md`. Tài liệu này mô tả cấu trúc/ownership; không tạo ngoại lệ cho các ranh giới đó.
 
 ---
 
@@ -20,9 +22,11 @@ Scanner CHECKIN-2: `presentation/scanner/` gồm Screen, Route, ViewModel, UiSta
 
 Giải thích vì sao chia theo cây dọc (vertical slice) chứ không phải cây ngang: mỗi module đi trọn `presentation → domain ← data`, nên hai người làm hai module không bao giờ đụng nhau. Chia ngang (người A viết hết `ui`, người B viết hết `data`) sẽ bắt 5 người sửa cùng một file.
 
+> Bảng phân công và ví dụ thành viên/nhánh dưới đây là snapshot của nhóm tại thời điểm ghi, không xác nhận người đang giữ nhiệm vụ hiện nay. Giữ mô hình ownership khi dự án đang dùng quy trình cộng tác này; đối chiếu đúng assignment hiện hành và dependency boundaries trong `docs/CODING_STANDARDS.md`.
+
 ---
 
-## 2. Cây hiện tại (đã kiểm chứng bằng `Get-ChildItem`, không phải cây trên giấy)
+## 2. Cây được ghi nhận (snapshot + thay đổi đã chú giải; cần xác minh trước khi dùng)
 
 - `core/util/SupabaseTimestamps.kt`: hàm dùng chung để đọc timestamp có offset từ PostgREST trên Android 12 và 13.
 
@@ -105,9 +109,9 @@ app/src/main/java/com/giathinh/uthconnect/
 │   ├── repository/    demo/Firebase auth, session, Firestore events, fake data, announcements, utilities
 │   └── seed/          FirestoreEventSeeder.kt
 ├── domain/
-│   ├── model/         Announcement · Event · HomeFeed · User · StudentProfile · CourseSchedule · ServerErrorCode · …
-│   ├── repository/    Auth · Session · Event · Announcement · User · Schedule · Grade · Notification · Utilities
-│   ├── usecase/       SignIn · GetProfile · GetHomeFeed · GetAnnouncementDetail · GetUtilityModules
+│   ├── model/         Announcement · Event · HomeFeed · User · StudentProfile · CourseSchedule · ServerErrorCode · ReelVideo · …
+│   ├── repository/    Auth · Session · Event · Announcement · User · Schedule · Grade · Notification · Utilities · ReelStreamResolver · ReelsRepository
+│   ├── usecase/       SignIn · GetProfile · GetHomeFeed · GetAnnouncementDetail · GetUtilityModules · ResendSignupConfirmationUseCase · VerifyEmailTokenHashUseCase · CheckInTicketQrUseCase · IssueEventCheckInQrUseCase · SelfCheckInEventQrUseCase
 │   ├── qr/            QrFrameDecoder.kt — nén luminance + giải mã QR, thuần JVM          [checkin]
 │   └── validation/    LoginValidator.kt
 └── presentation/
@@ -189,9 +193,9 @@ Phân công khớp `docs/process/GIT_WORKFLOW.md` mục 3. Mỗi ô "được t�
 | **Bạn C** | `feature/auth-phu` | `auth/` · `profile/` (2 × 5 file) | `StudentProfile`, `AuthRepository`, `SessionRepository`, `StudentContactRepository`, `ChangePasswordUseCase`, `UpdateStudentContactUseCase`, validators | `DemoAuthRepository`, `PreferencesSessionRepository`, `AuthDataModule` | Auth/Profile unit + UI tests |
 | **Bạn D** | `feature/timetable-<tên>` | `schedule/` | `model/Course.kt` `model/Deadline.kt` `model/StudyGroup.kt` · `repository/TimetableRepository.kt` `repository/DeadlineRepository.kt` · `usecase/GetWeekScheduleUseCase.kt` `ScheduleReminderUseCase.kt` | `local/room/…` (Room) · `di/TimetableDataModule.kt` | `presentation/schedule/` |
 | **Bạn E** | `feature/lostfound-<tên>` | `utilities/` (đang có — kế thừa nguyên slice mẫu) · `lostfound/` | `model/LostFoundListing.kt` · `repository/LostFoundRepository.kt` · `usecase/…` | `repository/` `remote/firestore/LostFoundFirestoreRepository.kt` · `di/LostFoundDataModule.kt` | `presentation/utilities/` `presentation/lostfound/` |
-| **Anh Phú** | `feature/auth-phu` | `auth/` · `profile/` | model và hợp đồng auth/session | repository và DI auth/session | auth · profile |
+| **Anh Phú** | `feature/auth-phu` | `auth/` · `profile/` | model và hợp đồng auth/session · `ResendSignupConfirmationUseCase` · `VerifyEmailTokenHashUseCase` | repository và DI auth/session | auth · profile |
 | **Văn Tạ Huy Thiên** | `feature/events-van` | `events/` | Event · Registration · use case | repository và DI events | events |
-| **Đức Dịch Viết** | `feature/checking-duc-v2` | `tickets/` · `scanner/` · `attendance/` · `common/` (chỉ `ServerErrorMessage.kt`, xem mục 5) | Ticket · Attendance · AttendanceRoster · `model/ServerErrorCode.kt` · `qr/QrFrameDecoder.kt` · use case | repository và DI check-in/danh sách | tickets · scanner · attendance · `domain/qr/` · `domain/model/` |
+| **Đức Dịch Viết** | `feature/checking-duc-v2` | `tickets/` · `scanner/` · `attendance/` · `common/` (chỉ `ServerErrorMessage.kt`, xem mục 5) | Ticket · Attendance · AttendanceRoster · `model/ServerErrorCode.kt` · `qr/QrFrameDecoder.kt` · `CheckInTicketQrUseCase` · `IssueEventCheckInQrUseCase` · `SelfCheckInEventQrUseCase` | repository và DI check-in/danh sách | tickets · scanner · attendance · `domain/qr/` · `domain/model/` · `TicketQrUseCasesTest` |
 | **Đức Dịch Viết** | `feature/housing-duc-v2` (tiếp nối `feature/housing-duc` / `feature/retal-place`) | `housing/` | `HousingListing` · `CampusReference` · `ZaloLink` · `HousingRepository` · `HousingDraftStore` · `HousingImageCleanupStore` · use case | `SupabaseHousingRepository` · `DataStoreHousingDraftStore` · `DataStoreHousingImageCleanupStore` · `HousingDataModule` | housing (gồm `mylistings/`) |
 | **Trọng Nghĩa** | `feature/timetable-nghia` | `schedule/` | model và use case thời khóa biểu | repository và DI thời khóa biểu | schedule |
 | **Thắng Nguyễn Minh** | `feature/lostfound-thang` | `lostfound/` | model và use case Lost & Found | repository và DI Lost & Found | lostfound |
@@ -361,6 +365,7 @@ Không cần giữ cây đẹp theo ngữ pháp `tree` — cái cần là **tên
 | v1.5-checkin | 03/11/2026 | Thêm slice `presentation/attendance/`, domain model/repository/use case cho danh sách điểm danh và CSV, Supabase repository + Hilt binding, tests; nối graph type-safe từ sự kiện. Màn danh sách đọc `registrations` và `attendance` từ Supabase. Thêm migration `60000_preserve_attendance_history` và kiểm tra constraint trong SQL contract. |
 
 | Bản | Ngày | Thay đổi cấu trúc |
+| architecture-auth | 11/12/2026 | Auth thêm `ResendSignupConfirmationUseCase` và `VerifyEmailTokenHashUseCase`; Reels làm rõ hợp đồng domain `ReelVideo`, `ReelStreamResolver`, `ReelsRepository`; Events/Scanner thêm `CheckInTicketQrUseCase`, `IssueEventCheckInQrUseCase`, `SelfCheckInEventQrUseCase` và test mirror `TicketQrUseCasesTest`. |
 | v1.5-checkin | 03/11/2026 | QR máy đọc được bằng ZXing core; QR payload trong Ticket.kt, scanner xử lý mã đầy đủ; MockTicketRepository giữ Attendance trong bộ nhớ; thêm ScannerViewModelTest và TicketsQrEncodingTest. |
 | v1.3.1-auth | 31/10/2026 | AUTH-2.1: retry button on login errors; AuthAction.Retry, two ViewModel tests and AuthScreenUiTest. No other module changed. |
 | v1.3-auth | 31/10/2026 | AUTH-1/V3: UserRole and uthVerified, 2 demo accounts, badges, Retry logout, one-off events and tests. Owner review pending. |

@@ -13,10 +13,6 @@ sealed interface ProfileAction {
     data class EmailChanged(val value: String) : ProfileAction
     data class AddressChanged(val value: String) : ProfileAction
     data object SubmitContact : ProfileAction
-    data object RequestBiometricEnroll : ProfileAction
-    data object BiometricVerified : ProfileAction
-    data object BiometricFailed : ProfileAction
-    data object DisableBiometric : ProfileAction
     data object RequestLogout : ProfileAction
     data object CancelLogout : ProfileAction
     data object ConfirmLogout : ProfileAction

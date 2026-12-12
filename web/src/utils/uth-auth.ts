@@ -6,6 +6,7 @@ const vercelPreviewOriginPattern = /^https:\/\/uth-connect(?:-[a-z0-9-]+)?\.verc
 export const verificationPath = "/student-verification";
 export const verificationRetryPath = `${verificationPath}?retry=profile`;
 export const profileUnavailableMessage = "Chưa thể kiểm tra hồ sơ. Vui lòng thử lại.";
+export const forbiddenErrorMessage = "Không có quyền thực hiện thao tác này.";
 export const invalidIdentifierMessage = "Vui lòng nhập email sinh viên (.edu.vn) hoặc MSSV gồm 8–12 số.";
 
 export function isUniversityEmail(value: string | undefined): boolean {
@@ -58,8 +59,7 @@ function inSection(path: string, section: string): boolean {
 }
 
 export function isProtectedAuthPath(path: string): boolean {
-  return inSection(path, "/admin") || inSection(path, "/settings") ||
-    path === verificationPath || /^\/[^/]+\/create(?:\/|$)/.test(path);
+  return !publicAuthPaths.has(cleanPathname(path));
 }
 
 export function hasVerifiedStudentId(profile: {
@@ -86,6 +86,7 @@ function normalizeAuthRole(role: string | null | undefined): string {
 
 const authLoopPaths = new Set([
   "/login",
+  "/staff-login",
   "/register",
   "/forgot-password",
   "/reset-password",
@@ -94,6 +95,7 @@ const authLoopPaths = new Set([
   verificationPath,
   "/auth/callback",
 ]);
+const publicAuthPaths = new Set([...authLoopPaths].filter((path) => path !== verificationPath));
 
 function cleanPathname(destination: string): string {
   return destination.split("#")[0].split("?")[0].replace(/\/+$/, "") || "/";
@@ -114,8 +116,34 @@ export function buildLoginRedirect(pathname: string, search = ""): string {
     ? `${pathname}${search.startsWith("?") ? search : `?${search}`}`
     : pathname;
   const candidate = extractRequestedDestination(raw);
-  if (!candidate || candidate === "/") return "/login";
-  return `/login?redirect=${encodeURIComponent(candidate)}`;
+  const candidatePath = candidate ? cleanPathname(candidate) : "/";
+  const staffDestination =
+    inSection(candidatePath, "/admin") ||
+    inSection(candidatePath, "/events/create") ||
+    inSection(candidatePath, "/notifications/create");
+  const loginPath = staffDestination ? "/staff-login" : "/login";
+  if (!candidate || candidate === "/") return loginPath;
+  return `${loginPath}?redirect=${encodeURIComponent(candidate)}`;
+}
+
+export function roleMatchesLoginAudience(
+  role: string | null | undefined,
+  audience: "student" | "staff",
+): boolean {
+  const normalized = (role ?? "").trim().toLowerCase();
+  return audience === "student"
+    ? normalized === "student"
+    : ["admin", "lecturer", "organizer"].includes(normalized);
+}
+
+export function isPendingStudentSignup(
+  role: string | null | undefined,
+  audience: "student" | "staff",
+  type: string | null,
+): boolean {
+  return audience === "student" &&
+    (type === "signup" || type === "email") &&
+    !role?.trim();
 }
 
 export function canAccessDestinationForRole(
@@ -216,4 +244,37 @@ export function protectedAuthRedirect(
     return role === "lecturer" ? null : "/";
   }
   return null;
+}
+
+function extractHttpStatus(error: unknown): number | null {
+  if (error === null || typeof error !== "object") return null;
+  const record = error as { status?: unknown; statusCode?: unknown };
+  if (typeof record.status === "number") return record.status;
+  if (typeof record.statusCode === "number") return record.statusCode;
+  return null;
+}
+
+export function resolveAuthProviderError<T>(error: T): {
+  logout?: boolean;
+  redirectTo?: string;
+  error: T | Error;
+} {
+  const status = extractHttpStatus(error);
+  if (status === 401) {
+    return {
+      logout: true,
+      redirectTo: "/login",
+      error,
+    };
+  }
+  if (status === 403) {
+    const forbiddenError = Object.assign(new Error(forbiddenErrorMessage), {
+      name: "ForbiddenError",
+      status: 403,
+      statusCode: 403,
+      cause: error,
+    });
+    return { error: forbiddenError };
+  }
+  return { error };
 }

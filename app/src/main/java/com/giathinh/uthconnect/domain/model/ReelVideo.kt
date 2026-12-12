@@ -1,9 +1,7 @@
 package com.giathinh.uthconnect.domain.model
 
-import androidx.compose.runtime.Immutable
 import java.time.Instant
 
-@Immutable
 data class ReelSourceMetadata(
     val title: String? = null,
     val authorName: String? = null,
@@ -13,7 +11,6 @@ data class ReelSourceMetadata(
         get() = !title.isNullOrBlank() || !authorName.isNullOrBlank() || !authorAvatarUrl.isNullOrBlank()
 }
 
-@Immutable
 data class ReelVideo(
     val id: String,
     val youtubeVideoId: String,

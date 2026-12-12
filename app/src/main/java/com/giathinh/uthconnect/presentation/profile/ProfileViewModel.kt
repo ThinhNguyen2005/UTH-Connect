@@ -36,11 +36,6 @@ class ProfileViewModel @Inject constructor(
 
     init {
         loadProfile()
-        viewModelScope.launch {
-            manageSession.observeBiometricEnabled().collect { enabled ->
-                _uiState.update { it.copy(biometricEnabled = enabled) }
-            }
-        }
     }
 
     fun onAction(action: ProfileAction) {
@@ -93,15 +88,6 @@ class ProfileViewModel @Inject constructor(
             }
 
             ProfileAction.SubmitContact -> submitContact()
-
-            ProfileAction.RequestBiometricEnroll -> Unit
-
-            // platform prompt handled in ProfileRoute
-            ProfileAction.BiometricVerified -> setBiometric(true)
-
-            ProfileAction.BiometricFailed -> _uiState.update { it.copy(failure = ProfileFailure.BiometricFailed) }
-
-            ProfileAction.DisableBiometric -> setBiometric(false)
 
             ProfileAction.RequestLogout, ProfileAction.Logout -> _uiState.update {
                 it.copy(confirmLogout = true, failure = null)
@@ -187,27 +173,6 @@ class ProfileViewModel @Inject constructor(
                 throw cancelled
             } catch (_: Exception) {
                 _uiState.update { it.copy(failure = ProfileFailure.SaveFailed) }
-            } finally {
-                _uiState.update { it.copy(isSaving = false) }
-            }
-        }
-    }
-
-    private fun setBiometric(enable: Boolean) {
-        if (_uiState.value.isSaving) return
-        _uiState.update { it.copy(isSaving = true, failure = null) }
-        viewModelScope.launch {
-            try {
-                if (enable) {
-                    manageSession.enableBiometricAfterPrompt()
-                } else {
-                    manageSession.disableBiometric()
-                }
-                _uiState.update { it.copy(notice = if (enable) ProfileNotice.BiometricEnabled else ProfileNotice.BiometricDisabled) }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                _uiState.update { it.copy(failure = ProfileFailure.BiometricFailed) }
             } finally {
                 _uiState.update { it.copy(isSaving = false) }
             }

@@ -9,7 +9,15 @@ const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
+const displaySource = fs.readFileSync(path.join(__dirname, "src/utils/announcement-display.ts"), "utf8");
+const display = {};
+new Function("exports", ts.transpileModule(displaySource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText)(display);
+
 const userId = "self";
+const campusId = "fce3b122-9d32-4dab-96d7-35773196394b";
+const filtersFor = (audience) => ({ audience, category: "ALL", search: "" });
 const content = { title: "Notice", summary: "", content: "", category: "GENERAL", author: null,
   published_at: "2026-12-01T00:00:00Z" };
 
@@ -23,7 +31,7 @@ function loadWithSupabase(respond) {
           .then(resolve, reject);
       },
     };
-    for (const method of ["select", "order", "range", "lte", "gt", "in", "eq", "is", "or", "setHeader", "abortSignal", "returns", "update"]) {
+    for (const method of ["select", "order", "range", "lte", "gt", "in", "eq", "is", "or", "setHeader", "abortSignal", "returns", "update", "limit", "not", "single"]) {
       builder[method] = (...args) => {
         (filters[method] ??= []).push(args);
         return builder;
@@ -38,77 +46,126 @@ function loadWithSupabase(respond) {
   };
   const exports = {};
   new Function("require", "exports", compiled)((name) =>
-    name === "@/utils/supabase-client" ? { supabaseBrowserClient: client } : require(name), exports);
+    name === "@/utils/supabase-client" ? { supabaseBrowserClient: client }
+      : name === "@/utils/browserSession" ? { useBrowserSessionUserId: () => null }
+      : name === "./announcement-display" ? display : require(name), exports);
   return exports;
 }
 
-test("published notices use the database clock and orphan deliveries retain a readable inbox entry", async () => {
-  const { loadPortalNotifications, markPortalNotificationRead } = loadWithSupabase((table, filters) => {
+test("personal inbox excludes campus copies before paging and hides dismissed personal deliveries", async () => {
+  const sourceCopies = [
+    { ...content, id: "orphan", source_table: "notifications", source_id: "deleted-source", read_at: null },
+    { ...content, id: "scheduled", source_table: "notifications", source_id: "scheduled-source", read_at: null },
+  ];
+  const { loadPortalNotificationPage, markPortalNotificationRead } = loadWithSupabase((table, filters) => {
     assert.deepEqual(filters.setHeader, [["Authorization", "Bearer fake-jwt"]]);
     if (filters.update) {
       assert.equal(table, "notification_inbox");
-      assert.deepEqual(filters.eq, [["recipient_id", userId], ["id", "orphan"]]);
+      assert.deepEqual(filters.eq, [["recipient_id", userId], ["id", "incident"]]);
       return null;
     }
-    if (filters.range[0][0] !== 0) return [];
     if (table === "notifications") {
       assert.deepEqual(filters.lte, [["published_at", "now"]]);
-      return [{ ...content, id: "campus", user_id: null, recipient_id: null, is_pinned: false, is_read: false }];
+      assert.deepEqual(filters.or, [["user_id.eq.self,recipient_id.eq.self"]]);
+      return [];
     }
     if (table === "notification_inbox") {
       assert.deepEqual(filters.eq, [["recipient_id", userId]]);
+      assert.deepEqual(filters.not, [["source_table", "in", "(events,housing_posts,notifications)"]]);
+      const excluded = filters.not[0][2].slice(1, -1).split(",");
       return [
-        { ...content, id: "orphan", source_table: "notifications", source_id: "deleted-source", read_at: null },
-        { ...content, id: "suppressed", source_table: "notifications", source_id: "dismissed-source", read_at: null },
-        { ...content, id: "broadcast", source_table: "events", source_id: "event", read_at: null },
-      ];
+        ...sourceCopies,
+        { ...content, id: "incident", source_table: "incident_reports", source_id: "incident", read_at: null },
+        { ...content, id: "suppressed", source_table: "incident_reports", source_id: "closed", read_at: null },
+      ].filter((row) => !excluded.includes(row.source_table));
     }
-    if (table === "notification_dismissals") return [{ source_table: "notifications", source_id: "dismissed-source" }];
+    if (table === "notification_dismissals") return [{ source_table: "notification_inbox", source_id: "suppressed" }];
     return [];
   });
-  const result = await loadPortalNotifications(userId);
-  const orphan = result.find(({ id }) => id === "orphan");
-  assert.equal(orphan?.audience, "other");
-  assert.equal(orphan.isRead, false);
-  assert.equal(result.find(({ id }) => id === "broadcast")?.audience, "general");
-  assert.equal(result.find(({ id }) => id === "suppressed"), undefined);
-  await markPortalNotificationRead(userId, orphan);
+  const { items } = await loadPortalNotificationPage(userId, filtersFor("personal"));
+  assert.deepEqual(items.map(({ id, audience, isRead }) => ({ id, audience, isRead })), [
+    { id: "incident", audience: "personal", isRead: false },
+  ]);
+  await markPortalNotificationRead(userId, items[0]);
 });
 
-test("badge excludes only scheduled source notices that the unread RPC counts", async () => {
-  const campus = (id) => ({ id, user_id: null, recipient_id: null });
-  const { loadUnreadNotificationCount } = loadWithSupabase((table, filters) => {
-    if (table === "count_unread_user_notifications") return 5;
+test("opening the campus link keeps cover, attachment and pin state when an inbox copy exists", async () => {
+  const sourceNotice = {
+    ...content, id: campusId, user_id: null, recipient_id: null, is_pinned: true,
+    image_url: "https://example.com/cover.webp", attachment_url: "https://example.com/attachment.pdf",
+  };
+  const { loadCampusNotification } = loadWithSupabase((table, filters) => {
     if (table === "notifications") {
-      assert.deepEqual(filters.gt, [["published_at", "now"]]);
-      if (filters.range[0][0] !== 0) return [];
-      return [campus("new"), campus("already-read"), campus("dismissed"), campus("in-inbox"),
-        { id: "personal", user_id: userId, recipient_id: null }];
+      assert.deepEqual(filters.eq, [["id", campusId]]);
+      assert.deepEqual(filters.is, [["user_id", null], ["recipient_id", null]]);
+      assert.deepEqual(filters.lte, [["published_at", "now"]]);
+      return [sourceNotice];
     }
-    if (table === "notification_inbox") return [{ source_id: "in-inbox" }];
-    if (table === "notification_dismissals") return [{ source_id: "dismissed" }];
-    return [{ notification_id: "already-read" }, { notification_id: "personal" }];
+    if (table === "notification_inbox") {
+      return [{ ...content, id: "copy", source_table: "notifications", source_id: campusId, read_at: null }];
+    }
+    return [];
+  });
+  const item = await loadCampusNotification(campusId, userId);
+  assert.equal(item.id, "copy");
+  assert.equal(item.sourceId, campusId);
+  assert.equal(item.coverUrl, sourceNotice.image_url);
+  assert.equal(item.attachmentUrl, sourceNotice.attachment_url);
+  assert.equal(item.isPinned, true);
+});
+
+test("pin and unpin update only the published campus source for the authenticated account", async () => {
+  const changes = [];
+  const { setCampusNotificationPinned } = loadWithSupabase((table, filters) => {
+    assert.equal(table, "notifications");
+    assert.deepEqual(filters.eq, [["id", campusId]]);
+    assert.deepEqual(filters.is, [["user_id", null], ["recipient_id", null]]);
+    assert.deepEqual(filters.lte, [["published_at", "now"]]);
+    assert.deepEqual(filters.setHeader, [["Authorization", "Bearer fake-jwt"]]);
+    changes.push(filters.update[0][0]);
+    return { id: campusId };
+  });
+  await setCampusNotificationPinned(userId, campusId, true);
+  await setCampusNotificationPinned(userId, campusId, false);
+  assert.deepEqual(changes, [{ is_pinned: true }, { is_pinned: false }]);
+});
+
+test("badge uses the portal unread count with the current account's session", async () => {
+  const { loadUnreadNotificationCount } = loadWithSupabase((table, filters) => {
+    assert.equal(table, "count_unread_portal_notifications");
+    assert.deepEqual(filters.setHeader, [["Authorization", "Bearer fake-jwt"]]);
+    return "3";
   });
   assert.equal(await loadUnreadNotificationCount(userId), 3);
 });
 
-test("pagination advances by returned rows and reports an error if a feed never terminates", async () => {
-  const offsets = [];
-  const { loadPortalNotifications } = loadWithSupabase((table, filters) => {
+test("paging resumes after the last visible notice across the pin boundary", async () => {
+  const notices = Array.from({ length: 14 }, (_, index) => ({
+    ...content, id: String(14 - index), user_id: null, recipient_id: null, is_pinned: index < 12, is_read: false,
+  }));
+  const { loadPortalNotificationPage } = loadWithSupabase((table, filters) => {
     assert.equal(table, "notifications");
-    const [from] = filters.range[0];
-    offsets.push(from);
-    return [{ ...content, id: String(from), user_id: null, recipient_id: null, is_pinned: false, is_read: false }];
+    assert.deepEqual(filters.limit, [[12]]);
+    const cursor = filters.or?.at(-1)?.[0];
+    if (!cursor) return notices.slice(0, 12);
+    assert.match(cursor, /^is_pinned[.]eq[.]false,/);
+    assert.match(cursor, /id[.]lt[.]3/);
+    return notices.slice(12);
   });
-  await assert.rejects(loadPortalNotifications(null), /vượt quá giới hạn tải/);
-  assert.equal(offsets.length, 100);
-  assert.deepEqual(offsets.slice(0, 3), [0, 1, 2]);
+  const first = await loadPortalNotificationPage(null, filtersFor("general"));
+  assert.deepEqual(first.items.map(({ id }) => id), notices.slice(0, 12).map(({ id }) => id));
+  assert.ok(first.next);
+  const next = await loadPortalNotificationPage(null, filtersFor("general"), first.next);
+  assert.deepEqual(next.items.map(({ id }) => id), ["2", "1"]);
+  assert.equal(next.next, undefined);
 });
 
 test("opening a second card during a pending read marks both and keeps retry state per card", () => {
   const items = ["first", "second"].map((id) => ({
     ...content, id, table: "notifications", audience: "general", isRead: false, isPinned: false,
   }));
+  items.push({ ...content, id: "delivery-copy", table: "notification_inbox", audience: "general",
+    sourceId: campusId, isRead: true, isPinned: false });
   const calls = [];
   const hookValues = [];
   let hookIndex;
@@ -121,13 +178,15 @@ test("opening a second card during a pending read marks both and keeps retry sta
         hookValues[index] = typeof next === "function" ? next(hookValues[index]) : next;
       }];
     },
+    useEffect() {},
     useRef(initial) {
       const index = hookIndex++;
       return hookValues[index] ??= { current: initial };
     },
   };
   const query = {
-    useQuery: () => ({ data: items }),
+    useQuery: () => ({}),
+    useInfiniteQuery: () => ({ data: { pages: [{ items }] } }),
     useQueryClient: () => ({}),
     useMutation(options) {
       settle = options.onSettled;
@@ -140,14 +199,20 @@ test("opening a second card during a pending read marks both and keeps retry sta
   };
   const page = fs.readFileSync(path.join(__dirname, "src/app/notifications/page.tsx"), "utf8");
   const code = ts.transpileModule(`${page}\nexport { NotificationInbox };`, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const exports = {};
   new Function("require", "exports", code)((name) => {
     if (name === "react") return hooks;
     if (name === "@tanstack/react-query") return query;
     if (name === "@/utils/portal-notifications") return notices;
-    if (name === "lucide-react") return { Bell: "svg", ChevronDown: "svg", Pin: "svg", Plus: "svg", Search: "svg" };
+    if (name === "@/utils/announcement-display") return {
+      ...display, announcementCategories: [],
+    };
+    if (name === "lucide-react") return { Bell: "svg", ChevronDown: "svg", ChevronRight: "svg", Pin: "svg", Plus: "svg", Search: "svg" };
+    if (name === "@/components/announcements/AnnouncementMedia") {
+      return { AnnouncementBody: "section", AnnouncementThumbnail: "img" };
+    }
     if (name.startsWith("@/") || name === "@refinedev/core") return {};
     return require(name);
   }, exports);
@@ -167,6 +232,11 @@ test("opening a second card during a pending read marks both and keeps retry sta
     const title = find(element.type(element.props), (node) => node.props["aria-expanded"] !== undefined);
     title.props.onClick();
   }
+
+  const campus = card("delivery-copy");
+  const campusCard = campus.type(campus.props);
+  assert.ok(find(campusCard, (node) => node.props.href === "/notifications/" + campusId));
+  assert.equal(find(campusCard, (node) => node.props["aria-expanded"] !== undefined), undefined);
 
   open("first");
   assert.equal(card("first").props.isMarking, true);

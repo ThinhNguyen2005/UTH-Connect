@@ -8,10 +8,14 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class SubmitVerificationRequestUseCaseTest {
 
     private fun createAuthRepo(
+        onCheckStatus: () -> Result<VerificationStatus?> = {
+            Result.failure(UnsupportedOperationException())
+        },
         onSubmit: (String) -> Result<VerificationRequestResult> = {
             Result.success(VerificationRequestResult("req-123", VerificationStatus.PENDING))
         },
@@ -20,6 +24,7 @@ class SubmitVerificationRequestUseCaseTest {
         override suspend fun findStudent(studentId: String): Result<StudentProfile?> = Result.success(null)
         override suspend fun changePassword(studentId: String, oldPassword: String, newPassword: String): Result<Boolean> = Result.success(false)
         override suspend fun submitVerificationRequest(studentId: String): Result<VerificationRequestResult> = onSubmit(studentId)
+        override suspend fun checkVerificationStatus() = onCheckStatus()
     }
 
     @Test
@@ -63,5 +68,24 @@ class SubmitVerificationRequestUseCaseTest {
         val useCase = SubmitVerificationRequestUseCase(repo)
         val result = useCase("2151010001")
         assertEquals(SubmitVerificationOutcome.AlreadyTaken, result)
+    }
+
+    @Test
+    fun `checkStatus tra Failed khi gap loi mang va Resolved khi co ket qua`() = runBlocking {
+        val pendingUseCase = SubmitVerificationRequestUseCase(
+            createAuthRepo(onCheckStatus = { Result.success(VerificationStatus.PENDING) }),
+        )
+        assertEquals(
+            VerificationStatusOutcome.Resolved(VerificationStatus.PENDING),
+            pendingUseCase.checkStatus(),
+        )
+
+        val offlineUseCase = SubmitVerificationRequestUseCase(
+            createAuthRepo(onCheckStatus = { Result.failure(IOException("timeout")) }),
+        )
+        assertEquals(VerificationStatusOutcome.Failed, offlineUseCase.checkStatus())
+
+        val defaultUnsupported = SubmitVerificationRequestUseCase(createAuthRepo())
+        assertEquals(VerificationStatusOutcome.Resolved(null), defaultUnsupported.checkStatus())
     }
 }

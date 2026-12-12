@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useQuery } from "@tanstack/react-query";
+import { latestAnnouncementsKey, useNotificationAccount } from "@/utils/portal-notifications";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
@@ -16,20 +18,38 @@ import {
   MapPin,
   Building2,
 } from "lucide-react";
+import { AnnouncementThumbnail } from "@/components/announcements/AnnouncementMedia";
+import { announcementCategoryLabel, campusNoticeHref } from "@/utils/announcement-display";
 import type { HomeData } from "@/types/home";
 import type { AppUserIdentity } from "@/providers/auth-provider";
+import { resolveActiveHomeIdentity } from "@/utils/homeGreeting";
 import { announcementsPath, canComposeAnnouncements } from "@/utils/announcement-access";
 import { canManageEvents, normalizeRole, ROLE_META } from "@/utils/roles";
 
 export default function PortalHomePage() {
   const [mounted, setMounted] = useState(false);
-  const { data: user } = useGetIdentity<AppUserIdentity>();
+  const { data: identity } = useGetIdentity<AppUserIdentity>();
+  const sessionId = useNotificationAccount();
+  const user = resolveActiveHomeIdentity(mounted, identity, sessionId);
   const [stats, setStats] = useState({
     eventsCount: 0,
     notificationsCount: 0,
     housingCount: 0,
   });
-  const [notifications, setNotifications] = useState<HomeData["notifications"]>([]);
+  const latestNotices = useQuery({
+    queryKey: latestAnnouncementsKey,
+    queryFn: async ({ signal }) => {
+      const query = supabaseBrowserClient.from("notifications")
+        .select("id, title, summary, category, published_at, is_pinned, image_url")
+        .is("user_id", null).is("recipient_id", null).lte("published_at", "now")
+        .order("is_pinned", { ascending: false }).order("published_at", { ascending: false })
+        .order("id", { ascending: false }).limit(4);
+      const { data, error } = await (signal ? query.abortSignal(signal) : query);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const notifications = latestNotices.data ?? [];
   const [events, setEvents] = useState<HomeData["events"]>([]);
   const [housing, setHousing] = useState<HomeData["housing"]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,7 +95,6 @@ export default function PortalHomePage() {
           evtCountRes,
           notifCountRes,
           houseCountRes,
-          notifListRes,
           evtListRes,
           houseListRes,
         ] = await Promise.all([
@@ -88,19 +107,12 @@ export default function PortalHomePage() {
             .from("notifications")
             .select("*", { count: "exact", head: true })
             .is("user_id", null)
-            .is("recipient_id", null),
+            .is("recipient_id", null)
+            .lte("published_at", "now"),
           supabaseBrowserClient
             .from("housing_posts")
             .select("*", { count: "exact", head: true })
             .eq("status", "OPEN"),
-          supabaseBrowserClient
-            .from("notifications")
-            .select("id, title, category, published_at, is_pinned")
-            .is("user_id", null)
-            .is("recipient_id", null)
-            .order("is_pinned", { ascending: false })
-            .order("published_at", { ascending: false })
-            .limit(4),
           supabaseBrowserClient
             .from("events")
             .select("id, title, campus, location, start_at, points, banner_url")
@@ -123,13 +135,11 @@ export default function PortalHomePage() {
           notificationsCount: notifCountRes.error ? 0 : notifCountRes.count || 0,
           housingCount: houseCountRes.error ? 0 : houseCountRes.count || 0,
         });
-        setNotifications(notifListRes.error ? [] : notifListRes.data || []);
         setEvents(evtListRes.error ? [] : evtListRes.data || []);
         setHousing(houseListRes.error ? [] : houseListRes.data || []);
       } catch {
         if (!isMounted) return;
         setStats({ eventsCount: 0, notificationsCount: 0, housingCount: 0 });
-        setNotifications([]);
         setEvents([]);
         setHousing([]);
       } finally {
@@ -150,7 +160,7 @@ export default function PortalHomePage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            Xin chào, {mounted && user?.name ? user.name : "Sinh viên UTH"}
+            {user?.name?.trim() ? `Xin chào, ${user.name.trim()}` : "Xin chào!"}
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
             Cổng thông tin và tiện ích sinh viên Trường ĐH Giao thông vận tải TP.HCM
@@ -283,7 +293,7 @@ export default function PortalHomePage() {
             </div>
 
             <div className="space-y-3">
-              {loading ? (
+              {latestNotices.isLoading ? (
                 [1, 2, 3].map((k) => (
                   <div
                     key={k}
@@ -293,6 +303,9 @@ export default function PortalHomePage() {
                     <div className="h-3.5 w-3/4 rounded bg-slate-200/70" />
                   </div>
                 ))
+              ) : latestNotices.isError ? (
+                <button type="button" className="text-sm font-medium text-[#086F73] underline"
+                  onClick={() => void latestNotices.refetch()}>Không tải được thông báo. Thử lại</button>
               ) : notifications.length === 0 ? (
                 <div className="py-6 text-center text-xs text-slate-400">
                   Chưa có thông báo nào.
@@ -301,26 +314,24 @@ export default function PortalHomePage() {
                 notifications.map((n) => (
                   <Link
                     key={n.id}
-                    href="/notifications"
-                    className="block p-3 rounded-lg hover:bg-[#F8FAFC] transition group"
+                    href={campusNoticeHref(n.id)}
+                    className="group relative flex items-center gap-3 rounded-lg p-3 transition hover:bg-[#EDF4F5]"
                   >
-                    <div className="flex items-center gap-2 mb-1">
-                      {n.is_pinned && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
-                          <Pin className="w-3 h-3 text-amber-600" />
-                          Ghim
-                        </span>
-                      )}
-                      <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
-                        {n.category || "GENERAL"}
-                      </span>
-                      <span suppressHydrationWarning className="text-[11px] text-slate-400 tabular-nums">
-                        {new Date(n.published_at).toLocaleDateString("vi-VN")}
-                      </span>
+                    <AnnouncementThumbnail url={n.image_url} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pr-5 text-xs text-slate-600">
+                        <span className="font-medium text-[#086F73]">{announcementCategoryLabel(n.category)}</span>
+                        <time dateTime={n.published_at} className="tabular-nums">
+                          {new Date(n.published_at).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
+                        </time>
+                      </div>
+                      <h3 className="mt-1 break-words text-sm font-semibold text-slate-900">{n.title}</h3>
+                      {n.summary && <p className="mt-1 line-clamp-2 break-words text-xs text-slate-600">{n.summary}</p>}
                     </div>
-                    <div className="text-xs font-semibold text-slate-800 group-hover:text-slate-900 line-clamp-1">
-                      {n.title}
-                    </div>
+                    {n.is_pinned && (
+                      <Pin aria-label="Đã ghim" role="img"
+                        className="absolute right-3 top-3 h-4 w-4 rotate-45 text-[#086F73] drop-shadow-sm" />
+                    )}
                   </Link>
                 ))
               )}

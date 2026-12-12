@@ -14,7 +14,9 @@ import com.giathinh.uthconnect.domain.repository.StudentSession
 import com.giathinh.uthconnect.domain.repository.TicketQrCheckIn
 import com.giathinh.uthconnect.domain.repository.TicketQrCheckInStatus
 import com.giathinh.uthconnect.domain.repository.TicketRepository
+import com.giathinh.uthconnect.domain.usecase.CheckInTicketQrUseCase
 import com.giathinh.uthconnect.domain.usecase.GetProfileUseCase
+import com.giathinh.uthconnect.domain.usecase.IssueEventCheckInQrUseCase
 import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -163,7 +165,8 @@ class EventsViewModelTest {
         role: UserRole = UserRole.ORGANIZER,
     ): EventsViewModel = EventsViewModel(
         events = events,
-        tickets = tickets,
+        checkInTicketQr = CheckInTicketQrUseCase(tickets),
+        issueEventCheckInQr = IssueEventCheckInQrUseCase(tickets),
         getProfile = GetProfileUseCase(FakeSession(role)),
     )
 
@@ -232,9 +235,6 @@ class EventsViewModelTest {
         override suspend fun restore() = Unit
         override suspend fun start(profile: StudentProfile, remember: Boolean) = Unit
         override suspend fun updateProfile(profile: StudentProfile) = Unit
-        override suspend fun enableBiometric(studentId: String) = Unit
-        override suspend fun disableBiometric() = Unit
-        override suspend fun unlockWithBiometric() = Unit
         override suspend fun signOut() = Unit
     }
 

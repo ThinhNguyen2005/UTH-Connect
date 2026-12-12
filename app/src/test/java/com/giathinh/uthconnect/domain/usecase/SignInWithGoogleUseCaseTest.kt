@@ -37,9 +37,6 @@ class SignInWithGoogleUseCaseTest {
         override suspend fun updateProfile(profile: StudentProfile) {
             current.value = current.value.copy(profile = profile)
         }
-        override suspend fun enableBiometric(studentId: String) = Unit
-        override suspend fun disableBiometric() = Unit
-        override suspend fun unlockWithBiometric() = Unit
         override suspend fun signOut() {
             current.value = StudentSession(isRestoring = false)
         }

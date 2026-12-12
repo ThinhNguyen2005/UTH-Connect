@@ -54,13 +54,6 @@ class ProfileViewModelTest {
         override suspend fun updateProfile(profile: StudentProfile) {
             state.value = state.value.copy(profile = profile)
         }
-        override suspend fun enableBiometric(studentId: String) {
-            state.value = state.value.copy(biometricStudentId = studentId)
-        }
-        override suspend fun disableBiometric() {
-            state.value = state.value.copy(biometricStudentId = null)
-        }
-        override suspend fun unlockWithBiometric() = Unit
         override suspend fun signOut() {
             if (failNextLogout) {
                 failNextLogout = false
@@ -135,17 +128,18 @@ class ProfileViewModelTest {
         assertEquals(ProfilePage.Overview, vm.uiState.value.page)
     }
 
-    @Test fun `biometric flag only enabled after explicit success action`() = runTest {
+    @Test fun `invalid contact keeps user on edit page with field errors`() = runTest {
         val vm = newVm(FakeSession(demo))
         advanceUntilIdle()
-        vm.onAction(ProfileAction.RequestBiometricEnroll)
-        assertFalse(vm.uiState.value.biometricEnabled)
-        vm.onAction(ProfileAction.BiometricVerified)
+        vm.onAction(ProfileAction.OpenContact)
+        vm.onAction(ProfileAction.PhoneChanged("123"))
+        vm.onAction(ProfileAction.EmailChanged("not-an-email"))
+        vm.onAction(ProfileAction.SubmitContact)
         advanceUntilIdle()
-        assertTrue(vm.uiState.value.biometricEnabled)
-        vm.onAction(ProfileAction.DisableBiometric)
-        advanceUntilIdle()
-        assertFalse(vm.uiState.value.biometricEnabled)
+        assertEquals(ProfilePage.EditContact, vm.uiState.value.page)
+        assertFalse(vm.uiState.value.contactForm.errors.valid)
+        assertTrue(vm.uiState.value.contactForm.errors.phoneError != null)
+        assertTrue(vm.uiState.value.contactForm.errors.emailError != null)
     }
 
     @Test fun `logout failure shows retry and one time event then retry succeeds`() = runTest {

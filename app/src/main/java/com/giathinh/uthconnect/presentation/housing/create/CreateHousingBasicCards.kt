@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.presentation.housing.create
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.HousingListingType
@@ -191,7 +194,8 @@ internal fun LocationTitleCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .bringIntoViewOnFocus(),
-            shape = MaterialTheme.shapes.small,
+            shape = UthDimens.Radius.LgShape,
+            colors = uthInputFieldColors(),
             singleLine = true,
         )
         Spacer(modifier = Modifier.height(UthDimens.Spacing.Md))
@@ -216,13 +220,14 @@ internal fun LocationTitleCard(
                 Icon(
                     imageVector = Icons.Filled.LocationOn,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(UthDimens.Size.IconInline),
                 )
             },
             modifier = Modifier
                 .fillMaxWidth()
                 .bringIntoViewOnFocus(),
-            shape = MaterialTheme.shapes.small,
+            shape = UthDimens.Radius.LgShape,
+            colors = uthInputFieldColors(),
             singleLine = true,
         )
         Spacer(modifier = Modifier.height(UthDimens.Spacing.Sm))
@@ -231,7 +236,16 @@ internal fun LocationTitleCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = UthDimens.Size.ButtonHeight),
-            shape = MaterialTheme.shapes.small,
+            shape = UthDimens.Radius.LgShape,
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = UthTheme.extendedColors.surfaceSubtle,
+            ),
+            border = BorderStroke(
+                UthDimens.Size.Stroke,
+                MaterialTheme.colorScheme.outlineVariant.copy(
+                    alpha = UthDimens.Opacity.AuthOutlineButtonBorder,
+                ),
+            ),
         ) {
             Icon(
                 imageVector = Icons.Filled.Place,
@@ -282,7 +296,8 @@ internal fun LocationTitleCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .bringIntoViewOnFocus(),
-            shape = MaterialTheme.shapes.small,
+            shape = UthDimens.Radius.LgShape,
+            colors = uthInputFieldColors(),
             singleLine = true,
         )
     }

@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -54,11 +55,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
@@ -77,6 +80,7 @@ private const val MAX_IMAGE_BYTES = 15 * 1024 * 1024
 private const val READ_BUFFER_SIZE = 8192
 private const val DESCRIPTION_MIN_LINES = 3
 private const val PICKER_SURFACE_ALPHA = 0.4f
+internal const val REPORT_SUBMIT_ERROR_TAG = "lostfound_report_submit_error"
 
 /**
  * Modal bottom sheet for creating or editing a Lost & Found listing.
@@ -97,6 +101,40 @@ fun ReportItemBottomSheet(
         onDismiss = onDismiss,
         dismissEnabled = !form.isSubmitting,
         closeContentDescription = stringResource(R.string.lostfound_btn_close),
+        footerBanner = form.submitError?.let { error ->
+            {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(REPORT_SUBMIT_ERROR_TAG)
+                        .semantics(mergeDescendants = true) {
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(
+                            horizontal = UthDimens.Spacing.Md,
+                            vertical = UthDimens.Spacing.Sm,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Warning,
+                            contentDescription = null,
+                            modifier = Modifier.size(UthDimens.Size.IconInline),
+                        )
+                        Text(
+                            text = stringResource(error.messageRes),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            }
+        },
         footer = {
             OutlinedButton(
                 onClick = onDismiss,
@@ -127,7 +165,6 @@ fun ReportItemBottomSheet(
                         text = stringResource(
                             if (isEditing) R.string.lostfound_btn_save_edit else R.string.lostfound_btn_submit,
                         ),
-                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
@@ -281,7 +318,6 @@ private fun ReportKindSelector(
                     Text(
                         text = stringResource(labelRes),
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         color = contentColor,
                     )
                 }
@@ -399,7 +435,7 @@ private fun ReportImagePicker(
                     ) {
                         Text(
                             text = stringResource(R.string.lostfound_btn_remove_image),
-                            color = MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                     }
                 }
@@ -429,7 +465,7 @@ private fun ReportImagePicker(
                     ) {
                         Text(
                             text = stringResource(R.string.lostfound_btn_remove_image),
-                            color = MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                     }
                 }
