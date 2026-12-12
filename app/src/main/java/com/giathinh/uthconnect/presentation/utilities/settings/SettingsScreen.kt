@@ -36,7 +36,6 @@ import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.tabular
 import com.giathinh.uthconnect.domain.model.LANGUAGE_TAG_ENGLISH
 import com.giathinh.uthconnect.domain.model.LANGUAGE_TAG_VIETNAMESE
-import com.giathinh.uthconnect.domain.model.ThemeMode
 
 private const val SECTION_TWO_ITEMS = 2
 
@@ -48,7 +47,6 @@ fun SettingsScreen(
     onToggleTuitionReminder: (Boolean) -> Unit = {},
     onToggleTrainingPointNotif: (Boolean) -> Unit = {},
     onSelectLanguage: (String) -> Unit = {},
-    onSelectThemeMode: (ThemeMode) -> Unit = {},
 ) {
     Scaffold(
         contentWindowInsets = WindowInsets(0),
@@ -79,9 +77,7 @@ fun SettingsScreen(
             UthSectionHeader(title = stringResource(R.string.settings_appearance_header))
             SettingsAppearanceGroup(
                 languageTag = uiState.languageTag,
-                themeMode = uiState.themeMode,
                 onSelectLanguage = onSelectLanguage,
-                onSelectThemeMode = onSelectThemeMode,
             )
 
             UthSectionHeader(title = stringResource(R.string.settings_app_info_header))
@@ -172,9 +168,7 @@ private fun SettingsNotificationsGroup(
 @Composable
 private fun SettingsAppearanceGroup(
     languageTag: String,
-    themeMode: ThemeMode,
     onSelectLanguage: (String) -> Unit,
-    onSelectThemeMode: (ThemeMode) -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -182,7 +176,7 @@ private fun SettingsAppearanceGroup(
     ) {
         UthSegmentedListItem(
             index = 0,
-            count = SECTION_TWO_ITEMS,
+            count = 1,
             headlineContent = {
                 Text(
                     text = stringResource(R.string.settings_language_title),
@@ -199,30 +193,6 @@ private fun SettingsAppearanceGroup(
                     ),
                     selectedIndex = selectedLanguageIndex(languageTag),
                     onSelectOption = { index -> onSelectLanguage(languageTagAt(index)) },
-                )
-            },
-        )
-
-        UthSegmentedListItem(
-            index = 1,
-            count = SECTION_TWO_ITEMS,
-            headlineContent = {
-                Text(
-                    text = stringResource(R.string.settings_theme_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            },
-            supportingContent = {
-                SettingsPillChoices(
-                    description = stringResource(R.string.settings_theme_desc),
-                    options = listOf(
-                        stringResource(R.string.settings_theme_system),
-                        stringResource(R.string.settings_theme_light),
-                        stringResource(R.string.settings_theme_dark),
-                    ),
-                    selectedIndex = themeMode.ordinal,
-                    onSelectOption = { index -> onSelectThemeMode(ThemeMode.entries[index]) },
                 )
             },
         )

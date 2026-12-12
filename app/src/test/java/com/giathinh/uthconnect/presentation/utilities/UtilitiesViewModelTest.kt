@@ -164,22 +164,6 @@ class UtilitiesViewModelTest {
         assertNull("khong duoc phat event", withTimeoutOrNull(1_000) { viewModel.events.first() })
     }
 
-    @Test
-    fun `ThemeModeSelected luu vao store va phoi ra qua settingsState`() = runTest {
-        val settingsRepo = FakeSettingsRepository()
-        val viewModel = createViewModel(settingsRepo = settingsRepo)
-        // settingsState dung stateIn(WhileSubscribed) nen phai co nguoi thu de upstream chay.
-        backgroundScope.launch { viewModel.settingsState.collect { } }
-        advanceUntilIdle()
-
-        viewModel.onAction(UtilitiesAction.ThemeModeSelected(ThemeMode.DARK))
-        advanceUntilIdle()
-
-        assertEquals(ThemeMode.DARK, settingsRepo.currentSettings.themeMode)
-        val shown = viewModel.settingsState.value.themeMode
-        assertEquals("SettingsUiState phai phoi dung giao dien da chon", ThemeMode.DARK, shown)
-    }
-
     private class FakeUtilityRepository(
         private val modules: List<UtilityModule>,
         var failed: Boolean = false,

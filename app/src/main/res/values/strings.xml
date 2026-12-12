@@ -223,16 +223,11 @@
     <string name="settings_notif_tuition_desc">Nhận thông báo khi gần đến hạn đóng học phí</string>
     <string name="settings_notif_training">Thông báo điểm rèn luyện</string>
     <string name="settings_notif_training_desc">Nhận thông báo khi có kết quả rèn luyện mới</string>
-    <string name="settings_appearance_header">Ngôn ngữ &amp; Giao diện</string>
+    <string name="settings_appearance_header">Tùy chọn</string>
     <string name="settings_language_title">Ngôn ngữ</string>
     <string name="settings_language_desc">Áp dụng cho toàn bộ ứng dụng ngay, không cần khởi động lại</string>
     <string name="settings_language_vi">Tiếng Việt</string>
     <string name="settings_language_en">English</string>
-    <string name="settings_theme_title">Giao diện</string>
-    <string name="settings_theme_desc">Chọn Sáng/Tối, hoặc để Hệ thống để theo cài đặt của máy</string>
-    <string name="settings_theme_system">Hệ thống</string>
-    <string name="settings_theme_light">Sáng</string>
-    <string name="settings_theme_dark">Tối</string>
     <string name="settings_app_info_header">Thông tin ứng dụng</string>
     <string name="settings_version_label">Phiên bản</string>
     <string name="settings_version_value">1.0.0 (Build 2026.1)</string>
@@ -384,7 +379,7 @@
     <string name="auth_ok">Đồng ý</string>
     <string name="auth_google_sign_in">Tiếp tục với Google</string>
     <string name="auth_google_signing_in">Đang đăng nhập bằng Google…</string>
-    <string name="auth_google_unavailable">Thiết bị này chưa có tài khoản Google để đăng nhập.</string>
+    <string name="auth_google_unavailable">Chưa thể bắt đầu đăng nhập Google. Hãy thử lại hoặc kiểm tra tài khoản Google trên thiết bị.</string>
     <string name="auth_google_rejected">Không xác thực được với Google. Hãy thử lại hoặc đăng nhập bằng MSSV.</string>
     <string name="auth_student_verification_pending_title">Xác minh mã số sinh viên</string>
     <string name="auth_student_verification_pending_body">Email %1$s đã được xác thực, nhưng MSSV chưa thể đối chiếu tự động và cần Ban quản trị duyệt.</string>

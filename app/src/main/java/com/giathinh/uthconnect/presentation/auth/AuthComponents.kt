@@ -330,3 +330,15 @@ internal fun AuthPasswordAlternatives(
         }
     }
 }
+
+@Composable
+internal fun AuthGoogleFailureFeedback(failure: AuthFailure?) {
+    if (failure != AuthFailure.GoogleUnavailable && failure != AuthFailure.GoogleRejected) return
+    Spacer(Modifier.height(UthDimens.Spacing.Sm))
+    Text(
+        text = stringResource(failureRes(failure)),
+        color = MaterialTheme.colorScheme.onErrorContainer,
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.testTag("auth_google_error"),
+    )
+}
