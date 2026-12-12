@@ -59,8 +59,7 @@ function inSection(path: string, section: string): boolean {
 }
 
 export function isProtectedAuthPath(path: string): boolean {
-  return inSection(path, "/admin") || inSection(path, "/settings") ||
-    path === verificationPath || /^\/[^/]+\/create(?:\/|$)/.test(path);
+  return !publicAuthPaths.has(cleanPathname(path));
 }
 
 export function hasVerifiedStudentId(profile: {
@@ -87,6 +86,7 @@ function normalizeAuthRole(role: string | null | undefined): string {
 
 const authLoopPaths = new Set([
   "/login",
+  "/staff-login",
   "/register",
   "/forgot-password",
   "/reset-password",
@@ -95,6 +95,7 @@ const authLoopPaths = new Set([
   verificationPath,
   "/auth/callback",
 ]);
+const publicAuthPaths = new Set([...authLoopPaths].filter((path) => path !== verificationPath));
 
 function cleanPathname(destination: string): string {
   return destination.split("#")[0].split("?")[0].replace(/\/+$/, "") || "/";
@@ -115,8 +116,34 @@ export function buildLoginRedirect(pathname: string, search = ""): string {
     ? `${pathname}${search.startsWith("?") ? search : `?${search}`}`
     : pathname;
   const candidate = extractRequestedDestination(raw);
-  if (!candidate || candidate === "/") return "/login";
-  return `/login?redirect=${encodeURIComponent(candidate)}`;
+  const candidatePath = candidate ? cleanPathname(candidate) : "/";
+  const staffDestination =
+    inSection(candidatePath, "/admin") ||
+    inSection(candidatePath, "/events/create") ||
+    inSection(candidatePath, "/notifications/create");
+  const loginPath = staffDestination ? "/staff-login" : "/login";
+  if (!candidate || candidate === "/") return loginPath;
+  return `${loginPath}?redirect=${encodeURIComponent(candidate)}`;
+}
+
+export function roleMatchesLoginAudience(
+  role: string | null | undefined,
+  audience: "student" | "staff",
+): boolean {
+  const normalized = (role ?? "").trim().toLowerCase();
+  return audience === "student"
+    ? normalized === "student"
+    : ["admin", "lecturer", "organizer"].includes(normalized);
+}
+
+export function isPendingStudentSignup(
+  role: string | null | undefined,
+  audience: "student" | "staff",
+  type: string | null,
+): boolean {
+  return audience === "student" &&
+    (type === "signup" || type === "email") &&
+    !role?.trim();
 }
 
 export function canAccessDestinationForRole(

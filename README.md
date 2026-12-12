@@ -26,7 +26,7 @@ Không làm báo chí, không làm mạng xã hội tổng hợp — mỗi phân
 | File | Nội dung |
 |---|---|
 | `docs/Design.md` | phạm vi, nghiệp vụ, dữ liệu, bảo mật và NFR |
-| `docs/Design-system.md` | token, component và quy tắc giao diện Android |
+| `docs/Design-system.md` | token, component và quy tắc giao diện Android/Web |
 | `docs/web/ANTI_AI_DESIGN_SYSTEM.md` | quy chuẩn giao diện Web Portal và Admin |
 | `docs/CODING_STANDARDS.md` | chuẩn Kotlin/Compose, kiến trúc và kiểm tra |
 | `docs/security/AUTH_CONSTRAINTS.md` | ràng buộc danh tính, đăng nhập và phiên |
@@ -458,12 +458,12 @@ flowchart LR
 | Navigation | **Navigation Compose `2.10.2`** — đã thêm, đang chạy 4 tab **type-safe** (`@Serializable object` · `composable<T>` · `hasRoute`) | `presentation/navigation/UthApp.kt` · `UthDestination.kt` |
 | Icon | `material-icons-core 1.7.8` (đã đóng băng, chỉ dùng cho khung nav/badge) | icon thiết kế riêng sẽ là vector drawable |
 | Mobile operations *(định hướng)* | Firebase Crashlytics (Supabase UID), Performance, Remote Config, FCM Topics | `.agents/memory/architecture_decisions.md` |
-| CI *(dự kiến)* | GitHub Actions (build, lint, unit test) | `docs/Design.md` mục 5.2 |
+| CI | Android GitHub Actions: build/unit test và Detekt/Spotless; Web workflow chạy architecture checks, typecheck, lint, unit test và build; release workflow Android có thêm validation/build/signing. | `.github/workflows/` |
 | Design tokens | Material 3 `ColorScheme` + `Typography` + `Shapes`, token theo `docs/Design-system.md` | `core/designsystem/theme/Color.kt` · `Type.kt` · `Dimens.kt` · `Theme.kt` |
 
-> **Ghi chú lịch sử:** `:app:assembleDebug` và `:app:testDebugUnitTest` **BUILD SUCCESSFUL** (5 test, 0 lỗi, KSP chạy sạch không warning). Đã có: design system (màu Navy/Gold + 11 role chữ + `UthDimens`), component dùng chung (`UthCard`, `UthPrimaryButton`, `UthStatusBadge`, `UthEmptyState`), 4 tab `Trang chủ · Thời khóa biểu · Tiện ích · Cá nhân` với `NavHost` + `NavigationBar`, cấu trúc `core/ · data/ · domain/ · presentation/`, **sườn MVVM** với slice mẫu ở tab Tiện ích (`Screen/Route/ViewModel/UiState/Action` + `GetUtilityModulesUseCase` + `UtilitiesDataModule`), và **DI bằng Hilt** (`@HiltAndroidApp` · `@AndroidEntryPoint` · `@Binds` · `@HiltViewModel` · `hiltViewModel()`) — `AppContainer`/`CompositionLocal` DI và các `ViewModelFactory` đã bị xoá, không còn đường code cũ; 4 tab NavHost đã chuyển **route type-safe** (`@Serializable object` + plugin serialization, không còn chuỗi route trần). Ba tab còn lại vẫn là Screen placeholder — chưa phải MVVM cho tới khi branch của module đó thêm ViewModel. Các mục còn lại của phần 5–7 vẫn là **kiến trúc đích**; cột "dự kiến" ở bảng trên là dependency cần thêm khi bắt đầu từng feature.
+> **Ghi chú lịch sử — snapshot M0 ban đầu, đã supersede:** `:app:assembleDebug` và `:app:testDebugUnitTest` từng xanh với 5 test. Mô tả về palette Navy/Gold, bốn tab placeholder và slice mẫu Utilities phản ánh trạng thái lúc ghi; không mô tả implementation hiện tại. Xác minh code/CI trong repo và dùng tài liệu chuẩn ở đầu README cho trạng thái hiện hành.
 >
-> **`dynamicColor` đã tắt:** `Theme.kt` hiện có `dynamicColor: Boolean = false`. Trước đây để `true` nên Material You (mọi máy Android 12+, vì `minSdk = 31`) sẽ ghi đè màu thương hiệu; từ v0.3 màu nhận diện là Navy `#003366` + Gold `#F5A623` theo `docs/Design-system.md` mục 1.5.
+> **Ghi chú màu lịch sử — đã supersede:** các nhận xét về `dynamicColor` và Navy/Gold phản ánh bản v0.3. Token hiện hành được quy định tại `docs/Design-system.md`; xác minh implementation trong `core/designsystem` trước khi mô tả trạng thái runtime.
 
 ---
 
@@ -504,66 +504,31 @@ Các migration trong `supabase/migrations/` định nghĩa những bảng lõi n
 
 ## 7. Cấu trúc thư mục
 
-### 7.1. Hiện tại (đã dựng, build xanh)
+### 7.1. Cấu trúc hiện tại
 
-```
-UTH Connect/
-├── app/src/main/java/com/giathinh/uthconnect/
-│   ├── MainActivity.kt              # single activity, edge-to-edge, @AndroidEntryPoint
-│   ├── UTHConnectApplication.kt     # @HiltAndroidApp — gốc SingletonComponent
-│   ├── core/
-│   │   ├── designsystem/theme/      # Color.kt · Type.kt · Dimens.kt · Theme.kt
-│   │   └── designsystem/component/  # UthComponents.kt · UthStatusBadge.kt
-│   ├── data/
-│   │   ├── repository/              # StaticUtilityModuleRepository (@Inject, @Singleton)
-│   │   └── di/                      # UtilitiesDataModule.kt — @Binds của riêng module Tiện ích
-│   ├── domain/
-│   │   ├── model/                   # UtilityModule · DeliveryPhase · UtilityModuleId
-│   │   ├── repository/              # interface, suspend + Result<T>
-│   │   └── usecase/                 # GetUtilityModulesUseCase (@Inject constructor)
-│   └── presentation/
-│       ├── navigation/              # UthDestination.kt · UthApp.kt (Scaffold + NavHost + 4 tab)
-│       ├── utilities/               # slice MVVM mẫu: Screen · Route · ViewModel · UiState · Action
-│       └── home/ · schedule/ · profile/   # placeholder, chưa có ViewModel
-├── app/src/test/java/com/giathinh/uthconnect/
-│   ├── testing/MainDispatcherRule.kt        # đổi Dispatchers.Main cho test ViewModel
-│   └── presentation/utilities/UtilitiesViewModelTest.kt   # 4 test
-├── app/src/main/res/
-│   ├── values/strings.xml           # chuỗi tiếng Việt (mặc định)
-│   └── values-en/strings.xml        # bản dịch tiếng Anh
-├── app/src/{test,androidTest}/      # JUnit + Compose UI Test
-├── docs/process/GIT_WORKFLOW.md             # quy trình nhánh + phân quyền
-├── docs/process/REPO_TREE.md                     # cây thư mục + ai sở hữu package nào (bắt buộc cập nhật khi đổi cấu trúc)
-├── docs/CODING_STANDARDS.md              # quy ước viết code
-├── gradle/libs.versions.toml        # version catalog
-├── build.gradle.kts · settings.gradle.kts · gradle.properties
-├── docs/Design.md · docs/Design-system.md · README.md
-└── local.properties                 # không commit (đã .gitignore)
-```
+Repo dùng một Gradle module Android (`:app`) cùng ứng dụng Web trong `web/`. Cây chi tiết được duy trì tại [`docs/process/REPO_TREE.md`](docs/process/REPO_TREE.md), nhưng đó là snapshot cần đối chiếu với working tree; dùng `rg --files` để xác minh đường dẫn hiện hành. Ranh giới tầng và hướng phụ thuộc có thẩm quyền tại [`docs/CODING_STANDARDS.md`](docs/CODING_STANDARDS.md), không phải sơ đồ cũ ở README này.
 
-Chiều phụ thuộc đang áp dụng: `presentation → domain ← data`, và trong `presentation`: `Route → ViewModel → UseCase`. `domain` không import `androidx`. `core/designsystem` dùng được bởi mọi tầng.
+### 7.2. Đề xuất multi-module (lịch sử, chưa triển khai)
 
-### 7.2. Đích (multi-module)
-
-Khi số module tăng lên, tách các package `presentation/<module>/` thành Gradle module thật như sơ đồ dưới. Bước này **chưa** làm — nhóm đang ở single-module với cấu trúc package đã chuẩn hoá ở 7.1.
+Repo hiện chỉ khai báo `:app` trong `settings.gradle.kts`. Sơ đồ dưới đây là proposal lưu từ roadmap cũ, không phải cấu trúc hiện hành hoặc quyết định tách module đã duyệt. Thực hiện chỉ sau quyết định kiến trúc theo `docs/Design.md` và `docs/CODING_STANDARDS.md`.
 
 ```
 app/                    # shell: navigation, DI graph, theme
 core/
- ├─ designsystem/       # tokens, components: UthCard, UthChip, EmptyState
+ ├─ designsystem/       # tokens và UI primitives
  ├─ model/              # entity thuần Kotlin
  ├─ data/               # repository, Supabase/Room sources
  └─ common/             # Result, date/money fmt, dispatchers
 feature/
- ├─ events/             # 3.1  sự kiện + QR check-in  (MVP)
- ├─ housing/            # 3.2  ghép trọ              (Backlog)
- ├─ schedule/           # 3.3  thời khóa biểu + deadline (Phase 2)
- ├─ lostfound/          # 3.4  đồ thất lạc            (Phase 3)
- ├─ rideshare/          # 3.5  ghép xe               (Backlog)
- ├─ books/              # 3.6  chợ sách (dùng chung listing engine với housing) (Backlog)
- └─ auth/               # đăng nhập, verify MSSV/email trường + Supabase role/RLS
-web/                    # Next.js App Router + TailwindCSS; định hướng Vercel
-docs/                   # ADR, thiết kế UI, test plan
+ ├─ events/             # sự kiện + QR check-in
+ ├─ housing/            # ghép trọ
+ ├─ schedule/           # thời khóa biểu + deadline
+ ├─ lostfound/          # đồ thất lạc
+ ├─ rideshare/          # ghép xe
+ ├─ books/              # chợ sách
+ └─ auth/               # đăng nhập, verify MSSV/email trường
+web/                    # Next.js App Router + TailwindCSS
+docs/                   # tài liệu thiết kế và kỹ thuật
 ```
 
 ---
@@ -615,7 +580,7 @@ Dự án thiết lập quy trình kiểm thử tự động qua workflow `.githu
 
 #### 1. Trigger hoạt động
 - **Tự động kích hoạt khi push:** Các nhánh `main` và `develop`.
-- **Tự động kích hoạt khi tạo/cập nhật PR:** Pull Request nhắm vào nhánh `main`.
+- **Tự động kích hoạt khi tạo/cập nhật PR:** Pull Request nhắm vào `main` hoặc `develop`.
 - **Kích hoạt thủ công:** Qua `workflow_dispatch` trên tab Actions của GitHub.
 - **Concurrency:** Tự động hủy các run cũ của cùng nhánh/PR khi có commit mới (`cancel-in-progress: true`).
 
@@ -623,7 +588,8 @@ Dự án thiết lập quy trình kiểm thử tự động qua workflow `.githu
 - **Môi trường:** `ubuntu-latest`, **JDK 21** (`temurin`), Gradle cache qua `gradle/actions/setup-gradle@v4`.
 - **Cấu hình & Bảo mật:** Nạp cấu hình Supabase/Firebase từ GitHub Secrets/Vars nếu có; fallback về file cấu hình mặc định cho PR an toàn.
 - **Biên dịch:** Chạy `./gradlew assembleDebug --stacktrace` để kiểm tra khả năng build của toàn bộ app.
-- **Kiểm thử đơn vị:** Chạy `./gradlew testDebugUnitTest --stacktrace` thực thi toàn bộ test suite.
+- **Kiểm thử đơn vị:** Chạy `./gradlew testDebugUnitTest --stacktrace` thực thi unit test.
+- **Static analysis:** workflow `.github/workflows/detekt.yml` chạy `./gradlew :app:detekt :app:spotlessCheck`; release workflow cũng chạy các kiểm tra này cùng unit test và build.
 - **Báo cáo & Artifacts:**
   - Hiển thị kết quả kiểm thử trực tiếp trên GitHub Checks và PR qua action `EnricoMi/publish-unit-test-result-action@v2`.
   - Tóm tắt số test Pass / Fail / Skip vào `$GITHUB_STEP_SUMMARY`.
@@ -746,7 +712,7 @@ Lộ trình này ánh xạ các giai đoạn trong `docs/Design.md` mục 3 sang
 
 | Mốc | Tuần | Kết quả cần đạt |
 |---|---|---|
-| **M0** | 1 | ✅ **Đã xong:** cấu trúc package Clean Architecture (`core/ · data/ · domain/ · presentation/`), design token Navy/Gold theo `docs/Design-system.md` (tắt `dynamicColor`), component dùng chung, khung navigation 4 tab, **sườn MVVM + slice mẫu Tiện ích** (`MainDispatcherRule` + 4 test ViewModel), **DI bằng Hilt + KSP** (đã xoá `AppContainer` và toàn bộ `ViewModelFactory`), `docs/CODING_STANDARDS.md`, `docs/process/REPO_TREE.md` (cây thư mục + phân quyền sở hữu), nhánh `develop` + `docs/process/GIT_WORKFLOW.md`. ⏳ **Còn lại:** CI (build + test) + ktlint/spotless, `hilt-android-testing` cho Compose UI test, login + verify email/MSSV + Supabase role/RLS. Tách multi-module **chưa** làm (mục 7.2) — đang ở single-module. |
+| **M0** | 1 | Ghi nhận mốc ban đầu, không phải trạng thái hiện tại: khi ghi, CI/formatting, auth và các test Compose còn trong backlog; màu Navy/Gold đã được supersede. Repo vẫn khai báo một module `:app`; xem workflow hiện hành và tài liệu nguồn trước khi xác định việc còn lại. |
 | **M1** | 2–4 | 3.1 tạo/đăng ký sự kiện, `issue_ticket_qr` + `TicketQr`, RPC `check_in_ticket_qr` chống trùng |
 | **M2** | 5–6 | `AttendanceScanner` hoàn thiện (haptic/queue khi mất mạng), `EventStats` + export CSV, Admin Dashboard duyệt Organizer |
 | **M3** | 7–8 | Pilot 1 CLB + 60 sinh viên chạy **một sự kiện thật**; sửa lỗi bảo mật/hiệu năng ghi nhận từ pilot |
@@ -800,14 +766,7 @@ Phạm vi trong ngoặc: `(events) (housing) (schedule) (lostfound) (rideshare) 
 
 ### 13.3. Quy ước code
 
-Chi tiết đầy đủ (đặt tên, ranh giới import từng tầng, Kotlin/Compose style, coroutines, test, lệnh kiểm tra): **`docs/CODING_STANDARDS.md`**. Ai sở hữu file nào, được tạo những gì: **`docs/process/REPO_TREE.md`**. Dưới đây là những quy ước hay bị quên nhất:
-
-- Composable: **PascalCase**, stateless khi có thể; `modifier` đặt ngay sau tham số bắt buộc
-- Bộ 5 file cho một module: `Screen` (stateless) · `Route` (nối ViewModel bằng `hiltViewModel()`) · `ViewModel` (`@HiltViewModel`, `StateFlow<UiState>`) · `UiState` (bất biến, loading ≠ empty) · `Action` (sealed interface). Không còn `ViewModelFactory`
-- Route **type-safe**: destination là `@Serializable object`/`data class`, đăng ký bằng `composable<T>`, chuyển hướng bằng `navigate(T)`; tab đang chọn suy ra bằng `hasRoute(T::class)`, không so chuỗi. Event một lần (nếu màn hình cần) đi qua `Channel` + `receiveAsFlow()` thu bằng `LaunchedEffect` (`docs/CODING_STANDARDS.md` mục 3.2.1 và 6)
-- Binding interface→impl để trong `data/di/<Module>DataModule.kt` của **chính module**; không có file DI chung cho cả nhóm
-- `Screen` dựng UI, `ViewModel` giữ `StateFlow`, `UseCase` chứa nghiệp vụ, `Repository` trả `Result<T>`; không tầng nào nhảy cóc
-- Thất bại hiển thị bằng enum trong `UiState`, UI map ra chuỗi — ViewModel không cầm `@StringRes`
+Quy tắc Kotlin/Compose/Web và kiểm thử nằm tại `docs/CODING_STANDARDS.md`. Cây thực tế/ownership nằm tại `docs/process/REPO_TREE.md`. Không duy trì bản tóm tắt kiến trúc thứ hai tại README.
 - Không `runBlocking` trên main thread; IoC qua Hilt (`docs/CODING_STANDARDS.md` mục 3–4), không singleton toàn cục, không `CompositionLocal` mang dependency
 - Chuỗi nằm trong `res/values/strings.xml` (vi) + `res/values-en/strings.xml` (en); màu/typography/spacing lấy từ `core/designsystem/theme`
 - Mỗi feature folder có `README.md` mô tả luồng riêng; quyết định kiến trúc lớn ghi thành ADR trong `docs/adr/`

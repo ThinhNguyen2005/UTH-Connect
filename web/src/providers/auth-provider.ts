@@ -10,6 +10,7 @@ import {
   profileUnavailableMessage,
   resolveAuthProviderError,
   resolveAuthorizedDestination,
+  roleMatchesLoginAudience,
   verificationPath,
   verificationRetryPath,
 } from "@/utils/uth-auth";
@@ -72,6 +73,10 @@ export const authProvider: AuthProvider = {
     try {
       if (providerName === "google") {
         const callbackUrl = new URL(`${window.location.origin}/auth/callback`);
+        callbackUrl.searchParams.set(
+          "audience",
+          window.location.pathname === "/staff-login" ? "staff" : "student",
+        );
         const safeRedirect = extractRequestedDestination(
           typeof redirectTo === "string" ? redirectTo : null,
         );
@@ -125,7 +130,7 @@ export const authProvider: AuthProvider = {
         if (error.message.includes("Invalid login credentials")) {
           msg = "Tài khoản hoặc mật khẩu không chính xác.";
         } else if (error.message.includes("Email not confirmed")) {
-          msg = "Tài khoản chưa được xác nhận email. Vui lòng nhập mã xác thực đã gửi về hộp thư.";
+          msg = "Tài khoản chưa được xác nhận email. Vui lòng kiểm tra thư xác thực trong hộp thư của bạn.";
           errorName = "EmailNotConfirmedError";
         } else if (error.status === 429 || error.message.toLowerCase().includes("rate limit")) {
           msg = "Bạn đã thao tác quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.";
@@ -145,6 +150,19 @@ export const authProvider: AuthProvider = {
       if (data?.user) {
         const profile = await loadLiveProfile(data.user.id);
         const role = liveRole(profile?.role);
+        const audience = window.location.pathname === "/staff-login" ? "staff" : "student";
+        if (!roleMatchesLoginAudience(profile?.role, audience)) {
+          await supabaseBrowserClient.auth.signOut({ scope: "local" });
+          return {
+            success: false,
+            error: {
+              name: "LoginAudienceError",
+              message: audience === "staff"
+                ? "Tài khoản này không thuộc nhóm quản trị, giảng viên hoặc ban tổ chức. Hãy dùng trang sinh viên."
+                : "Tài khoản này thuộc nhóm quản trị, giảng viên hoặc ban tổ chức. Hãy dùng trang đăng nhập cán bộ.",
+            },
+          };
+        }
         if (!isUniversityEmail(data.user.email) && role !== "admin") {
           await supabaseBrowserClient.auth.signOut({ scope: "local" });
           return {

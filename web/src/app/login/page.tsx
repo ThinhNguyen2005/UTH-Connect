@@ -3,8 +3,8 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { authProvider } from "@/providers/auth-provider";
-import { normalizeAndValidateUthIdentifier } from "@/utils/uth-auth";
 import {
   ShieldAlert,
   CheckCircle2,
@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 
 export default function LoginPage() {
+  const isStaffLogin = usePathname() === "/staff-login";
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [studentId, setStudentId] = useState("");
@@ -22,12 +23,11 @@ export default function LoginPage() {
   const [fullName, setFullName] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
+  const activeMode = isStaffLogin ? "login" : mode;
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
-
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
@@ -52,6 +52,8 @@ export default function LoginPage() {
         setErrorMessage("Xác thực không thành công hoặc phiên làm việc đã hết hạn.");
       } else if (err === "domain_restriction") {
         setErrorMessage("Chỉ chấp nhận email sinh viên có đuôi .edu.vn.");
+      } else if (err === "role_restriction") {
+        setErrorMessage("Tài khoản này dùng trang đăng nhập dành cho nhóm vai trò khác.");
       } else if (errDesc || err || errCode) {
         setErrorMessage("Xác thực không thành công. Vui lòng thử lại.");
       }
@@ -67,17 +69,16 @@ export default function LoginPage() {
   }, []);
 
   const handleTabChange = (newMode: "login" | "register") => {
+    if (isStaffLogin) return;
     setMode(newMode);
     setErrorMessage(null);
     setSuccessMessage(null);
-    setUnconfirmedEmail(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
-    setUnconfirmedEmail(null);
 
     const cleanEmail = email.trim();
     if (!cleanEmail) {
@@ -92,7 +93,7 @@ export default function LoginPage() {
 
     setIsLoading(true);
 
-    if (mode === "register") {
+    if (activeMode === "register") {
       if (!fullName.trim()) {
         setErrorMessage("Vui lòng nhập họ và tên của bạn.");
         setIsLoading(false);
@@ -158,9 +159,6 @@ export default function LoginPage() {
         const target = res.redirectTo || "/";
         window.location.href = target;
       } else {
-        if (res?.error?.name === "EmailNotConfirmedError" && res.redirectTo) {
-          setUnconfirmedEmail(res.redirectTo);
-        }
         setErrorMessage(res?.error?.message || "Tài khoản hoặc mật khẩu không chính xác.");
         setIsLoading(false);
       }
@@ -194,19 +192,16 @@ export default function LoginPage() {
     }
   };
 
-  const otpEmail = normalizeAndValidateUthIdentifier(email);
-  const otpHref = otpEmail ? `/verify-otp?email=${encodeURIComponent(otpEmail)}` : "/verify-email";
-
   return (
     <div className="flex min-h-screen bg-white">
       {/* Form Left Side */}
-      <div className="flex w-full items-center justify-center px-6 py-12 lg:w-1/2">
+      <div className="flex w-full items-center justify-center px-6 py-12 lg:w-1/3">
         <div className="w-full max-w-sm">
           {/* Header Branding */}
           <div className="mb-8">
-            <div className="mb-6 flex h-11 w-11 items-center justify-center rounded-lg bg-slate-50 p-2">
+            <div className="mb-6 flex h-11 w-11 items-center justify-center">
               <Image
-                src="/images/icon-uth.png"
+                src="/icon-uth.png"
                 alt="UTH Connect"
                 width={36}
                 height={36}
@@ -215,24 +210,26 @@ export default function LoginPage() {
               />
             </div>
             <h1 className="text-2xl font-semibold text-neutral-900 tracking-tight">
-              {mode === "login" ? "Chào mừng bạn trở lại" : "Tạo tài khoản"}
+              {activeMode === "login" ? (isStaffLogin ? "Đăng nhập cán bộ UTH" : "Đăng nhập sinh viên") : "Tạo tài khoản"}
             </h1>
             <p className="mt-1 text-sm text-neutral-500">
-              {mode === "login"
-                ? "Đăng nhập để tiếp tục sử dụng UTH Connect."
+              {activeMode === "login"
+                ? isStaffLogin
+                  ? "Dành cho quản trị viên, giảng viên và ban tổ chức."
+                  : "Đăng nhập để tiếp tục sử dụng UTH Connect."
                 : "Đăng ký tài khoản trên cổng thông tin UTH Connect."}
             </p>
           </div>
 
           {/* Mode Switcher Tabs */}
-          <div role="group" aria-label="Chọn thao tác với tài khoản" className="mb-6 flex rounded-xl bg-slate-100 p-1 text-xs font-medium text-neutral-600">
+          {!isStaffLogin && <div role="group" aria-label="Chọn thao tác với tài khoản" className="mb-6 flex rounded-xl bg-slate-100 p-1 text-xs font-medium text-neutral-600">
             <button
               type="button"
               onClick={() => handleTabChange("login")}
-              aria-pressed={mode === "login"}
+              aria-pressed={activeMode === "login"}
               className={`flex-1 rounded-lg py-1.5 transition ${
-                mode === "login"
-                  ? "bg-neutral-900 font-semibold text-white shadow-sm"
+                activeMode === "login"
+                  ? "bg-neutral-900 font-semibold text-white"
                   : "hover:text-neutral-900"
               }`}
             >
@@ -241,16 +238,16 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => handleTabChange("register")}
-              aria-pressed={mode === "register"}
+              aria-pressed={activeMode === "register"}
               className={`flex-1 rounded-lg py-1.5 transition ${
-                mode === "register"
-                  ? "bg-neutral-900 font-semibold text-white shadow-sm"
+                activeMode === "register"
+                  ? "bg-neutral-900 font-semibold text-white"
                   : "hover:text-neutral-900"
               }`}
             >
               Đăng ký
             </button>
-          </div>
+          </div>}
 
           {/* Feedback alerts */}
           {errorMessage && (
@@ -259,14 +256,6 @@ export default function LoginPage() {
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
                 <span>{errorMessage}</span>
               </div>
-              {unconfirmedEmail && (
-                <Link
-                  href={unconfirmedEmail}
-                  className="inline-block pl-6 font-semibold text-red-800 underline hover:text-red-950"
-                >
-                  Nhập mã xác thực OTP →
-                </Link>
-              )}
             </div>
           )}
 
@@ -279,7 +268,7 @@ export default function LoginPage() {
 
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
-            {mode === "register" && (
+            {activeMode === "register" && (
               <>
                 <div>
                   <label htmlFor="full-name" className="mb-1.5 block text-sm font-medium text-neutral-700">
@@ -316,16 +305,16 @@ export default function LoginPage() {
 
             <div>
               <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-neutral-700">
-                {mode === "register" ? "Email sinh viên (.edu.vn)" : "Email (.edu.vn) hoặc MSSV"}
+                {activeMode === "register" ? "Email sinh viên (.edu.vn)" : isStaffLogin ? "Email UTH hoặc tài khoản quản trị" : "Email (.edu.vn) hoặc MSSV"}
               </label>
               <input
                 id="email"
-                type={mode === "register" ? "email" : "text"}
-                autoComplete={mode === "register" ? "email" : "username"}
+                type={activeMode === "register" ? "email" : "text"}
+                autoComplete={activeMode === "register" ? "email" : "username"}
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder={mode === "register" ? "sinhvien@ut.edu.vn" : "sinhvien@ut.edu.vn hoặc MSSV"}
+                placeholder={activeMode === "register" ? "sinhvien@ut.edu.vn" : "sinhvien@ut.edu.vn hoặc MSSV"}
                 className="w-full rounded-lg bg-slate-100 px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-slate-900 transition"
               />
             </div>
@@ -338,7 +327,7 @@ export default function LoginPage() {
                 <input
                   id="password"
                   type={showPassword ? "text" : "password"}
-                  autoComplete={mode === "register" ? "new-password" : "current-password"}
+                  autoComplete={activeMode === "register" ? "new-password" : "current-password"}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -349,7 +338,7 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                  aria-controls={mode === "register" ? "password confirm-password" : "password"}
+                  aria-controls={activeMode === "register" ? "password confirm-password" : "password"}
                   className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-lg text-neutral-500 hover:text-neutral-900 transition"
                 >
                   {showPassword ? (
@@ -361,7 +350,7 @@ export default function LoginPage() {
               </div>
             </div>
 
-            {mode === "register" && (
+            {activeMode === "register" && (
               <div>
                 <label htmlFor="confirm-password" className="mb-1.5 block text-sm font-medium text-neutral-700">
                   Xác nhận mật khẩu
@@ -379,7 +368,7 @@ export default function LoginPage() {
               </div>
             )}
 
-            {mode === "login" && (
+            {activeMode === "login" && (
               <div className="flex items-center justify-between text-sm">
                 <label className="flex items-center gap-2 text-neutral-600 cursor-pointer select-none">
                   <input
@@ -391,12 +380,6 @@ export default function LoginPage() {
                   Ghi nhớ đăng nhập
                 </label>
                 <div className="flex items-center gap-3">
-                  <Link
-                    href={otpHref}
-                    className="font-medium text-neutral-600 hover:text-neutral-900 hover:underline text-xs"
-                  >
-                    Xác thực OTP...
-                  </Link>
                   <Link
                     href="/forgot-password"
                     className="font-medium text-neutral-900 hover:underline text-xs"
@@ -416,7 +399,7 @@ export default function LoginPage() {
               <span>
                 {isLoading
                   ? "Đang xử lý…"
-                  : mode === "login"
+                  : activeMode === "login"
                   ? "Đăng nhập"
                   : "Tạo tài khoản"}
               </span>
@@ -457,29 +440,32 @@ export default function LoginPage() {
             </svg>
             Tiếp tục với Google
           </button>
+          <p className="mt-5 text-center text-xs text-neutral-500">
+            {isStaffLogin ? "Là sinh viên? " : "Là cán bộ UTH? "}
+            <Link href={isStaffLogin ? "/login" : "/staff-login"} className="font-semibold text-[#086F73] underline underline-offset-2">
+              {isStaffLogin ? "Đăng nhập sinh viên" : "Đăng nhập cán bộ"}
+            </Link>
+          </p>
         </div>
       </div>
 
       {/* Visual Right Side with Real Authentic UTH Campus Photography */}
-      <div className="relative hidden overflow-hidden bg-neutral-950 lg:flex lg:w-1/2 lg:flex-col lg:justify-between lg:p-12">
+      <div className="relative hidden overflow-hidden bg-neutral-950 lg:flex lg:w-2/3 lg:flex-col lg:justify-between lg:p-12">
         {/* Real Campus Photo Background */}
         <Image
           src="/images/uth-campus.jpg"
           alt="Trường Đại học Giao thông vận tải TP.HCM - Cơ sở chính"
           fill
           priority
-          sizes="50vw"
+          sizes="66vw"
           quality={90}
           className="object-cover object-center"
         />
 
-        {/* Sophisticated Multi-layer Overlay for AAA Legibility & Photographic Depth */}
-        <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/95 via-neutral-950/60 to-neutral-950/40" />
-        <div className="absolute inset-0 bg-neutral-950/20 backdrop-brightness-[0.9]" />
+        <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/85 via-neutral-950/30 to-neutral-950/10" />
 
-        {/* Bottom Hero Card */}
-        <div className="relative z-10">
-          <p className="mt-4 text-xs text-neutral-400/80 text-center lg:text-left">
+        <div className="relative z-10 mt-auto self-end pt-16">
+          <p className="text-right text-xs text-white/80">
             Trụ sở chính: Số 2, Đường Võ Oanh, Phường Thạnh Mỹ Tây, TP.HCM
           </p>
         </div>

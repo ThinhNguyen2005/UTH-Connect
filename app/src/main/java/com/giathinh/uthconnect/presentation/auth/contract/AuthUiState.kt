@@ -1,4 +1,4 @@
-package com.giathinh.uthconnect.presentation.auth
+package com.giathinh.uthconnect.presentation.auth.contract
 
 import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.repository.VerificationStatus

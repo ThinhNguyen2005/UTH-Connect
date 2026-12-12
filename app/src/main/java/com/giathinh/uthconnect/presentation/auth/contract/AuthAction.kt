@@ -1,4 +1,4 @@
-package com.giathinh.uthconnect.presentation.auth
+package com.giathinh.uthconnect.presentation.auth.contract
 
 sealed interface AuthAction {
     data class IdentifierChanged(val value: String) : AuthAction
