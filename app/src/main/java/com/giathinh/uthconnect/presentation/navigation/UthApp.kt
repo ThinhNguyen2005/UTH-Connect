@@ -88,6 +88,8 @@ import com.giathinh.uthconnect.presentation.reels.ReelsWarmupViewModel
 import com.giathinh.uthconnect.presentation.scanner.ScannerDestination
 import com.giathinh.uthconnect.presentation.scanner.scannerGraph
 import com.giathinh.uthconnect.presentation.schedule.ScheduleRoute
+import com.giathinh.uthconnect.presentation.studentassistant.StudentAssistantDestination
+import com.giathinh.uthconnect.presentation.studentassistant.studentAssistantScreen
 import com.giathinh.uthconnect.presentation.tickets.TicketQrDestination
 import com.giathinh.uthconnect.presentation.tickets.TicketsDestination
 import com.giathinh.uthconnect.presentation.tickets.ticketsGraph
@@ -103,6 +105,7 @@ import com.giathinh.uthconnect.presentation.utilities.UtilitiesRoute
 @Composable
 fun UthApp(
     analyticsTracker: AnalyticsTracker,
+    studentAssistantEnabled: Boolean = false,
     pushNotificationId: String? = null,
     onPushNavigationHandled: (String) -> Unit = {},
 ) {
@@ -124,6 +127,7 @@ fun UthApp(
         signedInContent = {
             SignedInUthApp(
                 screenReporter = screenReporter,
+                studentAssistantEnabled = studentAssistantEnabled,
                 pushNotificationId = pushNotificationId,
                 onPushNavigationHandled = onPushNavigationHandled,
             )
@@ -146,6 +150,7 @@ fun UthApp(
 @Composable
 private fun SignedInUthApp(
     screenReporter: AnalyticsScreenReporter,
+    studentAssistantEnabled: Boolean = false,
     navController: NavHostController = rememberNavController(),
     pushNotificationId: String? = null,
     onPushNavigationHandled: (String) -> Unit = {},
@@ -296,6 +301,7 @@ private fun SignedInUthApp(
                     isHostResumed = isHostResumed,
                     onHomeResumed = badgeViewModel::refresh,
                     onNavigateToTab = navigateToTab,
+                    studentAssistantEnabled = studentAssistantEnabled,
                     modifier = Modifier.padding(innerPadding),
                 )
             }
@@ -338,6 +344,7 @@ private fun SignedInUthApp(
                         isHostResumed = isHostResumed,
                         onHomeResumed = badgeViewModel::refresh,
                         onNavigateToTab = navigateToTab,
+                        studentAssistantEnabled = studentAssistantEnabled,
                         modifier = contentModifier,
                     )
                 }
@@ -380,6 +387,7 @@ private fun UthNavHost(
     isHostResumed: Boolean,
     onHomeResumed: () -> Unit,
     onNavigateToTab: (UthDestination) -> Unit,
+    studentAssistantEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     NavHost(
@@ -461,6 +469,10 @@ private fun UthNavHost(
                 onScreen = screenReporter::report,
                 onNavigateToTickets = { navController.navigate(TicketsDestination) },
                 onNavigateToSchedule = { navController.navigate(ScheduleDestination) },
+                studentAssistantEnabled = studentAssistantEnabled,
+                onNavigateToStudentAssistant = {
+                    if (studentAssistantEnabled) navController.navigate(StudentAssistantDestination)
+                },
                 onOpenModule = { module ->
                     when (module) {
                         UtilityModuleId.LOST_FOUND -> navController.navigate(LostFoundDestination)
@@ -482,6 +494,7 @@ private fun UthNavHost(
                 },
             )
         }
+        studentAssistantScreen(navController, studentAssistantEnabled)
         composable<SettingsDestination> {
             SettingsRoute(onBack = { navController.popBackStack() })
         }

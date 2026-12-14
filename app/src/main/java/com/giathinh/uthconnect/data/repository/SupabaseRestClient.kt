@@ -381,6 +381,19 @@ class SupabaseRestClient @Inject constructor() {
         expectedUserId = expectedUserId,
     )
 
+    /** Calls the read-only student assistant with the session identity checked at send time. */
+    suspend fun studentAssistant(
+        body: JsonObject,
+        expectedUserId: String,
+        requestTimeoutMs: Int = 10_000,
+    ): JsonElement = authorized(
+        "/functions/v1/student-assistant",
+        "POST",
+        body,
+        requestTimeoutMs = requestTimeoutMs,
+        expectedUserId = expectedUserId,
+    )
+
     /** Upload nhị phân lên Storage; path phải thuộc thư mục `auth.uid()` để qua RLS. */
     suspend fun uploadStorageObject(
         bucket: String,

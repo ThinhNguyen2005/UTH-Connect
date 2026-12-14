@@ -22,12 +22,15 @@ internal data class RemoteGateValues(
     val maintenanceMode: Boolean = false,
     val forceUpdateMinVersion: String = "1.0.0",
     val updateUrl: String = "",
+    val studentAssistantDebugEnabled: Boolean = false,
+    val studentAssistantProductionEnabled: Boolean = false,
 )
 
 internal data class RemoteGateUiState(
     val availability: AppAvailability? = null,
     val updateUrl: String = "",
     val isChecking: Boolean = false,
+    val studentAssistantEnabled: Boolean = false,
 )
 
 internal interface RemoteConfigGateBackend {
@@ -48,6 +51,7 @@ internal class RemoteConfigGateCoordinator(
     private val scope: CoroutineScope,
     private val backend: RemoteConfigGateBackend,
     private val currentVersion: String,
+    private val isDebugBuild: Boolean = false,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
@@ -202,7 +206,19 @@ internal class RemoteConfigGateCoordinator(
             currentVersion = currentVersion,
         )
         withContext(ioDispatcher) { backend.saveSaved(newSaved) }
-        _state.update { it.copy(availability = newState, updateUrl = newSaved.updateUrl) }
+        _state.update {
+            it.copy(
+                availability = newState,
+                updateUrl = newSaved.updateUrl,
+                studentAssistantEnabled = remote?.let {
+                    studentAssistantVisibilityGate(
+                        isDebugBuild,
+                        it.studentAssistantDebugEnabled,
+                        it.studentAssistantProductionEnabled,
+                    )
+                } == true,
+            )
+        }
     }
 
     private sealed interface GateTask {
@@ -259,6 +275,8 @@ internal class FirebaseRemoteConfigGateBackend(
             maintenanceMode = config.getBoolean("maintenance_mode"),
             forceUpdateMinVersion = config.getString("force_update_min_version"),
             updateUrl = config.getString("update_url"),
+            studentAssistantDebugEnabled = config.getBoolean("student_assistant_enabled"),
+            studentAssistantProductionEnabled = config.getBoolean("student_assistant_production_enabled"),
         )
         CrashIdentity.recordBreadcrumb(
             "remote_config",
@@ -273,6 +291,16 @@ internal class FirebaseRemoteConfigGateBackend(
             "force_update_min_version" to "1.0.0",
             "maintenance_mode" to false,
             "update_url" to "",
+            "student_assistant_enabled" to false,
+            "student_assistant_production_enabled" to false,
         )
     }
 }
+
+internal fun studentAssistantGate(isDebugBuild: Boolean, remoteFlag: Boolean): Boolean = isDebugBuild && remoteFlag
+
+internal fun studentAssistantVisibilityGate(
+    isDebugBuild: Boolean,
+    debugRemoteFlag: Boolean,
+    productionRemoteFlag: Boolean,
+): Boolean = if (isDebugBuild) studentAssistantGate(isDebugBuild, debugRemoteFlag) else productionRemoteFlag

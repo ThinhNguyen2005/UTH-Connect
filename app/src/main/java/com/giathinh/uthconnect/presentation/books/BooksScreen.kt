@@ -114,6 +114,7 @@ fun BooksScreen(
     onAction: (BooksAction) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    initialListingId: String? = null,
 ) {
     var showForm by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -122,6 +123,7 @@ fun BooksScreen(
     var saveFailed by rememberSaveable { mutableStateOf(false) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
     var details by remember { mutableStateOf<BookListing?>(null) }
+    var initialDetailHandled by rememberSaveable(initialListingId) { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<BookListing?>(null) }
     var showContactError by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -135,7 +137,20 @@ fun BooksScreen(
 
     LaunchedEffect(uiState.listings, details?.id) {
         val open = details ?: return@LaunchedEffect
-        details = uiState.listings.firstOrNull { it.id == open.id }
+        details = uiState.listings.firstOrNull {
+            it.id == open.id && it.status == BookListingStatus.AVAILABLE
+        }
+    }
+
+    LaunchedEffect(initialListingId, uiState.isLoading, uiState.loadFailure, uiState.listings) {
+        if (initialDetailHandled) return@LaunchedEffect
+        if (initialListingId == null) return@LaunchedEffect
+        if (uiState.isLoading) return@LaunchedEffect
+        if (uiState.loadFailure != null) return@LaunchedEffect
+        initialDetailHandled = true
+        details = uiState.listings.firstOrNull {
+            it.id == initialListingId && it.status == BookListingStatus.AVAILABLE
+        }
     }
 
     LaunchedEffect(uiState.isSaving, uiState.saveFailure, uiState.lastSavedId, savePending) {
