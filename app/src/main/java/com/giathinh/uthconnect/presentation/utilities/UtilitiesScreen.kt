@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -69,6 +70,8 @@ fun UtilitiesScreen(
     onNavigateToSettings: () -> Unit = {},
     onNavigateToTickets: () -> Unit = {},
     onNavigateToSchedule: () -> Unit = {},
+    studentAssistantEnabled: Boolean = false,
+    onNavigateToStudentAssistant: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     fun onTileTarget(target: UtilityTileTarget) {
@@ -79,6 +82,7 @@ fun UtilitiesScreen(
             UtilityTileTarget.Settings -> onNavigateToSettings()
             UtilityTileTarget.Tickets -> onNavigateToTickets()
             UtilityTileTarget.Schedule -> onNavigateToSchedule()
+            UtilityTileTarget.StudentAssistant -> onNavigateToStudentAssistant()
             is UtilityTileTarget.Module -> onAction(UtilitiesAction.OpenModule(target.moduleId))
         }
     }
@@ -115,6 +119,7 @@ fun UtilitiesScreen(
         UtilitiesContentSections(
             modules = uiState.modules,
             columns = columns,
+            studentAssistantEnabled = studentAssistantEnabled,
             onTileClick = ::onTileTarget,
         )
 
@@ -152,6 +157,7 @@ fun UtilitiesScreen(
 private fun UtilitiesContentSections(
     modules: List<UtilityModule>,
     columns: Int,
+    studentAssistantEnabled: Boolean = false,
     onTileClick: (UtilityTileTarget) -> Unit,
 ) {
     val enabledModules = modules.filter { it.enabled }
@@ -215,6 +221,16 @@ private fun UtilitiesContentSections(
                 target = UtilityTileTarget.Settings,
             ),
         )
+        if (studentAssistantEnabled) {
+            add(
+                UtilityTile(
+                    icon = R.drawable.ic_utilities_events,
+                    title = stringResource(R.string.student_assistant_title),
+                    subtitle = stringResource(R.string.student_assistant_utility_subtitle),
+                    target = UtilityTileTarget.StudentAssistant,
+                ),
+            )
+        }
     }
 
     UthSectionHeader(title = stringResource(R.string.utilities_section_academic))
@@ -252,7 +268,14 @@ private fun UtilityTileGrid(
                         onClick = { onTileClick(tile.target) },
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight(),
+                            .fillMaxHeight()
+                            .then(
+                                if (tile.target == UtilityTileTarget.StudentAssistant) {
+                                    Modifier.testTag("utilities_student_assistant")
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     )
                 }
                 if (rowTiles.size < columns) {
@@ -418,6 +441,7 @@ private sealed interface UtilityTileTarget {
     data object Settings : UtilityTileTarget
     data object Tickets : UtilityTileTarget
     data object Schedule : UtilityTileTarget
+    data object StudentAssistant : UtilityTileTarget
     data class Module(val moduleId: UtilityModuleId) : UtilityTileTarget
 }
 
