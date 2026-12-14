@@ -210,3 +210,28 @@ test('cache coalesces requests and bounds stale sections without extending stale
   const expired = await getMonitoringReport(7, config, 'oidc', 1_302_000);
   assert.equal(expired.analytics.state, 'quota');
 });
+
+test('Tailwind config scans src/features so SystemMonitoring spacing and layout classes compile', async () => {
+  const tailwindConfig = loadTs('tailwind.config.ts').default;
+  assert.ok(
+    Array.isArray(tailwindConfig.content) && tailwindConfig.content.some((entry) => String(entry).includes('src/features')),
+    'tailwind.config.ts must include src/features/** in content',
+  );
+  const postcss = require('postcss');
+  const tailwindcss = require('tailwindcss');
+  const resolvedConfig = {
+    ...tailwindConfig,
+    content: tailwindConfig.content.map((entry) =>
+      typeof entry === 'string' ? path.resolve(__dirname, entry).replace(/\\/g, '/') : entry,
+    ),
+  };
+  const result = await postcss([tailwindcss(resolvedConfig)]).process('@tailwind utilities;', {
+    from: path.join(__dirname, 'src/app/globals.css'),
+  });
+  for (const selector of ['.gap-x-5', '.gap-y-1', '.gap-x-6', '.gap-y-3', '.scroll-mt-24', '.min-w-14']) {
+    assert.ok(result.css.includes(selector), `Compiled Tailwind CSS is missing ${selector}`);
+  }
+  const source = fs.readFileSync(path.join(__dirname, 'src/features/system-monitoring/components/SystemMonitoring.tsx'), 'utf8');
+  assert.match(source, /id="monitoring-overview"[^>]*scroll-mt-24/);
+  assert.match(source, /href="#monitoring-overview"[^>]*inline-flex[^>]*items-center|inline-flex[^>]*items-center[^>]*href="#monitoring-overview"/);
+});

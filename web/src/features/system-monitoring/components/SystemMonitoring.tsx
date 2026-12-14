@@ -191,7 +191,7 @@ function MonitoringSectionView({
         </div>
       ))}
 
-      <dl className="mt-4 grid gap-x-6 gap-y-2 border-t border-slate-200 pt-3 text-sm sm:grid-cols-2">
+      <dl className="mt-4 grid gap-x-6 gap-y-3 border-t border-slate-200 pt-3 text-sm sm:grid-cols-3">
         <div><dt className="text-slate-600">Cập nhật</dt><dd className="mt-0.5 text-slate-800"><Clock3 aria-hidden="true" className="mr-1 inline h-3.5 w-3.5" />{formatDate(section.fetchedAt, section.timezone)}</dd></div>
         <div><dt className="text-slate-600">Dữ liệu đến</dt><dd className="mt-0.5 text-slate-800">{formatCutoff(section.dataThrough ?? null, section.timezone)}</dd></div>
         <div><dt className="text-slate-600">Múi giờ nguồn</dt><dd className="mt-0.5 text-slate-800">{section.timezone || "Nguồn chưa cung cấp"}</dd></div>
@@ -305,7 +305,7 @@ export function SystemMonitoring() {
 
       {visibleState === "ready" && currentReport && (
         <>
-          <section id="monitoring-overview" aria-labelledby="monitoring-overview-title" className="rounded-xl bg-slate-100 p-4 sm:p-5">
+          <section id="monitoring-overview" aria-labelledby="monitoring-overview-title" className="scroll-mt-24 rounded-xl bg-slate-100 p-4 sm:p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
                 <h2 id="monitoring-overview-title" className="text-base font-semibold text-slate-900">Tình hình nguồn dữ liệu</h2>
@@ -314,10 +314,10 @@ export function SystemMonitoring() {
               <p className="text-sm text-slate-600">Khoảng: {currentReport.days} ngày gần nhất</p>
             </div>
             <nav aria-label="Các phần giám sát" className="mt-4 flex flex-wrap gap-x-5 gap-y-1 border-t border-slate-300 pt-3">
-              <a className="min-h-11 py-2 text-sm font-semibold text-slate-800 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700" href="#monitoring-overview">Tổng quan</a>
-              <a className="min-h-11 py-2 text-sm font-semibold text-slate-800 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700" href="#monitoring-analytics">Phân tích sử dụng</a>
-              <a className="min-h-11 py-2 text-sm font-semibold text-slate-800 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700" href="#monitoring-stability">Độ ổn định ứng dụng</a>
-              <a className="min-h-11 py-2 text-sm font-semibold text-slate-800 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700" href="#monitoring-performance">Hiệu năng</a>
+              <a className="inline-flex min-h-11 items-center rounded-sm py-2 text-sm font-semibold text-slate-800 underline underline-offset-4 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700" href="#monitoring-overview">Tổng quan</a>
+              <a className="inline-flex min-h-11 items-center rounded-sm py-2 text-sm font-semibold text-slate-800 underline underline-offset-4 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700" href="#monitoring-analytics">Phân tích sử dụng</a>
+              <a className="inline-flex min-h-11 items-center rounded-sm py-2 text-sm font-semibold text-slate-800 underline underline-offset-4 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700" href="#monitoring-stability">Độ ổn định ứng dụng</a>
+              <a className="inline-flex min-h-11 items-center rounded-sm py-2 text-sm font-semibold text-slate-800 underline underline-offset-4 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700" href="#monitoring-performance">Hiệu năng</a>
             </nav>
           </section>
 
