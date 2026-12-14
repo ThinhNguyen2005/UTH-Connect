@@ -1,8 +1,20 @@
 package com.giathinh.uthconnect.presentation.studentassistant
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,24 +24,43 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AssistChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -40,31 +71,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import com.giathinh.uthconnect.R
-import com.giathinh.uthconnect.core.designsystem.component.UthCard
-import com.giathinh.uthconnect.core.designsystem.component.UthMinimalTopBar
-import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
+import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
+import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
+import com.giathinh.uthconnect.core.designsystem.component.UthSegmentedListItem
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
-import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
+import com.giathinh.uthconnect.core.designsystem.component.uthCardShadow
+import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
-import com.giathinh.uthconnect.domain.model.StudentAssistantAmenity
-import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilter
-import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilterField
-import com.giathinh.uthconnect.domain.model.StudentAssistantCampus
-import com.giathinh.uthconnect.domain.model.StudentAssistantCondition
-import com.giathinh.uthconnect.domain.model.StudentAssistantDealType
+import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.StudentAssistantFailure
-import com.giathinh.uthconnect.domain.model.StudentAssistantFilterPreference
-import com.giathinh.uthconnect.domain.model.StudentAssistantItem
-import com.giathinh.uthconnect.domain.model.StudentAssistantMatchType
+import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
 import com.giathinh.uthconnect.domain.model.StudentAssistantTopic
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
-import java.util.UUID
 
 @Composable
 fun StudentAssistantScreen(
@@ -76,290 +97,271 @@ fun StudentAssistantScreen(
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
+    val hasActiveConversation = state.isSubmitting || state.response != null || state.failure != null
+
     Column(
-        modifier = modifier.fillMaxSize().imePadding().navigationBarsPadding(),
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .imePadding()
+            .navigationBarsPadding(),
     ) {
-        UthMinimalTopBar(title = stringResource(R.string.student_assistant_title), onNavigateBack = onBack)
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = UthDimens.Spacing.Lg)
-                .padding(bottom = LocalUthBottomBarPadding.current),
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
-        ) {
-            Text(
-                text = stringResource(R.string.student_assistant_scope),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(R.string.student_assistant_privacy),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(R.string.student_assistant_suggestions_title),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-            ) {
-                listOf(
-                    R.string.student_assistant_suggestion_housing,
-                    R.string.student_assistant_suggestion_event,
-                    R.string.student_assistant_suggestion_book,
-                ).forEach { suggestion ->
-                    AssistChip(
-                        onClick = {
-                            onAction(StudentAssistantAction.QuestionChanged(context.getString(suggestion)))
-                        },
-                        label = { Text(stringResource(suggestion)) },
-                        modifier = Modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
-                    )
-                }
-            }
-            OutlinedTextField(
-                value = state.question,
-                onValueChange = { onAction(StudentAssistantAction.QuestionChanged(it)) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.student_assistant_question_label)) },
-                minLines = 2,
-                maxLines = 4,
-                enabled = !state.isSubmitting,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                    keyboardType = KeyboardType.Text,
-                    imeAction = ImeAction.Search,
-                ),
-                keyboardActions = KeyboardActions(onSearch = {
-                    focusManager.clearFocus()
-                    onAction(StudentAssistantAction.Submit)
-                }),
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = UthDimens.Size.MinTouchTarget)
-                    .toggleable(
-                        value = state.groqConsent,
-                        role = Role.Checkbox,
-                        enabled = !state.isSubmitting,
-                        onValueChange = { onAction(StudentAssistantAction.GroqConsentChanged(it)) },
-                    )
-                    .testTag("student_assistant_groq_consent"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-            ) {
-                Checkbox(checked = state.groqConsent, onCheckedChange = null)
-                Text(
-                    text = stringResource(R.string.student_assistant_groq_consent),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
-                UthPrimaryButton(
-                    text = stringResource(R.string.student_assistant_search),
-                    onClick = {
-                        focusManager.clearFocus()
-                        onAction(StudentAssistantAction.Submit)
-                    },
-                    enabled = !state.isSubmitting && state.question.isNotBlank(),
-                    loading = state.isSubmitting,
-                    modifier = Modifier
-                        .heightIn(min = UthDimens.Size.MinTouchTarget)
-                        .testTag("student_assistant_search_button"),
-                )
-                if (state.question.isNotEmpty() || state.response != null || state.failure != null) {
-                    TextButton(
-                        onClick = { onAction(StudentAssistantAction.Clear) },
-                        enabled = !state.isSubmitting,
-                        modifier = Modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
-                    ) { Text(stringResource(R.string.student_assistant_new_search)) }
-                }
-            }
-            if (state.isSubmitting) {
-                Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
-                    CircularProgressIndicator()
-                    Text(
-                        text = stringResource(R.string.student_assistant_loading),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            }
-            state.failure?.let { failure ->
-                UthCard {
-                    Text(stringResource(failureLabel(failure)), color = MaterialTheme.colorScheme.error)
-                    if (failure == StudentAssistantFailure.Network ||
-                        failure == StudentAssistantFailure.Unavailable
-                    ) {
-                        TextButton(
-                            onClick = { onAction(StudentAssistantAction.Retry) },
-                            modifier = Modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
-                        ) {
-                            Text(stringResource(R.string.common_retry))
-                        }
-                    }
-                }
-            }
-            state.response?.let { response ->
-                if (state.question.isNotBlank()) {
-                    UthCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = stringResource(R.string.student_assistant_user_label),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(state.question, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-                UthCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { liveRegion = LiveRegionMode.Polite },
+        UthBrandTopBar(
+            title = stringResource(R.string.student_assistant_title),
+            subtitle = stringResource(R.string.student_assistant_scope),
+            onNavigateBack = onBack,
+            leadingBrand = { AssistantAvatarBadge(size = UthDimens.Size.Avatar) },
+            trailingAction = {
+                IconButton(
+                    onClick = { onAction(StudentAssistantAction.Clear) },
+                    enabled = !state.isSubmitting,
+                    modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
                 ) {
-                    Text(
-                        text = stringResource(R.string.student_assistant_assistant_label),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    UthStatusBadge(
-                        text = stringResource(
-                            if (response.usedGroq) {
-                                R.string.student_assistant_source_groq
-                            } else {
-                                R.string.student_assistant_source_server
-                            },
+                    Surface(
+                        modifier = Modifier.size(UthDimens.Size.HeaderAction),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.onPrimary.copy(
+                            alpha = UthDimens.Opacity.HeaderActionFill,
                         ),
-                        tone = com.giathinh.uthconnect.core.designsystem.component.BadgeTone.Neutral,
-                    )
-                    Text(
-                        text = stringResource(statusLabel(response.status, response.messageCode)),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (response.degraded) {
-                        Text(
-                            text = stringResource(R.string.student_assistant_degraded),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-                if (response.parts.isNotEmpty()) {
-                    response.parts.forEach { part ->
-                        Text(
-                            text = stringResource(statusLabel(part.status, part.messageCode)),
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                        AppliedFilters(part.appliedFilters, part.topic)
-                        part.items.forEach { item ->
-                            AssistantResultCard(
-                                item,
-                                context.resources.configuration.locales[0],
-                                onOpenItem,
+                        border = BorderStroke(
+                            width = UthDimens.Size.Stroke,
+                            color = MaterialTheme.colorScheme.onPrimary.copy(
+                                alpha = UthDimens.Opacity.HeaderActionBorder,
+                            ),
+                        ),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = stringResource(R.string.student_assistant_new_search),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(UthDimens.Size.IconInline),
                             )
                         }
                     }
-                } else {
-                    response.topic?.let { AppliedFilters(response.appliedFilters, it) }
-                    response.items.forEach { item ->
-                        AssistantResultCard(
-                            item,
-                            context.resources.configuration.locales[0],
-                            onOpenItem,
+                }
+            },
+        )
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Lg),
+            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+        ) {
+            if (!hasActiveConversation) {
+                AssistantWelcomeContent(
+                    onSelectSuggestion = { promptRes ->
+                        onAction(StudentAssistantAction.QuestionChanged(context.getString(promptRes)))
+                    },
+                )
+            } else {
+                AssistantConversationContent(
+                    state = state,
+                    locale = context.resources.configuration.locales[0],
+                    onAction = onAction,
+                    onOpenItem = onOpenItem,
+                )
+            }
+            Spacer(Modifier.height(UthDimens.Spacing.Sm))
+        }
+
+        AssistantComposerBar(
+            question = state.question,
+            groqConsent = state.groqConsent,
+            isSubmitting = state.isSubmitting,
+            onQuestionChange = { onAction(StudentAssistantAction.QuestionChanged(it)) },
+            onGroqConsentChange = { onAction(StudentAssistantAction.GroqConsentChanged(it)) },
+            onSubmit = {
+                focusManager.clearFocus()
+                onAction(StudentAssistantAction.Submit)
+            },
+        )
+    }
+}
+
+@Immutable
+private data class AssistantSuggestionPrompt(
+    @param:DrawableRes val iconRes: Int,
+    @param:StringRes val promptRes: Int,
+)
+
+private val DefaultSuggestions = listOf(
+    AssistantSuggestionPrompt(
+        iconRes = R.drawable.ic_utilities_housing,
+        promptRes = R.string.student_assistant_suggestion_housing,
+    ),
+    AssistantSuggestionPrompt(
+        iconRes = R.drawable.ic_utilities_events,
+        promptRes = R.string.student_assistant_suggestion_event,
+    ),
+    AssistantSuggestionPrompt(
+        iconRes = R.drawable.ic_utilities_books,
+        promptRes = R.string.student_assistant_suggestion_book,
+    ),
+)
+
+@Composable
+private fun AssistantWelcomeContent(
+    onSelectSuggestion: (Int) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = UthDimens.Spacing.Sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+    ) {
+        AssistantAvatarBadge(
+            size = UthDimens.Size.AssistantWelcomeAvatar,
+            elevated = true,
+        )
+        Text(
+            text = stringResource(R.string.student_assistant_title),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(UthDimens.Size.Stroke, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Row(
+                modifier = Modifier.padding(UthDimens.Spacing.Md),
+                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(UthDimens.Size.IconInline),
+                )
+                Text(
+                    text = stringResource(R.string.student_assistant_privacy),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+
+    Spacer(Modifier.height(UthDimens.Spacing.Xs))
+
+    Text(
+        text = stringResource(R.string.student_assistant_suggestions_title),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.semantics { heading() },
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xxs)) {
+        DefaultSuggestions.forEachIndexed { index, suggestion ->
+            UthSegmentedListItem(
+                index = index,
+                count = DefaultSuggestions.size,
+                onClick = { onSelectSuggestion(suggestion.promptRes) },
+                leadingContent = {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(UthDimens.Size.UtilityServiceIconContainer)
+                            .background(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = UthDimens.Radius.UtilityIconShape,
+                            ),
+                    ) {
+                        Icon(
+                            painter = painterResource(suggestion.iconRes),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(UthDimens.Size.Icon),
                         )
                     }
-                }
-                if (response.actions.isNotEmpty() && response.items.isEmpty() &&
-                    response.parts.all { it.items.isEmpty() }
-                ) {
-                    TextButton(
-                        onClick = { onAction(StudentAssistantAction.Clear) },
-                        modifier = Modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
-                    ) {
-                        Text(stringResource(R.string.student_assistant_change_filters))
-                    }
-                }
-            }
-            Spacer(Modifier.height(UthDimens.Spacing.Lg))
+                },
+                headlineContent = {
+                    Text(
+                        text = stringResource(suggestion.promptRes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                },
+                trailingContent = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+            )
         }
     }
 }
 
 @Composable
-private fun AssistantResultCard(
-    item: StudentAssistantItem,
+private fun AssistantConversationContent(
+    state: StudentAssistantUiState,
     locale: Locale,
+    onAction: (StudentAssistantAction) -> Unit,
     onOpenItem: (StudentAssistantTopic, String) -> Unit,
 ) {
-    val context = LocalContext.current
-    val canOpen = item.id.isValidUuid() && item.topic in setOf(
-        StudentAssistantTopic.HOUSING_SEARCH,
-        StudentAssistantTopic.EVENT_SEARCH,
-        StudentAssistantTopic.BOOK_SEARCH,
-    )
-    UthCard(
-        onClick = if (canOpen) ({ onOpenItem(item.topic, item.id) }) else null,
-        enabled = canOpen,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            text = stringResource(topicLabel(item.topic)),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    if (state.question.isNotBlank()) {
+        UserMessageBubble(question = state.question)
+    }
+    if (state.isSubmitting) {
+        AssistantLoadingBubble()
+    }
+    state.failure?.let { failure ->
+        AssistantErrorBubble(
+            failure = failure,
+            onRetry = { onAction(StudentAssistantAction.Retry) },
         )
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
+    }
+    state.response?.let { response ->
+        AssistantResponseSection(
+            response = response,
+            locale = locale,
+            onClear = { onAction(StudentAssistantAction.Clear) },
+            onOpenItem = onOpenItem,
         )
-        Spacer(Modifier.height(UthDimens.Spacing.Xs))
-        if (item.matchType == StudentAssistantMatchType.ALTERNATIVE) {
-            UthStatusBadge(
-                text = stringResource(R.string.student_assistant_alternative),
-                tone = com.giathinh.uthconnect.core.designsystem.component.BadgeTone.Info,
-            )
-        }
-        ItemDetails(item, locale)
-        if (item.differences.isNotEmpty()) {
-            Text(
-                text = stringResource(
-                    R.string.student_assistant_differences,
-                    item.differences.distinct().joinToString {
-                        context.getString(differenceLabel(it))
-                    },
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }
 
 @Composable
-private fun AppliedFilters(filters: List<StudentAssistantAppliedFilter>, topic: StudentAssistantTopic) {
-    if (filters.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs)) {
+private fun UserMessageBubble(question: String) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+    ) {
         Text(
-            text = stringResource(R.string.student_assistant_applied_filters) + " · " +
-                stringResource(topicLabel(topic)),
-            style = MaterialTheme.typography.labelMedium,
+            text = stringResource(R.string.student_assistant_user_label),
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+        Box(
+            modifier = Modifier.fillMaxWidth(UthDimens.Layout.ChatBubbleMaxWidthFraction),
+            contentAlignment = Alignment.CenterEnd,
         ) {
-            filters.forEach { filter ->
-                UthStatusBadge(
-                    text = appliedFilterText(filter),
-                    tone = com.giathinh.uthconnect.core.designsystem.component.BadgeTone.Info,
+            Surface(
+                shape = UthDimens.Radius.ChatUserBubbleShape,
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) {
+                Text(
+                    text = question,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(
+                        horizontal = UthDimens.Spacing.Lg,
+                        vertical = UthDimens.Spacing.Md,
+                    ),
                 )
             }
         }
@@ -367,148 +369,358 @@ private fun AppliedFilters(filters: List<StudentAssistantAppliedFilter>, topic: 
 }
 
 @Composable
-private fun appliedFilterText(filter: StudentAssistantAppliedFilter): String {
-    val locale = LocalContext.current.resources.configuration.locales[0]
-    val number = java.text.NumberFormat.getNumberInstance(locale)
-    val formatted = when (filter.field) {
-        StudentAssistantAppliedFilterField.CAMPUS ->
-            stringResource(campusLabel(StudentAssistantCampus.valueOf(filter.value)))
-
-        StudentAssistantAppliedFilterField.MIN_PRICE_VND,
-        StudentAssistantAppliedFilterField.MAX_PRICE_VND,
-        StudentAssistantAppliedFilterField.MIN_SLOTS,
-        -> number.format(filter.value.toLong())
-
-        StudentAssistantAppliedFilterField.START_AT,
-        StudentAssistantAppliedFilterField.END_AT,
-        -> formatFilterDate(filter.value, locale)
-
-        StudentAssistantAppliedFilterField.CONDITION ->
-            stringResource(conditionLabel(StudentAssistantCondition.valueOf(filter.value)))
-
-        StudentAssistantAppliedFilterField.DEAL_TYPE -> stringResource(dealTypeLabel(filter.value))
-
-        StudentAssistantAppliedFilterField.AMENITY ->
-            stringResource(amenityLabel(StudentAssistantAmenity.valueOf(filter.value)))
-
-        StudentAssistantAppliedFilterField.OPEN_REGISTRATION_ONLY -> ""
-    }
-    val label = when (filter.field) {
-        StudentAssistantAppliedFilterField.CAMPUS -> stringResource(R.string.student_assistant_filter_campus, formatted)
-
-        StudentAssistantAppliedFilterField.MIN_PRICE_VND -> stringResource(
-            when (filter.inclusive) {
-                true -> R.string.student_assistant_filter_min_price_inclusive
-                false -> R.string.student_assistant_filter_min_price_exclusive
-                null -> R.string.student_assistant_filter_min_price_neutral
-            },
-            formatted,
+private fun AssistantAvatarBadge(
+    size: Dp = UthDimens.Size.AssistantAvatarSmall,
+    elevated: Boolean = false,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(size)
+            .then(if (elevated) Modifier.uthCardShadow(CircleShape) else Modifier)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surface, CircleShape),
+    ) {
+        Image(
+            painter = painterResource(R.drawable.ic_uth_assistant_mascot),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(UthDimens.Spacing.Xxs),
         )
-
-        StudentAssistantAppliedFilterField.MAX_PRICE_VND -> stringResource(
-            when (filter.inclusive) {
-                true -> R.string.student_assistant_filter_max_price_inclusive
-                false -> R.string.student_assistant_filter_max_price_exclusive
-                null -> R.string.student_assistant_filter_max_price_neutral
-            },
-            formatted,
-        )
-
-        StudentAssistantAppliedFilterField.START_AT -> stringResource(
-            R.string.student_assistant_filter_start_at,
-            formatted,
-        )
-
-        StudentAssistantAppliedFilterField.END_AT -> stringResource(
-            R.string.student_assistant_filter_end_at,
-            formatted,
-        )
-
-        StudentAssistantAppliedFilterField.CONDITION -> stringResource(
-            R.string.student_assistant_filter_condition,
-            formatted,
-        )
-
-        StudentAssistantAppliedFilterField.DEAL_TYPE -> stringResource(
-            R.string.student_assistant_filter_deal_type,
-            formatted,
-        )
-
-        StudentAssistantAppliedFilterField.MIN_SLOTS -> stringResource(
-            R.string.student_assistant_filter_min_slots,
-            formatted,
-        )
-
-        StudentAssistantAppliedFilterField.AMENITY -> stringResource(
-            R.string.student_assistant_filter_amenity,
-            formatted,
-        )
-
-        StudentAssistantAppliedFilterField.OPEN_REGISTRATION_ONLY ->
-            stringResource(R.string.student_assistant_filter_registration)
-    }
-    return when (filter.preference) {
-        StudentAssistantFilterPreference.REQUIRED -> stringResource(R.string.student_assistant_filter_required, label)
-        StudentAssistantFilterPreference.PREFERRED -> stringResource(R.string.student_assistant_filter_preferred, label)
-        null -> label
     }
 }
 
-private fun formatFilterDate(value: String, locale: Locale): String = runCatching {
-    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-        .withLocale(locale)
-        .withZone(ZoneId.of("Asia/Ho_Chi_Minh"))
-        .format(Instant.parse(value))
-}.getOrElse { value }
+private const val TYPING_DOT_COUNT = 3
+private const val TYPING_DOT_MIN_ALPHA = 0.42f
+private const val TYPING_DOT_PEAK_ALPHA = 1.0f
+private const val TYPING_DOT_PEAK_MS = 225
+private const val TYPING_DOT_SETTLE_MS = 450
 
 @Composable
-private fun ItemDetails(item: StudentAssistantItem, locale: Locale) {
-    val context = LocalContext.current
-    val details = buildList {
-        item.priceVnd?.let {
-            add(java.text.NumberFormat.getNumberInstance(locale).format(it) + " ₫")
-        }
-        item.campus?.let { add(stringResource(campusLabel(it))) }
-        item.location?.let { add(it) }
-        item.subject?.let { add(it) }
-        item.category?.let { add(it) }
-        item.dealType?.let { dealType ->
-            val label = when (dealType) {
-                StudentAssistantDealType.SALE -> R.string.student_assistant_sale
-                StudentAssistantDealType.EXCHANGE -> R.string.student_assistant_exchange
-            }
-            add(stringResource(label))
-        }
-        item.condition?.let { add(stringResource(conditionLabel(it))) }
-        item.startAt?.let { date -> add(formatDate(date, locale)) }
-        item.registrationOpen?.let {
-            add(
-                context.getString(
-                    if (it) {
-                        R.string.student_assistant_registration_open
-                    } else {
-                        R.string.student_assistant_registration_closed
-                    },
+private fun AssistantLoadingBubble() {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AssistantAvatarBadge()
+        Surface(
+            modifier = Modifier.uthCardShadow(UthDimens.Radius.ChatAssistantBubbleShape),
+            shape = UthDimens.Radius.ChatAssistantBubbleShape,
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Row(
+                modifier = Modifier.padding(
+                    horizontal = UthDimens.Spacing.Lg,
+                    vertical = UthDimens.Spacing.Md,
                 ),
+                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TypingDotsIndicator()
+                Text(
+                    text = stringResource(R.string.student_assistant_loading),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TypingDotsIndicator() {
+    val transition = rememberInfiniteTransition(label = "assistant_typing_dots")
+    val bouncePx = with(LocalDensity.current) { UthDimens.Spacing.Xs.toPx() }
+    val dotColor = MaterialTheme.colorScheme.primary
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(TYPING_DOT_COUNT) { index ->
+            val progress = transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 0f,
+                animationSpec = infiniteRepeatable(
+                    animation = keyframes {
+                        durationMillis = UthDimens.Motion.TypingDotCycleMillis
+                        0f at 0 using FastOutSlowInEasing
+                        1f at TYPING_DOT_PEAK_MS using FastOutSlowInEasing
+                        0f at TYPING_DOT_SETTLE_MS using FastOutSlowInEasing
+                        0f at UthDimens.Motion.TypingDotCycleMillis
+                    },
+                    repeatMode = RepeatMode.Restart,
+                    initialStartOffset = StartOffset(index * UthDimens.Motion.TypingDotStaggerMillis),
+                ),
+                label = "typing_dot_$index",
+            )
+            Box(
+                modifier = Modifier
+                    .size(UthDimens.Size.IndicatorDot)
+                    .graphicsLayer {
+                        translationY = -bouncePx * progress.value
+                        alpha = TYPING_DOT_MIN_ALPHA + (TYPING_DOT_PEAK_ALPHA - TYPING_DOT_MIN_ALPHA) * progress.value
+                    }
+                    .clip(CircleShape)
+                    .background(dotColor),
             )
         }
     }
-    if (details.isNotEmpty()) {
-        Text(
-            text = details.joinToString(" • "),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+}
+
+@Composable
+private fun AssistantErrorBubble(
+    failure: StudentAssistantFailure,
+    onRetry: () -> Unit,
+) {
+    val ext = UthTheme.extendedColors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+        verticalAlignment = Alignment.Top,
+    ) {
+        AssistantAvatarBadge()
+        Surface(
+            modifier = Modifier.weight(1f),
+            shape = UthDimens.Radius.ChatAssistantBubbleShape,
+            color = ext.dangerContainer,
+            contentColor = ext.onDangerContainer,
+        ) {
+            Column(
+                modifier = Modifier.padding(UthDimens.Spacing.Lg),
+                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = ext.onDangerContainer,
+                        modifier = Modifier.size(UthDimens.Size.IconInline),
+                    )
+                    Text(
+                        text = stringResource(failureLabel(failure)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ext.onDangerContainer,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (failure == StudentAssistantFailure.Network ||
+                    failure == StudentAssistantFailure.Unavailable
+                ) {
+                    TextButton(
+                        onClick = onRetry,
+                        modifier = Modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
+                    ) {
+                        Text(stringResource(R.string.common_retry))
+                    }
+                }
+            }
+        }
     }
 }
 
-private fun formatDate(value: String, locale: Locale): String = runCatching {
-    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
-        .withLocale(locale)
-        .withZone(ZoneId.of("Asia/Ho_Chi_Minh"))
-        .format(Instant.parse(value))
-}.getOrElse { value }
+@Composable
+private fun AssistantResponseSection(
+    response: StudentAssistantResponse,
+    locale: Locale,
+    onClear: () -> Unit,
+    onOpenItem: (StudentAssistantTopic, String) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AssistantAvatarBadge()
+        Text(
+            text = stringResource(R.string.student_assistant_assistant_label),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.semantics { heading() },
+        )
+        if (response.usedGroq) {
+            UthStatusBadge(
+                text = stringResource(R.string.student_assistant_source_groq),
+                tone = BadgeTone.Accent,
+                icon = null,
+            )
+        }
+    }
 
-private fun String.isValidUuid(): Boolean = runCatching {
-    UUID.fromString(this).toString() == lowercase(Locale.ROOT)
-}.getOrDefault(false)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .uthCardShadow(UthDimens.Radius.ChatAssistantBubbleShape)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        shape = UthDimens.Radius.ChatAssistantBubbleShape,
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier.padding(UthDimens.Spacing.Lg),
+            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+        ) {
+            Text(
+                text = stringResource(statusLabel(response.status, response.messageCode)),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (response.degraded) {
+                Text(
+                    text = stringResource(R.string.student_assistant_degraded),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+
+    if (response.parts.isNotEmpty()) {
+        response.parts.forEach { part ->
+            Text(
+                text = stringResource(statusLabel(part.status, part.messageCode)),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.semantics { heading() },
+            )
+            AppliedFilters(part.appliedFilters, part.topic)
+            part.items.forEach { item ->
+                AssistantResultCard(item = item, locale = locale, onOpenItem = onOpenItem)
+            }
+        }
+    } else {
+        response.topic?.let { AppliedFilters(response.appliedFilters, it) }
+        response.items.forEach { item ->
+            AssistantResultCard(item = item, locale = locale, onOpenItem = onOpenItem)
+        }
+    }
+
+    if (response.actions.isNotEmpty() && response.items.isEmpty() &&
+        response.parts.all { it.items.isEmpty() }
+    ) {
+        TextButton(
+            onClick = onClear,
+            modifier = Modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
+        ) {
+            Text(stringResource(R.string.student_assistant_change_filters))
+        }
+    }
+}
+
+@Composable
+private fun AssistantComposerBar(
+    question: String,
+    groqConsent: Boolean,
+    isSubmitting: Boolean,
+    onQuestionChange: (String) -> Unit,
+    onGroqConsentChange: (Boolean) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = UthDimens.Spacing.Lg,
+                        end = UthDimens.Spacing.Lg,
+                        top = UthDimens.Spacing.Sm,
+                        bottom = UthDimens.Spacing.Xl,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = UthDimens.Size.MinTouchTarget)
+                        .toggleable(
+                            value = groqConsent,
+                            role = Role.Checkbox,
+                            enabled = !isSubmitting,
+                            onValueChange = onGroqConsentChange,
+                        )
+                        .testTag("student_assistant_groq_consent"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                ) {
+                    Checkbox(checked = groqConsent, onCheckedChange = null)
+                    Text(
+                        text = stringResource(R.string.student_assistant_groq_consent),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    OutlinedTextField(
+                        value = question,
+                        onValueChange = onQuestionChange,
+                        modifier = Modifier.weight(1f),
+                        shape = UthDimens.Radius.ChatComposerInputShape,
+                        colors = uthInputFieldColors(),
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.student_assistant_question_label),
+                                color = UthTheme.extendedColors.textTertiary,
+                            )
+                        },
+                        minLines = 1,
+                        maxLines = 4,
+                        enabled = !isSubmitting,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            keyboardType = KeyboardType.Text,
+                            imeAction = ImeAction.Search,
+                        ),
+                        keyboardActions = KeyboardActions(onSearch = {
+                            if (question.isNotBlank() && !isSubmitting) onSubmit()
+                        }),
+                    )
+                    FilledIconButton(
+                        onClick = onSubmit,
+                        enabled = !isSubmitting && question.isNotBlank(),
+                        shape = UthDimens.Radius.ChatComposerInputShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                        modifier = Modifier
+                            .size(UthDimens.Size.AssistantSendButton)
+                            .testTag("student_assistant_search_button"),
+                    ) {
+                        if (isSubmitting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(UthDimens.Size.ProgressInline),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                strokeWidth = UthDimens.Size.ProgressInlineStroke,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Send,
+                                contentDescription = stringResource(R.string.student_assistant_search),
+                                modifier = Modifier.size(UthDimens.Size.IconInline),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

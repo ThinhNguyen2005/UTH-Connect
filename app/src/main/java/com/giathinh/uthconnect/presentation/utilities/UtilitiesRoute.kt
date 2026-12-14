@@ -39,8 +39,6 @@ fun UtilitiesRoute(
     onOpenModule: (UtilityModuleId) -> Unit = {},
     onNavigateToTickets: () -> Unit = {},
     onNavigateToSchedule: () -> Unit = {},
-    studentAssistantEnabled: Boolean = false,
-    onNavigateToStudentAssistant: () -> Unit = {},
     viewModel: UtilitiesViewModel = hiltViewModel(),
     navController: NavHostController = rememberNavController(),
 ) {
@@ -94,8 +92,6 @@ fun UtilitiesRoute(
                 onNavigateToSettings = { navController.navigate(UtilitiesDestination.Settings) },
                 onNavigateToTickets = onNavigateToTickets,
                 onNavigateToSchedule = onNavigateToSchedule,
-                studentAssistantEnabled = studentAssistantEnabled,
-                onNavigateToStudentAssistant = onNavigateToStudentAssistant,
             )
         }
 

@@ -89,6 +89,7 @@ import com.giathinh.uthconnect.presentation.scanner.ScannerDestination
 import com.giathinh.uthconnect.presentation.scanner.scannerGraph
 import com.giathinh.uthconnect.presentation.schedule.ScheduleRoute
 import com.giathinh.uthconnect.presentation.studentassistant.StudentAssistantDestination
+import com.giathinh.uthconnect.presentation.studentassistant.StudentAssistantFloatingBubble
 import com.giathinh.uthconnect.presentation.studentassistant.studentAssistantScreen
 import com.giathinh.uthconnect.presentation.tickets.TicketQrDestination
 import com.giathinh.uthconnect.presentation.tickets.TicketsDestination
@@ -212,12 +213,19 @@ private fun SignedInUthApp(
             destination.hasRoute<NotificationDestination>() ||
             destination.hasRoute<SettingsDestination>() ||
             destination.hasRoute<UtilitiesDestination>() ||
-            destination.hasRoute<ProfileDestination>()
+            destination.hasRoute<ProfileDestination>() ||
+            destination.hasRoute<StudentAssistantDestination>()
     } == true
     val showBottomBar = selectedDestination != null && selectedDestination != UthDestination.SCANNER
     val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
     val useFrostedOverlay = showBottomBar && !largeText
     val isImmersiveReels = selectedDestination == UthDestination.REELS
+    val showAssistantBubble = studentAssistantEnabled && showBottomBar && !isImmersiveReels
+    val openStudentAssistant: () -> Unit = {
+        if (studentAssistantEnabled) {
+            navController.navigate(StudentAssistantDestination) { launchSingleTop = true }
+        }
+    }
     // Hardware-accelerated WebView video renders black inside GraphicsLayer.record,
     // so bypass backdrop recording while Reels is active.
     val recordBackdrop = useFrostedOverlay && !isImmersiveReels
@@ -246,6 +254,11 @@ private fun SignedInUthApp(
         UthDimens.Size.BottomBarGlassClearance + navBarBottom
     } else {
         0.dp
+    }
+    val assistantBubbleBottomClearance = if (useFrostedOverlay) {
+        UthDimens.Size.BottomBarGlassHeight + UthDimens.Size.BottomBarGlassBottomMargin + navBarBottom
+    } else {
+        navBarBottom
     }
 
     val navigateToTab: (UthDestination) -> Unit = { destination ->
@@ -293,17 +306,25 @@ private fun SignedInUthApp(
                     }
                 },
             ) { innerPadding ->
-                UthNavHost(
-                    navController = navController,
-                    screenReporter = screenReporter,
-                    unreadNotificationCount = unreadNotificationCount,
-                    isReelsSelected = isImmersiveReels,
-                    isHostResumed = isHostResumed,
-                    onHomeResumed = badgeViewModel::refresh,
-                    onNavigateToTab = navigateToTab,
-                    studentAssistantEnabled = studentAssistantEnabled,
-                    modifier = Modifier.padding(innerPadding),
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    UthNavHost(
+                        navController = navController,
+                        screenReporter = screenReporter,
+                        unreadNotificationCount = unreadNotificationCount,
+                        isReelsSelected = isImmersiveReels,
+                        isHostResumed = isHostResumed,
+                        onHomeResumed = badgeViewModel::refresh,
+                        onNavigateToTab = navigateToTab,
+                        studentAssistantEnabled = studentAssistantEnabled,
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                    if (showAssistantBubble) {
+                        StudentAssistantFloatingBubble(
+                            onClick = openStudentAssistant,
+                            bottomClearance = innerPadding.calculateBottomPadding(),
+                        )
+                    }
+                }
             }
         } else {
             val contentModifier = when {
@@ -372,6 +393,13 @@ private fun SignedInUthApp(
                             modifier = dockModifier,
                         )
                     }
+                }
+
+                if (showAssistantBubble) {
+                    StudentAssistantFloatingBubble(
+                        onClick = openStudentAssistant,
+                        bottomClearance = assistantBubbleBottomClearance,
+                    )
                 }
             }
         }
@@ -469,10 +497,6 @@ private fun UthNavHost(
                 onScreen = screenReporter::report,
                 onNavigateToTickets = { navController.navigate(TicketsDestination) },
                 onNavigateToSchedule = { navController.navigate(ScheduleDestination) },
-                studentAssistantEnabled = studentAssistantEnabled,
-                onNavigateToStudentAssistant = {
-                    if (studentAssistantEnabled) navController.navigate(StudentAssistantDestination)
-                },
                 onOpenModule = { module ->
                     when (module) {
                         UtilityModuleId.LOST_FOUND -> navController.navigate(LostFoundDestination)
