@@ -56,19 +56,26 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
 
   return {
   fetch: withSupabase({ auth: "user", issuer: fromSupabaseUrl(supabaseUrl) }, async (request, context) => {
-    const allowedUserId = pilot?.allowedUserIds[0] ?? Deno.env.get("ASSISTANT_ALLOWED_USER_ID");
+    const firstUserId = pilot?.allowedUserIds[0] ?? Deno.env.get("ASSISTANT_ALLOWED_USER_ID");
     const secondUserId = pilot?.allowedUserIds[1] ?? Deno.env.get("ASSISTANT_SECOND_USER_ID");
+    const assistantEnabled = pilot ? Deno.env.get("ASSISTANT_ENABLED") !== "false" : Deno.env.get("ASSISTANT_ENABLED") === "true";
+    const publicSearchEnabled = pilot
+      ? pilot.publicAuthenticatedSearch === true
+      : assistantEnabled && Deno.env.get("ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH") === "true";
+    const configuredUserIds = [firstUserId, secondUserId];
+    const validUserIds = [...new Set(configuredUserIds.filter((id): id is string => typeof id === "string" && UUID.test(id)).map((id) => id.toLowerCase()))];
+    const privateAllowlistInvalid = !firstUserId || !UUID.test(firstUserId)
+      || secondUserId !== undefined && (!UUID.test(secondUserId) || secondUserId.toLowerCase() === firstUserId.toLowerCase());
+    const legacyUserIds = privateAllowlistInvalid ? [] : validUserIds;
     const subject = context.jwtClaims?.sub;
     const audience = context.jwtClaims?.aud;
-    if (!allowedUserId || !UUID.test(allowedUserId) || !UUID.test(subject ?? "") || typeof subject !== "string"
-      || secondUserId !== undefined && (!UUID.test(secondUserId) || secondUserId.toLowerCase() === allowedUserId.toLowerCase())
+    if (!UUID.test(subject ?? "") || typeof subject !== "string"
       || context.jwtClaims?.role !== "authenticated"
       || !(audience === "authenticated" || Array.isArray(audience) && audience.includes("authenticated"))
       || context.jwtClaims?.is_anonymous === true) return notAllowed();
-    const approvedUser = [allowedUserId, ...(secondUserId ? [secondUserId] : [])]
-      .some((userId) => subject.toLowerCase() === userId.toLowerCase());
-    if (!approvedUser && pilot?.publicAuthenticatedSearch !== true) return notAllowed();
-    if (pilot ? Deno.env.get("ASSISTANT_ENABLED") === "false" : Deno.env.get("ASSISTANT_ENABLED") !== "true") {
+    const approvedUser = validUserIds.includes(subject.toLowerCase());
+    if ((!publicSearchEnabled && privateAllowlistInvalid) || (!approvedUser && !publicSearchEnabled)) return notAllowed();
+    if (!assistantEnabled) {
       return createStudentAssistantHandler({ enabled: false })(request, context);
     }
 
@@ -104,8 +111,7 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
     const handleAssistant = createStudentAssistantHandler({
       enabled: pilot ? Deno.env.get("ASSISTANT_ENABLED") !== "false" : Deno.env.get("ASSISTANT_ENABLED") === "true",
       contextSecret: Deno.env.get("ASSISTANT_CONTEXT_SECRET"),
-      allowLegacySupplement: (actorId) => [allowedUserId, ...(secondUserId ? [secondUserId] : [])]
-        .some((userId) => actorId.toLowerCase() === userId.toLowerCase()),
+      allowLegacySupplement: (actorId) => legacyUserIds.includes(actorId.toLowerCase()),
       ...(providerConfig.enabled ? { supplementKeywords: createKeywordSupplementer({
         config: providerConfig,
         quota: {

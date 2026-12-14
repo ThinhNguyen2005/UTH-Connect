@@ -24,10 +24,15 @@ const requestIds = [
   "00000000-0000-4000-8000-000000000162",
   "00000000-0000-4000-8000-000000000163",
   "00000000-0000-4000-8000-000000000166",
+  "00000000-0000-4000-8000-000000000167",
+  "00000000-0000-4000-8000-000000000168",
+  "00000000-0000-4000-8000-000000000169",
+  "00000000-0000-4000-8000-000000000170",
+  "00000000-0000-4000-8000-000000000171",
 ];
 const projectUrl = "https://student-assistant.invalid";
 const publishableKey = "sb_publishable_local_test_key";
-const secretKey = "sb_secret_local_test_key";
+const secretKey = "sb_secret_test";
 const aiReservation = "00000000-0000-4000-8000-000000000149";
 const room = {
   id: "00000000-0000-4000-8000-000000000150",
@@ -129,6 +134,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     ASSISTANT_CONTEXT_SECRET: "0123456789abcdef0123456789abcdef",
     AI_ENABLED: "false",
   });
+  Deno.env.delete("ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH");
 
   const requests: Array<{ url: string; headers: Headers; body: string }> = [];
   let limiterMode: "allow" | "deny" | "error" = "allow";
@@ -239,9 +245,9 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     assert(requests.length === 0, "wrong audience must reject before network access");
 
     const token = await signer.token();
-    const assertDeniedBeforeTransport = async (request: Request, label: string, deniedToken = token) => {
+    const assertDeniedBeforeTransport = async (request: Request, label: string, deniedToken = token, target = entry) => {
       const before = requests.length;
-      const denied = await entry.fetch(request);
+      const denied = await target.fetch(request);
       const payload = await denied.json();
       assert(denied.status === 403 && payload.code === "USER_NOT_ALLOWED", `${label} is denied with a generic response`);
       assert(!JSON.stringify(payload).includes(actorId) && !JSON.stringify(payload).includes(deniedToken), `${label} does not echo account identity or token`);
@@ -251,6 +257,36 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     const thirdUserId = "00000000-0000-4000-8000-000000000199";
     const thirdUserToken = await signer.token({ sub: thirdUserId });
     await assertDeniedBeforeTransport(makeRequest(thirdUserToken), "a third authenticated account", thirdUserToken);
+    Deno.env.set("ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH", "true");
+    await assertDeniedBeforeTransport(makeRequest(thirdUserToken, "Tìm phòng trọ", requestIds[20]), "a private pilot stays private despite the public environment flag", thirdUserToken, pilotEntry);
+    Deno.env.delete("ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH");
+
+    const publicFlagBefore = Deno.env.get("ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH");
+    const primaryIdBefore = Deno.env.get("ASSISTANT_ALLOWED_USER_ID");
+    const secondIdBefore = Deno.env.get("ASSISTANT_SECOND_USER_ID");
+    Deno.env.set("ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH", "true");
+    Deno.env.delete("ASSISTANT_ALLOWED_USER_ID");
+    Deno.env.delete("ASSISTANT_SECOND_USER_ID");
+    const beforeEnvPublic = requests.length;
+    const envPublic = await entry.fetch(makeRequest(thirdUserToken, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[21]));
+    const envPublicPayload = await envPublic.json();
+    const envPublicCalls = requests.slice(beforeEnvPublic);
+    assert(envPublic.status === 200 && envPublicPayload.items[0]?.id === event.id, "tracked environment opt-in permits authenticated search without configured user IDs");
+    assert(envPublicCalls.some((item) => item.url.includes("consume_student_assistant_request") && JSON.parse(item.body).p_actor === thirdUserId), "environment public access still applies the actor request limiter");
+    assert(envPublicCalls.some((item) => item.url.includes("/events") && item.headers.get("authorization") === `Bearer ${thirdUserToken}`), "environment public access keeps caller JWT for RLS");
+    assert(!envPublicCalls.some((item) => item.url.includes("groq.com") || item.url.includes("reserve_student_assistant_ai_quota")), "environment public access without consent stays deterministic");
+    Deno.env.set("ASSISTANT_ALLOWED_USER_ID", "invalid-primary-id");
+    Deno.env.set("ASSISTANT_SECOND_USER_ID", secondActorId);
+    const beforeMalformedPublicIds = requests.length;
+    const malformedPublicIds = await entry.fetch(makeRequest(thirdUserToken, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[22]));
+    assert(malformedPublicIds.status === 200, "malformed optional allowlist does not disable explicitly public deterministic search");
+    assert(!requests.slice(beforeMalformedPublicIds).some((item) => item.url.includes("groq.com") || item.url.includes("reserve_student_assistant_ai_quota")), "malformed allowlist grants no implicit legacy Groq consent");
+    if (publicFlagBefore === undefined) Deno.env.delete("ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH");
+    else Deno.env.set("ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH", publicFlagBefore);
+    if (primaryIdBefore === undefined) Deno.env.delete("ASSISTANT_ALLOWED_USER_ID");
+    else Deno.env.set("ASSISTANT_ALLOWED_USER_ID", primaryIdBefore);
+    if (secondIdBefore === undefined) Deno.env.delete("ASSISTANT_SECOND_USER_ID");
+    else Deno.env.set("ASSISTANT_SECOND_USER_ID", secondIdBefore);
     const anonymousToken = await signer.token({ is_anonymous: true });
     await assertDeniedBeforeTransport(makeRequest(anonymousToken), "an anonymous account", anonymousToken);
     const malformedSubjectToken = await signer.token({ sub: "malformed-user-id" });
@@ -272,7 +308,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     assert(positivePayload.requestId === requestIds[0], "TC302 preserves the caller request ID");
     assert(!JSON.stringify(positivePayload).includes(secretKey), "response must not expose operational secrets");
     assert(!JSON.stringify(positivePayload).includes(token), "response must not echo the caller JWT");
-    const counter = requests.find((item) => item.url.includes("consume_student_assistant_request"));
+    const counter = requests.find((item) => item.url.includes("consume_student_assistant_request") && JSON.parse(item.body).p_actor === actorId);
     const business = requests.find((item) => item.url.includes("/housing_posts"));
     assert(counter && business, "authenticated request should use the limiter and the caller-scoped query");
     assert(counter.headers.get("apikey") === secretKey, "only the limiter RPC uses the admin API key");
@@ -280,7 +316,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     assert(business.headers.get("apikey") === publishableKey, "business query uses publishable API key");
     assert(business.headers.get("authorization") === `Bearer ${token}`, "business query forwards caller JWT for RLS");
     assert(!requests.some((item) => item.url.includes("groq.com")), "AI is off when AI_ENABLED is false");
-    assert(requests.filter((item) => item.url.includes("consume_student_assistant_request")).length === 1, "TC302 counts the enabled request once");
+    assert(requests.filter((item) => item.url.includes("consume_student_assistant_request") && JSON.parse(item.body).p_actor === actorId).length === 1, "TC302 counts the enabled actor request once");
     assert(JSON.parse(counter.body).p_actor === actorId, "TC302 request count is scoped to the authenticated actor");
     assert(!requests.some((item) => item.url.includes("reserve_student_assistant_ai_quota")), "TC302 AI-off path does not reserve provider quota");
 
@@ -329,6 +365,32 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     Deno.env.set("AI_ATTESTATION_EXPIRES_AT", new Date(Date.now() + 60_000).toISOString());
     Deno.env.set("AI_FREE_QUOTA_CAP", "100");
     Deno.env.set("AI_FREE_QUOTA_VERIFIED_AT", new Date(Date.now() - 60_000).toISOString());
+
+    const publicFlagForConsent = Deno.env.get("ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH");
+    const primaryIdForConsent = Deno.env.get("ASSISTANT_ALLOWED_USER_ID");
+    const secondIdForConsent = Deno.env.get("ASSISTANT_SECOND_USER_ID");
+    Deno.env.set("ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH", "true");
+    Deno.env.set("ASSISTANT_ALLOWED_USER_ID", "invalid-primary-id");
+    Deno.env.set("ASSISTANT_SECOND_USER_ID", secondActorId);
+    const beforeMalformedLegacyIds = requests.filter((item) => item.url.includes("groq.com") || item.url.includes("reserve_student_assistant_ai_quota")).length;
+    const malformedLegacyConsent = await entry.fetch(makeRequest(secondToken, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[24]));
+    assert(malformedLegacyConsent.status === 200 && (await malformedLegacyConsent.json()).usedGroq === false, "malformed optional allowlist disables legacy consent but keeps public search");
+    assert(requests.filter((item) => item.url.includes("groq.com") || item.url.includes("reserve_student_assistant_ai_quota")).length === beforeMalformedLegacyIds, "malformed allowlist never grants legacy provider access");
+
+    Deno.env.set("ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH", "true");
+    Deno.env.delete("ASSISTANT_ALLOWED_USER_ID");
+    Deno.env.delete("ASSISTANT_SECOND_USER_ID");
+    const beforeEnvPublicGroq = requests.filter((item) => item.url.includes("groq.com")).length;
+    const envPublicGroq = await entry.fetch(makeRequest(thirdUserToken, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[23], true));
+    const envPublicGroqPayload = await envPublicGroq.json();
+    assert(envPublicGroq.status === 200 && envPublicGroqPayload.usedGroq === true, "explicit request consent permits Groq for an active user without allowlist IDs");
+    assert(requests.filter((item) => item.url.includes("groq.com")).length === beforeEnvPublicGroq + 1, "public-mode explicit consent uses existing Groq provider gates");
+    if (publicFlagForConsent === undefined) Deno.env.delete("ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH");
+    else Deno.env.set("ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH", publicFlagForConsent);
+    if (primaryIdForConsent === undefined) Deno.env.delete("ASSISTANT_ALLOWED_USER_ID");
+    else Deno.env.set("ASSISTANT_ALLOWED_USER_ID", primaryIdForConsent);
+    if (secondIdForConsent === undefined) Deno.env.delete("ASSISTANT_SECOND_USER_ID");
+    else Deno.env.set("ASSISTANT_SECOND_USER_ID", secondIdForConsent);
 
     const providerConfigEnvNames = [
       "AI_ENABLED", "AI_PROVIDER", "AI_MODEL", "AI_FREE_ONLY", "AI_MAX_PAID_COST", "AI_AUTO_FAILOVER",

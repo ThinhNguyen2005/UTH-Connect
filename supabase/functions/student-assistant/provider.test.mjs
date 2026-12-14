@@ -171,7 +171,7 @@ test("provider HTTP failures log numeric status and standardized code without bo
   const messages = [];
   console.warn = (message) => messages.push(message);
   try {
-    for (const [status, code, outcome] of [[401, "PROVIDER_CLIENT_ERROR", "locked"], [429, "PROVIDER_CLIENT_ERROR", "locked"], [503, "PROVIDER_UPSTREAM_ERROR", "failure"]]) {
+    for (const [status, code, outcome] of [[401, "PROVIDER_CLIENT_ERROR", "locked"], [429, "PROVIDER_RATE_LIMITED", "locked"], [503, "PROVIDER_UPSTREAM_ERROR", "failure"]]) {
       const ledger = quota();
       const run = supplement({
         config: config(),
@@ -180,6 +180,10 @@ test("provider HTTP failures log numeric status and standardized code without bo
       });
       assert.equal(await run(intent, question, new AbortController().signal, context), null);
       assert.deepEqual(ledger.finishes, [[reservationId, outcome]]);
+      assert.equal(messages.at(-1), JSON.stringify({
+        event: "student_assistant_provider_http_error", status,
+        code,
+      }));
     }
   } finally { console.warn = originalWarn; }
   assert.deepEqual(messages, [401, 429, 503].map((status) => JSON.stringify({
