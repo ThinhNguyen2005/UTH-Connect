@@ -32,10 +32,12 @@ class BooksViewModelTest {
             override fun observeListings() = flow {
                 when (++calls) {
                     1 -> emit(listOf(book))
+
                     2 -> {
                         gate.await()
                         error("offline")
                     }
+
                     else -> emit(emptyList())
                 }
             }

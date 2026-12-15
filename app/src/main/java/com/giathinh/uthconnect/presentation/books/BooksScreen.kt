@@ -15,10 +15,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -86,10 +84,8 @@ import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandMark
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
-import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
-import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
 import com.giathinh.uthconnect.core.designsystem.component.UthSnackbarHost
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
@@ -104,11 +100,8 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 private const val BOOKS_GRID_COLUMNS = 2
-internal const val BOOK_CARD_TAG = "books_grid_card"
 internal const val BOOKS_GRID_TAG = "books_feed_grid"
 private const val BOOKS_SKELETON_ITEMS = 6
-private const val BOOKS_TITLE_LINES = 2
-private const val BOOKS_SKELETON_PRICE_FRACTION = 0.65f
 
 @Composable
 fun BooksScreen(
@@ -561,41 +554,6 @@ private fun BooksFeedHeader(
                 selected = uiState.onlyMine,
                 onClick = { onAction(BooksAction.SetOnlyMine(!uiState.onlyMine)) },
             )
-        }
-    }
-}
-
-@Composable
-private fun BookSkeletonCard(progress: androidx.compose.runtime.State<Float>?) {
-    val priceHeight = with(LocalDensity.current) { MaterialTheme.typography.titleSmall.lineHeight.toDp() }
-    val titleHeight = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() * BOOKS_TITLE_LINES }
-    BookCardFrame(
-        media = { UthSkeletonBlock(progress, Modifier.fillMaxSize()) },
-        price = { UthSkeletonBlock(progress, Modifier.fillMaxWidth(BOOKS_SKELETON_PRICE_FRACTION).height(priceHeight)) },
-        title = { UthSkeletonBlock(progress, Modifier.fillMaxWidth().height(titleHeight)) },
-    ) {
-        UthSkeletonBlock(progress, Modifier.fillMaxWidth(BOOKS_SKELETON_PRICE_FRACTION).height(priceHeight))
-    }
-}
-
-@Composable
-private fun BookCardFrame(
-    media: @Composable () -> Unit,
-    price: @Composable () -> Unit,
-    title: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-    onOpen: (() -> Unit)? = null,
-    details: @Composable () -> Unit,
-) {
-    UthCard(onClick = onOpen, modifier = modifier.fillMaxWidth().testTag(BOOK_CARD_TAG), contentPadding = false) {
-        Box(Modifier.fillMaxWidth().aspectRatio(UthDimens.Layout.HousingGalleryAspectRatio)) { media() }
-        Column(
-            modifier = Modifier.padding(UthDimens.Spacing.Sm),
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-        ) {
-            price()
-            title()
-            details()
         }
     }
 }

@@ -29,7 +29,9 @@ class BooksViewModel @Inject constructor(
     val uiState = _uiState.asStateFlow()
     private var observation: Job? = null
 
-    private val mutations = CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job]))
+    private val mutations = CoroutineScope(
+        viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job]),
+    )
 
     init {
         viewModelScope.launch {
@@ -48,10 +50,7 @@ class BooksViewModel @Inject constructor(
 
     fun onAction(action: BooksAction) {
         when (action) {
-            BooksAction.Refresh, BooksAction.Retry -> {
-                val state = _uiState.value
-                if (!state.isLoading && !state.isRefreshing) state.currentUserUid?.let(::observe)
-            }
+            BooksAction.Refresh, BooksAction.Retry -> refresh()
 
             BooksAction.ResetFilters -> _uiState.update {
                 it.copy(
@@ -90,6 +89,11 @@ class BooksViewModel @Inject constructor(
         }
     }
 
+    private fun refresh() {
+        val state = _uiState.value
+        if (!state.isLoading && !state.isRefreshing) state.currentUserUid?.let(::observe)
+    }
+
     private fun observe(uid: String) {
         observation?.cancel()
         _uiState.update { it.copy(isLoading = !it.hasSnapshot, isRefreshing = it.hasSnapshot, loadFailure = null) }
@@ -97,12 +101,20 @@ class BooksViewModel @Inject constructor(
             listings.observeListings().catch { throwable ->
                 if (throwable is CancellationException) throw throwable
                 if (uid == listings.currentUserId()) {
-                    _uiState.update { it.copy(isLoading = false, isRefreshing = false, loadFailure = BooksFailure.LOAD_FAILED) }
+                    _uiState.update {
+                        it.copy(isLoading = false, isRefreshing = false, loadFailure = BooksFailure.LOAD_FAILED)
+                    }
                 }
             }.collect { values ->
                 if (uid == listings.currentUserId()) {
                     _uiState.update {
-                        it.copy(isLoading = false, isRefreshing = false, hasSnapshot = true, listings = values, loadFailure = null)
+                        it.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            hasSnapshot = true,
+                            listings = values,
+                            loadFailure = null,
+                        )
                     }
                 }
             }
