@@ -14,11 +14,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +38,10 @@ import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
+import com.giathinh.uthconnect.core.designsystem.component.UthInlineProgress
+import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
+import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.Event
 import com.giathinh.uthconnect.domain.model.EventStatus
@@ -84,14 +87,7 @@ fun EventDetailScreen(
                 .padding(innerPadding),
         ) {
             when {
-                state.loading && event == null -> Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .navigationBarsPadding(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(UthDimens.Size.Progress))
-                }
+                state.loading && event == null -> EventDetailSkeleton()
 
                 event == null -> Column(
                     modifier = Modifier
@@ -133,6 +129,25 @@ fun EventDetailScreen(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun EventDetailSkeleton() {
+    val progress = rememberUthSkeletonProgress()
+    Column(Modifier.fillMaxWidth().progressSemantics()) {
+        UthSkeletonBlock(progress, Modifier.fillMaxWidth().height(UthDimens.Size.EventDetailCover))
+        Column(
+            modifier = Modifier.padding(horizontal = UthDimens.Spacing.Xl, vertical = UthDimens.Spacing.Lg),
+            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+        ) {
+            UthSkeletonBlock(
+                progress,
+                Modifier.fillMaxWidth(UthDimens.Layout.HomeSkeletonTitleFraction).height(UthDimens.Spacing.Md),
+            )
+            UthSkeletonBlock(progress, Modifier.fillMaxWidth().height(UthDimens.Spacing.Xl))
+            UthSkeletonBlock(progress, Modifier.fillMaxWidth().height(UthDimens.Size.ButtonHeight))
         }
     }
 }
@@ -336,7 +351,10 @@ private fun JoinBar(
                     onClick = onCancelRegistration,
                     enabled = !submitting,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.event_detail_cancel_registration)) }
+                ) {
+                    if (submitting) UthInlineProgress(Modifier.padding(end = UthDimens.Spacing.Sm))
+                    Text(stringResource(R.string.event_detail_cancel_registration))
+                }
 
                 closed -> Button(
                     onClick = {},
@@ -354,7 +372,10 @@ private fun JoinBar(
                     onClick = onRegister,
                     enabled = !submitting,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.event_detail_join)) }
+                ) {
+                    if (submitting) UthInlineProgress(Modifier.padding(end = UthDimens.Spacing.Sm))
+                    Text(stringResource(R.string.event_detail_join))
+                }
             }
         }
     }

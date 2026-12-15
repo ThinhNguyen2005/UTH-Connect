@@ -2,6 +2,7 @@ package com.giathinh.uthconnect.presentation.auth
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -17,6 +18,7 @@ import com.giathinh.uthconnect.presentation.auth.contract.AuthScreenStep
 import com.giathinh.uthconnect.presentation.auth.contract.AuthUiState
 import com.giathinh.uthconnect.presentation.auth.contract.PendingStudentVerificationNotice
 import com.giathinh.uthconnect.presentation.auth.ui.AuthScreen
+import com.giathinh.uthconnect.presentation.auth.ui.components.ModernPrimaryButton
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -25,6 +27,15 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AuthScreenUiTest {
     @get:Rule val rule = createComposeRule()
+
+    @Test fun busySignInKeepsLabelAndDisablesSubmit() {
+        rule.setContent {
+            UTHConnectTheme {
+                ModernPrimaryButton(text = "Sign in", onClick = {}, loading = true)
+            }
+        }
+        rule.onNodeWithText("Sign in").assertIsDisplayed().assertIsNotEnabled()
+    }
 
     @Test fun loginFooterShowsInstalledVersion() {
         rule.setContent {
