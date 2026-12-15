@@ -39,12 +39,15 @@
     <string name="student_assistant_registration_closed">Đã đóng đăng ký</string>
     <string name="student_assistant_sale">Bán</string>
     <string name="student_assistant_exchange">Trao đổi</string>
+    <plurals name="student_assistant_events_displayed">
+        <item quantity="other">Đang hiển thị %d sự kiện.</item>
+    </plurals>
     <string name="student_assistant_status_matches">Đây là các kết quả phù hợp.</string>
     <string name="student_assistant_user_label">Bạn</string>
     <string name="student_assistant_assistant_label">UTH Buddy</string>
     <string name="student_assistant_source_groq">Groq API</string>
     <string name="student_assistant_source_server">Tìm kiếm trên máy chủ</string>
-    <string name="student_assistant_status_event_details">Để đăng ký sự kiện, hãy mở trang chi tiết sự kiện.</string>
+    <string name="student_assistant_status_event_details">Mở trang chi tiết sự kiện để xem thông tin đăng ký.</string>
     <string name="student_assistant_status_alternatives">Một số gợi ý khác với ưu tiên của bạn.</string>
     <string name="student_assistant_status_empty">Chưa tìm thấy kết quả phù hợp. Hãy thử đổi một tiêu chí như khu vực, ngày hoặc giá tối đa. Trợ lý vẫn giữ mức giá tối đa bạn đã đặt.</string>
     <string name="student_assistant_status_clarify">Hãy cho biết bạn đang tìm trọ, sự kiện hay sách, rồi thêm tiêu chí cụ thể. Ví dụ, giá tối đa 2 triệu đồng hoặc gần CS2.</string>

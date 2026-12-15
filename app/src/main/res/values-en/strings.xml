@@ -38,12 +38,16 @@
     <string name="student_assistant_registration_closed">Registration closed</string>
     <string name="student_assistant_sale">For sale</string>
     <string name="student_assistant_exchange">Exchange</string>
+    <plurals name="student_assistant_events_displayed">
+        <item quantity="one">Showing %d event.</item>
+        <item quantity="other">Showing %d events.</item>
+    </plurals>
     <string name="student_assistant_status_matches">These results match your search.</string>
     <string name="student_assistant_user_label">You</string>
     <string name="student_assistant_assistant_label">UTH Buddy</string>
     <string name="student_assistant_source_groq">Groq API</string>
     <string name="student_assistant_source_server">Server search</string>
-    <string name="student_assistant_status_event_details">To register for an event, open its details.</string>
+    <string name="student_assistant_status_event_details">Open the event details to check registration information.</string>
     <string name="student_assistant_status_alternatives">Some suggestions differ from your preferences.</string>
     <string name="student_assistant_status_empty">No matching results found. Try changing one filter such as area, date, or maximum price. Your maximum price will stay in effect.</string>
     <string name="student_assistant_status_clarify">Say whether you are looking for housing, events, or books, then add a specific filter. For example, a maximum price of VND 2,000,000 or near Campus 2.</string>

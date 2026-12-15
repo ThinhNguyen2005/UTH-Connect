@@ -55,6 +55,8 @@ class StudentAssistantViewModelTest {
 
         assertEquals("tìm phòng", repository.requests.single().question)
         assertEquals("en", repository.requests.single().locale.wireValue)
+        assertEquals("tìm phòng", viewModel.uiState.value.submittedQuestion)
+        assertEquals("", viewModel.uiState.value.draftQuestion)
         assertEquals("EXACT_MATCH", viewModel.uiState.value.response?.status?.name)
         collecting.cancel()
     }
@@ -98,6 +100,7 @@ class StudentAssistantViewModelTest {
         val collecting = collectUiState(viewModel)
         viewModel.onAction(StudentAssistantAction.QuestionChanged("events tomorrow"))
         viewModel.onAction(StudentAssistantAction.Submit)
+        advanceUntilIdle()
         viewModel.onAction(StudentAssistantAction.QuestionChanged("events Friday"))
         viewModel.onAction(StudentAssistantAction.Submit)
 
@@ -123,40 +126,51 @@ class StudentAssistantViewModelTest {
         pending.complete(successResponse("123e4567-e89b-42d3-a456-426614174000").getOrThrow())
         advanceUntilIdle()
 
-        assertNull(viewModel.uiState.value.response)
-        assertFalse(viewModel.uiState.value.isSubmitting)
-        assertEquals("", viewModel.uiState.value.question)
+        assertEquals(StudentAssistantUiState(), viewModel.uiState.value)
         collecting.cancel()
     }
 
     @Test
-    fun `question change cancels old result and duplicate submit is ignored`() = runTest {
+    fun `editing the draft keeps the pending turn and duplicate submit is ignored`() = runTest {
         val pending = CompletableDeferred<Result<StudentAssistantResponse>>()
         val repository = FakeAssistantRepository { withContext(NonCancellable) { pending.await() } }
         val viewModel = viewModel(repository)
         val collecting = collectUiState(viewModel)
         viewModel.onAction(StudentAssistantAction.QuestionChanged("old query"))
         viewModel.onAction(StudentAssistantAction.Submit)
-        viewModel.onAction(StudentAssistantAction.Submit)
-        assertEquals(1, repository.requests.size)
         viewModel.onAction(StudentAssistantAction.QuestionChanged("new query"))
-        pending.complete(successResponse(repository.requests[0].requestId))
-        advanceUntilIdle()
+        viewModel.onAction(StudentAssistantAction.Submit)
+        runCurrent()
+        assertEquals(1, repository.requests.size)
+        assertTrue(viewModel.uiState.value.isSubmitting)
+        assertEquals("old query", viewModel.uiState.value.submittedQuestion)
 
-        assertEquals("new query", viewModel.uiState.value.question)
-        assertNull(viewModel.uiState.value.response)
+        val response = successResponse(repository.requests.single().requestId)
+        pending.complete(response)
+        advanceUntilIdle()
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("new query, edited"))
+        runCurrent()
+
+        assertEquals("new query, edited", viewModel.uiState.value.draftQuestion)
+        assertEquals("old query", viewModel.uiState.value.submittedQuestion)
+        assertEquals(response.getOrThrow(), viewModel.uiState.value.response)
         assertFalse(viewModel.uiState.value.isSubmitting)
         collecting.cancel()
     }
 
     @Test
-    fun `clear removes query response and context`() = runTest {
-        val repository = FakeAssistantRepository { successResponse(it.requestId) }
+    fun `clear removes the turn and draft and ignores a late result`() = runTest {
+        val pending = CompletableDeferred<Result<StudentAssistantResponse>>()
+        val repository = FakeAssistantRepository { withContext(NonCancellable) { pending.await() } }
         val viewModel = viewModel(repository)
         val collecting = collectUiState(viewModel)
         viewModel.onAction(StudentAssistantAction.QuestionChanged("books"))
         viewModel.onAction(StudentAssistantAction.Submit)
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("events"))
+        runCurrent()
         viewModel.onAction(StudentAssistantAction.Clear)
+        pending.complete(successResponse(repository.requests.single().requestId))
+        advanceUntilIdle()
 
         assertEquals(StudentAssistantUiState(), viewModel.uiState.value)
         collecting.cancel()
@@ -206,7 +220,7 @@ class StudentAssistantViewModelTest {
     }
 
     @Test
-    fun `retry sends a new request id after a typed failure`() = runTest {
+    fun `retry resends the failed question with current consent and preserves the draft`() = runTest {
         var calls = 0
         val repository = FakeAssistantRepository { request ->
             calls++
@@ -218,16 +232,26 @@ class StudentAssistantViewModelTest {
         }
         val viewModel = viewModel(repository)
         val collecting = collectUiState(viewModel)
+        viewModel.onAction(StudentAssistantAction.GroqConsentChanged(true))
         viewModel.onAction(StudentAssistantAction.QuestionChanged("find books"))
         viewModel.onAction(StudentAssistantAction.Submit)
         advanceUntilIdle()
-        val failedRequestId = repository.requests.single().requestId
+        val failedRequest = repository.requests.single()
 
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("find events"))
+        viewModel.onAction(StudentAssistantAction.GroqConsentChanged(false))
+        runCurrent()
+        assertEquals(StudentAssistantFailure.Unavailable, viewModel.uiState.value.failure)
         viewModel.onAction(StudentAssistantAction.Retry)
         advanceUntilIdle()
 
         assertEquals(2, repository.requests.size)
-        assertTrue(failedRequestId != repository.requests.last().requestId)
+        assertTrue(failedRequest.groqConsent)
+        assertTrue(failedRequest.requestId != repository.requests.last().requestId)
+        assertEquals(failedRequest.question, repository.requests.last().question)
+        assertFalse(repository.requests.last().groqConsent)
+        assertEquals("find events", viewModel.uiState.value.draftQuestion)
+        assertEquals("find books", viewModel.uiState.value.submittedQuestion)
         assertEquals("EXACT_MATCH", viewModel.uiState.value.response?.status?.name)
         assertNull(viewModel.uiState.value.failure)
         collecting.cancel()
@@ -271,6 +295,7 @@ class StudentAssistantViewModelTest {
         viewModel.onAction(StudentAssistantAction.QuestionChanged("pending query"))
         viewModel.onAction(StudentAssistantAction.Submit)
         assertEquals(context, repository.requests.last().context)
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("unsent draft"))
 
         sessions.session.value = StudentSession(isRestoring = false)
         runCurrent()
