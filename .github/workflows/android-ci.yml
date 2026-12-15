@@ -61,7 +61,9 @@ jobs:
           ORG_GRADLE_PROJECT_supabaseUrl: ${{ secrets.SUPABASE_URL || 'https://bvxilfcctwmgmrwrncvd.supabase.co' }}
           ORG_GRADLE_PROJECT_supabasePublishableKey: ${{ secrets.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_-tCoKaUA7cXMETDFwAnOjw_Z-VOPzTo' }}
           ORG_GRADLE_PROJECT_googleWebClientId: ${{ secrets.GOOGLE_WEB_CLIENT_ID || '324596143171-hletvs7gnj8rurb5juet4hhs3qmm1nuk.apps.googleusercontent.com' }}
-        run: ./gradlew assembleDebug --stacktrace
+        run: |
+          ./gradlew :app:dependencyInsight --configuration debugRuntimeClasspath --dependency androidx.compose
+          ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace
 
       - name: Run Unit Tests
         env:

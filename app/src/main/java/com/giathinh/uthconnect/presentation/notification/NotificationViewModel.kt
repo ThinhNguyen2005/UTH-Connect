@@ -9,6 +9,7 @@ import com.giathinh.uthconnect.domain.model.PostNotification
 import com.giathinh.uthconnect.domain.repository.NotificationRepository
 import com.giathinh.uthconnect.domain.repository.UserNotificationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -93,10 +94,10 @@ class NotificationViewModel @Inject constructor(
         viewModelScope.launch {
             notificationRepository.inboxSyncErrors.collect { message ->
                 _uiState.update {
+                    if (it.isRefreshing || it.inboxRefreshFailure != null) return@update it
                     it.copy(
                         inboxErrorMessage = message,
                         isLoading = if (message == null) it.isLoading else false,
-                        isRefreshing = if (message == null) it.isRefreshing else false,
                     )
                 }
             }
@@ -123,7 +124,7 @@ class NotificationViewModel @Inject constructor(
                 if (status.isSyncing) return@collect
                 if (status.requestId <= lastCompletedInboxSyncRequestId) return@collect
                 lastCompletedInboxSyncRequestId = status.requestId
-                _uiState.update { it.copy(isLoading = false, isRefreshing = false) }
+                _uiState.update { it.copy(isLoading = false) }
             }
         }
         loadNotifications()
@@ -153,7 +154,7 @@ class NotificationViewModel @Inject constructor(
                 loadNotifications(isRefresh = true)
             }
 
-            NotificationAction.RetryInbox -> loadNotifications()
+            NotificationAction.RetryInbox -> loadNotifications(isRefresh = true)
 
             is NotificationAction.LoadDetail -> loadDetail(action)
 
@@ -218,6 +219,7 @@ class NotificationViewModel @Inject constructor(
     @Suppress("LongMethod")
     private fun loadNotifications(isRefresh: Boolean = false) {
         val latestAccountId = userNotificationRepository.currentUserId
+        if (isRefresh && _uiState.value.isRefreshing && latestAccountId == currentAccountId) return
         if (latestAccountId != currentAccountId) {
             currentAccountId = latestAccountId
             pendingReadIds.clear()
@@ -237,21 +239,28 @@ class NotificationViewModel @Inject constructor(
         inboxLoadJob?.cancel()
         val requestReadVersion = nextReadMutationVersion
         val completedMutationsAtStart = completedReadMutations.size
-        _uiState.update { it.copy(isLoading = !isRefresh && it.notifications.isEmpty(), isRefreshing = isRefresh) }
+        val selectedTab = _uiState.value.selectedTab
+        _uiState.update {
+            it.copy(
+                isLoading = !isRefresh && it.notifications.isEmpty(),
+                isRefreshing = isRefresh,
+                inboxRefreshFailure = null,
+                inboxRefreshSucceeded = false,
+                inboxErrorMessage = null,
+            )
+        }
         inboxLoadJob = viewModelScope.launch {
-            notificationRepository.getInbox()
-                .catch { error ->
-                    if (generation != inboxLoadGeneration) return@catch
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            isRefreshing = false,
-                            inboxErrorMessage = error.localizedMessage,
-                        )
-                    }
+            notificationRepository.observeInbox { outcome ->
+                finishExplicitInboxRefresh(generation, latestAccountId, selectedTab, outcome)
+            }.catch { error ->
+                if (error is CancellationException) throw error
+                finishExplicitInboxRefresh(generation, latestAccountId, selectedTab, Result.failure(error))
+                if (isCurrentInboxLoad(generation, latestAccountId) && !isRefresh) {
+                    _uiState.update { it.copy(isLoading = false, inboxErrorMessage = error.localizedMessage) }
                 }
+            }
                 .collect { list ->
-                    if (generation != inboxLoadGeneration) return@collect
+                    if (!isCurrentInboxLoad(generation, latestAccountId)) return@collect
                     _uiState.update {
                         val completedAfterStart = completedReadMutations.drop(completedMutationsAtStart)
                         val readIds = if (
@@ -283,6 +292,37 @@ class NotificationViewModel @Inject constructor(
                     }
                 }
         }
+    }
+
+    private fun isCurrentInboxLoad(generation: Long, accountId: String?): Boolean =
+        generation == inboxLoadGeneration && accountId == userNotificationRepository.currentUserId
+
+    private fun finishExplicitInboxRefresh(
+        generation: Long,
+        accountId: String?,
+        selectedTab: NotificationTab,
+        outcome: Result<Unit>,
+    ) {
+        if (generation != inboxLoadGeneration) return
+        if (accountId != userNotificationRepository.currentUserId) {
+            loadNotifications()
+            return
+        }
+        val failure = outcome.exceptionOrNull()?.inboxRefreshFailure()
+        _uiState.update { state ->
+            if (!state.isRefreshing) return@update state
+            state.copy(
+                isLoading = false,
+                isRefreshing = false,
+                inboxErrorMessage = null,
+                inboxRefreshFailure = failure,
+                inboxRefreshSucceeded = outcome.isSuccess && selectedTab == state.selectedTab,
+            )
+        }
+    }
+
+    fun consumeInboxRefreshSuccess() {
+        _uiState.update { it.copy(inboxRefreshSucceeded = false) }
     }
 
     private fun clearConfirmedReadFailures() {

@@ -158,15 +158,17 @@ fun NotificationScreen(
             modifier = Modifier.weight(1f),
         ) {
             Column(Modifier.fillMaxSize()) {
-                NotificationInboxMessages(uiState, onAction)
+                val refreshError = uiState.inboxRefreshFailure?.let { stringResource(it.message) }
+                val inboxError = refreshError ?: uiState.inboxErrorMessage
+                NotificationInboxMessages(uiState, inboxError, onAction)
                 when {
                     uiState.isLoading && uiState.notifications.isEmpty() -> {
                         if (!uiState.isDetailLoading) NotificationLoadingState()
                     }
 
-                    uiState.inboxErrorMessage != null && uiState.notifications.isEmpty() -> {
+                    inboxError != null && uiState.notifications.isEmpty() -> {
                         NotificationErrorState(
-                            message = uiState.inboxErrorMessage,
+                            message = inboxError,
                             onRetry = { onAction(NotificationAction.RetryInbox) },
                         )
                     }
@@ -191,7 +193,11 @@ fun NotificationScreen(
 }
 
 @Composable
-private fun NotificationInboxMessages(uiState: NotificationUiState, onAction: (NotificationAction) -> Unit) {
+private fun NotificationInboxMessages(
+    uiState: NotificationUiState,
+    inboxError: String?,
+    onAction: (NotificationAction) -> Unit,
+) {
     val expandedId = uiState.detailId
     if (uiState.isDetailLoading && uiState.notifications.none { it.id == expandedId }) {
         UthContentSkeleton(detail = true)
@@ -213,9 +219,9 @@ private fun NotificationInboxMessages(uiState: NotificationUiState, onAction: (N
             onRetry = { onAction(NotificationAction.RetryReadMutations) },
         )
     }
-    if (uiState.inboxErrorMessage != null && uiState.notifications.isNotEmpty()) {
+    if (inboxError != null && uiState.notifications.isNotEmpty()) {
         NotificationInlineError(
-            message = uiState.inboxErrorMessage,
+            message = inboxError,
             onRetry = { onAction(NotificationAction.RetryInbox) },
         )
     }
