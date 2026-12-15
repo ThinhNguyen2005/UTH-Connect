@@ -62,13 +62,15 @@ class StudentAssistantFloatingBubbleUiTest {
         val bubble = composeRule.onNodeWithTag("student_assistant_floating_bubble")
         val initial = bubble.getUnclippedBoundsInRoot()
         val root = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val rootWidth = root.right - root.left
+        val rootHeight = root.bottom - root.top
         val drag = with(composeRule.density) {
-            Offset(-root.width.toPx() * 0.7f, -root.height.toPx() * 0.25f)
+            Offset(-rootWidth.toPx() * 0.7f, -rootHeight.toPx() * 0.25f)
         }
         bubble.performTouchInput { swipe(center, center + drag) }
 
         val moved = bubble.getUnclippedBoundsInRoot()
-        assertTrue(moved.left < root.width / 2)
+        assertTrue(moved.left < root.left + rootWidth / 2)
         assertTrue(moved.top < initial.top)
         composeRule.onNodeWithText("Back from Buddy").assertDoesNotExist()
 
