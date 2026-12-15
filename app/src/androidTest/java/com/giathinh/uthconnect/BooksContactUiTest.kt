@@ -74,7 +74,7 @@ class BooksContactUiTest {
         ).forEach { (id, value) ->
             compose.onNodeWithText(label(id)).performScrollTo().performTextInput(value)
         }
-        compose.onNodeWithText(label(R.string.books_save)).performClick()
+        compose.onNodeWithText(label(R.string.books_save), ignoreCase = true).performClick()
         compose.onNodeWithText(label(R.string.books_save_error)).assertExists()
         compose.onNodeWithText("Offline book").assertExists()
     }

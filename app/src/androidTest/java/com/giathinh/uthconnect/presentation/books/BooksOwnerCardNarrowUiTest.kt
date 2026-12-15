@@ -4,12 +4,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -43,6 +45,37 @@ class BooksOwnerCardNarrowUiTest {
     @Test
     fun ownerCardActionsRemainAccessibleAt320dpAnd200PercentFontScaleWithScrolling() {
         verifyOwnerCardActionsAt(widthDp = 320, fontScale = 2.0f)
+    }
+
+    @Test
+    fun skeletonAndContentShareColumnsAtNormalFontSize() = verifyGridTransition(1f, twoColumns = true)
+
+    @Test
+    fun skeletonAndContentShareColumnsAtLargeFontSize() = verifyGridTransition(2f, twoColumns = false)
+
+    private fun verifyGridTransition(scale: Float, twoColumns: Boolean) {
+        val state = mutableStateOf(BooksUiState())
+        val book = BookListing(
+            id = "one", title = "Kotlin", subject = "IT", condition = BookCondition.GOOD,
+            dealType = BookDealType.SALE, priceVnd = 1000, description = "", sellerName = "Student",
+            contact = "student@example.edu",
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                UTHConnectTheme {
+                    BooksScreen(state.value, {}, {}, modifier = Modifier.width(320.dp))
+                }
+            }
+        }
+        fun firstCardWidth() = composeRule.onAllNodesWithTag(BOOK_CARD_TAG, useUnmergedTree = true)[0]
+            .fetchSemanticsNode().boundsInRoot.width
+        val gridWidth = composeRule.onNodeWithTag(BOOKS_GRID_TAG).fetchSemanticsNode().boundsInRoot.width
+        val skeletonWidth = firstCardWidth()
+        assertEquals(twoColumns, skeletonWidth < gridWidth / 2)
+        composeRule.runOnIdle {
+            state.value = BooksUiState(isLoading = false, hasSnapshot = true, listings = listOf(book, book.copy(id = "two")))
+        }
+        assertEquals(skeletonWidth, firstCardWidth(), 1f)
     }
 
     private fun verifyOwnerCardActionsAt(widthDp: Int, fontScale: Float) {

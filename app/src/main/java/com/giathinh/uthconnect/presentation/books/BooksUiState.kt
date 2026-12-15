@@ -14,6 +14,8 @@ enum class BooksFailure {
 
 data class BooksUiState(
     val isLoading: Boolean = true,
+    val hasSnapshot: Boolean = false,
+    val isRefreshing: Boolean = false,
     val isSaving: Boolean = false,
     val mutatingIds: Set<String> = emptySet(),
     val currentUserUid: String? = null,

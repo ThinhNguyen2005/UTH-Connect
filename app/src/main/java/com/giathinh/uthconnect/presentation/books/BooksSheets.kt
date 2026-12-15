@@ -63,6 +63,7 @@ import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
+import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.component.uthTonalButtonColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
@@ -528,9 +529,9 @@ private fun ListingFormBottomSheet(
             ) {
                 Text(stringResource(R.string.books_cancel))
             }
-            Button(
-                enabled = !saving,
-                shape = MaterialTheme.shapes.small,
+            UthPrimaryButton(
+                text = stringResource(R.string.books_save),
+                loading = saving,
                 onClick = {
                     attemptedSubmit = true
                     if (valid) {
@@ -557,17 +558,7 @@ private fun ListingFormBottomSheet(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = UthDimens.Size.ButtonHeight),
-            ) {
-                if (saving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(UthDimens.Size.ProgressInline),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = UthDimens.Size.ProgressInlineStroke,
-                    )
-                } else {
-                    Text(stringResource(R.string.books_save))
-                }
-            }
+            )
         },
     ) {
         FormField(

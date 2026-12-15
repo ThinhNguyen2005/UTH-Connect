@@ -54,6 +54,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -103,6 +104,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 private const val BOOKS_GRID_COLUMNS = 2
+internal const val BOOK_CARD_TAG = "books_grid_card"
 internal const val BOOKS_GRID_TAG = "books_feed_grid"
 private const val BOOKS_SKELETON_ITEMS = 6
 private const val BOOKS_TITLE_LINES = 2
@@ -222,23 +224,35 @@ fun BooksScreen(
                     modifier = Modifier.padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Xs),
                 )
             }
-            BooksFeedBody(
-                uiState = uiState,
-                visibleListings = visibleListings,
-                navBarBottom = navBarBottom,
-                onAction = onAction,
-                onOpenDetail = { details = it },
-                onEdit = { listing ->
-                    editingId = listing.id
-                    newListingId = null
-                    saveFailed = false
-                    showForm = true
-                },
-                onDelete = { pendingDelete = it },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
+            if (uiState.hasSnapshot && uiState.loadFailure != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.books_error_title), modifier = Modifier.weight(1f))
+                    TextButton(onClick = { onAction(BooksAction.Retry) }) {
+                        Text(stringResource(R.string.common_retry))
+                    }
+                }
+            }
+            PullToRefreshBox(
+                isRefreshing = uiState.isRefreshing,
+                onRefresh = { onAction(BooksAction.Refresh) },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
+                BooksFeedBody(
+                    uiState = uiState,
+                    visibleListings = visibleListings,
+                    navBarBottom = navBarBottom,
+                    onAction = onAction,
+                    onOpenDetail = { details = it },
+                    onEdit = { listing ->
+                        editingId = listing.id
+                        newListingId = null
+                        saveFailed = false
+                        showForm = true
+                    },
+                    onDelete = { pendingDelete = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 
@@ -353,10 +367,10 @@ private fun BooksFeedBody(
     } else {
         BOOKS_GRID_COLUMNS
     }
+    val loadingLabel = stringResource(R.string.books_loading)
+    val progress = if (uiState.isLoading) rememberUthSkeletonProgress() else null
     when {
-        uiState.isLoading && uiState.listings.isEmpty() -> BooksSkeletonGrid(modifier = modifier)
-
-        !uiState.isLoading && uiState.loadFailure != null -> {
+        !uiState.hasSnapshot && uiState.loadFailure != null -> {
             val isAuthRequired = uiState.currentUserUid == null
             UthEmptyState(
                 title = stringResource(
@@ -372,7 +386,7 @@ private fun BooksFeedBody(
             )
         }
 
-        visibleListings.isEmpty() -> UthEmptyState(
+        !uiState.isLoading && visibleListings.isEmpty() -> UthEmptyState(
             title = stringResource(
                 if (uiState.listings.isEmpty()) R.string.books_empty_title else R.string.books_no_results_title,
             ),
@@ -387,7 +401,10 @@ private fun BooksFeedBody(
 
         else -> LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
-            modifier = modifier.testTag(BOOKS_GRID_TAG),
+            userScrollEnabled = !uiState.isLoading,
+            modifier = modifier.testTag(BOOKS_GRID_TAG).semantics {
+                if (uiState.isLoading) contentDescription = loadingLabel
+            },
             contentPadding = PaddingValues(
                 start = UthDimens.Spacing.Md,
                 end = UthDimens.Spacing.Md,
@@ -397,6 +414,9 @@ private fun BooksFeedBody(
             horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
             verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
         ) {
+            if (uiState.isLoading) {
+                items(BOOKS_SKELETON_ITEMS) { BookSkeletonCard(progress) }
+            }
             items(items = visibleListings, key = { it.id }) { listing ->
                 BookGridCard(
                     listing = listing,
@@ -546,44 +566,36 @@ private fun BooksFeedHeader(
 }
 
 @Composable
-private fun BooksSkeletonGrid(modifier: Modifier = Modifier) {
-    val loadingLabel = stringResource(R.string.common_loading)
-    val shimmerProgress = rememberUthSkeletonProgress()
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(BOOKS_GRID_COLUMNS),
-        userScrollEnabled = false,
-        modifier = modifier.semantics { contentDescription = loadingLabel },
-        contentPadding = PaddingValues(UthDimens.Spacing.Md),
-        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+private fun BookSkeletonCard(progress: androidx.compose.runtime.State<Float>?) {
+    val priceHeight = with(LocalDensity.current) { MaterialTheme.typography.titleSmall.lineHeight.toDp() }
+    val titleHeight = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() * BOOKS_TITLE_LINES }
+    BookCardFrame(
+        media = { UthSkeletonBlock(progress, Modifier.fillMaxSize()) },
+        price = { UthSkeletonBlock(progress, Modifier.fillMaxWidth(BOOKS_SKELETON_PRICE_FRACTION).height(priceHeight)) },
+        title = { UthSkeletonBlock(progress, Modifier.fillMaxWidth().height(titleHeight)) },
     ) {
-        items(BOOKS_SKELETON_ITEMS) {
-            UthCard(modifier = Modifier.fillMaxWidth(), contentPadding = false) {
-                UthSkeletonBlock(
-                    progress = shimmerProgress,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(UthDimens.Layout.HousingGalleryAspectRatio),
-                )
-                Column(
-                    modifier = Modifier.padding(UthDimens.Spacing.Sm),
-                    verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-                ) {
-                    UthSkeletonBlock(
-                        progress = shimmerProgress,
-                        modifier = Modifier
-                            .fillMaxWidth(BOOKS_SKELETON_PRICE_FRACTION)
-                            .height(UthDimens.Size.IconInline),
-                    )
-                    UthSkeletonBlock(
-                        progress = shimmerProgress,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(UthDimens.Size.IconInline),
-                    )
-                }
-            }
+        UthSkeletonBlock(progress, Modifier.fillMaxWidth(BOOKS_SKELETON_PRICE_FRACTION).height(priceHeight))
+    }
+}
+
+@Composable
+private fun BookCardFrame(
+    media: @Composable () -> Unit,
+    price: @Composable () -> Unit,
+    title: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    onOpen: (() -> Unit)? = null,
+    details: @Composable () -> Unit,
+) {
+    UthCard(onClick = onOpen, modifier = modifier.fillMaxWidth().testTag(BOOK_CARD_TAG), contentPadding = false) {
+        Box(Modifier.fillMaxWidth().aspectRatio(UthDimens.Layout.HousingGalleryAspectRatio)) { media() }
+        Column(
+            modifier = Modifier.padding(UthDimens.Spacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+        ) {
+            price()
+            title()
+            details()
         }
     }
 }
@@ -599,12 +611,11 @@ private fun BookGridCard(
     onSetStatus: (BookListingStatus) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    UthCard(onClick = onOpen, modifier = modifier.fillMaxWidth(), contentPadding = false) {
-        BookCoverMedia(listing = listing)
-        Column(
-            modifier = Modifier.padding(UthDimens.Spacing.Sm),
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-        ) {
+    BookCardFrame(
+        onOpen = onOpen,
+        modifier = modifier,
+        media = { BookCoverMedia(listing = listing) },
+        price = {
             Text(
                 text = if (listing.dealType == BookDealType.SALE) {
                     formatBookPrice(listing.priceVnd)
@@ -617,6 +628,8 @@ private fun BookGridCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        },
+        title = {
             Text(
                 text = listing.title,
                 style = MaterialTheme.typography.bodySmall,
@@ -626,102 +639,103 @@ private fun BookGridCard(
                 minLines = BOOKS_TITLE_LINES,
                 overflow = TextOverflow.Ellipsis,
             )
+        },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BookCardSpecTag(
+                text = listing.subject,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            BookCardSpecTag(text = stringResource(listing.condition.labelRes()))
+        }
+        if (canManage) {
+            var menuExpanded by remember(listing.id) { mutableStateOf(false) }
+            val toggleStatusLabel = stringResource(
+                if (listing.status == BookListingStatus.AVAILABLE) {
+                    R.string.books_mark_sold
+                } else {
+                    R.string.books_mark_available
+                },
+            )
+            val targetStatus = if (listing.status == BookListingStatus.AVAILABLE) {
+                BookListingStatus.SOLD
+            } else {
+                BookListingStatus.AVAILABLE
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End,
             ) {
-                BookCardSpecTag(
-                    text = listing.subject,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                BookCardSpecTag(text = stringResource(listing.condition.labelRes()))
-            }
-            if (canManage) {
-                var menuExpanded by remember(listing.id) { mutableStateOf(false) }
-                val toggleStatusLabel = stringResource(
-                    if (listing.status == BookListingStatus.AVAILABLE) {
-                        R.string.books_mark_sold
-                    } else {
-                        R.string.books_mark_available
-                    },
-                )
-                val targetStatus = if (listing.status == BookListingStatus.AVAILABLE) {
-                    BookListingStatus.SOLD
-                } else {
-                    BookListingStatus.AVAILABLE
+                if (isMutating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(UthDimens.Size.IconCompact),
+                        strokeWidth = UthDimens.Size.ProgressInlineStroke,
+                    )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    if (isMutating) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(UthDimens.Size.IconCompact),
-                            strokeWidth = UthDimens.Size.ProgressInlineStroke,
+                Box {
+                    IconButton(
+                        enabled = !isMutating,
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier
+                            .size(UthDimens.Size.MinTouchTarget)
+                            .testTag("book_manage_${listing.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = stringResource(R.string.books_manage_actions),
+                            modifier = Modifier.size(UthDimens.Size.IconInline),
                         )
                     }
-                    Box {
-                        IconButton(
-                            enabled = !isMutating,
-                            onClick = { menuExpanded = true },
-                            modifier = Modifier
-                                .size(UthDimens.Size.MinTouchTarget)
-                                .testTag("book_manage_${listing.id}"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.MoreVert,
-                                contentDescription = stringResource(R.string.books_manage_actions),
-                                modifier = Modifier.size(UthDimens.Size.IconInline),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(toggleStatusLabel) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onSetStatus(targetStatus)
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.books_edit)) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Filled.Edit,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(UthDimens.Size.IconInline),
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onEdit()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.books_delete),
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Filled.Delete,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.size(UthDimens.Size.IconInline),
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onDelete()
-                                },
-                            )
-                        }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(toggleStatusLabel) },
+                            onClick = {
+                                menuExpanded = false
+                                onSetStatus(targetStatus)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.books_edit)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(UthDimens.Size.IconInline),
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onEdit()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.books_delete),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Delete,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(UthDimens.Size.IconInline),
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
+                            },
+                        )
                     }
                 }
             }
@@ -736,8 +750,7 @@ private fun BookCoverMedia(
 ) {
     Box(
         modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(UthDimens.Layout.HousingGalleryAspectRatio)
+            .fillMaxSize()
             .clip(MaterialTheme.shapes.small)
             .background(
                 Brush.linearGradient(
