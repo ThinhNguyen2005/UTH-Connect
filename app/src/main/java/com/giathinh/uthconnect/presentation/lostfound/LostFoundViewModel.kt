@@ -104,17 +104,7 @@ class LostFoundViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             val uid = getListingsUseCase.currentUserId()
             val announce = isRefresh && showRefreshIndicator
-            if (_uiState.value.currentUserId != uid) {
-                hasCompletedInitialLoad = false
-                _uiState.update { it.copy(listings = persistentListOf(), userMessage = null) }
-            }
-            _uiState.update {
-                if (isRefresh) {
-                    it.copy(isRefreshing = showRefreshIndicator, currentUserId = uid)
-                } else {
-                    it.copy(isLoading = true, isError = false, currentUserId = uid)
-                }
-            }
+            beginFeedLoad(uid, isRefresh, showRefreshIndicator)
             getListingsUseCase().fold(
                 onSuccess = { items ->
                     if (getListingsUseCase.currentUserId() != uid) {
@@ -157,6 +147,20 @@ class LostFoundViewModel @Inject constructor(
             if (pendingSilentRefresh && !isDialogOrMutationActive()) {
                 pendingSilentRefresh = false
                 loadListings(isRefresh = true, showRefreshIndicator = false)
+            }
+        }
+    }
+
+    private fun beginFeedLoad(uid: String?, isRefresh: Boolean, showRefreshIndicator: Boolean) {
+        if (_uiState.value.currentUserId != uid) {
+            hasCompletedInitialLoad = false
+            _uiState.update { it.copy(listings = persistentListOf(), userMessage = null) }
+        }
+        _uiState.update {
+            if (isRefresh) {
+                it.copy(isRefreshing = showRefreshIndicator, currentUserId = uid)
+            } else {
+                it.copy(isLoading = true, isError = false, currentUserId = uid)
             }
         }
     }

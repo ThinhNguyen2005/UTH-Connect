@@ -160,7 +160,9 @@ fun NotificationScreen(
             Column(Modifier.fillMaxSize()) {
                 NotificationInboxMessages(uiState, onAction)
                 when {
-                    uiState.isLoading && uiState.notifications.isEmpty() -> NotificationLoadingState()
+                    uiState.isLoading && uiState.notifications.isEmpty() -> {
+                        if (!uiState.isDetailLoading) NotificationLoadingState()
+                    }
 
                     uiState.inboxErrorMessage != null && uiState.notifications.isEmpty() -> {
                         NotificationErrorState(
@@ -191,6 +193,9 @@ fun NotificationScreen(
 @Composable
 private fun NotificationInboxMessages(uiState: NotificationUiState, onAction: (NotificationAction) -> Unit) {
     val expandedId = uiState.detailId
+    if (uiState.isDetailLoading && uiState.notifications.none { it.id == expandedId }) {
+        UthContentSkeleton(detail = true)
+    }
     val detailError = if (uiState.detailUnavailable) {
         stringResource(R.string.notification_detail_unavailable_on_server)
     } else {
