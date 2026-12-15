@@ -8,9 +8,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.theme.UTHConnectTheme
 import com.giathinh.uthconnect.domain.model.AnnouncementRecipient
+import com.giathinh.uthconnect.domain.model.NotificationCategory
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -54,6 +56,27 @@ class PublishAnnouncementConfirmationUiTest {
         composeRule.runOnIdle {
             assertEquals(listOf(PublishAnnouncementAction.CloseConfirmation, PublishAnnouncementAction.Confirm), actions)
         }
+    }
+
+    @Test
+    fun categoryMenuSelectsAnOption() {
+        val state = mutableStateOf(PublishAnnouncementUiState(access = PublishAnnouncementAccess.ALLOWED))
+        composeRule.setContent {
+            UTHConnectTheme {
+                PublishAnnouncementScreen(
+                    state = state.value,
+                    onAction = { action ->
+                        if (action is PublishAnnouncementAction.SelectCategory) {
+                            state.value = state.value.copy(category = action.category)
+                        }
+                    },
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.onNode(hasText(text(R.string.publish_announcement_category))).performScrollTo().performClick()
+        composeRule.onNode(hasText(text(R.string.publish_announcement_category_exam))).performClick()
+        composeRule.runOnIdle { assertEquals(NotificationCategory.EXAMINATION, state.value.category) }
     }
 
     private fun assertConfirmation(scopeLabel: String, recipientLabel: String) {
