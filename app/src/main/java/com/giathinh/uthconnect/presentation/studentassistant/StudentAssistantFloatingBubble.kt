@@ -66,8 +66,7 @@ private val BubblePlacementSaver = listSaver<AssistantBubblePlacement, Any>(
 )
 
 @Composable
-internal fun rememberAssistantBubblePlacement() =
-    rememberSaveable(stateSaver = BubblePlacementSaver) { mutableStateOf(AssistantBubblePlacement()) }
+internal fun rememberAssistantBubblePlacement() = rememberSaveable(stateSaver = BubblePlacementSaver) { mutableStateOf(AssistantBubblePlacement()) }
 
 /**
  * Bong bóng nổi tròn duy nhất để mở **UTH Buddy** từ các tab chính.
