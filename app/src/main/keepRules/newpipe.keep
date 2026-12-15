@@ -1,0 +1,12 @@
+# NewPipeExtractor Rhino JS engine keep rules for R8 release builds.
+-keep class org.mozilla.javascript.** { *; }
+# Rhino 1.8.1 references desktop/JDK APIs absent on Android (JavaBeans, Dynalink).
+-dontwarn java.beans.**
+-dontwarn jdk.dynalink.**
+# NewPipeExtractor uses protobuf-javalite (no embedded consumer rules) via reflection in MessageSchema.
+-keep class org.schabi.newpipe.extractor.** extends com.google.protobuf.GeneratedMessageLite {
+    <fields>;
+    <clinit>();
+    <init>();
+    protected java.lang.Object dynamicMethod(com.google.protobuf.GeneratedMessageLite$MethodToInvoke, java.lang.Object, java.lang.Object);
+}

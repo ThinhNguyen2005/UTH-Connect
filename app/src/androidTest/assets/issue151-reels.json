@@ -1,0 +1,46 @@
+[
+  {
+    "id": "15100000-0000-4000-9000-000000000001",
+    "youtube_video_id": "s_frCCnVmHU",
+    "title": "Dạo một vòng khuôn viên UTH",
+    "description": "Khám phá các góc sinh hoạt, học tập và chụp ảnh quen thuộc trong trường qua video ngắn của UTH.",
+    "author_name": "Trường Đại học Giao thông vận tải TP. Hồ Chí Minh",
+    "campus": "Toàn trường",
+    "aspect_ratio": "9:16",
+    "sort_order": 1,
+    "created_at": "2026-12-09T00:00:00.000Z"
+  },
+  {
+    "id": "15100000-0000-4000-9000-000000000002",
+    "youtube_video_id": "27TrvOlYP_U",
+    "title": "Không khí Ngày hội Sinh viên UTH",
+    "description": "Nhìn lại không khí giao lưu và hoạt động cộng đồng trong Ngày hội Sinh viên.",
+    "author_name": "Trường Đại học Giao thông vận tải TP. Hồ Chí Minh",
+    "campus": "Toàn trường",
+    "aspect_ratio": "9:16",
+    "sort_order": 2,
+    "created_at": "2026-12-09T00:00:00.000Z"
+  },
+  {
+    "id": "15100000-0000-4000-9000-000000000003",
+    "youtube_video_id": "4aQBRPxk-g8",
+    "title": "Gợi ý phương pháp học tập cho tân sinh viên UTH",
+    "description": "Những gợi ý để sinh viên mới chủ động sắp xếp việc học và thích nghi với môi trường đại học.",
+    "author_name": "Trường Đại học Giao thông vận tải TP. Hồ Chí Minh",
+    "campus": "Toàn trường",
+    "aspect_ratio": "9:16",
+    "sort_order": 3,
+    "created_at": "2026-12-09T00:00:00.000Z"
+  },
+  {
+    "id": "15100000-0000-4000-9000-000000000004",
+    "youtube_video_id": "Ym_p_0VIoDs",
+    "title": "Phòng mô phỏng buồng lái và điều động tại UTH",
+    "description": "Tìm hiểu không gian thực hành mô phỏng hàng hải tại giảng đường phường Phước Thắng.",
+    "author_name": "Trường Đại học Giao thông vận tải TP. Hồ Chí Minh",
+    "campus": "Giảng đường Phước Thắng",
+    "aspect_ratio": "9:16",
+    "sort_order": 4,
+    "created_at": "2026-12-09T00:00:00.000Z"
+  }
+]

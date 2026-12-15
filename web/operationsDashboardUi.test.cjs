@@ -1,0 +1,79 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const ts = require("typescript");
+const React = require("react");
+const { renderToStaticMarkup } = require("react-dom/server");
+
+function loadTsModule(relativePath, mocks = {}) {
+  const source = fs.readFileSync(path.join(__dirname, relativePath), "utf8");
+  const code = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+      jsx: ts.JsxEmit.ReactJSX,
+      esModuleInterop: true,
+    },
+  }).outputText;
+  const module = { exports: {} };
+  new Function("require", "module", "exports", code)(
+    (name) => Object.hasOwn(mocks, name) ? mocks[name] : require(name),
+    module,
+    module.exports,
+  );
+  return module.exports;
+}
+
+const link = ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children);
+const infoModule = loadTsModule("src/components/admin/operations/OperationsMetricInfo.tsx", {
+  "lucide-react": { Info: () => null },
+});
+const dateModule = { formatBusinessTimestamp: (value) => value };
+const metricCard = loadTsModule("src/components/admin/operations/OperationsMetricCard.tsx", {
+  "next/link": link,
+  "@/utils/operationsDashboard": {},
+  "./OperationsMetricInfo": infoModule,
+}).OperationsMetricCard;
+const workQueue = loadTsModule("src/components/admin/operations/OperationsWorkQueue.tsx", {
+  "next/link": link,
+  "@/utils/operationsDashboard": {},
+  "@/utils/operationsDateRange": dateModule,
+}).OperationsWorkQueue;
+const activitySummary = loadTsModule("src/components/admin/operations/OperationsActivitySummary.tsx", {
+  "@/utils/operationsDashboard": {},
+  "./OperationsMetricInfo": infoModule,
+}).OperationsActivitySummary;
+
+test("failed initial KPI data is unavailable rather than an endless loading skeleton", () => {
+  const html = renderToStaticMarkup(React.createElement(metricCard, {
+    label: "Tài khoản",
+    description: "Tổng số hồ sơ tài khoản hiện có.",
+    href: "/admin/users",
+    actionLabel: "Quản lý tài khoản",
+    metric: { status: "error" },
+  }));
+
+  assert.match(html, /Không tải được số liệu/);
+  assert.match(html, /href="\/admin\/users"/);
+  assert.doesNotMatch(html, /Đang tải số liệu/);
+});
+
+test("failed initial queue and activity data show errors instead of loading placeholders", () => {
+  const queueHtml = renderToStaticMarkup(React.createElement(workQueue, {
+    queues: null,
+    oldestPendingAt: null,
+    loadFailed: true,
+  }));
+  assert.match(queueHtml, /Không tải được danh sách/);
+  assert.doesNotMatch(queueHtml, /aria-label="Đang tải"/);
+
+  const activityHtml = renderToStaticMarkup(React.createElement(activitySummary, {
+    activity: null,
+    loading: false,
+    range: { from: "2026-03-01", to: "2026-03-07" },
+    periodControls: null,
+  }));
+  assert.equal((activityHtml.match(/Không tải được số liệu/g) ?? []).length, 3);
+  assert.doesNotMatch(activityHtml, /Đang tải…/);
+});
