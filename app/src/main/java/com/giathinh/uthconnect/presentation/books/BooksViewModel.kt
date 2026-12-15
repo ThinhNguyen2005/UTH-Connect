@@ -117,7 +117,9 @@ class BooksViewModel @Inject constructor(
                 if (uid == listings.currentUserId()) {
                     val failure = loadFailure(throwable)
                     _uiState.update {
-                        val snapshot = if (failure == BooksFailure.LOAD_FORBIDDEN) {
+                        val snapshot = if (
+                            failure == BooksFailure.LOAD_UNAUTHENTICATED || failure == BooksFailure.LOAD_FORBIDDEN
+                        ) {
                             it.copy(hasSnapshot = false, listings = emptyList())
                         } else {
                             it

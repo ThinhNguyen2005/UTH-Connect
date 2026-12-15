@@ -66,7 +66,7 @@ class BooksViewModelTest {
     }
 
     @Test
-    fun `unauthorized response with cached UID reports expired session not forbidden`() {
+    fun `unauthorized response with cached UID reports expired session and clears snapshot`() {
         val book = fixtureBook()
         val repository = object : BookListingRepository by FailingSaveRepository {
             override fun currentUserId() = "student-1"
@@ -80,8 +80,8 @@ class BooksViewModelTest {
 
         assertEquals("student-1", model.uiState.value.currentUserUid)
         assertEquals(BooksFailure.LOAD_UNAUTHENTICATED, model.uiState.value.loadFailure)
-        assertTrue(model.uiState.value.hasSnapshot)
-        assertEquals(listOf(book), model.uiState.value.listings)
+        assertFalse(model.uiState.value.hasSnapshot)
+        assertTrue(model.uiState.value.listings.isEmpty())
     }
 
     @Test
