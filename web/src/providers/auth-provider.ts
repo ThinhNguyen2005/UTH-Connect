@@ -1,6 +1,7 @@
 import { isRegistrationInput } from "@/utils/registrationInput";
 import { AuthProvider } from "@refinedev/core";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { isUnauthenticatedAuthError } from "@/utils/student-verification";
 import {
   extractRequestedDestination,
   hasVerifiedStudentId,
@@ -40,8 +41,12 @@ async function loadLiveProfile(userId: string) {
 
 async function getUniversitySession() {
   const { data: { user }, error } = await supabaseBrowserClient.auth.getUser();
-  if (error || !user) return null;
-  const profile = await loadLiveProfile(user.id).catch(() => null);
+  if (error) {
+    if (isUnauthenticatedAuthError(error)) return null;
+    throw error;
+  }
+  if (!user) return null;
+  const profile = await loadLiveProfile(user.id);
   if (!isUniversityEmail(user.email) && liveRole(profile?.role) !== "admin") return null;
   return { user, profile };
 }
@@ -372,11 +377,15 @@ export const authProvider: AuthProvider = {
         return { authenticated: false, redirectTo: verificationPath };
       }
       return { authenticated: true };
-    } catch {
+    } catch (cause) {
+      const resolvedError = resolveAuthProviderError(cause).error;
+      const error = resolvedError instanceof Error && resolvedError.name === "ForbiddenError"
+        ? resolvedError
+        : new Error(profileUnavailableMessage);
       return {
         authenticated: false,
         redirectTo: verificationRetryPath,
-        error: new Error(profileUnavailableMessage),
+        error,
       };
     }
   },

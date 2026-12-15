@@ -34,6 +34,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.HttpURLConnection.HTTP_BAD_REQUEST
+import java.net.HttpURLConnection.HTTP_UNAUTHORIZED
 import java.net.URL
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -44,6 +46,10 @@ import javax.inject.Singleton
 private const val STORAGE_READ_TIMEOUT_MS = 60_000
 private const val NANOS_PER_MILLISECOND = 1_000_000L
 private const val DEFAULT_REQUEST_TIMEOUT_MS = 15_000L
+
+internal fun isRejectedRefresh(status: Int): Boolean = status == HTTP_BAD_REQUEST || status == HTTP_UNAUTHORIZED
+
+internal data class RejectedSupabaseSession(val userId: String, val identity: Any)
 
 @Singleton
 class SupabaseRestClient @Inject constructor() {
@@ -72,12 +78,21 @@ class SupabaseRestClient @Inject constructor() {
             authenticatedUid.value = value?.userId
         }
 
+    @Volatile private var onTerminalRefreshRejection: ((RejectedSupabaseSession) -> Unit)? = null
+
     val userId: String get() = credentials?.userId ?: error("Supabase sign-in required")
     val userIdOrNull: String? get() = credentials?.userId
+    internal val sessionIdentity: RejectedSupabaseSession?
+        get() = credentials?.let { RejectedSupabaseSession(it.userId, it.sessionIdentity) }
 
     /** Called by the session repository, which owns the remember-me decision. */
     fun attachSecureStore(store: SecureSessionStore) {
         sessionStore = store
+    }
+
+    /** The handler must only enqueue work and must not block or call back into this client. */
+    internal fun attachTerminalRefreshRejectionHandler(handler: (RejectedSupabaseSession) -> Unit) {
+        onTerminalRefreshRejection = handler
     }
 
     /** Restores a persisted session, clearing it only when the refresh token is rejected. */
@@ -591,21 +606,35 @@ class SupabaseRestClient @Inject constructor() {
             if (System.currentTimeMillis() < latest.expiresAtMillis - 30_000L) return@withLock latest.accessToken
             try {
                 val updated = refreshSession(latest.userId, latest.refreshToken, deadlineNanos)
+                    .copy(sessionIdentity = latest.sessionIdentity)
                 if (rememberSession) sessionStore?.save(updated.userId, updated.refreshToken)
                 credentials = updated
                 updated.accessToken
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: SupabaseHttpException) {
-                if (error.status == 400 || error.status == 401) {
+                if (isRejectedRefresh(error.status)) {
                     credentials = null
                     CrashIdentity.clear()
                     rememberSession = false
-                    sessionStore?.clear()
+                    AppErrorReporter.runReporting(
+                        tag = "SupabaseRestClient",
+                        operation = "clearRejectedRefreshToken",
+                        onFailure = { Unit },
+                    ) { sessionStore?.clear() }
+                    notifyTerminalRefreshRejection(RejectedSupabaseSession(latest.userId, latest.sessionIdentity))
                 }
                 throw error
             }
         }
+    }
+
+    private fun notifyTerminalRefreshRejection(rejected: RejectedSupabaseSession) {
+        runCatching { onTerminalRefreshRejection?.invoke(rejected) }
+            .exceptionOrNull()
+            ?.let {
+                AppErrorReporter.recordUnexpected("SupabaseRestClient", "Unable to queue rejected session cleanup", it)
+            }
     }
 
     /** Rotates a refresh token and rejects a response for a different authenticated user. */
@@ -714,6 +743,7 @@ class SupabaseRestClient @Inject constructor() {
         val accessToken: String,
         val refreshToken: String,
         val expiresAtMillis: Long,
+        val sessionIdentity: Any = Any(),
     )
 }
 
