@@ -53,8 +53,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -88,6 +86,7 @@ import com.giathinh.uthconnect.core.designsystem.component.UthBrandMark
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
+import com.giathinh.uthconnect.core.designsystem.component.UthPullToRefreshBox
 import com.giathinh.uthconnect.core.designsystem.component.UthSnackbarHost
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
@@ -251,19 +250,12 @@ fun BooksScreen(
                     }
                 }
             }
-            val refreshState = rememberPullToRefreshState()
-            PullToRefreshBox(
-                state = refreshState,
-                indicator = {
-                    BooksRefreshIndicator(
-                        state = refreshState,
-                        isRefreshing = uiState.isRefreshing,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
-                },
+            UthPullToRefreshBox(
                 isRefreshing = uiState.isRefreshing,
                 onRefresh = { onAction(BooksAction.Refresh) },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
+                refreshingLabel = stringResource(R.string.books_refreshing),
+                indicatorTestTag = BOOKS_REFRESH_INDICATOR_TAG,
             ) {
                 BooksFeedBody(
                     uiState = uiState,
