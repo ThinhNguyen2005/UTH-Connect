@@ -1,7 +1,6 @@
 package com.giathinh.uthconnect.presentation.books
 
 import android.animation.ValueAnimator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -16,7 +15,6 @@ import com.giathinh.uthconnect.R
 
 internal const val BOOKS_REFRESH_INDICATOR_TAG = "books_refresh_indicator"
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun BooksRefreshIndicator(
     state: PullToRefreshState,
@@ -31,7 +29,7 @@ internal fun BooksRefreshIndicator(
     )
     val colors = MaterialTheme.colorScheme
     if (ValueAnimator.areAnimatorsEnabled()) {
-        PullToRefreshDefaults.LoadingIndicator(
+        PullToRefreshDefaults.Indicator(
             state = state,
             isRefreshing = isRefreshing,
             modifier = indicatorModifier,
