@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +65,7 @@ import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.component.UthPullToRefreshBox
+import com.giathinh.uthconnect.core.designsystem.component.UthSnackbarHost
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -73,6 +76,7 @@ import com.giathinh.uthconnect.domain.model.EventStatus
 import com.giathinh.uthconnect.domain.model.UserRole
 import com.giathinh.uthconnect.presentation.common.EventCategoryPicker
 import com.giathinh.uthconnect.presentation.common.messageText
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -100,8 +104,18 @@ fun EventsScreen(
     bannerPreviewUri: Uri? = null,
     bannerError: String? = null,
     onPickBanner: () -> Unit = {},
+    onRefreshSuccessShown: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
+    val snackbars = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val updatedLabel = stringResource(R.string.common_refresh_updated)
+    LaunchedEffect(state.refreshSucceeded) {
+        if (state.refreshSucceeded) {
+            onRefreshSuccessShown()
+            scope.launch { snackbars.showSnackbar(updatedLabel) }
+        }
+    }
     var editor by remember { mutableStateOf<EventEditorTarget?>(null) }
     var cancelEvent by remember { mutableStateOf<Event?>(null) }
     LaunchedEffect(state.message) {
@@ -145,6 +159,7 @@ fun EventsScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0),
+        snackbarHost = { UthSnackbarHost(snackbars) },
         topBar = {
             UthBrandTopBar(
                 title = stringResource(R.string.module_events_title),
