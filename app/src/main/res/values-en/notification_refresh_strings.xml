@@ -1,0 +1,4 @@
+<resources>
+    <string name="notification_refresh_error">Could not refresh notifications.</string>
+    <string name="notification_refresh_server_error">The server could not refresh notifications.</string>
+</resources>

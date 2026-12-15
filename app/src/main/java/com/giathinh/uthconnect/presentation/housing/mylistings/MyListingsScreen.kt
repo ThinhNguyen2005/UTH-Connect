@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
@@ -36,9 +37,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
-import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
+import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonText
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
+import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -71,7 +73,31 @@ fun MyListingsScreen(
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             when {
-                uiState.isLoading && uiState.listings.isEmpty() -> UthContentSkeleton()
+                uiState.isLoading && uiState.listings.isEmpty() -> {
+                    val progress = rememberUthSkeletonProgress()
+                    val typography = MaterialTheme.typography
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().progressSemantics(),
+                        contentPadding = PaddingValues(UthDimens.Spacing.Lg),
+                        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+                        userScrollEnabled = false,
+                    ) {
+                        items(UthDimens.Layout.HomeSkeletonRowCount) {
+                            UthCard(modifier = Modifier.fillMaxWidth()) {
+                                UthSkeletonText(
+                                    progress,
+                                    typography.titleMedium,
+                                    Modifier.fillMaxWidth(0.72f),
+                                    lines = 2,
+                                )
+                                Spacer(Modifier.height(UthDimens.Spacing.Xs))
+                                UthSkeletonText(progress, typography.bodySmall, Modifier.fillMaxWidth(0.62f))
+                                Spacer(Modifier.height(UthDimens.Spacing.Sm))
+                                UthSkeletonText(progress, typography.titleSmall, Modifier.fillMaxWidth(0.48f))
+                            }
+                        }
+                    }
+                }
 
                 uiState.failure != null -> UthEmptyState(
                     title = stringResource(R.string.housing_load_error_title),

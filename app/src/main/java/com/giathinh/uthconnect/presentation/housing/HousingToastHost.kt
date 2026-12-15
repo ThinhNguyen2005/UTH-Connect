@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -65,11 +66,12 @@ fun HousingToastHost(
         hostState = hostState,
         modifier = modifier,
     ) { data ->
-        val tone = (data.visuals as? HousingToastVisuals)?.tone ?: HousingToastTone.INFO
-        HousingToastPill(
-            message = data.visuals.message,
-            tone = tone,
-        )
+        if (data.visuals.actionLabel != null) {
+            Snackbar(snackbarData = data)
+        } else {
+            val tone = (data.visuals as? HousingToastVisuals)?.tone ?: HousingToastTone.INFO
+            HousingToastPill(message = data.visuals.message, tone = tone)
+        }
     }
 }
 

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,11 +61,19 @@ fun HousingRoute(
                         tone = HousingToastTone.ERROR,
                     )
 
-                HousingEvent.RefreshFailed ->
+                HousingEvent.RefreshSucceeded ->
                     snackbars.showHousingToast(
-                        context.getString(R.string.housing_refresh_error),
-                        tone = HousingToastTone.ERROR,
+                        context.getString(R.string.common_refresh_updated),
+                        tone = HousingToastTone.SUCCESS,
                     )
+
+                HousingEvent.RefreshFailed -> {
+                    val result = snackbars.showSnackbar(
+                        message = context.getString(R.string.housing_refresh_error),
+                        actionLabel = context.getString(R.string.common_retry),
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.onAction(HousingAction.PullToRefresh)
+                }
             }
         }
     }

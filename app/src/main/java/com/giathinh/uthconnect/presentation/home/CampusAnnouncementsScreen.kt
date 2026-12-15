@@ -33,6 +33,7 @@ import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthFeatureHeader
+import com.giathinh.uthconnect.core.designsystem.component.UthInlineProgress
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.Announcement
 import kotlinx.coroutines.flow.first
@@ -115,7 +116,7 @@ private fun ArchiveStatus(
 
         state.isLoading && state.items.isEmpty() -> HomeLoading()
 
-        state.isLoading -> Text(stringResource(R.string.home_loading))
+        state.isLoading -> UthInlineProgress()
 
         state.items.isEmpty() -> {
             val searching = state.query.isNotBlank()

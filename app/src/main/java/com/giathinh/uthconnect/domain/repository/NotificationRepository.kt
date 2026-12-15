@@ -30,6 +30,9 @@ interface NotificationRepository {
     /** Loads the signed-in user's persistent notification inbox. */
     fun getInbox(): Flow<List<PostNotification>> = getNewsfeed(NotificationCategory.ALL)
 
+    /** Observes cached rows and reports the remote outcome of this subscription only. */
+    fun observeInbox(onRemoteSync: (Result<Unit>) -> Unit): Flow<List<PostNotification>> = getInbox()
+
     /** Emits synchronization errors while the local inbox cache remains observed. */
     val inboxSyncErrors: Flow<String?>
         get() = emptyFlow()

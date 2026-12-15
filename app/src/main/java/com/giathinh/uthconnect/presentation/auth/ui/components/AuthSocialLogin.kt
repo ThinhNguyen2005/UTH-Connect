@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.UthInlineProgress
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 
@@ -89,13 +89,7 @@ internal fun AuthGoogleFooter(
             ),
         ) {
             if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier
-                        .size(UthDimens.Size.ProgressInline)
-                        .clearAndSetSemantics { },
-                    strokeWidth = UthDimens.Size.ProgressInlineStroke,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                UthInlineProgress(announce = false)
             } else {
                 Icon(
                     painter = painterResource(R.drawable.ic_google_logo),
