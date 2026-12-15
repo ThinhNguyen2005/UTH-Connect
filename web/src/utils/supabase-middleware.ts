@@ -1,6 +1,8 @@
 import { createServerClient, type SetAllCookies } from "@supabase/ssr";
+import type { User } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { normalizeRole } from "./roles";
+import { isUnauthenticatedAuthError } from "./student-verification";
 import {
   acceptsLegacyAuthCallback,
   buildLoginRedirect,
@@ -50,8 +52,24 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  const { data: { user } } = await supabase.auth.getUser();
+  let user: User | null = null;
+  let authError: unknown = null;
+  try {
+    const result = await supabase.auth.getUser();
+    user = result.data.user;
+    authError = result.error;
+  } catch (error) {
+    authError = error;
+  }
   if (user || pendingCookies.length || hasSupabaseCookie) preventSharedCache(response);
+  if (authError && !isUnauthenticatedAuthError(authError) && isProtectedAuthPath(pathname)) {
+    response = new NextResponse("Không thể xác thực lúc này. Vui lòng tải lại trang.", { status: 503 });
+    pendingCookies.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+    response.headers.set("Retry-After", "1");
+    response.headers.set("Content-Type", "text/plain; charset=utf-8");
+    preventSharedCache(response);
+    return response;
+  }
   if (!isProtectedAuthPath(pathname)) return response;
 
   const profile = user
