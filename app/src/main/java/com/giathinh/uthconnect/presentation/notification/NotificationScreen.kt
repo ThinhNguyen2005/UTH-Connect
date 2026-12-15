@@ -56,7 +56,6 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -89,6 +88,7 @@ import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
+import com.giathinh.uthconnect.core.designsystem.component.UthPullToRefreshBox
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.domain.model.NotificationCategory
@@ -152,7 +152,7 @@ fun NotificationScreen(
         )
         NotificationTabs(uiState.selectedTab) { onAction(NotificationAction.SelectTab(it)) }
         NotificationCategoryFilter(uiState) { onAction(NotificationAction.SelectCategory(it)) }
-        PullToRefreshBox(
+        UthPullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             onRefresh = { onAction(NotificationAction.Refresh) },
             modifier = Modifier.weight(1f),

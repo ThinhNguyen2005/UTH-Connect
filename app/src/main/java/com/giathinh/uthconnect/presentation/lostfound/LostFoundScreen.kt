@@ -43,7 +43,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -62,6 +61,7 @@ import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
+import com.giathinh.uthconnect.core.designsystem.component.UthPullToRefreshBox
 import com.giathinh.uthconnect.core.designsystem.component.UthSnackbarHost
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -356,7 +356,7 @@ private fun LostFoundBody(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomClearance = UthDimens.Size.FabBottomClearance + navBarBottom
 
-    PullToRefreshBox(
+    UthPullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
         onRefresh = { onAction(LostFoundAction.Refresh) },
         modifier = modifier.fillMaxWidth(),

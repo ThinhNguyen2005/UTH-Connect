@@ -38,7 +38,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +62,7 @@ import com.giathinh.uthconnect.core.designsystem.component.UthEventCard
 import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
+import com.giathinh.uthconnect.core.designsystem.component.UthPullToRefreshBox
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -179,7 +179,7 @@ fun EventsScreen(
                     modifier = Modifier.padding(horizontal = UthDimens.Spacing.Lg),
                 )
             }
-            PullToRefreshBox(
+            UthPullToRefreshBox(
                 isRefreshing = state.refreshing,
                 onRefresh = onRefresh,
                 modifier = Modifier
