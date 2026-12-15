@@ -287,6 +287,7 @@ fun UthBrandTopBar(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    leadingBrand: @Composable () -> Unit = { UthBrandMark() },
     trailingAction: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -346,7 +347,7 @@ fun UthBrandTopBar(
             )
         }
         Spacer(Modifier.width(UthDimens.Spacing.Sm))
-        UthBrandMark()
+        leadingBrand()
         Spacer(Modifier.width(UthDimens.Spacing.Md))
         Column(modifier = Modifier.weight(1f)) {
             Text(

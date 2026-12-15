@@ -17,9 +17,9 @@
     <string name="tab_profile">Me</string>
     <string name="tab_notifications">Notifications</string>
 
-    <string name="student_assistant_title">UTH Assistant</string>
-    <string name="student_assistant_utility_subtitle">Search UTH housing, events and books</string>
-    <string name="student_assistant_scope">Search public UTH housing, event, and book listings.</string>
+    <string name="student_assistant_title">UTH Buddy</string>
+    <string name="student_assistant_utility_subtitle">Search housing, events, and books</string>
+    <string name="student_assistant_scope">Search housing, events, and books</string>
     <string name="student_assistant_privacy">Do not enter personal or contact details. Search history is not saved.</string>
     <string name="student_assistant_suggestions_title">Try a search</string>
     <string name="student_assistant_suggestion_housing">Find a room near Campus 2 under VND 2 million</string>
@@ -40,7 +40,7 @@
     <string name="student_assistant_exchange">Exchange</string>
     <string name="student_assistant_status_matches">These results match your search.</string>
     <string name="student_assistant_user_label">You</string>
-    <string name="student_assistant_assistant_label">UTH Assistant</string>
+    <string name="student_assistant_assistant_label">UTH Buddy</string>
     <string name="student_assistant_source_groq">Groq API</string>
     <string name="student_assistant_source_server">Server search</string>
     <string name="student_assistant_status_event_details">To register for an event, open its details.</string>
