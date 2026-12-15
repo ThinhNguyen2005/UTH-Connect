@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -48,10 +47,7 @@ import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
-import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
-import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonText
 import com.giathinh.uthconnect.core.designsystem.component.UthSnackbarHost
-import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.IncidentCategory
 import com.giathinh.uthconnect.domain.model.IncidentReport
@@ -258,33 +254,6 @@ private fun IncidentBodyContent(
                 confirmedIds = uiState.confirmedIds,
                 onConfirm = { onAction(IncidentsAction.ConfirmOpenIncident(it)) },
             )
-        }
-    }
-}
-
-@Composable
-private fun IncidentListSkeleton(tab: IncidentTab) {
-    val progress = rememberUthSkeletonProgress()
-    val typography = MaterialTheme.typography
-    Column(
-        modifier = Modifier.fillMaxWidth().progressSemantics().padding(UthDimens.Spacing.Lg),
-        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
-    ) {
-        repeat(UthDimens.Layout.HomeSkeletonRowCount) {
-            UthCard(modifier = Modifier.fillMaxWidth()) {
-                UthSkeletonText(progress, typography.labelLarge, Modifier.fillMaxWidth(0.8f))
-                Spacer(Modifier.height(UthDimens.Spacing.Xs))
-                UthSkeletonText(progress, typography.titleMedium, Modifier.fillMaxWidth(), lines = 2)
-                Spacer(Modifier.height(UthDimens.Spacing.Xxs))
-                UthSkeletonText(progress, typography.bodySmall, Modifier.fillMaxWidth(0.6f))
-                if (tab == IncidentTab.CAMPUS_FEED) {
-                    Spacer(Modifier.height(UthDimens.Spacing.Xs))
-                    UthSkeletonBlock(
-                        progress,
-                        Modifier.align(Alignment.End).fillMaxWidth(0.35f).height(UthDimens.Size.ButtonHeight),
-                    )
-                }
-            }
         }
     }
 }
