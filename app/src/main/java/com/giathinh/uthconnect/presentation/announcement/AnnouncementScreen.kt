@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -53,9 +54,10 @@ import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
-import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
+import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonText
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
+import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -679,7 +681,22 @@ private fun attachmentKindLabel(kind: AttachmentKind): String = stringResource(
 
 @Composable
 private fun AnnouncementLoading(modifier: Modifier = Modifier) {
-    UthContentSkeleton(modifier = modifier, detail = true)
+    val progress = rememberUthSkeletonProgress()
+    val typography = MaterialTheme.typography
+    Column(
+        modifier = modifier.fillMaxWidth().progressSemantics().padding(
+            horizontal = UthDimens.Spacing.Xl,
+            vertical = UthDimens.Spacing.Lg,
+        ),
+    ) {
+        UthSkeletonText(progress, typography.labelSmall, Modifier.fillMaxWidth(0.3f))
+        Spacer(Modifier.height(UthDimens.Spacing.Lg))
+        UthSkeletonText(progress, typography.titleLarge, Modifier.fillMaxWidth(), lines = 2)
+        Spacer(Modifier.height(UthDimens.Spacing.Sm))
+        UthSkeletonText(progress, typography.labelSmall, Modifier.fillMaxWidth(0.65f))
+        Spacer(Modifier.height(UthDimens.Spacing.Xl))
+        UthSkeletonText(progress, typography.bodyLarge, Modifier.fillMaxWidth(), lines = 3)
+    }
 }
 
 /** enum → chuỗi đặt ở UI: ViewModel không được cầm `@StringRes`. */

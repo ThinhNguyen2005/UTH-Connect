@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -76,10 +77,12 @@ import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
-import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
+import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
+import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonText
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
+import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -323,7 +326,37 @@ private fun TicketsFilterTab(
 /** Indicator tải danh sách: không phủ overlay, chỉ đặt giữa vùng nội dung. */
 @Composable
 private fun TicketsLoading(modifier: Modifier = Modifier) {
-    UthContentSkeleton(modifier = modifier)
+    val progress = rememberUthSkeletonProgress()
+    val typography = MaterialTheme.typography
+    Column(
+        modifier = modifier.fillMaxWidth().progressSemantics(),
+        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+    ) {
+        repeat(UthDimens.Layout.HomeSkeletonRowCount) {
+            UthCard(modifier = Modifier.fillMaxWidth(), contentPadding = false) {
+                Row(Modifier.height(IntrinsicSize.Min)) {
+                    UthSkeletonBlock(progress, Modifier.fillMaxHeight().width(UthDimens.Size.TicketStripe))
+                    Column(
+                        modifier = Modifier.weight(1f).padding(UthDimens.Spacing.Md),
+                        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+                    ) {
+                        UthSkeletonText(progress, typography.labelSmall, Modifier.fillMaxWidth(0.4f))
+                        UthSkeletonText(progress, typography.titleMedium, Modifier.fillMaxWidth(), lines = 2)
+                        Spacer(Modifier.height(UthDimens.Spacing.Xs))
+                        UthSkeletonText(progress, typography.bodySmall, Modifier.fillMaxWidth(0.8f))
+                        UthSkeletonText(progress, typography.bodySmall, Modifier.fillMaxWidth(0.7f))
+                    }
+                    TicketPerforation(modifier = Modifier.fillMaxHeight())
+                    Box(
+                        Modifier.width(UthDimens.Size.TicketStub).fillMaxHeight(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        UthSkeletonBlock(progress, Modifier.size(UthDimens.Size.TicketStubQr))
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**

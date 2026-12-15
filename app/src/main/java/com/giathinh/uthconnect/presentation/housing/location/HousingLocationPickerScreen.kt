@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +40,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.viewinterop.AndroidView
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
+import com.giathinh.uthconnect.core.designsystem.component.UthInlineProgress
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
@@ -242,10 +242,7 @@ private fun PickerBottomPanel(
                     shape = MaterialTheme.shapes.small,
                 ) {
                     if (uiState.isLocating) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(UthDimens.Size.ProgressInline),
-                            strokeWidth = UthDimens.Size.ProgressInlineStroke,
-                        )
+                        UthInlineProgress()
                     } else {
                         Icon(
                             imageVector = Icons.Filled.LocationOn,

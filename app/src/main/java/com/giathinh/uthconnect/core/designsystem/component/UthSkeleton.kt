@@ -23,6 +23,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 
@@ -85,4 +87,15 @@ internal fun UthSkeletonBlock(
                 }
             },
     )
+}
+
+@Composable
+internal fun UthSkeletonText(
+    progress: State<Float>?,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    lines: Int = 1,
+) {
+    val height = with(LocalDensity.current) { style.lineHeight.toDp() * lines }
+    UthSkeletonBlock(progress, modifier.height(height))
 }
