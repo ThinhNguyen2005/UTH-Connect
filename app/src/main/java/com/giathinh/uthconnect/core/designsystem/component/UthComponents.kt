@@ -1,7 +1,7 @@
 package com.giathinh.uthconnect.core.designsystem.component
 
-import android.app.Activity
 import android.animation.ValueAnimator
+import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.background
