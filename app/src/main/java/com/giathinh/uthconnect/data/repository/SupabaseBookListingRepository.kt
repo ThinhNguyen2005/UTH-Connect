@@ -84,29 +84,7 @@ class SupabaseBookListingRepository @Inject constructor(
 
                 val finalImagePath = newlyUploadedPath ?: listing.imagePath ?: oldImagePath
 
-                val payload = buildJsonObject {
-                    put("id", listingId)
-                    put("owner_user_id", uuid(uid))
-                    put("title", listing.title.trim())
-                    put("subject", listing.subject.trim())
-                    put("condition", listing.condition.name)
-                    put("deal_type", listing.dealType.name)
-                    if (listing.dealType == BookDealType.SALE && listing.priceVnd != null) {
-                        put("price_vnd", listing.priceVnd)
-                    } else {
-                        put("price_vnd", JsonNull)
-                    }
-                    put("description", listing.description.trim())
-                    put("seller_name", listing.sellerName.trim())
-                    put("contact", listing.contact.trim())
-                    if (finalImagePath != null) {
-                        put("image_path", finalImagePath)
-                    } else {
-                        put("image_path", JsonNull)
-                    }
-                    put("status", listing.status.name)
-                    put("updated_at", Instant.now().toString())
-                }
+                val payload = buildListingPayload(listing, listingId, uid, finalImagePath, existing == null)
 
                 if (existing != null) {
                     client.patchTable("book_listings?id=eq.${urlEncode(listingId)}", payload)
@@ -199,6 +177,38 @@ class SupabaseBookListingRepository @Inject constructor(
     companion object {
         const val BUCKET_NAME = "book_listings"
         private const val MAX_PHOTO_BYTES = 5L * 1024 * 1024 // 5 MB
+
+        internal fun buildListingPayload(
+            listing: BookListing,
+            listingId: String,
+            userId: String,
+            imagePath: String?,
+            includeIdentity: Boolean,
+        ) = buildJsonObject {
+            if (includeIdentity) {
+                put("id", listingId)
+                put("owner_user_id", uuid(userId))
+            }
+            put("title", listing.title.trim())
+            put("subject", listing.subject.trim())
+            put("condition", listing.condition.name)
+            put("deal_type", listing.dealType.name)
+            if (listing.dealType == BookDealType.SALE && listing.priceVnd != null) {
+                put("price_vnd", listing.priceVnd)
+            } else {
+                put("price_vnd", JsonNull)
+            }
+            put("description", listing.description.trim())
+            put("seller_name", listing.sellerName.trim())
+            put("contact", listing.contact.trim())
+            if (imagePath != null) {
+                put("image_path", imagePath)
+            } else {
+                put("image_path", JsonNull)
+            }
+            put("status", listing.status.name)
+            put("updated_at", Instant.now().toString())
+        }
 
         internal fun validateImageBytes(bytes: ByteArray): Pair<ByteArray, String> {
             require(bytes.size <= MAX_PHOTO_BYTES) { "Image exceeds maximum allowed size (5 MB)" }
