@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -58,15 +59,16 @@ import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
-import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthEventCard
+import com.giathinh.uthconnect.core.designsystem.component.UthEventCardSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.component.UthPullToRefreshBox
 import com.giathinh.uthconnect.core.designsystem.component.UthSnackbarHost
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
+import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.Event
@@ -194,6 +196,13 @@ fun EventsScreen(
                     modifier = Modifier.padding(horizontal = UthDimens.Spacing.Lg),
                 )
             }
+            val eventPadding = PaddingValues(
+                start = UthDimens.Spacing.Lg,
+                end = UthDimens.Spacing.Lg,
+                top = UthDimens.Spacing.Sm,
+                bottom = UthDimens.Spacing.Xl + navBarBottom,
+            )
+            val progress = if (state.loading) rememberUthSkeletonProgress() else null
             UthPullToRefreshBox(
                 isRefreshing = state.refreshing,
                 onRefresh = onRefresh,
@@ -203,16 +212,12 @@ fun EventsScreen(
             ) {
                 when {
                     state.loading && state.events.isEmpty() -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = UthDimens.Spacing.Lg,
-                            end = UthDimens.Spacing.Lg,
-                            top = UthDimens.Spacing.Sm,
-                            bottom = UthDimens.Spacing.Xl + navBarBottom,
-                        ),
+                        modifier = Modifier.fillMaxSize().progressSemantics(),
+                        userScrollEnabled = false,
+                        contentPadding = eventPadding,
                         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg),
                     ) {
-                        item { UthContentSkeleton() }
+                        items(UthDimens.Layout.HomeSkeletonRowCount) { UthEventCardSkeleton(progress) }
                     }
 
                     visibleEvents.isEmpty() && resolvedError != null -> UthEmptyState(
@@ -240,12 +245,7 @@ fun EventsScreen(
                     else -> LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = UthDimens.Spacing.Lg,
-                            end = UthDimens.Spacing.Lg,
-                            top = UthDimens.Spacing.Sm,
-                            bottom = UthDimens.Spacing.Xl + navBarBottom,
-                        ),
+                        contentPadding = eventPadding,
                         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg),
                     ) {
                         items(visibleEvents, key = { it.id }) { event ->

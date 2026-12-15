@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -89,6 +90,9 @@ import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPullToRefreshBox
+import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
+import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonText
+import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.domain.model.NotificationCategory
@@ -337,8 +341,49 @@ private fun NotificationCategoryFilter(
 
 @Composable
 private fun NotificationLoadingState() {
-    UthContentSkeleton(detail = false)
+    val progress = rememberUthSkeletonProgress()
+    val typography = MaterialTheme.typography
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().progressSemantics(),
+        contentPadding = notificationFeedPadding(navBarBottom),
+        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+        userScrollEnabled = false,
+    ) {
+        item {
+            UthSkeletonText(
+                progress,
+                typography.labelSmall,
+                Modifier.fillMaxWidth(0.3f).padding(vertical = UthDimens.Spacing.Xs),
+            )
+        }
+        items(UthDimens.Layout.HomeSkeletonRowCount) {
+            Surface(shape = UthDimens.Radius.LgShape, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.padding(UthDimens.Spacing.Lg),
+                    horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+                ) {
+                    UthSkeletonBlock(progress, Modifier.size(UthDimens.Size.NotificationIconContainer), CircleShape)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+                    ) {
+                        UthSkeletonText(progress, typography.titleSmall, Modifier.fillMaxWidth(0.8f), lines = 2)
+                        UthSkeletonText(progress, typography.bodySmall, Modifier.fillMaxWidth(), lines = 2)
+                        UthSkeletonText(progress, typography.labelSmall, Modifier.fillMaxWidth(0.35f))
+                    }
+                }
+            }
+        }
+    }
 }
+
+private fun notificationFeedPadding(navBarBottom: androidx.compose.ui.unit.Dp) = PaddingValues(
+    start = UthDimens.Spacing.Lg,
+    end = UthDimens.Spacing.Lg,
+    top = UthDimens.Spacing.Sm,
+    bottom = UthDimens.Spacing.Sm + navBarBottom,
+)
 
 /**
  * Trạng thái lỗi kèm nút thử lại — hiển thị khi tải inbox thất bại và chưa có dữ liệu.
@@ -464,12 +509,7 @@ private fun NotificationFeed(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = UthDimens.Spacing.Lg,
-            end = UthDimens.Spacing.Lg,
-            top = UthDimens.Spacing.Sm,
-            bottom = UthDimens.Spacing.Sm + navBarBottom,
-        ),
+        contentPadding = notificationFeedPadding(navBarBottom),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
     ) {
         if (today.isNotEmpty()) {

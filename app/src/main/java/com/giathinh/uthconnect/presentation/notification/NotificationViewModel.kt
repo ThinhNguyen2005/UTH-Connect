@@ -220,21 +220,7 @@ class NotificationViewModel @Inject constructor(
     private fun loadNotifications(isRefresh: Boolean = false) {
         val latestAccountId = userNotificationRepository.currentUserId
         if (isRefresh && _uiState.value.isRefreshing && latestAccountId == currentAccountId) return
-        if (latestAccountId != currentAccountId) {
-            currentAccountId = latestAccountId
-            pendingReadIds.clear()
-            readMutationVersions.clear()
-            serverConfirmedReadIds.clear()
-            serverConfirmedReadIds += readSnapshotsByUser[latestAccountId].orEmpty()
-            completedReadMutations.clear()
-            failedReadMutations.clear()
-            markAllReadFailed = false
-            isInboxSyncing = false
-            _uiState.value = NotificationUiState(
-                isLoading = true,
-                readNotificationIds = serverConfirmedReadIds.toSet(),
-            )
-        }
+        if (latestAccountId != currentAccountId) resetInboxAccount(latestAccountId)
         val generation = ++inboxLoadGeneration
         inboxLoadJob?.cancel()
         val requestReadVersion = nextReadMutationVersion
@@ -262,27 +248,7 @@ class NotificationViewModel @Inject constructor(
                 .collect { list ->
                     if (!isCurrentInboxLoad(generation, latestAccountId)) return@collect
                     _uiState.update {
-                        val completedAfterStart = completedReadMutations.drop(completedMutationsAtStart)
-                        val readIds = if (
-                            requestReadVersion == nextReadMutationVersion && completedAfterStart.isEmpty()
-                        ) {
-                            serverConfirmedReadIds
-                        } else {
-                            // Keep optimistic mutations created after this GET started;
-                            // an older response must not erase a newer read action.
-                            val latestMutationById = linkedMapOf<String, Boolean>()
-                            completedAfterStart.forEach { mutation ->
-                                mutation.ids.forEach { id ->
-                                    latestMutationById[id] = latestMutationById[id] == true || mutation.succeeded
-                                }
-                            }
-                            latestMutationById.entries.fold(
-                                it.readNotificationIds + serverConfirmedReadIds,
-                            ) { ids, (id, succeeded) ->
-                                val isConfirmedRead = id in serverConfirmedReadIds
-                                if (succeeded || isConfirmedRead) ids + id else ids - id
-                            }
-                        }
+                        val readIds = inboxReadIds(it.readNotificationIds, requestReadVersion, completedMutationsAtStart)
                         it.copy(
                             isLoading = list.isEmpty() && isInboxSyncing && it.inboxErrorMessage == null,
                             notifications = list,
@@ -294,8 +260,53 @@ class NotificationViewModel @Inject constructor(
         }
     }
 
-    private fun isCurrentInboxLoad(generation: Long, accountId: String?): Boolean =
-        generation == inboxLoadGeneration && accountId == userNotificationRepository.currentUserId
+    private fun resetInboxAccount(latestAccountId: String?) {
+        currentAccountId = latestAccountId
+        pendingReadIds.clear()
+        readMutationVersions.clear()
+        serverConfirmedReadIds.clear()
+        serverConfirmedReadIds += readSnapshotsByUser[latestAccountId].orEmpty()
+        completedReadMutations.clear()
+        failedReadMutations.clear()
+        markAllReadFailed = false
+        isInboxSyncing = false
+        _uiState.value = NotificationUiState(
+            isLoading = true,
+            readNotificationIds = serverConfirmedReadIds.toSet(),
+        )
+    }
+
+    private fun inboxReadIds(
+        current: Set<String>,
+        requestReadVersion: Long,
+        completedMutationsAtStart: Int,
+    ): Set<String> {
+        val completedAfterStart = completedReadMutations.drop(completedMutationsAtStart)
+        return if (
+            requestReadVersion == nextReadMutationVersion && completedAfterStart.isEmpty()
+        ) {
+            serverConfirmedReadIds
+        } else {
+            // Keep optimistic mutations created after this GET started;
+            // an older response must not erase a newer read action.
+            val latestMutationById = linkedMapOf<String, Boolean>()
+            completedAfterStart.forEach { mutation ->
+                mutation.ids.forEach { id ->
+                    latestMutationById[id] = latestMutationById[id] == true || mutation.succeeded
+                }
+            }
+            latestMutationById.entries.fold(
+                current + serverConfirmedReadIds,
+            ) { ids, (id, succeeded) ->
+                val isConfirmedRead = id in serverConfirmedReadIds
+                if (succeeded || isConfirmedRead) ids + id else ids - id
+            }
+        }
+    }
+
+    private fun isCurrentInboxLoad(generation: Long, accountId: String?): Boolean {
+        return generation == inboxLoadGeneration && accountId == userNotificationRepository.currentUserId
+    }
 
     private fun finishExplicitInboxRefresh(
         generation: Long,
