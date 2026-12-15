@@ -30,7 +30,7 @@
     <string name="student_assistant_groq_consent">Tùy chọn: cho phép gửi câu hỏi phù hợp đến Groq để trích xuất từ khóa. Dữ liệu có thể được lưu tối đa 30 ngày.</string>
     <string name="student_assistant_search">Tìm kiếm</string>
     <string name="student_assistant_new_search">Tìm mới</string>
-    <string name="student_assistant_loading">Đang tìm…</string>
+    <string name="student_assistant_loading">Mình đang tìm dữ liệu phù hợp…</string>
     <string name="student_assistant_alternative">Gợi ý gần phù hợp</string>
     <string name="student_assistant_differences">Khác ở: %1$s</string>
     <string name="student_assistant_change_filters">Đổi tiêu chí</string>

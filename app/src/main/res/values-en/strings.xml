@@ -29,7 +29,7 @@
     <string name="student_assistant_groq_consent">Optional: allow eligible questions to be sent to Groq to extract keywords. Data may be retained for up to 30 days.</string>
     <string name="student_assistant_search">Search</string>
     <string name="student_assistant_new_search">New search</string>
-    <string name="student_assistant_loading">Searching…</string>
+    <string name="student_assistant_loading">I’m looking for matching results…</string>
     <string name="student_assistant_alternative">Close alternative</string>
     <string name="student_assistant_differences">Differs in: %1$s</string>
     <string name="student_assistant_change_filters">Change filters</string>
