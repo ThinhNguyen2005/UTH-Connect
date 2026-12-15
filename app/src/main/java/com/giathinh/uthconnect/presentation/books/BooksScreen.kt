@@ -121,6 +121,19 @@ fun BooksScreen(
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val canCreateListing = uiState.currentUserUid != null
+    val useDockedCreateAction = canCreateListing && LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
+    val feedBottomPadding = if (useDockedCreateAction) {
+        UthDimens.Spacing.Sm
+    } else {
+        UthDimens.Size.FabBottomClearance + navBarBottom
+    }
+    val openNewListing = {
+        editingId = null
+        newListingId = UUID.randomUUID().toString()
+        saveFailed = false
+        showForm = true
+    }
 
     val editingListing = remember(editingId, uiState.listings) {
         editingId?.let { id -> uiState.listings.firstOrNull { it.id == id } }
@@ -192,22 +205,24 @@ fun BooksScreen(
                 },
             )
         },
+        bottomBar = {
+            if (useDockedCreateAction) {
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = UthDimens.Spacing.Md, vertical = UthDimens.Spacing.Sm),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        BooksCreateAction(onClick = openNewListing)
+                    }
+                }
+            }
+        },
         floatingActionButton = {
-            if (uiState.currentUserUid != null) {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        editingId = null
-                        newListingId = UUID.randomUUID().toString()
-                        saveFailed = false
-                        showForm = true
-                    },
-                    modifier = Modifier.navigationBarsPadding(),
-                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text(stringResource(R.string.books_create), fontWeight = FontWeight.Bold) },
-                    shape = UthDimens.Radius.PillShape,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                )
+            if (canCreateListing && !useDockedCreateAction) {
+                BooksCreateAction(onClick = openNewListing, modifier = Modifier.navigationBarsPadding())
             }
         },
     ) { innerPadding ->
@@ -254,7 +269,7 @@ fun BooksScreen(
                 BooksFeedBody(
                     uiState = uiState,
                     visibleListings = visibleListings,
-                    navBarBottom = navBarBottom,
+                    bottomPadding = feedBottomPadding,
                     onAction = onAction,
                     onOpenDetail = { details = it },
                     onEdit = { listing ->
@@ -369,7 +384,7 @@ fun BooksScreen(
 private fun BooksFeedBody(
     uiState: BooksUiState,
     visibleListings: List<BookListing>,
-    navBarBottom: androidx.compose.ui.unit.Dp,
+    bottomPadding: androidx.compose.ui.unit.Dp,
     onAction: (BooksAction) -> Unit,
     onOpenDetail: (BookListing) -> Unit,
     onEdit: (BookListing) -> Unit,
@@ -427,7 +442,7 @@ private fun BooksFeedBody(
                 start = UthDimens.Spacing.Md,
                 end = UthDimens.Spacing.Md,
                 top = UthDimens.Spacing.Sm,
-                bottom = UthDimens.Size.FabBottomClearance + navBarBottom,
+                bottom = bottomPadding,
             ),
             horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
             verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
@@ -448,6 +463,19 @@ private fun BooksFeedBody(
             }
         }
     }
+}
+
+@Composable
+private fun BooksCreateAction(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    ExtendedFloatingActionButton(
+        onClick = onClick,
+        modifier = modifier,
+        icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+        text = { Text(stringResource(R.string.books_create), fontWeight = FontWeight.Bold) },
+        shape = UthDimens.Radius.PillShape,
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+    )
 }
 
 @Composable

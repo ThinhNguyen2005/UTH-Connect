@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -198,7 +199,7 @@ class BooksOwnerCardNarrowUiTest {
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
-            .performClick()
+            .performTouchInput { click() }
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText(markSoldLabel).performScrollTo().assertIsDisplayed()
@@ -214,7 +215,7 @@ class BooksOwnerCardNarrowUiTest {
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
-            .performClick()
+            .performTouchInput { click() }
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText(markAvailableLabel).performScrollTo().assertIsDisplayed()
