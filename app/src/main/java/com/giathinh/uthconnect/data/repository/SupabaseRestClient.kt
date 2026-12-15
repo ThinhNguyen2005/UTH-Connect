@@ -18,6 +18,8 @@ import io.ktor.http.contentType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -61,7 +63,14 @@ class SupabaseRestClient @Inject constructor() {
 
     @Volatile private var rememberSession = false
 
+    private val authenticatedUid = MutableStateFlow<String?>(null)
+    val userIds = authenticatedUid.asStateFlow()
+
     @Volatile private var credentials: Credentials? = null
+        set(value) {
+            field = value
+            authenticatedUid.value = value?.userId
+        }
 
     val userId: String get() = credentials?.userId ?: error("Supabase sign-in required")
     val userIdOrNull: String? get() = credentials?.userId
@@ -378,6 +387,19 @@ class SupabaseRestClient @Inject constructor() {
         "/rest/v1/rpc/$function",
         "POST",
         params,
+        expectedUserId = expectedUserId,
+    )
+
+    /** Calls the read-only student assistant with the session identity checked at send time. */
+    suspend fun studentAssistant(
+        body: JsonObject,
+        expectedUserId: String,
+        requestTimeoutMs: Int = 10_000,
+    ): JsonElement = authorized(
+        "/functions/v1/student-assistant",
+        "POST",
+        body,
+        requestTimeoutMs = requestTimeoutMs,
         expectedUserId = expectedUserId,
     )
 

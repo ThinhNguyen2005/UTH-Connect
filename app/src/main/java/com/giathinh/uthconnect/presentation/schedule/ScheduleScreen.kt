@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -62,10 +63,12 @@ import androidx.compose.ui.window.DialogProperties
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
-import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
+import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
+import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonText
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
+import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
 import com.giathinh.uthconnect.core.designsystem.component.uthCardShadow
 import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
@@ -206,7 +209,7 @@ private fun ScheduleEventList(
             )
         }
         when {
-            state.isEventsLoading && state.events.isEmpty() -> UthContentSkeleton()
+            state.isEventsLoading && state.events.isEmpty() -> ScheduleCardsSkeleton()
 
             events.isEmpty() && !state.eventsLoadFailed -> ScheduleEmpty(state, onAction)
 
@@ -478,6 +481,37 @@ private fun SessionHeader(name: String) {
  * `TicketsScreen`). Trạng thái dùng [UthStatusBadge] — nền/chữ đã đo tương phản theo tone,
  * không tự phối tay.
  */
+@Composable
+private fun ScheduleCardsSkeleton() {
+    val progress = rememberUthSkeletonProgress()
+    val typography = MaterialTheme.typography
+    Column(
+        modifier = Modifier.fillMaxWidth().progressSemantics(),
+        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+    ) {
+        UthSkeletonText(progress, typography.labelLarge, Modifier.fillMaxWidth(0.35f))
+        repeat(UthDimens.Layout.HomeSkeletonRowCount) {
+            Surface(shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.height(IntrinsicSize.Min)) {
+                    UthSkeletonBlock(
+                        progress,
+                        Modifier.padding(vertical = UthDimens.Spacing.Md)
+                            .width(UthDimens.Size.TimelineStripe).fillMaxHeight(),
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f).padding(UthDimens.Spacing.Lg),
+                        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+                    ) {
+                        UthSkeletonText(progress, typography.labelLarge, Modifier.fillMaxWidth(0.65f))
+                        UthSkeletonText(progress, typography.titleMedium, Modifier.fillMaxWidth(), lines = 2)
+                        UthSkeletonText(progress, typography.bodySmall, Modifier.fillMaxWidth(0.75f))
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun CampusEventCard(
     event: ScheduleEvent,

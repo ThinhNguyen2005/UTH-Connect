@@ -47,6 +47,14 @@ sealed interface UserMessage {
     @get:StringRes
     val messageRes: Int
 
+    data object RefreshSucceeded : UserMessage {
+        override val messageRes: Int = R.string.common_refresh_updated
+    }
+
+    data object RefreshFailed : UserMessage {
+        override val messageRes: Int = R.string.lostfound_load_error_title
+    }
+
     data object PostSuccess : UserMessage {
         override val messageRes: Int = R.string.lostfound_msg_post_success
     }

@@ -40,13 +40,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -62,11 +63,13 @@ import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
+import com.giathinh.uthconnect.core.designsystem.component.UthPullToRefreshBox
 import com.giathinh.uthconnect.core.designsystem.component.UthSnackbarHost
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.core.designsystem.theme.tabular
 import com.giathinh.uthconnect.domain.model.ListingKind
+import kotlinx.coroutines.launch
 
 internal const val LOST_FOUND_GRID_COLUMNS = 2
 
@@ -84,11 +87,20 @@ fun LostFoundScreen(
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val messageText = uiState.userMessage?.let { stringResource(it.messageRes) }
-    LaunchedEffect(uiState.userMessage) {
-        if (uiState.userMessage != null && messageText != null) {
+    val scope = rememberCoroutineScope()
+    val retryLabel = stringResource(R.string.common_retry)
+    val message = uiState.userMessage
+    val messageText = message?.let { stringResource(it.messageRes) }
+    LaunchedEffect(message) {
+        if (messageText != null) {
             onAction(LostFoundAction.DismissMessage)
-            snackbarHostState.showSnackbar(messageText)
+            scope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = messageText,
+                    actionLabel = retryLabel.takeIf { message == UserMessage.RefreshFailed },
+                )
+                if (result == SnackbarResult.ActionPerformed) onAction(LostFoundAction.Refresh)
+            }
         }
     }
 
@@ -356,7 +368,7 @@ private fun LostFoundBody(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomClearance = UthDimens.Size.FabBottomClearance + navBarBottom
 
-    PullToRefreshBox(
+    UthPullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
         onRefresh = { onAction(LostFoundAction.Refresh) },
         modifier = modifier.fillMaxWidth(),

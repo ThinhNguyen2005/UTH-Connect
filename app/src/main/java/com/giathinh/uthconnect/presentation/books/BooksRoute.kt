@@ -9,9 +9,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun BooksRoute(
     onBack: () -> Unit,
+    initialListingId: String? = null,
     modifier: Modifier = Modifier,
     viewModel: BooksViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    BooksScreen(uiState, viewModel::onAction, onBack, modifier)
+    androidx.compose.runtime.key(uiState.currentUserUid) {
+        BooksScreen(
+            uiState,
+            viewModel::onAction,
+            onBack,
+            modifier,
+            initialListingId,
+            onRefreshSuccessShown = viewModel::consumeRefreshSuccess,
+        )
+    }
 }

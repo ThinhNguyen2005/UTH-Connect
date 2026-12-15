@@ -56,15 +56,39 @@ class RemoteConfigGateCoordinatorTest {
         scope: TestScope,
         backend: FakeBackend,
         currentVersion: String = "1.0.0",
+        isDebugBuild: Boolean = false,
     ): RemoteConfigGateCoordinator {
         val dispatcher = StandardTestDispatcher(scope.testScheduler)
         return RemoteConfigGateCoordinator(
             scope = scope,
             backend = backend,
             currentVersion = currentVersion,
+            isDebugBuild = isDebugBuild,
             mainDispatcher = dispatcher,
             ioDispatcher = dispatcher,
         )
+    }
+
+    @Test
+    fun `release assistant visibility requires the production flag`() = runTest {
+        val backend = FakeBackend().apply {
+            onFetchAndActivate = {
+                RemoteGateValues(studentAssistantDebugEnabled = true, studentAssistantProductionEnabled = false)
+            }
+        }
+        val coordinator = newCoordinator(this, backend, isDebugBuild = false)
+
+        coordinator.requestFetch()
+        advanceUntilIdle()
+        assertFalse(coordinator.state.value.studentAssistantEnabled)
+
+        backend.onFetchAndActivate = {
+            RemoteGateValues(studentAssistantDebugEnabled = false, studentAssistantProductionEnabled = true)
+        }
+        coordinator.requestFetch()
+        advanceUntilIdle()
+
+        assertTrue(coordinator.state.value.studentAssistantEnabled)
     }
 
     @Test

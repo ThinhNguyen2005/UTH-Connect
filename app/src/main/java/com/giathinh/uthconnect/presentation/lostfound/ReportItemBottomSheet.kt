@@ -34,7 +34,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -66,6 +65,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
+import com.giathinh.uthconnect.core.designsystem.component.UthInlineProgress
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.ItemCategory
@@ -155,11 +155,7 @@ fun ReportItemBottomSheet(
                     .heightIn(min = UthDimens.Size.ButtonHeight),
             ) {
                 if (form.isSubmitting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(UthDimens.Size.ProgressInline),
-                        strokeWidth = UthDimens.Size.ProgressInlineStroke,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
+                    UthInlineProgress()
                 } else {
                     Text(
                         text = stringResource(
@@ -488,10 +484,7 @@ private fun ReportImagePicker(
                         horizontalArrangement = Arrangement.Center,
                     ) {
                         if (form.isProcessingImage) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(UthDimens.Size.ProgressInline),
-                                strokeWidth = UthDimens.Size.ProgressInlineStroke,
-                            )
+                            UthInlineProgress()
                         } else {
                             Box(
                                 modifier = Modifier

@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.core.designsystem.component
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -166,6 +167,7 @@ fun UthPrimaryButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     leadingIcon: ImageVector? = null,
+    respectReducedMotion: Boolean = false,
 ) {
     val loadingDescription = stringResource(R.string.common_loading)
     Button(
@@ -183,11 +185,18 @@ fun UthPrimaryButton(
         ),
     ) {
         if (loading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(UthDimens.Size.ProgressInline).clearAndSetSemantics { },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                strokeWidth = UthDimens.Size.ProgressInlineStroke,
-            )
+            val progressModifier = Modifier.size(UthDimens.Size.ProgressInline).clearAndSetSemantics { }
+            if (respectReducedMotion && !ValueAnimator.areAnimatorsEnabled()) {
+                Box(progressModifier, contentAlignment = Alignment.Center) {
+                    Text("…", style = MaterialTheme.typography.labelSmall)
+                }
+            } else {
+                CircularProgressIndicator(
+                    modifier = progressModifier,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    strokeWidth = UthDimens.Size.ProgressInlineStroke,
+                )
+            }
             Spacer(Modifier.width(UthDimens.Spacing.Sm))
             Text(text = text.uppercase(), style = MaterialTheme.typography.labelLarge)
         } else {
@@ -278,6 +287,7 @@ fun UthBrandTopBar(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    leadingBrand: @Composable () -> Unit = { UthBrandMark() },
     trailingAction: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -337,7 +347,7 @@ fun UthBrandTopBar(
             )
         }
         Spacer(Modifier.width(UthDimens.Spacing.Sm))
-        UthBrandMark()
+        leadingBrand()
         Spacer(Modifier.width(UthDimens.Spacing.Md))
         Column(modifier = Modifier.weight(1f)) {
             Text(

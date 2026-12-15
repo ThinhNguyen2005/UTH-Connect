@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -25,8 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.giathinh.uthconnect.R
-import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
+import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonText
+import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.util.parseSupabaseTimestamp
@@ -109,7 +111,24 @@ fun AttendanceScreen(
                     }
                 }
             }
-            if (state.loading && state.roster == null) item { UthContentSkeleton() }
+            if (state.loading && state.roster == null) {
+                item {
+                    val progress = rememberUthSkeletonProgress()
+                    val typography = MaterialTheme.typography
+                    Column(
+                        modifier = Modifier.progressSemantics(),
+                        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+                    ) {
+                        repeat(UthDimens.Layout.HomeSkeletonRowCount) {
+                            AttendanceEntryCard {
+                                UthSkeletonText(progress, typography.titleMedium, Modifier.fillMaxWidth(0.7f))
+                                UthSkeletonText(progress, typography.bodyLarge, Modifier.fillMaxWidth(0.45f))
+                                UthSkeletonText(progress, typography.bodyLarge, Modifier.fillMaxWidth(0.35f))
+                            }
+                        }
+                    }
+                }
+            }
             state.failure?.let { failure ->
                 item {
                     val message = when (failure) {
@@ -131,29 +150,35 @@ fun AttendanceScreen(
                 item { Text(stringResource(R.string.attendance_no_match)) }
             }
             items(state.visibleEntries, key = { it.userId }) { entry ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(UthDimens.Spacing.Lg),
-                        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-                    ) {
-                        Text(entry.displayName.ifBlank { entry.studentId }, style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.attendance_student_id_value, entry.studentId))
+                AttendanceEntryCard {
+                    Text(entry.displayName.ifBlank { entry.studentId }, style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.attendance_student_id_value, entry.studentId))
+                    Text(
+                        stringResource(if (entry.checkedIn) R.string.attendance_present else R.string.attendance_missing),
+                        color = if (entry.checkedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    entry.checkedInAt?.let { timestamp ->
                         Text(
-                            stringResource(if (entry.checkedIn) R.string.attendance_present else R.string.attendance_missing),
-                            color = if (entry.checkedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            stringResource(
+                                R.string.attendance_time_value,
+                                attendanceTime.format(parseSupabaseTimestamp(timestamp)),
+                            ),
                         )
-                        entry.checkedInAt?.let { timestamp ->
-                            Text(
-                                stringResource(
-                                    R.string.attendance_time_value,
-                                    attendanceTime.format(parseSupabaseTimestamp(timestamp)),
-                                ),
-                            )
-                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AttendanceEntryCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(UthDimens.Spacing.Lg),
+            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+            content = content,
+        )
     }
 }
 

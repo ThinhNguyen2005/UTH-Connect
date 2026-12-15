@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
             scope = lifecycleScope,
             backend = FirebaseRemoteConfigGateBackend(this, BuildConfig.DEBUG),
             currentVersion = BuildConfig.VERSION_NAME,
+            isDebugBuild = BuildConfig.DEBUG,
         )
     }
 
@@ -126,6 +127,7 @@ class MainActivity : ComponentActivity() {
 
                     AppAvailability.AVAILABLE -> UthApp(
                         analyticsTracker = analyticsTracker,
+                        studentAssistantEnabled = gateUiState.studentAssistantEnabled,
                         pushNotificationId = pushNotificationId,
                         onPushNavigationHandled = { id ->
                             if (pushNotificationId == id) {

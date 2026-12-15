@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,7 +21,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
-import kotlinx.coroutines.flow.collect
 
 /**
  * Điểm nối duy nhất của module với Hilt (docs/CODING_STANDARDS.md mục 3.2):
@@ -41,12 +41,14 @@ fun HousingRoute(
     // Đăng tin / đánh dấu hết phòng ở màn con xong quay về phải thấy feed mới.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onAction(HousingAction.Refresh) }
     LaunchedEffect(viewModel, context) {
-        viewModel.events.collect { event ->
+        viewModel.events.collectHousingEvents(
+            onCall = { phoneNumber ->
+                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneNumber"))
+                context.startActivity(intent)
+            },
+        ) { event ->
             when (event) {
-                is HousingEvent.CallPhone -> {
-                    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${event.phoneNumber}"))
-                    context.startActivity(intent)
-                }
+                is HousingEvent.CallPhone -> Unit
 
                 HousingEvent.ReportAccepted ->
                     snackbars.showHousingToast(
@@ -60,11 +62,19 @@ fun HousingRoute(
                         tone = HousingToastTone.ERROR,
                     )
 
-                HousingEvent.RefreshFailed ->
+                HousingEvent.RefreshSucceeded ->
                     snackbars.showHousingToast(
-                        context.getString(R.string.housing_refresh_error),
-                        tone = HousingToastTone.ERROR,
+                        context.getString(R.string.common_refresh_updated),
+                        tone = HousingToastTone.SUCCESS,
                     )
+
+                HousingEvent.RefreshFailed -> {
+                    val result = snackbars.showSnackbar(
+                        message = context.getString(R.string.housing_refresh_error),
+                        actionLabel = context.getString(R.string.common_retry),
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.onAction(HousingAction.PullToRefresh)
+                }
             }
         }
     }

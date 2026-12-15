@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import { createStudentAssistantHandler } from "../functions/student-assistant/handler.ts";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const now = Date.parse("2026-12-14T04:00:00.000Z");
+const subject = "00000000-0000-4000-8000-000000000088";
+const claims = { sub: subject, session_id: "suggestion-contract", role: "authenticated", aud: "authenticated", is_anonymous: false };
+const cases = [
+  ["student_assistant_suggestion_housing", "HOUSING_SEARCH", ["CAMPUS", "MAX_PRICE_VND"]],
+  ["student_assistant_suggestion_event", "EVENT_SEARCH", ["OPEN_REGISTRATION_ONLY"]],
+  ["student_assistant_suggestion_book", "BOOK_SEARCH", ["MAX_PRICE_VND"]],
+];
+
+async function strings(locale) {
+  const file = `${root}/app/src/main/res/values${locale === "en" ? "-en" : ""}/strings.xml`;
+  const xml = await readFile(file, "utf8");
+  return Object.fromEntries(cases.map(([name]) => {
+    const match = xml.match(new RegExp(`<string name="${name}">([^<]*)</string>`));
+    assert.ok(match, `${locale}:${name} exists`);
+    return [name, match[1].replaceAll("&amp;", "&").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("\\'", "'").replaceAll("\\\"", '"')];
+  }));
+}
+
+function offlineClient(calls) {
+  return {
+    from(table) {
+      calls.push({ table, operations: [] });
+      const call = calls.at(-1);
+      const query = {
+        select() { call.operations.push("select"); return query; },
+        eq() { return query; }, in() { return query; }, gt() { return query; }, gte() { return query; },
+        lt() { return query; }, lte() { return query; }, order() { return query; }, range() { return query; },
+        abortSignal() { return Promise.resolve({ data: [], error: null }); },
+      };
+      return query;
+    },
+  };
+}
+
+test("localized suggestions from Android strings resolve through the real handler", async () => {
+  const localeStrings = { vi: await strings("vi"), en: await strings("en") };
+  const handler = createStudentAssistantHandler({ enabled: true, now: () => now, consumeRequest: async () => "allowed" });
+  let sequence = 0;
+  for (const locale of ["vi", "en"]) for (const [key, topic, expectedFilters] of cases) {
+    const calls = [];
+    const response = await handler(new Request("https://offline.invalid/student-assistant", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question: localeStrings[locale][key], locale, requestId: `00000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}` }),
+    }), { jwtClaims: claims, supabase: offlineClient(calls) });
+    const payload = await response.json();
+    assert.equal(response.status, 200, `${locale}:${key} response status`);
+    assert.equal(payload.topic, topic, `${locale}:${key} resolves the intended search topic`);
+    assert.notEqual(payload.status, "NEEDS_CLARIFICATION", `${locale}:${key} is not a misleading supported-search suggestion`);
+    assert.deepEqual(payload.appliedFilters.map(({ field }) => field), expectedFilters, `${locale}:${key} exposes the stated deterministic filters`);
+    assert.ok(calls.length > 0, `${locale}:${key} queries only its approved topic source`);
+    assert.ok(calls.every((call) => call.operations.every((operation) => operation === "select")), `${locale}:${key} remains read-only`);
+  }
+});

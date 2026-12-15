@@ -5,12 +5,18 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
@@ -18,7 +24,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.UthSnackbarHost
 import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.launch
 
 /**
  * Tầng kết nối Composable Route cho màn hình Thông Báo:
@@ -77,11 +86,21 @@ fun NotificationRoute(
             }
     }
 
-    NotificationScreen(
-        uiState = uiState,
-        onAction = viewModel::onAction,
-        modifier = modifier,
-        onOpenSource = onOpenSource,
-        focusedNotificationId = notificationId,
-    )
+    val snackbars = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(uiState.inboxRefreshSucceeded) {
+        if (uiState.inboxRefreshSucceeded) {
+            viewModel.consumeInboxRefreshSuccess()
+            scope.launch { snackbars.showSnackbar(context.getString(R.string.common_refresh_updated)) }
+        }
+    }
+    Box(modifier = modifier.fillMaxSize()) {
+        NotificationScreen(
+            uiState = uiState,
+            onAction = viewModel::onAction,
+            onOpenSource = onOpenSource,
+            focusedNotificationId = notificationId,
+        )
+        UthSnackbarHost(snackbars, modifier = Modifier.align(Alignment.BottomCenter))
+    }
 }

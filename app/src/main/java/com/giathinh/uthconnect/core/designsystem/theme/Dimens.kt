@@ -76,6 +76,11 @@ object UthDimens {
         /** Thanh điều hướng kính mờ nổi (Frosted Glass Dock). */
         val BottomBarGlass: Dp = 28.dp
         val BottomBarGlassShape = RoundedCornerShape(BottomBarGlass)
+
+        /** Bong bóng tin nhắn và ô nhập liệu UTH Buddy. */
+        val ChatUserBubbleShape = RoundedCornerShape(topStart = Lg, topEnd = Lg, bottomStart = Lg, bottomEnd = Sm)
+        val ChatAssistantBubbleShape = RoundedCornerShape(topStart = Lg, topEnd = Lg, bottomStart = Sm, bottomEnd = Lg)
+        val ChatComposerInputShape = RoundedCornerShape(Lg)
     }
 
     object Size {
@@ -291,6 +296,12 @@ object UthDimens {
         /** Kích thước Active Indicator chuẩn Material 3 Navigation Bar (56×32dp, hình viên thuốc). */
         val NavIndicatorWidth: Dp = 56.dp
         val NavIndicatorHeight: Dp = 32.dp
+
+        /** Bong bóng nổi tròn UTH Buddy và các nút/avatar trong khung chat. */
+        val AssistantBubble: Dp = 56.dp
+        val AssistantAvatarSmall: Dp = 32.dp
+        val AssistantWelcomeAvatar: Dp = 72.dp
+        val AssistantSendButton: Dp = 54.dp
     }
 
     /**
@@ -340,6 +351,10 @@ object UthDimens {
         /** Chuyển màu tim và bộ đếm Like bất đồng bộ trên Shorts. */
         const val LikeColorMillis = 180
         const val LikeCounterMillis = 200
+
+        /** Chu kỳ và độ trễ giữa các chấm đang suy nghĩ của UTH Buddy. */
+        const val TypingDotCycleMillis = 900
+        const val TypingDotStaggerMillis = 150
     }
 
     /** Độ trong suốt của lớp trang trí; màu chữ quan trọng vẫn dùng semantic color. */
@@ -489,6 +504,9 @@ object UthDimens {
 
         /** Chiều cao khối hộp nhấn trong skeleton Ghép trọ (note box feed / proximity box detail). */
         val HousingSkeletonInsetBoxHeight: Dp = 76.dp
+
+        /** Bề rộng tối đa của bong bóng tin nhắn người dùng trong UTH Buddy. */
+        const val ChatBubbleMaxWidthFraction = 0.85f
     }
 }
 

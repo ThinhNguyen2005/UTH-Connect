@@ -62,6 +62,7 @@ fun EventsRoute(
     EventsScreen(
         state = state,
         onRefresh = viewModel::pullToRefresh,
+        onRefreshSuccessShown = viewModel::consumeRefreshSuccess,
         onSave = { eventId, draft -> viewModel.saveEvent(eventId, draft, pendingBanner?.bytes) },
         onSetStatus = viewModel::setStatus,
         onOpenAttendance = onOpenAttendance,
