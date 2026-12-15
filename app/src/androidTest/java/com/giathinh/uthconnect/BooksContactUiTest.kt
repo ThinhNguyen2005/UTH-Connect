@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import com.giathinh.uthconnect.domain.model.BookCondition
 import com.giathinh.uthconnect.domain.model.BookDealType
@@ -55,16 +58,20 @@ class BooksContactUiTest {
     }
 
     @Test fun failedSaveKeepsFormAndShowsError() {
+        var submissions = 0
         var state by mutableStateOf(BooksUiState(isLoading = false, currentUserUid = "owner"))
         compose.setContent {
             BooksScreen(state, { action ->
-                if (action is BooksAction.Save) state = state.copy(saveFailure = BooksFailure.SAVE_FAILED)
+                if (action is BooksAction.Save) {
+                    submissions++
+                    state = state.copy(isSaving = true)
+                }
             }, {})
         }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         fun label(id: Int) = context.getString(id)
-        compose.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText(label(R.string.books_create), ignoreCase = true))
-        compose.onNodeWithText(label(R.string.books_create), ignoreCase = true).performClick()
+        compose.onNodeWithText(label(R.string.books_create), ignoreCase = true, useUnmergedTree = true)
+            .performTouchInput { click() }
         listOf(
             R.string.books_book_title to "Offline book",
             R.string.books_subject to "QA",
@@ -74,7 +81,13 @@ class BooksContactUiTest {
         ).forEach { (id, value) ->
             compose.onNodeWithText(label(id)).performScrollTo().performTextInput(value)
         }
-        compose.onNodeWithText(label(R.string.books_save)).performClick()
+        val save = compose.onNodeWithText(label(R.string.books_save), ignoreCase = true)
+        save.performClick()
+        save.assertIsNotEnabled()
+        compose.runOnIdle {
+            assertEquals(1, submissions)
+            state = state.copy(isSaving = false, saveFailure = BooksFailure.SAVE_FAILED)
+        }
         compose.onNodeWithText(label(R.string.books_save_error)).assertExists()
         compose.onNodeWithText("Offline book").assertExists()
     }

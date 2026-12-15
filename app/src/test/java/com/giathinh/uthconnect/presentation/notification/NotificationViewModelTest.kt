@@ -27,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.net.UnknownHostException
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class NotificationViewModelTest {
@@ -629,7 +630,58 @@ class NotificationViewModelTest {
         assertTrue(viewModel.uiState.value.isRefreshing)
         repository.completeSync(userId = "user-1", requestId = 1)
         advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isRefreshing)
+        assertTrue(!viewModel.uiState.value.inboxRefreshSucceeded)
+        repository.remoteSyncCallback(Result.success(Unit))
+        advanceUntilIdle()
         assertTrue(!viewModel.uiState.value.isRefreshing)
+        assertTrue(viewModel.uiState.value.inboxRefreshSucceeded)
+        viewModel.consumeInboxRefreshSuccess()
+        repository.remoteSyncCallback(Result.success(Unit))
+        assertTrue(!viewModel.uiState.value.inboxRefreshSucceeded)
+    }
+
+    @Test
+    fun `explicit refresh retries network failure and ignores a superseded callback`() = runTest {
+        val repository = FakeNotificationRepository()
+        val viewModel = createViewModel(repository)
+        advanceUntilIdle()
+        repository.emit(listOf(notification("cached")))
+        advanceUntilIdle()
+        viewModel.onAction(NotificationAction.Refresh)
+        advanceUntilIdle()
+        val oldCallback = repository.remoteSyncCallback
+        oldCallback(Result.failure(UnknownHostException("offline")))
+        assertEquals(InboxRefreshFailure.NETWORK, viewModel.uiState.value.inboxRefreshFailure)
+        assertEquals(listOf("cached"), viewModel.uiState.value.notifications.map { it.id })
+        assertTrue(!viewModel.uiState.value.inboxRefreshSucceeded)
+
+        viewModel.onAction(NotificationAction.RetryInbox)
+        advanceUntilIdle()
+        oldCallback(Result.success(Unit))
+        assertTrue(viewModel.uiState.value.isRefreshing)
+        assertTrue(!viewModel.uiState.value.inboxRefreshSucceeded)
+        repository.remoteSyncCallback(Result.success(Unit))
+        assertTrue(viewModel.uiState.value.inboxRefreshSucceeded)
+    }
+
+    @Test
+    fun `old account refresh cannot announce success`() = runTest {
+        val repository = FakeNotificationRepository()
+        val userRepository = FakeUserNotificationRepository()
+        val viewModel = createViewModel(repository, userRepository)
+        advanceUntilIdle()
+        repository.emit(listOf(notification("old-account")))
+        advanceUntilIdle()
+        viewModel.onAction(NotificationAction.Refresh)
+        advanceUntilIdle()
+        val oldCallback = repository.remoteSyncCallback
+        userRepository.currentUserId = "user-2"
+        oldCallback(Result.success(Unit))
+        advanceUntilIdle()
+        assertTrue(!viewModel.uiState.value.inboxRefreshSucceeded)
+        assertTrue(!viewModel.uiState.value.isRefreshing)
+        assertTrue(viewModel.uiState.value.notifications.isEmpty())
     }
 
     @Test
@@ -826,6 +878,13 @@ class NotificationViewModelTest {
         override fun getInbox(): Flow<List<PostNotification>> {
             inboxRequestCount++
             return inbox
+        }
+
+        lateinit var remoteSyncCallback: (Result<Unit>) -> Unit
+
+        override fun observeInbox(onRemoteSync: (Result<Unit>) -> Unit): Flow<List<PostNotification>> {
+            remoteSyncCallback = onRemoteSync
+            return getInbox()
         }
 
         override val inboxReadSnapshots: Flow<InboxReadSnapshot> = readSnapshots

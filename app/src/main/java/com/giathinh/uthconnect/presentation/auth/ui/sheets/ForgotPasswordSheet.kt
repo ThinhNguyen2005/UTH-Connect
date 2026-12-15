@@ -12,7 +12,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -28,6 +27,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
+import com.giathinh.uthconnect.core.designsystem.component.UthInlineProgress
 import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -81,11 +81,7 @@ internal fun ForgotPasswordSheet(
                         .testTag("auth_forgot_send"),
                 ) {
                     if (uiState.isSendingForgot) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(UthDimens.Size.ProgressInline),
-                            strokeWidth = UthDimens.Size.ProgressInlineStroke,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
+                        UthInlineProgress(color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else if (uiState.forgotCooldownSeconds > 0) {
                         Text(
                             stringResource(

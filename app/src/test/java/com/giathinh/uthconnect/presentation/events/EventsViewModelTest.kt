@@ -121,6 +121,9 @@ class EventsViewModelTest {
         assertFalse(state.loading)
         assertFalse(state.refreshing)
         assertEquals(refreshBefore + 1, repository.refreshCount)
+        assertTrue(state.refreshSucceeded)
+        viewModel.consumeRefreshSuccess()
+        assertFalse(viewModel.state.value.refreshSucceeded)
     }
 
     @Test
