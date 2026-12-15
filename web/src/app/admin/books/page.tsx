@@ -1,14 +1,15 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { getBookImageUrl, deleteUnreferencedBookImage } from "@/utils/bookImages";
 import type { BookListingItem } from "@/types/books";
 import { getErrorMessage } from "@/utils/errorMessage";
-import { bookMatchesStatus, getBookStats, needsContactReview } from "@/utils/bookAdmin";
-import { fetchAllRows } from "@/utils/supabasePaged";
+import { needsContactReview } from "@/utils/bookAdmin";
+import { getBookPageRange } from "@/utils/bookAdminPagination";
+import { sanitizePostgrestSearchTerm } from "@/utils/adminUsers";
 import {
   BookOpen,
   Search,
@@ -28,63 +29,89 @@ const CONDITION_LABEL: Record<string, string> = {
   USED: "Đã qua sử dụng",
 };
 
+const PAGE_SIZE = 25;
+
 export default function AdminBookManagementPage() {
   const [listings, setListings] = useState<BookListingItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchInput, setSearchInput] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "AVAILABLE" | "SOLD" | "HIDDEN">("ALL");
   const [dealFilter, setDealFilter] = useState<"ALL" | "SALE" | "EXCHANGE">("ALL");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
+  const [stats, setStats] = useState({ total: 0, available: 0, sold: 0, exchange: 0 });
+  const requestId = useRef(0);
+  const [refreshNonce, setRefreshNonce] = useState(0);
 
-  async function loadData() {
+  const loadData = useCallback(async () => {
+    const currentRequest = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
-      const { data, error: err } = await fetchAllRows<BookListingItem>(async (from, to) => {
-        const result = await supabaseBrowserClient.from("book_listings")
-          .select("*, profiles:owner_user_id(display_name, email, student_id)")
-          .order("created_at", { ascending: false }).order("id", { ascending: true })
-          .range(from, to).returns<BookListingItem[]>();
-        return { data: result.data, error: result.error };
-      });
+      const search = sanitizePostgrestSearchTerm(searchQuery);
+      let query = supabaseBrowserClient.from("book_listings")
+        .select(`*, profiles:owner_user_id(display_name, student_id)${search ? ", matched_owner:owner_user_id(student_id)" : ""}`, { count: "exact" });
+      if (statusFilter === "HIDDEN") query = query.eq("is_hidden", true);
+      else if (statusFilter !== "ALL") query = query.eq("is_hidden", false).eq("status", statusFilter);
+      if (dealFilter !== "ALL") query = query.eq("deal_type", dealFilter);
+      if (search) {
+        const matches = ["title", "subject", "seller_name", "contact"].map((field) => `${field}.ilike.%${search}%`);
+        matches.push("matched_owner.not.is.null");
+        query = query.ilike("matched_owner.student_id", `%${search}%`);
+        query = query.or(matches.join(","));
+      }
+      const { from, to } = getBookPageRange(page, PAGE_SIZE);
+      const { data, error: err, count } = await query
+        .order("created_at", { ascending: false }).order("id", { ascending: true })
+        .range(from, to).returns<BookListingItem[]>();
 
+      if (currentRequest !== requestId.current) return;
       if (err) throw err;
+      if (count && page > 0 && from >= count) {
+        setPage(Math.max(0, Math.ceil(count / PAGE_SIZE) - 1));
+        return;
+      }
       setListings(data || []);
+      setTotalCount(count || 0);
     } catch (err: unknown) {
+      if (currentRequest !== requestId.current) return;
       setError(getErrorMessage(err, "Không thể tải danh sách sách giáo trình."));
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current) setLoading(false);
     }
-  }
+  }, [statusFilter, dealFilter, searchQuery, page]);
+
+  const loadStats = useCallback(async () => {
+    const [all, available, sold, exchange] = await Promise.all([
+      supabaseBrowserClient.from("book_listings").select("id", { count: "exact", head: true }),
+      supabaseBrowserClient.from("book_listings").select("id", { count: "exact", head: true }).eq("is_hidden", false).eq("status", "AVAILABLE"),
+      supabaseBrowserClient.from("book_listings").select("id", { count: "exact", head: true }).eq("is_hidden", false).eq("status", "SOLD"),
+      supabaseBrowserClient.from("book_listings").select("id", { count: "exact", head: true }).eq("deal_type", "EXCHANGE"),
+    ]);
+    const statsError = all.error || available.error || sold.error || exchange.error;
+    if (!statsError) setStats({ total: all.count || 0, available: available.count || 0, sold: sold.count || 0, exchange: exchange.count || 0 });
+  }, []);
+
+  useEffect(() => { void loadStats(); }, [loadStats]);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      setPage(0);
+      setSearchQuery(searchInput);
+    }, 300);
+    return () => window.clearTimeout(timeout);
+  }, [searchInput]);
 
   useEffect(() => {
     loadData();
-  }, []);
-
-  // Stats calculation
-  const stats = useMemo(() => getBookStats(listings), [listings]);
+  }, [loadData, refreshNonce]);
 
   // Filtered listings
-  const filteredListings = useMemo(() => {
-    return listings.filter((item) => {
-      if (!bookMatchesStatus(item, statusFilter)) return false;
-      if (dealFilter !== "ALL" && item.deal_type !== dealFilter) return false;
-
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const matchesTitle = item.title.toLowerCase().includes(q);
-        const matchesSubject = item.subject.toLowerCase().includes(q);
-        const matchesSeller = item.seller_name.toLowerCase().includes(q);
-        const matchesContact = item.contact.toLowerCase().includes(q);
-        const matchesStudentId = item.profiles?.student_id?.toLowerCase().includes(q);
-        return matchesTitle || matchesSubject || matchesSeller || matchesContact || matchesStudentId;
-      }
-
-      return true;
-    });
-  }, [listings, statusFilter, dealFilter, searchQuery]);
+  const filteredListings = listings;
 
   // Admin action: Toggle status
   const handleToggleStatus = async (item: BookListingItem) => {
@@ -100,9 +127,8 @@ export default function AdminBookManagementPage() {
 
       if (updErr) throw updErr;
 
-      setListings((prev) =>
-        prev.map((l) => (l.id === item.id ? { ...l, status: nextStatus } : l))
-      );
+      await loadStats();
+      setRefreshNonce((value) => value + 1);
     } catch (err: unknown) {
       alert("Lỗi khi cập nhật trạng thái: " + getErrorMessage(err, "Thao tác thất bại"));
     } finally {
@@ -120,7 +146,8 @@ export default function AdminBookManagementPage() {
         p_listing_id: item.id, p_action: isHidden ? "HIDE" : "RESTORE",
       });
       if (rpcError) throw rpcError;
-      setListings((prev) => prev.map((entry) => entry.id === item.id ? { ...entry, is_hidden: isHidden } : entry));
+      await loadStats();
+      setRefreshNonce((value) => value + 1);
     } catch (err: unknown) {
       alert("Không thể thay đổi hiển thị: " + getErrorMessage(err, "Vui lòng thử lại"));
     } finally {
@@ -148,7 +175,9 @@ export default function AdminBookManagementPage() {
       if (delErr) throw delErr;
       if (!data) throw new Error("Tin không còn tồn tại hoặc bạn không có quyền xóa.");
 
-      setListings((prev) => prev.filter((l) => l.id !== item.id));
+      await loadStats();
+      if (listings.length === 1 && page > 0) setPage((current) => current - 1);
+      else setRefreshNonce((value) => value + 1);
       if (item.image_path && !(await deleteUnreferencedBookImage(item.image_path))) {
         alert("Đã xóa tin, nhưng chưa dọn được ảnh. Vui lòng liên hệ quản trị viên.");
       }
@@ -245,8 +274,8 @@ export default function AdminBookManagementPage() {
             <Search className="w-4 h-4 stroke-[1.5] text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Tìm theo tên sách, môn, người bán, SĐT..."
               className="w-full pl-9 pr-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900"
             />
@@ -258,7 +287,7 @@ export default function AdminBookManagementPage() {
               value={statusFilter}
               onChange={(e) => {
                 const value = e.target.value;
-                if (value === "ALL" || value === "AVAILABLE" || value === "SOLD" || value === "HIDDEN") setStatusFilter(value);
+                if (value === "ALL" || value === "AVAILABLE" || value === "SOLD" || value === "HIDDEN") { setPage(0); setStatusFilter(value); }
               }}
               className="w-full md:w-auto min-w-0 px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-slate-900"
             >
@@ -273,7 +302,7 @@ export default function AdminBookManagementPage() {
               value={dealFilter}
               onChange={(e) => {
                 const value = e.target.value;
-                if (value === "ALL" || value === "SALE" || value === "EXCHANGE") setDealFilter(value);
+                if (value === "ALL" || value === "SALE" || value === "EXCHANGE") { setPage(0); setDealFilter(value); }
               }}
               className="w-full md:w-auto min-w-0 px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-slate-900"
             >
@@ -633,6 +662,13 @@ export default function AdminBookManagementPage() {
                     })}
                   </tbody>
                 </table>
+              </div>
+            </div>
+            <div className="flex items-center justify-between bg-white rounded-xl px-4 py-3 text-xs text-slate-600 shadow-subtle">
+              <span>{totalCount === 0 ? "0 tin" : `${page * PAGE_SIZE + 1}–${Math.min((page + 1) * PAGE_SIZE, totalCount)} / ${totalCount} tin`}</span>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => setPage((current) => Math.max(0, current - 1))} disabled={page === 0 || loading} className="rounded-md px-3 py-1.5 disabled:opacity-40">Trước</button>
+                <button type="button" onClick={() => setPage((current) => current + 1)} disabled={(page + 1) * PAGE_SIZE >= totalCount || loading} className="rounded-md px-3 py-1.5 disabled:opacity-40">Sau</button>
               </div>
             </div>
           </>
