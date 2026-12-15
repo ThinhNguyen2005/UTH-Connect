@@ -24,7 +24,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build combined test APKs
         run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:spotlessCheck :app:detekt --stacktrace
-      - name: Run synthetic UI tests on Android 31
+      - name: Run synthetic UI tests on stable Android 34 AOSP
         shell: bash
         run: |
           set -euo pipefail
@@ -40,8 +40,8 @@ jobs:
             sdk_bin="$RUNNER_TEMP/android-loading-cmdline/cmdline-tools/bin/sdkmanager"
           fi
           export PATH="$(dirname "$sdk_bin"):$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          sdkmanager --sdk_root="$ANDROID_HOME" 'emulator' 'platform-tools' 'system-images;android-31;google_apis;x86_64'
-          printf 'no\n' | avdmanager create avd --name loading-qa --package 'system-images;android-31;google_apis;x86_64'
+          sdkmanager --sdk_root="$ANDROID_HOME" 'emulator' 'platform-tools' 'system-images;android-34;default;x86_64'
+          printf 'no\n' | avdmanager create avd --name loading-qa --package 'system-images;android-34;default;x86_64'
           emulator -avd loading-qa -port 5558 -no-audio -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect > emulator.log 2>&1 &
           ep=$!
           trap 'kill "$ep" 2>/dev/null || true' EXIT
