@@ -8,6 +8,7 @@ import com.giathinh.uthconnect.domain.model.BookListingStatus
 enum class BooksFailure {
     LOAD_FAILED,
     LOAD_NETWORK,
+    LOAD_UNAUTHENTICATED,
     LOAD_FORBIDDEN,
     LOAD_SERVER,
     SAVE_FAILED,

@@ -5,6 +5,7 @@ import com.giathinh.uthconnect.domain.model.BookDealType
 import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
 import com.giathinh.uthconnect.domain.repository.BookListingRepository
+import com.giathinh.uthconnect.domain.repository.HttpStatusError
 import com.giathinh.uthconnect.domain.usecase.BookListingUseCases
 import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
@@ -62,6 +63,44 @@ class BooksViewModelTest {
         assertTrue(model.uiState.value.refreshSucceeded)
         model.consumeRefreshSuccess()
         assertFalse(model.uiState.value.refreshSucceeded)
+    }
+
+    @Test
+    fun `unauthorized response with cached UID reports expired session not forbidden`() {
+        val book = fixtureBook()
+        val repository = object : BookListingRepository by FailingSaveRepository {
+            override fun currentUserId() = "student-1"
+            override fun observeListings() = flow {
+                emit(listOf(book))
+                throw httpStatus(401)
+            }
+        }
+
+        val model = BooksViewModel(BookListingUseCases(repository))
+
+        assertEquals("student-1", model.uiState.value.currentUserUid)
+        assertEquals(BooksFailure.LOAD_UNAUTHENTICATED, model.uiState.value.loadFailure)
+        assertTrue(model.uiState.value.hasSnapshot)
+        assertEquals(listOf(book), model.uiState.value.listings)
+    }
+
+    @Test
+    fun `forbidden response with valid UID reports permission failure and clears snapshot`() {
+        val book = fixtureBook()
+        val repository = object : BookListingRepository by FailingSaveRepository {
+            override fun currentUserId() = "student-1"
+            override fun observeListings() = flow {
+                emit(listOf(book))
+                throw httpStatus(403)
+            }
+        }
+
+        val model = BooksViewModel(BookListingUseCases(repository))
+
+        assertEquals("student-1", model.uiState.value.currentUserUid)
+        assertEquals(BooksFailure.LOAD_FORBIDDEN, model.uiState.value.loadFailure)
+        assertFalse(model.uiState.value.hasSnapshot)
+        assertTrue(model.uiState.value.listings.isEmpty())
     }
 
     @Test
@@ -309,4 +348,9 @@ class BooksViewModelTest {
         override suspend fun deleteListing(id: String) = Result.success(Unit)
         override fun refresh() = Unit
     }
+}
+
+private fun httpStatus(statusCode: Int) = object : RuntimeException("status $statusCode"), HttpStatusError {
+    override val status = statusCode
+    override val errorCode = "test"
 }
