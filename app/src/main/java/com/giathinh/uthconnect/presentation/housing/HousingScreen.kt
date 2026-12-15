@@ -64,10 +64,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -208,7 +208,9 @@ fun HousingScreen(
                         onAction = { onAction(HousingAction.Retry) },
                     )
 
-                    uiState.isEmptyBecauseOfFilters && uiState.isLoadingMore -> HousingSkeletonList(columns, gridPadding)
+                    uiState.isEmptyBecauseOfFilters && uiState.isLoadingMore -> {
+                        HousingSkeletonList(columns, gridPadding)
+                    }
 
                     uiState.isEmptyBecauseOfFilters -> UthEmptyState(
                         title = stringResource(R.string.housing_empty_filtered_title),
