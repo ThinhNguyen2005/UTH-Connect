@@ -248,7 +248,11 @@ class NotificationViewModel @Inject constructor(
                 .collect { list ->
                     if (!isCurrentInboxLoad(generation, latestAccountId)) return@collect
                     _uiState.update {
-                        val readIds = inboxReadIds(it.readNotificationIds, requestReadVersion, completedMutationsAtStart)
+                        val readIds = inboxReadIds(
+                            it.readNotificationIds,
+                            requestReadVersion,
+                            completedMutationsAtStart,
+                        )
                         it.copy(
                             isLoading = list.isEmpty() && isInboxSyncing && it.inboxErrorMessage == null,
                             notifications = list,
@@ -305,7 +309,8 @@ class NotificationViewModel @Inject constructor(
     }
 
     private fun isCurrentInboxLoad(generation: Long, accountId: String?): Boolean {
-        return generation == inboxLoadGeneration && accountId == userNotificationRepository.currentUserId
+        if (generation != inboxLoadGeneration) return false
+        return accountId == userNotificationRepository.currentUserId
     }
 
     private fun finishExplicitInboxRefresh(

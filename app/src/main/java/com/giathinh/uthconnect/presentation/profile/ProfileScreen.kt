@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,9 +45,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
-import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthInlineProgress
+import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
+import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonText
+import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
 import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
@@ -115,7 +120,7 @@ private fun ProfileOverviewPage(
         Spacer(Modifier.height(UthDimens.Spacing.Lg))
 
         when {
-            uiState.isLoading && uiState.student == null -> UthContentSkeleton(detail = true)
+            uiState.isLoading && uiState.student == null -> ProfileOverviewSkeleton()
 
             uiState.failure == ProfileFailure.LoadFailed -> UthEmptyState(
                 title = stringResource(R.string.auth_profile_error),
@@ -132,6 +137,48 @@ private fun ProfileOverviewPage(
             else -> ProfileOverviewContent(uiState, onAction, onOpenTickets)
         }
         Spacer(Modifier.height(UthDimens.Spacing.Xl + LocalUthBottomBarPadding.current))
+    }
+}
+
+@Composable
+private fun ProfileOverviewSkeleton() {
+    val progress = rememberUthSkeletonProgress()
+    val typography = MaterialTheme.typography
+    Column(
+        modifier = Modifier.fillMaxWidth().progressSemantics(),
+        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+    ) {
+        UthCard(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                UthSkeletonBlock(progress, Modifier.size(UthDimens.Size.AvatarLarge), CircleShape)
+                Spacer(Modifier.width(UthDimens.Spacing.Lg))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xxs),
+                ) {
+                    UthSkeletonText(progress, typography.titleLarge, Modifier.fillMaxWidth(0.85f), lines = 2)
+                    UthSkeletonText(progress, typography.bodyMedium, Modifier.fillMaxWidth(0.7f))
+                    UthSkeletonText(progress, typography.bodySmall, Modifier.fillMaxWidth(0.55f))
+                }
+            }
+            Spacer(Modifier.height(UthDimens.Spacing.Md))
+            HorizontalDivider()
+            Spacer(Modifier.height(UthDimens.Spacing.Md))
+            UthSkeletonText(progress, typography.labelSmall, Modifier.fillMaxWidth(0.45f))
+        }
+        UthCard(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                UthSkeletonBlock(progress, Modifier.size(UthDimens.Size.UtilityIconContainer))
+                Spacer(Modifier.width(UthDimens.Spacing.Md))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xxs),
+                ) {
+                    UthSkeletonText(progress, typography.titleSmall, Modifier.fillMaxWidth(0.55f))
+                    UthSkeletonText(progress, typography.bodySmall, Modifier.fillMaxWidth(0.85f))
+                }
+            }
+        }
     }
 }
 
