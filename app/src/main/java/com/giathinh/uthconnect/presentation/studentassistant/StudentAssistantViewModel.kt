@@ -96,23 +96,28 @@ class StudentAssistantViewModel @Inject constructor(
     }
 
     private fun submit(question: String, clearDraft: Boolean) {
-        if (_uiState.value.isSubmitting) return
-        val session = sessions.session.value
-        val profile = session.profile?.takeUnless { session.isRestoring }
-        val sessionChanged = profile != observedProfile
-        if (profile == null || sessionChanged || question.length !in 1..MAX_QUESTION_LENGTH) {
-            if (sessionChanged) {
-                clear()
-            } else if (_uiState.value.submittedQuestion == null) {
-                val failure = if (profile == null) {
-                    StudentAssistantFailure.NotAuthenticated
-                } else {
-                    StudentAssistantFailure.InvalidRequest
+        if (!_uiState.value.isSubmitting) {
+            val session = sessions.session.value
+            val profile = session.profile?.takeUnless { session.isRestoring }
+            val sessionChanged = profile != observedProfile
+            when {
+                sessionChanged -> clear()
+
+                profile == null || question.length !in 1..MAX_QUESTION_LENGTH -> {
+                    val failure = if (profile == null) {
+                        StudentAssistantFailure.NotAuthenticated
+                    } else {
+                        StudentAssistantFailure.InvalidRequest
+                    }
+                    _uiState.update { it.copy(failure = failure) }
                 }
-                _uiState.update { it.copy(failure = failure) }
+
+                else -> submitValidQuestion(question, clearDraft, profile)
             }
-            return
         }
+    }
+
+    private fun submitValidQuestion(question: String, clearDraft: Boolean, profile: StudentProfile) {
         val requestId = UUID.randomUUID().toString()
         val request = StudentAssistantRequest(
             question = question,

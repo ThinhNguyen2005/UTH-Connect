@@ -204,6 +204,26 @@ class StudentAssistantViewModelTest {
     }
 
     @Test
+    fun `oversized follow-up shows validation failure and keeps previous answer`() = runTest {
+        val repository = FakeAssistantRepository { successResponse(it.requestId) }
+        val viewModel = viewModel(repository)
+        val collecting = collectUiState(viewModel)
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("first question"))
+        viewModel.onAction(StudentAssistantAction.Submit)
+        advanceUntilIdle()
+        val previousResponse = viewModel.uiState.value.response
+
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("x".repeat(401)))
+        viewModel.onAction(StudentAssistantAction.Submit)
+
+        assertEquals(StudentAssistantFailure.InvalidRequest, viewModel.uiState.value.failure)
+        assertEquals(previousResponse, viewModel.uiState.value.response)
+        assertEquals("first question", viewModel.uiState.value.submittedQuestion)
+        assertEquals(1, repository.requests.size)
+        collecting.cancel()
+    }
+
+    @Test
     fun `network failure is exposed as a typed failure`() = runTest {
         val repository = FakeAssistantRepository {
             Result.failure(StudentAssistantError(StudentAssistantFailure.Network))
