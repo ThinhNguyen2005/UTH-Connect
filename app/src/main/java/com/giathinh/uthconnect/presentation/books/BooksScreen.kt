@@ -32,17 +32,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -642,92 +636,13 @@ private fun BookGridCard(
             BookCardSpecTag(text = stringResource(listing.condition.labelRes()))
         }
         if (canManage) {
-            var menuExpanded by remember(listing.id) { mutableStateOf(false) }
-            val toggleStatusLabel = stringResource(
-                if (listing.status == BookListingStatus.AVAILABLE) {
-                    R.string.books_mark_sold
-                } else {
-                    R.string.books_mark_available
-                },
+            BookOwnerActions(
+                listing = listing,
+                isMutating = isMutating,
+                onEdit = onEdit,
+                onDelete = onDelete,
+                onSetStatus = onSetStatus,
             )
-            val targetStatus = if (listing.status == BookListingStatus.AVAILABLE) {
-                BookListingStatus.SOLD
-            } else {
-                BookListingStatus.AVAILABLE
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End,
-            ) {
-                if (isMutating) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(UthDimens.Size.IconCompact),
-                        strokeWidth = UthDimens.Size.ProgressInlineStroke,
-                    )
-                }
-                Box {
-                    IconButton(
-                        enabled = !isMutating,
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier
-                            .size(UthDimens.Size.MinTouchTarget)
-                            .testTag("book_manage_${listing.id}"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.MoreVert,
-                            contentDescription = stringResource(R.string.books_manage_actions),
-                            modifier = Modifier.size(UthDimens.Size.IconInline),
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(toggleStatusLabel) },
-                            onClick = {
-                                menuExpanded = false
-                                onSetStatus(targetStatus)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.books_edit)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.Edit,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(UthDimens.Size.IconInline),
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onEdit()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(R.string.books_delete),
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.Delete,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(UthDimens.Size.IconInline),
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onDelete()
-                            },
-                        )
-                    }
-                }
-            }
         }
     }
 }

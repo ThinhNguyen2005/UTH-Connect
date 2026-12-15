@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
@@ -193,31 +194,33 @@ class BooksOwnerCardNarrowUiTest {
         composeRule.onNodeWithTag(BOOKS_GRID_TAG).performScrollToKey(availableBook.id)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("book_manage_${availableBook.id}")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText(markSoldLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(editLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(deleteLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(markSoldLabel).performClick()
+        composeRule.onNodeWithText(markSoldLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(editLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(deleteLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(markSoldLabel).performScrollTo().performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(BOOKS_GRID_TAG).performScrollToKey(soldBook.id)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("book_manage_${soldBook.id}")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText(markAvailableLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(editLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(deleteLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(markAvailableLabel).performClick()
+        composeRule.onNodeWithText(markAvailableLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(editLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(deleteLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(markAvailableLabel).performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertEquals(
