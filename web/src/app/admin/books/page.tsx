@@ -8,7 +8,11 @@ import { getBookImageUrl, deleteUnreferencedBookImage } from "@/utils/bookImages
 import type { BookListingItem } from "@/types/books";
 import { getErrorMessage } from "@/utils/errorMessage";
 import { needsContactReview } from "@/utils/bookAdmin";
-import { getBookPageRange } from "@/utils/bookAdminPagination";
+import {
+  getAdjustedBookPage,
+  getBookPageRange,
+  isBookRangeNotSatisfiableError,
+} from "@/utils/bookAdminPagination";
 import { sanitizePostgrestSearchTerm } from "@/utils/adminUsers";
 import {
   BookOpen,
@@ -65,18 +69,25 @@ export default function AdminBookManagementPage() {
         query = query.or(matches.join(","));
       }
       const { from, to } = getBookPageRange(page, PAGE_SIZE);
-      const { data, error: err, count } = await query
+      const { data, error: err, count, status } = await query
         .order("created_at", { ascending: false }).order("id", { ascending: true })
         .range(from, to).returns<BookListingItem[]>();
 
       if (currentRequest !== requestId.current) return;
-      if (err) throw err;
-      if (count && page > 0 && from >= count) {
-        setPage(Math.max(0, Math.ceil(count / PAGE_SIZE) - 1));
+      if (err) {
+        if (page > 0 && isBookRangeNotSatisfiableError(err, status)) {
+          setPage(0);
+          return;
+        }
+        throw err;
+      }
+      const adjustedPage = getAdjustedBookPage(page, PAGE_SIZE, count);
+      if (adjustedPage !== null) {
+        setPage(adjustedPage);
         return;
       }
       setListings(data || []);
-      setTotalCount(count || 0);
+      setTotalCount(count ?? 0);
     } catch (err: unknown) {
       if (currentRequest !== requestId.current) return;
       setError(getErrorMessage(err, "Không thể tải danh sách sách giáo trình."));
