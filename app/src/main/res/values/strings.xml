@@ -751,6 +751,8 @@
     <string name="timetable_title_required">Vui lòng nhập tên công việc.</string>
     <string name="timetable_date_invalid">Ngày không hợp lệ. Hãy chọn lại ngày.</string>
     <string name="timetable_time_invalid">Giờ không hợp lệ. Hãy chọn lại giờ.</string>
+    <string name="common_refresh_updated">Đã cập nhật dữ liệu</string>
+    <string name="common_refreshing">Đang làm mới…</string>
     <string name="common_loading">Đang xử lý</string>
     <string name="lostfound_msg_post_success">Đăng tin thành công!</string>
     <string name="lostfound_msg_post_failed">Đăng tin thất bại</string>
@@ -824,6 +826,8 @@
     <string name="books_sort_price_high">Giá cao</string>
     <string name="books_show_sold">Hiện sách đã bán</string>
     <string name="books_create">Đăng sách</string>
+    <string name="books_refresh">Làm mới Chợ sách</string>
+    <string name="books_refreshing">Đang làm mới Chợ sách…</string>
     <string name="books_loading">Đang tải bài đăng…</string>
     <string name="books_error_title">Không tải được bài đăng</string>
     <string name="books_error_body">Hãy thử tải lại.</string>

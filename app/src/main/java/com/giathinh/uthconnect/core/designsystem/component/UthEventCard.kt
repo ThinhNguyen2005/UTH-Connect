@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -130,12 +131,7 @@ fun UthEventCard(
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(UthDimens.Spacing.Md),
-                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-            ) {
+            UthEventCardBody {
                 if (orgName.isNotBlank()) {
                     Text(
                         text = orgName,
@@ -204,6 +200,30 @@ fun UthEventCard(
 
                 footer()
             }
+        }
+    }
+}
+
+@Composable
+private fun UthEventCardBody(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(UthDimens.Spacing.Md),
+        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+        content = content,
+    )
+}
+
+@Composable
+internal fun UthEventCardSkeleton(progress: State<Float>?) {
+    val typography = MaterialTheme.typography
+    UthCard(modifier = Modifier.fillMaxWidth(), contentPadding = false) {
+        UthSkeletonBlock(progress, Modifier.fillMaxWidth().height(UthDimens.Size.EventCover))
+        UthEventCardBody {
+            UthSkeletonText(progress, typography.labelSmall, Modifier.fillMaxWidth(0.45f))
+            UthSkeletonText(progress, typography.titleSmall, Modifier.fillMaxWidth(), lines = 2)
+            Spacer(Modifier.height(UthDimens.Spacing.Xs))
+            UthSkeletonText(progress, typography.bodySmall, Modifier.fillMaxWidth(0.65f))
+            UthSkeletonText(progress, typography.bodySmall, Modifier.fillMaxWidth(0.55f))
         }
     }
 }

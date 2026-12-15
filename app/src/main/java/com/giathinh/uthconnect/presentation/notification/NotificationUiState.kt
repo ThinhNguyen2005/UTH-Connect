@@ -18,6 +18,8 @@ enum class NotificationTab {
 data class NotificationUiState(
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
+    val inboxRefreshSucceeded: Boolean = false,
+    val inboxRefreshFailure: InboxRefreshFailure? = null,
     val isDetailRefreshing: Boolean = false,
     val selectedTab: NotificationTab = NotificationTab.GENERAL,
     val selectedCategory: NotificationCategory? = null,

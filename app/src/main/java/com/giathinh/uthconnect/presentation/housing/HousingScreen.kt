@@ -54,7 +54,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -65,6 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -84,6 +84,7 @@ import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
+import com.giathinh.uthconnect.core.designsystem.component.UthPullToRefreshBox
 import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
@@ -141,6 +142,13 @@ fun HousingScreen(
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    val columns = if (LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale) 1 else GRID_COLUMNS
+    val gridPadding = PaddingValues(
+        start = UthDimens.Spacing.Md,
+        end = UthDimens.Spacing.Md,
+        top = UthDimens.Spacing.Sm,
+        bottom = UthDimens.Size.ButtonHeight + UthDimens.Spacing.Xl + navBarBottom,
+    )
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0),
@@ -182,7 +190,7 @@ fun HousingScreen(
                 onClearFilters = { onAction(HousingAction.ClearFilters) },
                 onMyListings = onMyListings,
             )
-            PullToRefreshBox(
+            UthPullToRefreshBox(
                 isRefreshing = uiState.isRefreshing,
                 onRefresh = { onAction(HousingAction.PullToRefresh) },
                 modifier = Modifier
@@ -190,7 +198,7 @@ fun HousingScreen(
                     .fillMaxWidth(),
             ) {
                 when {
-                    uiState.isLoading && uiState.listings.isEmpty() -> HousingSkeletonList()
+                    uiState.isLoading && uiState.listings.isEmpty() -> HousingSkeletonList(columns, gridPadding)
 
                     uiState.failure != null -> UthEmptyState(
                         title = stringResource(R.string.housing_load_error_title),
@@ -200,7 +208,9 @@ fun HousingScreen(
                         onAction = { onAction(HousingAction.Retry) },
                     )
 
-                    uiState.isEmptyBecauseOfFilters && uiState.isLoadingMore -> HousingSkeletonList()
+                    uiState.isEmptyBecauseOfFilters && uiState.isLoadingMore -> {
+                        HousingSkeletonList(columns, gridPadding)
+                    }
 
                     uiState.isEmptyBecauseOfFilters -> UthEmptyState(
                         title = stringResource(R.string.housing_empty_filtered_title),
@@ -238,15 +248,10 @@ fun HousingScreen(
                                 }
                         }
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(GRID_COLUMNS),
+                            columns = GridCells.Fixed(columns),
                             state = gridState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                start = UthDimens.Spacing.Md,
-                                end = UthDimens.Spacing.Md,
-                                top = UthDimens.Spacing.Sm,
-                                bottom = UthDimens.Size.ButtonHeight + UthDimens.Spacing.Xl + navBarBottom,
-                            ),
+                            contentPadding = gridPadding,
                             horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
                             verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
                         ) {
@@ -257,7 +262,7 @@ fun HousingScreen(
                                 )
                             }
                             if (uiState.isLoadingMore) {
-                                item(span = { GridItemSpan(GRID_COLUMNS) }) {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -271,7 +276,7 @@ fun HousingScreen(
                                     }
                                 }
                             } else if (uiState.loadMoreError) {
-                                item(span = { GridItemSpan(GRID_COLUMNS) }) {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -429,16 +434,16 @@ private fun FeedHeader(
  * cha giữ để mọi khối sáng cùng lúc; hệ thống tắt animation thì skeleton đứng yên.
  */
 @Composable
-private fun HousingSkeletonList(modifier: Modifier = Modifier) {
+private fun HousingSkeletonList(columns: Int, gridPadding: PaddingValues, modifier: Modifier = Modifier) {
     val loadingLabel = stringResource(R.string.housing_loading)
     val shimmerProgress = rememberUthSkeletonProgress()
     LazyVerticalGrid(
-        columns = GridCells.Fixed(GRID_COLUMNS),
+        columns = GridCells.Fixed(columns),
         userScrollEnabled = false,
         modifier = modifier
             .fillMaxSize()
             .semantics { contentDescription = loadingLabel },
-        contentPadding = PaddingValues(UthDimens.Spacing.Md),
+        contentPadding = gridPadding,
         horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
     ) {

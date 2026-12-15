@@ -9,6 +9,7 @@ import javax.inject.Inject
 
 class BookListingUseCases @Inject constructor(private val repository: BookListingRepository) {
     fun currentUserId(): String? = repository.currentUserId()
+    fun observeUserIds(): Flow<String?> = repository.observeUserIds()
     fun observeListings(): Flow<List<BookListing>> = repository.observeListings()
     fun refresh() = repository.refresh()
 

@@ -5,17 +5,26 @@ import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
+import com.giathinh.uthconnect.domain.repository.HttpStatusError
 import com.giathinh.uthconnect.domain.usecase.BookListingUseCases
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.net.ConnectException
+import java.net.HttpURLConnection
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
 import javax.inject.Inject
 
+private const val LAST_SERVER_ERROR_STATUS = 599
 private const val LOG_TAG = "BooksViewModel"
 
 @HiltViewModel
@@ -26,13 +35,28 @@ class BooksViewModel @Inject constructor(
     val uiState = _uiState.asStateFlow()
     private var observation: Job? = null
 
+    private val mutations = CoroutineScope(
+        viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job]),
+    )
+
     init {
-        observe()
+        viewModelScope.launch {
+            listings.observeUserIds().collect { uid ->
+                observation?.cancel()
+                mutations.coroutineContext.cancelChildren()
+                _uiState.value = BooksUiState(currentUserUid = uid, isLoading = uid != null)
+                if (uid == null) {
+                    _uiState.update { it.copy(loadFailure = BooksFailure.LOAD_FAILED) }
+                } else {
+                    observe(uid)
+                }
+            }
+        }
     }
 
     fun onAction(action: BooksAction) {
         when (action) {
-            BooksAction.Retry -> observe()
+            BooksAction.Refresh, BooksAction.Retry -> refresh()
 
             BooksAction.ResetFilters -> _uiState.update {
                 it.copy(
@@ -71,24 +95,70 @@ class BooksViewModel @Inject constructor(
         }
     }
 
-    private fun observe() {
+    fun consumeRefreshSuccess() {
+        _uiState.update { it.copy(refreshSucceeded = false) }
+    }
+
+    private fun refresh() {
+        val state = _uiState.value
+        val uid = state.currentUserUid ?: return
+        if (!state.isLoading && !state.isRefreshing) observe(uid, announceRefresh = true)
+    }
+
+    private fun observe(uid: String, announceRefresh: Boolean = false) {
         observation?.cancel()
+        _uiState.update {
+            it.copy(isLoading = !it.hasSnapshot, isRefreshing = announceRefresh, loadFailure = null)
+        }
         observation = viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, loadFailure = null, currentUserUid = listings.currentUserId()) }
+            var firstResponse = true
             listings.observeListings().catch { throwable ->
                 if (throwable is CancellationException) throw throwable
-                _uiState.update { state -> state.copy(isLoading = false, loadFailure = BooksFailure.LOAD_FAILED) }
+                if (uid == listings.currentUserId()) {
+                    val failure = loadFailure(throwable)
+                    _uiState.update {
+                        val snapshot = if (failure == BooksFailure.LOAD_FORBIDDEN) {
+                            it.copy(hasSnapshot = false, listings = emptyList())
+                        } else {
+                            it
+                        }
+                        snapshot.copy(isLoading = false, isRefreshing = false, loadFailure = failure)
+                    }
+                }
             }.collect { values ->
-                // Refreshing listing snapshot must NEVER clear saveFailure
-                _uiState.update { it.copy(isLoading = false, listings = values, loadFailure = null) }
+                if (uid == listings.currentUserId()) {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            hasSnapshot = true,
+                            refreshSucceeded = it.refreshSucceeded || (firstResponse && announceRefresh),
+                            listings = values,
+                            loadFailure = null,
+                        )
+                    }
+                    firstResponse = false
+                }
             }
         }
+    }
+
+    private fun loadFailure(error: Throwable): BooksFailure = when (error) {
+        is UnknownHostException, is NoRouteToHostException, is ConnectException -> BooksFailure.LOAD_NETWORK
+
+        is HttpStatusError -> when (error.status) {
+            HttpURLConnection.HTTP_UNAUTHORIZED, HttpURLConnection.HTTP_FORBIDDEN -> BooksFailure.LOAD_FORBIDDEN
+            in HttpURLConnection.HTTP_INTERNAL_ERROR..LAST_SERVER_ERROR_STATUS -> BooksFailure.LOAD_SERVER
+            else -> BooksFailure.LOAD_FAILED
+        }
+
+        else -> BooksFailure.LOAD_FAILED
     }
 
     private fun setStatus(id: String, status: BookListingStatus) {
         if (id in _uiState.value.mutatingIds) return
         _uiState.update { it.copy(mutatingIds = it.mutatingIds + id, saveFailure = null) }
-        viewModelScope.launch {
+        mutations.launch {
             try {
                 AppErrorReporter.runReporting(
                     tag = LOG_TAG,
@@ -113,7 +183,7 @@ class BooksViewModel @Inject constructor(
     private fun delete(id: String) {
         if (id in _uiState.value.mutatingIds) return
         _uiState.update { it.copy(mutatingIds = it.mutatingIds + id, saveFailure = null) }
-        viewModelScope.launch {
+        mutations.launch {
             try {
                 AppErrorReporter.runReporting(
                     tag = LOG_TAG,
@@ -136,8 +206,9 @@ class BooksViewModel @Inject constructor(
     }
 
     private fun save(listing: BookListing) {
+        if (_uiState.value.isSaving) return
         _uiState.update { it.copy(isSaving = true, saveFailure = null) }
-        viewModelScope.launch {
+        mutations.launch {
             try {
                 AppErrorReporter.runReporting(
                     tag = LOG_TAG,

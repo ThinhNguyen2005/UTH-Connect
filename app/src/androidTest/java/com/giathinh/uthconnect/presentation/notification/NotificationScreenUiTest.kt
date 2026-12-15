@@ -1,14 +1,20 @@
 package com.giathinh.uthconnect.presentation.notification
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.Density
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.theme.UTHConnectTheme
 import com.giathinh.uthconnect.domain.model.NotificationAudience
@@ -85,6 +91,27 @@ class NotificationScreenUiTest {
         showInbox(general, focusedNotificationId = target.id)
 
         composeRule.onNodeWithText(target.title).assertIsDisplayed()
+    }
+
+    @Test
+    fun refreshKeepsTheScrolledRowAndExposesPoliteFeedbackAtLargeFont() {
+        val rows = olderNotifications(NotificationAudience.GENERAL)
+        uiState.value = NotificationUiState(notifications = rows)
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 2f)) {
+                UTHConnectTheme { NotificationScreen(uiState = uiState.value, onAction = {}) }
+            }
+        }
+        list().performScrollToIndex(6)
+        val row = composeRule.onNodeWithText(rows[5].title)
+        row.assertIsDisplayed()
+        composeRule.runOnIdle { uiState.value = uiState.value.copy(isRefreshing = true) }
+        composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.common_refreshing))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        row.assertIsDisplayed()
+        composeRule.runOnIdle { uiState.value = uiState.value.copy(isRefreshing = false) }
+        row.assertIsDisplayed()
     }
 
     private fun showInbox(notifications: List<PostNotification>, focusedNotificationId: String? = null) {

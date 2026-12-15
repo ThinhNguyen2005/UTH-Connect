@@ -4,16 +4,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -36,6 +42,56 @@ class BooksOwnerCardNarrowUiTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun pullFromTopShowsIndicatorUntilResultAndKeepsRowsOnFailure() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val book = BookListing(
+            "one", "Kotlin", "IT", BookCondition.GOOD, BookDealType.SALE, 1000, "", "Seller", "qa@example.com",
+        )
+        val state = mutableStateOf(
+            BooksUiState(isLoading = false, hasSnapshot = true, currentUserUid = "buyer", listings = listOf(book)),
+        )
+        val requests = mutableListOf<BooksAction>()
+        composeRule.setContent {
+            UTHConnectTheme {
+                BooksScreen(state.value, { action ->
+                    requests.add(action)
+                    state.value = state.value.copy(isRefreshing = true, loadFailure = null)
+                }, {})
+            }
+        }
+        val indicator = composeRule.onNodeWithContentDescription(context.getString(R.string.books_refreshing))
+        indicator.assertDoesNotExist()
+        val grid = composeRule.onNodeWithTag(BOOKS_GRID_TAG)
+        val visualIndicator = composeRule.onNodeWithTag(BOOKS_REFRESH_INDICATOR_TAG)
+        visualIndicator.assertDoesNotExist()
+        grid.performTouchInput {
+            down(topCenter)
+            moveTo(center)
+            moveTo(bottomCenter)
+        }
+        visualIndicator.assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(emptyList<BooksAction>(), requests) }
+        grid.performTouchInput { up() }
+        indicator.assertIsDisplayed()
+        composeRule.onNodeWithText(book.title).assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(listOf(BooksAction.Refresh), requests)
+            state.value = state.value.copy(isRefreshing = false, loadFailure = BooksFailure.LOAD_FAILED)
+        }
+        indicator.assertDoesNotExist()
+        composeRule.onNodeWithText(book.title).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.common_retry)).performClick()
+        indicator.assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(BooksAction.Retry, requests.last())
+            state.value = state.value.copy(isRefreshing = false)
+        }
+        indicator.assertDoesNotExist()
+        visualIndicator.assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.common_retry)).assertDoesNotExist()
+    }
+
+    @Test
     fun ownerCardActionsRemainAccessibleInTwoColumnGridAt320dpUnderLargeTextThreshold() {
         verifyOwnerCardActionsAt(widthDp = 320, fontScale = 1.3f)
     }
@@ -43,6 +99,37 @@ class BooksOwnerCardNarrowUiTest {
     @Test
     fun ownerCardActionsRemainAccessibleAt320dpAnd200PercentFontScaleWithScrolling() {
         verifyOwnerCardActionsAt(widthDp = 320, fontScale = 2.0f)
+    }
+
+    @Test
+    fun skeletonAndContentShareColumnsAtNormalFontSize() = verifyGridTransition(1f, twoColumns = true)
+
+    @Test
+    fun skeletonAndContentShareColumnsAtLargeFontSize() = verifyGridTransition(2f, twoColumns = false)
+
+    private fun verifyGridTransition(scale: Float, twoColumns: Boolean) {
+        val state = mutableStateOf(BooksUiState())
+        val book = BookListing(
+            id = "one", title = "Kotlin", subject = "IT", condition = BookCondition.GOOD,
+            dealType = BookDealType.SALE, priceVnd = 1000, description = "", sellerName = "Student",
+            contact = "student@example.edu",
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                UTHConnectTheme {
+                    BooksScreen(state.value, {}, {}, modifier = Modifier.width(320.dp))
+                }
+            }
+        }
+        fun firstCardWidth() = composeRule.onAllNodesWithTag(BOOK_CARD_TAG, useUnmergedTree = true)[0]
+            .fetchSemanticsNode().boundsInRoot.width
+        val gridWidth = composeRule.onNodeWithTag(BOOKS_GRID_TAG).fetchSemanticsNode().boundsInRoot.width
+        val skeletonWidth = firstCardWidth()
+        assertEquals(twoColumns, skeletonWidth < gridWidth / 2)
+        composeRule.runOnIdle {
+            state.value = BooksUiState(isLoading = false, hasSnapshot = true, listings = listOf(book, book.copy(id = "two")))
+        }
+        assertEquals(skeletonWidth, firstCardWidth(), 1f)
     }
 
     private fun verifyOwnerCardActionsAt(widthDp: Int, fontScale: Float) {
@@ -108,31 +195,33 @@ class BooksOwnerCardNarrowUiTest {
         composeRule.onNodeWithTag(BOOKS_GRID_TAG).performScrollToKey(availableBook.id)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("book_manage_${availableBook.id}")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
-            .performClick()
+            .performTouchInput { click() }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText(markSoldLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(editLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(deleteLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(markSoldLabel).performClick()
+        composeRule.onNodeWithText(markSoldLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(editLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(deleteLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(markSoldLabel).performScrollTo().performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(BOOKS_GRID_TAG).performScrollToKey(soldBook.id)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("book_manage_${soldBook.id}")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
-            .performClick()
+            .performTouchInput { click() }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText(markAvailableLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(editLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(deleteLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(markAvailableLabel).performClick()
+        composeRule.onNodeWithText(markAvailableLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(editLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(deleteLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(markAvailableLabel).performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertEquals(

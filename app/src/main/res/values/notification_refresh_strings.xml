@@ -1,0 +1,4 @@
+<resources>
+    <string name="notification_refresh_error">Không thể làm mới thông báo.</string>
+    <string name="notification_refresh_server_error">Máy chủ chưa thể làm mới thông báo.</string>
+</resources>

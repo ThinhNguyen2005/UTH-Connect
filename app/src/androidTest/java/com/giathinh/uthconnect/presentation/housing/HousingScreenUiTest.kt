@@ -57,6 +57,14 @@ class HousingScreenUiTest {
     }
 
     @Test
+    fun refreshAnnouncesProgressWhileKeepingListingsVisible() {
+        setContent(HousingUiState(isLoading = false, isRefreshing = true, listings = listOf(listing)), mutableListOf())
+        rule.onNodeWithContentDescription(string(R.string.common_refreshing)).assertExists()
+        rule.onNodeWithText(listing.title).assertExists()
+        rule.onNodeWithContentDescription(string(R.string.housing_loading)).assertDoesNotExist()
+    }
+
+    @Test
     fun feedShowsTitlePriceAddressGenderAndArea() {
         setContent(HousingUiState(isLoading = false, listings = listOf(listing)), mutableListOf())
 

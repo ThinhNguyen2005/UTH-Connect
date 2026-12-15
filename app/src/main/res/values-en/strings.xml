@@ -714,6 +714,8 @@
     <string name="lostfound_call_contact">Contact</string>
     <string name="lostfound_err_title_required">Title cannot be blank</string>
     <string name="lostfound_err_desc_min_length">Description must be at least 20 characters (currently: %1$d)</string>
+    <string name="common_refresh_updated">Data updated</string>
+    <string name="common_refreshing">Refreshing…</string>
     <string name="common_loading">Processing</string>
     <string name="lostfound_err_location_required">Please enter where the item was lost or found.</string>
     <string name="lostfound_err_phone_required">Please enter a contact phone number.</string>
@@ -801,6 +803,8 @@
     <string name="books_sort_price_high">Highest price</string>
     <string name="books_show_sold">Show sold books</string>
     <string name="books_create">Post a book</string>
+    <string name="books_refresh">Refresh book listings</string>
+    <string name="books_refreshing">Refreshing book listings…</string>
     <string name="books_loading">Loading listings…</string>
     <string name="books_error_title">Could not load listings</string>
     <string name="books_error_body">Try loading the listings again.</string>
