@@ -21,7 +21,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
-import kotlinx.coroutines.flow.collect
 
 /**
  * Điểm nối duy nhất của module với Hilt (docs/CODING_STANDARDS.md mục 3.2):
@@ -42,12 +41,14 @@ fun HousingRoute(
     // Đăng tin / đánh dấu hết phòng ở màn con xong quay về phải thấy feed mới.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onAction(HousingAction.Refresh) }
     LaunchedEffect(viewModel, context) {
-        viewModel.events.collect { event ->
+        viewModel.events.collectHousingEvents(
+            onCall = { phoneNumber ->
+                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneNumber"))
+                context.startActivity(intent)
+            },
+        ) { event ->
             when (event) {
-                is HousingEvent.CallPhone -> {
-                    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${event.phoneNumber}"))
-                    context.startActivity(intent)
-                }
+                is HousingEvent.CallPhone -> Unit
 
                 HousingEvent.ReportAccepted ->
                     snackbars.showHousingToast(
