@@ -27,6 +27,7 @@ sealed interface HousingEvent {
     data object ReportRejected : HousingEvent
 
     /** Tải lại nền thất bại khi feed đã có dữ liệu — báo riêng, không thay feed bằng màn lỗi. */
+    data object RefreshSucceeded : HousingEvent
     data object RefreshFailed : HousingEvent
 
     /** Gọi nhanh chủ tin từ feed — Route mở trình quay số, Screen không chạm Context. */
@@ -240,6 +241,7 @@ class HousingViewModel @Inject constructor(
                             failure = null,
                         )
                     }
+                    if (showRefreshing) _events.send(HousingEvent.RefreshSucceeded)
                     if (_uiState.value.shouldPrefetchFilteredPage) loadNextPage()
                 },
                 onFailure = {
@@ -275,6 +277,7 @@ class HousingViewModel @Inject constructor(
                             hasMore = nextItems.size >= HOUSING_PAGE_SIZE,
                         )
                     }
+                    if (showRefreshing) _events.send(HousingEvent.RefreshSucceeded)
                     if (_uiState.value.shouldPrefetchFilteredPage) loadNextPage()
                 },
                 onFailure = {

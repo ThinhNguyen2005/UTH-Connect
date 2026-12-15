@@ -413,12 +413,13 @@ class HousingViewModelTest {
     }
 
     @Test
-    fun `PullToRefresh - tai lai feed va tat trang thai isRefreshing`() {
+    fun `PullToRefresh - tai lai feed va tat trang thai isRefreshing`() = runTest {
         val repository = FakeHousingRepository(listings)
         val viewModel = createViewModel(repository)
 
         viewModel.onAction(HousingAction.PullToRefresh)
 
+        assertEquals(HousingEvent.RefreshSucceeded, viewModel.events.first())
         assertFalse(viewModel.uiState.value.isRefreshing)
         assertEquals(listOf("HS-1"), viewModel.uiState.value.listings.map { it.id })
     }

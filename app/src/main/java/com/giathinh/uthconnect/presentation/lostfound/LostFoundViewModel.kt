@@ -10,6 +10,7 @@ import com.giathinh.uthconnect.domain.model.LostFoundListing
 import com.giathinh.uthconnect.domain.usecase.GetLostFoundListingsUseCase
 import com.giathinh.uthconnect.domain.usecase.ReportLostFoundItemUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,7 +49,9 @@ class LostFoundViewModel @Inject constructor(
      */
     fun onAction(action: LostFoundAction) {
         when (action) {
-            LostFoundAction.Refresh -> loadListings(isRefresh = true)
+            LostFoundAction.Refresh -> {
+                if (!_uiState.value.isRefreshing) loadListings(isRefresh = true)
+            }
 
             LostFoundAction.SilentRefresh -> {
                 if (isDialogOrMutationActive()) return
@@ -100,6 +103,11 @@ class LostFoundViewModel @Inject constructor(
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             val uid = getListingsUseCase.currentUserId()
+            val announce = isRefresh && showRefreshIndicator
+            if (_uiState.value.currentUserId != uid) {
+                hasCompletedInitialLoad = false
+                _uiState.update { it.copy(listings = persistentListOf(), userMessage = null) }
+            }
             _uiState.update {
                 if (isRefresh) {
                     it.copy(isRefreshing = showRefreshIndicator, currentUserId = uid)
@@ -109,6 +117,10 @@ class LostFoundViewModel @Inject constructor(
             }
             getListingsUseCase().fold(
                 onSuccess = { items ->
+                    if (getListingsUseCase.currentUserId() != uid) {
+                        clearExpiredFeed()
+                        return@fold
+                    }
                     hasCompletedInitialLoad = true
                     cancelledInitialLoad = false
                     _uiState.update {
@@ -118,16 +130,22 @@ class LostFoundViewModel @Inject constructor(
                             isError = false,
                             currentUserId = getListingsUseCase.currentUserId(),
                             listings = items.toImmutableList(),
+                            userMessage = if (announce) UserMessage.RefreshSucceeded else it.userMessage,
                         )
                     }
                 },
                 onFailure = {
+                    if (getListingsUseCase.currentUserId() != uid) {
+                        clearExpiredFeed()
+                        return@fold
+                    }
                     _uiState.update {
                         val hasExistingData = hasCompletedInitialLoad || it.listings.isNotEmpty()
                         it.copy(
                             isLoading = false,
                             isRefreshing = false,
                             isError = if (isRefresh && hasExistingData) it.isError else true,
+                            userMessage = if (announce && hasExistingData) UserMessage.RefreshFailed else it.userMessage,
                         )
                     }
                 },
@@ -136,6 +154,20 @@ class LostFoundViewModel @Inject constructor(
                 pendingSilentRefresh = false
                 loadListings(isRefresh = true, showRefreshIndicator = false)
             }
+        }
+    }
+
+    private fun clearExpiredFeed() {
+        hasCompletedInitialLoad = false
+        _uiState.update {
+            it.copy(
+                listings = persistentListOf(),
+                currentUserId = getListingsUseCase.currentUserId(),
+                isLoading = false,
+                isRefreshing = false,
+                isError = true,
+                userMessage = null,
+            )
         }
     }
 

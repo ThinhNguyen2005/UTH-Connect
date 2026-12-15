@@ -710,6 +710,7 @@
     <string name="lostfound_call_contact">Contact</string>
     <string name="lostfound_err_title_required">Title cannot be blank</string>
     <string name="lostfound_err_desc_min_length">Description must be at least 20 characters (currently: %1$d)</string>
+    <string name="common_refresh_updated">Data updated</string>
     <string name="common_refreshing">Refreshing…</string>
     <string name="common_loading">Processing</string>
     <string name="lostfound_err_location_required">Please enter where the item was lost or found.</string>
