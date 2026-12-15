@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,10 +66,8 @@ private val BubblePlacementSaver = listSaver<AssistantBubblePlacement, Any>(
 )
 
 @Composable
-internal fun rememberAssistantBubblePlacement(): MutableState<AssistantBubblePlacement> {
-    return rememberSaveable(stateSaver = BubblePlacementSaver) {
-        mutableStateOf(AssistantBubblePlacement())
-    }
+internal fun rememberAssistantBubblePlacement() = rememberSaveable(stateSaver = BubblePlacementSaver) {
+    mutableStateOf(AssistantBubblePlacement())
 }
 
 /**
