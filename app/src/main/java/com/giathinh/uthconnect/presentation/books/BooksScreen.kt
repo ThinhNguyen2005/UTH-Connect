@@ -15,10 +15,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -34,16 +32,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,10 +78,9 @@ import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandMark
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
-import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
-import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
+import com.giathinh.uthconnect.core.designsystem.component.UthPullToRefreshBox
 import com.giathinh.uthconnect.core.designsystem.component.UthSnackbarHost
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
@@ -105,8 +97,6 @@ import java.util.UUID
 private const val BOOKS_GRID_COLUMNS = 2
 internal const val BOOKS_GRID_TAG = "books_feed_grid"
 private const val BOOKS_SKELETON_ITEMS = 6
-private const val BOOKS_TITLE_LINES = 2
-private const val BOOKS_SKELETON_PRICE_FRACTION = 0.65f
 
 @Composable
 fun BooksScreen(
@@ -115,6 +105,7 @@ fun BooksScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     initialListingId: String? = null,
+    onRefreshSuccessShown: () -> Unit = {},
 ) {
     var showForm by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -130,6 +121,19 @@ fun BooksScreen(
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val canCreateListing = uiState.currentUserUid != null
+    val useDockedCreateAction = canCreateListing && LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
+    val feedBottomPadding = if (useDockedCreateAction) {
+        UthDimens.Spacing.Sm
+    } else {
+        UthDimens.Size.FabBottomClearance + navBarBottom
+    }
+    val openNewListing = {
+        editingId = null
+        newListingId = UUID.randomUUID().toString()
+        saveFailed = false
+        showForm = true
+    }
 
     val editingListing = remember(editingId, uiState.listings) {
         editingId?.let { id -> uiState.listings.firstOrNull { it.id == id } }
@@ -168,6 +172,15 @@ fun BooksScreen(
         }
     }
 
+    LaunchedEffect(uiState.refreshSucceeded) {
+        if (uiState.refreshSucceeded) {
+            onRefreshSuccessShown()
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(context.getString(R.string.books_refresh_succeeded))
+            }
+        }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0),
@@ -176,24 +189,40 @@ fun BooksScreen(
             UthBrandTopBar(
                 title = stringResource(R.string.books_title),
                 onNavigateBack = onBack,
+                trailingAction = {
+                    if (uiState.hasSnapshot) {
+                        IconButton(
+                            onClick = { onAction(BooksAction.Refresh) },
+                            enabled = !uiState.isRefreshing,
+                        ) {
+                            Icon(
+                                Icons.Filled.Refresh,
+                                contentDescription = stringResource(R.string.books_refresh),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                    }
+                },
             )
         },
+        bottomBar = {
+            if (useDockedCreateAction) {
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = UthDimens.Spacing.Md, vertical = UthDimens.Spacing.Sm),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        BooksCreateAction(onClick = openNewListing)
+                    }
+                }
+            }
+        },
         floatingActionButton = {
-            if (uiState.currentUserUid != null) {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        editingId = null
-                        newListingId = UUID.randomUUID().toString()
-                        saveFailed = false
-                        showForm = true
-                    },
-                    modifier = Modifier.navigationBarsPadding(),
-                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text(stringResource(R.string.books_create), fontWeight = FontWeight.Bold) },
-                    shape = UthDimens.Radius.PillShape,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                )
+            if (canCreateListing && !useDockedCreateAction) {
+                BooksCreateAction(onClick = openNewListing, modifier = Modifier.navigationBarsPadding())
             }
         },
     ) { innerPadding ->
@@ -222,23 +251,37 @@ fun BooksScreen(
                     modifier = Modifier.padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Xs),
                 )
             }
-            BooksFeedBody(
-                uiState = uiState,
-                visibleListings = visibleListings,
-                navBarBottom = navBarBottom,
-                onAction = onAction,
-                onOpenDetail = { details = it },
-                onEdit = { listing ->
-                    editingId = listing.id
-                    newListingId = null
-                    saveFailed = false
-                    showForm = true
-                },
-                onDelete = { pendingDelete = it },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
+            if (uiState.hasSnapshot && uiState.loadFailure != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(uiState.loadFailure.booksLoadFailureLabel()), modifier = Modifier.weight(1f))
+                    TextButton(onClick = { onAction(BooksAction.Retry) }) {
+                        Text(stringResource(R.string.common_retry))
+                    }
+                }
+            }
+            UthPullToRefreshBox(
+                isRefreshing = uiState.isRefreshing,
+                onRefresh = { onAction(BooksAction.Refresh) },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                refreshingLabel = stringResource(R.string.books_refreshing),
+                indicatorTestTag = BOOKS_REFRESH_INDICATOR_TAG,
+            ) {
+                BooksFeedBody(
+                    uiState = uiState,
+                    visibleListings = visibleListings,
+                    bottomPadding = feedBottomPadding,
+                    onAction = onAction,
+                    onOpenDetail = { details = it },
+                    onEdit = { listing ->
+                        editingId = listing.id
+                        newListingId = null
+                        saveFailed = false
+                        showForm = true
+                    },
+                    onDelete = { pendingDelete = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 
@@ -341,7 +384,7 @@ fun BooksScreen(
 private fun BooksFeedBody(
     uiState: BooksUiState,
     visibleListings: List<BookListing>,
-    navBarBottom: androidx.compose.ui.unit.Dp,
+    bottomPadding: androidx.compose.ui.unit.Dp,
     onAction: (BooksAction) -> Unit,
     onOpenDetail: (BookListing) -> Unit,
     onEdit: (BookListing) -> Unit,
@@ -353,14 +396,18 @@ private fun BooksFeedBody(
     } else {
         BOOKS_GRID_COLUMNS
     }
+    val loadingLabel = stringResource(R.string.books_loading)
+    val progress = if (uiState.isLoading) rememberUthSkeletonProgress() else null
     when {
-        uiState.isLoading && uiState.listings.isEmpty() -> BooksSkeletonGrid(modifier = modifier)
-
-        !uiState.isLoading && uiState.loadFailure != null -> {
+        !uiState.hasSnapshot && uiState.loadFailure != null -> {
             val isAuthRequired = uiState.currentUserUid == null
             UthEmptyState(
                 title = stringResource(
-                    if (isAuthRequired) R.string.books_auth_required_title else R.string.books_error_title,
+                    if (isAuthRequired) {
+                        R.string.books_auth_required_title
+                    } else {
+                        uiState.loadFailure.booksLoadFailureLabel()
+                    },
                 ),
                 body = stringResource(
                     if (isAuthRequired) R.string.books_auth_required_body else R.string.books_error_body,
@@ -372,7 +419,7 @@ private fun BooksFeedBody(
             )
         }
 
-        visibleListings.isEmpty() -> UthEmptyState(
+        !uiState.isLoading && visibleListings.isEmpty() -> UthEmptyState(
             title = stringResource(
                 if (uiState.listings.isEmpty()) R.string.books_empty_title else R.string.books_no_results_title,
             ),
@@ -387,16 +434,22 @@ private fun BooksFeedBody(
 
         else -> LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
-            modifier = modifier.testTag(BOOKS_GRID_TAG),
+            userScrollEnabled = !uiState.isLoading,
+            modifier = modifier.testTag(BOOKS_GRID_TAG).semantics {
+                if (uiState.isLoading) contentDescription = loadingLabel
+            },
             contentPadding = PaddingValues(
                 start = UthDimens.Spacing.Md,
                 end = UthDimens.Spacing.Md,
                 top = UthDimens.Spacing.Sm,
-                bottom = UthDimens.Size.FabBottomClearance + navBarBottom,
+                bottom = bottomPadding,
             ),
             horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
             verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
         ) {
+            if (uiState.isLoading) {
+                items(BOOKS_SKELETON_ITEMS) { BookSkeletonCard(progress) }
+            }
             items(items = visibleListings, key = { it.id }) { listing ->
                 BookGridCard(
                     listing = listing,
@@ -410,6 +463,19 @@ private fun BooksFeedBody(
             }
         }
     }
+}
+
+@Composable
+private fun BooksCreateAction(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    ExtendedFloatingActionButton(
+        onClick = onClick,
+        modifier = modifier,
+        icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+        text = { Text(stringResource(R.string.books_create), fontWeight = FontWeight.Bold) },
+        shape = UthDimens.Radius.PillShape,
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+    )
 }
 
 @Composable
@@ -546,49 +612,6 @@ private fun BooksFeedHeader(
 }
 
 @Composable
-private fun BooksSkeletonGrid(modifier: Modifier = Modifier) {
-    val loadingLabel = stringResource(R.string.common_loading)
-    val shimmerProgress = rememberUthSkeletonProgress()
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(BOOKS_GRID_COLUMNS),
-        userScrollEnabled = false,
-        modifier = modifier.semantics { contentDescription = loadingLabel },
-        contentPadding = PaddingValues(UthDimens.Spacing.Md),
-        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-    ) {
-        items(BOOKS_SKELETON_ITEMS) {
-            UthCard(modifier = Modifier.fillMaxWidth(), contentPadding = false) {
-                UthSkeletonBlock(
-                    progress = shimmerProgress,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(UthDimens.Layout.HousingGalleryAspectRatio),
-                )
-                Column(
-                    modifier = Modifier.padding(UthDimens.Spacing.Sm),
-                    verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-                ) {
-                    UthSkeletonBlock(
-                        progress = shimmerProgress,
-                        modifier = Modifier
-                            .fillMaxWidth(BOOKS_SKELETON_PRICE_FRACTION)
-                            .height(UthDimens.Size.IconInline),
-                    )
-                    UthSkeletonBlock(
-                        progress = shimmerProgress,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(UthDimens.Size.IconInline),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun BookGridCard(
     listing: BookListing,
     canManage: Boolean,
@@ -599,12 +622,11 @@ private fun BookGridCard(
     onSetStatus: (BookListingStatus) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    UthCard(onClick = onOpen, modifier = modifier.fillMaxWidth(), contentPadding = false) {
-        BookCoverMedia(listing = listing)
-        Column(
-            modifier = Modifier.padding(UthDimens.Spacing.Sm),
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-        ) {
+    BookCardFrame(
+        onOpen = onOpen,
+        modifier = modifier,
+        media = { BookCoverMedia(listing = listing) },
+        price = {
             Text(
                 text = if (listing.dealType == BookDealType.SALE) {
                     formatBookPrice(listing.priceVnd)
@@ -617,6 +639,8 @@ private fun BookGridCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        },
+        title = {
             Text(
                 text = listing.title,
                 style = MaterialTheme.typography.bodySmall,
@@ -626,105 +650,27 @@ private fun BookGridCard(
                 minLines = BOOKS_TITLE_LINES,
                 overflow = TextOverflow.Ellipsis,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BookCardSpecTag(
-                    text = listing.subject,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                BookCardSpecTag(text = stringResource(listing.condition.labelRes()))
-            }
-            if (canManage) {
-                var menuExpanded by remember(listing.id) { mutableStateOf(false) }
-                val toggleStatusLabel = stringResource(
-                    if (listing.status == BookListingStatus.AVAILABLE) {
-                        R.string.books_mark_sold
-                    } else {
-                        R.string.books_mark_available
-                    },
-                )
-                val targetStatus = if (listing.status == BookListingStatus.AVAILABLE) {
-                    BookListingStatus.SOLD
-                } else {
-                    BookListingStatus.AVAILABLE
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    if (isMutating) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(UthDimens.Size.IconCompact),
-                            strokeWidth = UthDimens.Size.ProgressInlineStroke,
-                        )
-                    }
-                    Box {
-                        IconButton(
-                            enabled = !isMutating,
-                            onClick = { menuExpanded = true },
-                            modifier = Modifier
-                                .size(UthDimens.Size.MinTouchTarget)
-                                .testTag("book_manage_${listing.id}"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.MoreVert,
-                                contentDescription = stringResource(R.string.books_manage_actions),
-                                modifier = Modifier.size(UthDimens.Size.IconInline),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(toggleStatusLabel) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onSetStatus(targetStatus)
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.books_edit)) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Filled.Edit,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(UthDimens.Size.IconInline),
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onEdit()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.books_delete),
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Filled.Delete,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.size(UthDimens.Size.IconInline),
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onDelete()
-                                },
-                            )
-                        }
-                    }
-                }
-            }
+        },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BookCardSpecTag(
+                text = listing.subject,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            BookCardSpecTag(text = stringResource(listing.condition.labelRes()))
+        }
+        if (canManage) {
+            BookOwnerActions(
+                listing = listing,
+                isMutating = isMutating,
+                onEdit = onEdit,
+                onDelete = onDelete,
+                onSetStatus = onSetStatus,
+            )
         }
     }
 }
@@ -736,8 +682,7 @@ private fun BookCoverMedia(
 ) {
     Box(
         modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(UthDimens.Layout.HousingGalleryAspectRatio)
+            .fillMaxSize()
             .clip(MaterialTheme.shapes.small)
             .background(
                 Brush.linearGradient(

@@ -38,6 +38,7 @@ data class EventsUiState(
     val loading: Boolean = true,
     /** Đang kéo xuống để tải lại; giữ nguyên danh sách thay vì hiện skeleton. */
     val refreshing: Boolean = false,
+    val refreshSucceeded: Boolean = false,
     val busyEvent: String? = null,
     val checkingIn: Boolean = false,
     val checkedInCount: Int = 0,
@@ -109,6 +110,19 @@ class EventsViewModel @Inject constructor(
                 errorCode = null,
             )
         }
+        val refreshAccount = runCatching { events.currentUserId() }.getOrNull()
+        val refreshCampus = _state.value.selectedCampus
+        var eventsLoaded = false
+        var registrationsLoaded = false
+        fun completeRefresh() {
+            if (!showRefreshing || !eventsLoaded || !registrationsLoaded) return
+            val sameAccount = runCatching { events.currentUserId() }.getOrNull() == refreshAccount
+            _state.update {
+                val announce = it.refreshing && sameAccount && it.selectedCampus == refreshCampus
+                it.copy(refreshing = false, refreshSucceeded = announce || it.refreshSucceeded)
+            }
+        }
+
         eventJob = viewModelScope.launch {
             events.getEvents().catch { error ->
                 if (error is CancellationException) throw error
@@ -122,8 +136,10 @@ class EventsViewModel @Inject constructor(
                 }
             }.collect { result ->
                 _state.update {
-                    it.copy(loading = false, refreshing = false, events = result, error = null, errorCode = null)
+                    it.copy(loading = false, events = result)
                 }
+                eventsLoaded = true
+                completeRefresh()
             }
         }
         registrationJob = viewModelScope.launch {
@@ -136,9 +152,17 @@ class EventsViewModel @Inject constructor(
                         errorCode = ServerErrorCode.of(error),
                     )
                 }
-            }.collect { ids -> _state.update { it.copy(registeredIds = ids) } }
+            }.collect { ids ->
+                _state.update { it.copy(registeredIds = ids) }
+                registrationsLoaded = true
+                completeRefresh()
+            }
         }
         events.refresh()
+    }
+
+    fun consumeRefreshSuccess() {
+        _state.update { it.copy(refreshSucceeded = false) }
     }
 
     fun saveEvent(

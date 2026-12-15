@@ -14,5 +14,14 @@ fun BooksRoute(
     viewModel: BooksViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    BooksScreen(uiState, viewModel::onAction, onBack, modifier, initialListingId)
+    androidx.compose.runtime.key(uiState.currentUserUid) {
+        BooksScreen(
+            uiState,
+            viewModel::onAction,
+            onBack,
+            modifier,
+            initialListingId,
+            onRefreshSuccessShown = viewModel::consumeRefreshSuccess,
+        )
+    }
 }

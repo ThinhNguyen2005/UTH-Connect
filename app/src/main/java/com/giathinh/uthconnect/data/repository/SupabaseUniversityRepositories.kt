@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -282,9 +283,11 @@ class SupabaseNotificationRepository @Inject constructor(
             .jsonArray.singleOrNull()?.jsonObject?.toUniversityNotification()
     }
 
+    override fun getInbox(): Flow<List<PostNotification>> = observeInbox {}
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Suppress("TooGenericExceptionCaught")
-    override fun getInbox(): Flow<List<PostNotification>> = channelFlow {
+    override fun observeInbox(onRemoteSync: (Result<Unit>) -> Unit): Flow<List<PostNotification>> = channelFlow {
         val rawUserId = uuid(client.userId)
         val userId = urlEncode(rawUserId)
         val syncRequestId = synchronized(syncStatusLock) {
@@ -300,10 +303,14 @@ class SupabaseNotificationRepository @Inject constructor(
         try {
             try {
                 syncInbox(rawUserId, userId)
+                ensureActive()
+                onRemoteSync(Result.success(Unit))
                 finishInboxSync(rawUserId, syncRequestId)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                ensureActive()
+                onRemoteSync(Result.failure(error))
                 _inboxSyncErrors.value = error.localizedMessage ?: "Không thể đồng bộ thông báo. Vui lòng thử lại."
                 finishInboxSync(rawUserId, syncRequestId)
             }

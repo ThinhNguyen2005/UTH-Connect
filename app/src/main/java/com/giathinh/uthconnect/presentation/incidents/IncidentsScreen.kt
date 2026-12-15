@@ -45,7 +45,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
-import com.giathinh.uthconnect.core.designsystem.component.UthContentSkeleton
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthSnackbarHost
@@ -219,7 +218,7 @@ private fun IncidentBodyContent(
     onAction: (IncidentsAction) -> Unit,
 ) {
     when (uiState.activeListState) {
-        IncidentListState.LOADING -> UthContentSkeleton()
+        IncidentListState.LOADING -> IncidentListSkeleton(uiState.selectedTab)
 
         IncidentListState.ERROR -> UthEmptyState(
             title = stringResource(R.string.incident_load_error_title),

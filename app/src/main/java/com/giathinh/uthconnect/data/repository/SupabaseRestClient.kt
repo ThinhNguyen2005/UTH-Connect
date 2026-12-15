@@ -18,6 +18,8 @@ import io.ktor.http.contentType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -67,7 +69,14 @@ class SupabaseRestClient @Inject constructor() {
 
     @Volatile private var rememberSession = false
 
+    private val authenticatedUid = MutableStateFlow<String?>(null)
+    val userIds = authenticatedUid.asStateFlow()
+
     @Volatile private var credentials: Credentials? = null
+        set(value) {
+            field = value
+            authenticatedUid.value = value?.userId
+        }
 
     @Volatile private var onTerminalRefreshRejection: ((RejectedSupabaseSession) -> Unit)? = null
 

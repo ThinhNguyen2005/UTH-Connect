@@ -7,8 +7,10 @@ import com.giathinh.uthconnect.domain.model.BookListingStatus
 import com.giathinh.uthconnect.domain.repository.BookListingRepository
 import com.giathinh.uthconnect.domain.usecase.BookListingUseCases
 import com.giathinh.uthconnect.testing.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,10 +18,121 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.net.UnknownHostException
 
 class BooksViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun `refresh failure preserves filtered snapshot and retry replaces it once`() {
+        val book = fixtureBook()
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        val repository = object : BookListingRepository by FailingSaveRepository {
+            override fun observeListings() = flow {
+                when (++calls) {
+                    1 -> emit(listOf(book))
+
+                    2 -> {
+                        gate.await()
+                        throw UnknownHostException("offline")
+                    }
+
+                    else -> emit(emptyList())
+                }
+            }
+        }
+        val model = BooksViewModel(BookListingUseCases(repository))
+        model.onAction(BooksAction.Search("Kotlin"))
+        model.onAction(BooksAction.Refresh)
+        model.onAction(BooksAction.Refresh)
+        assertTrue(model.uiState.value.isRefreshing)
+        assertEquals(listOf(book), model.uiState.value.visibleListings)
+        gate.complete(Unit)
+        assertEquals(BooksFailure.LOAD_NETWORK, model.uiState.value.loadFailure)
+        assertFalse(model.uiState.value.refreshSucceeded)
+        assertEquals(listOf(book), model.uiState.value.listings)
+        model.onAction(BooksAction.Retry)
+        assertEquals(3, calls)
+        assertEquals("Kotlin", model.uiState.value.query)
+        assertTrue(model.uiState.value.hasSnapshot)
+        assertTrue(model.uiState.value.listings.isEmpty())
+        assertNull(model.uiState.value.loadFailure)
+        assertTrue(model.uiState.value.refreshSucceeded)
+        model.consumeRefreshSuccess()
+        assertFalse(model.uiState.value.refreshSucceeded)
+    }
+
+    @Test
+    fun `pending save is submitted once and logout clears snapshot`() {
+        val gate = CompletableDeferred<Unit>()
+        val uid = MutableStateFlow<String?>("student-1")
+        var saves = 0
+        val book = fixtureBook()
+        val repository = object : BookListingRepository by FailingSaveRepository {
+            override fun currentUserId() = uid.value
+            override fun observeUserIds() = uid
+            override fun observeListings() = flowOf(listOf(book))
+            override suspend fun saveListing(listing: BookListing): Result<Unit> {
+                saves++
+                gate.await()
+                return Result.success(Unit)
+            }
+        }
+        val model = BooksViewModel(BookListingUseCases(repository))
+        repeat(2) { model.onAction(BooksAction.Save(book)) }
+        assertEquals(1, saves)
+        assertTrue(model.uiState.value.isSaving)
+        uid.value = null
+        gate.complete(Unit)
+        assertFalse(model.uiState.value.hasSnapshot)
+        assertTrue(model.uiState.value.listings.isEmpty())
+        assertNull(model.uiState.value.lastSavedId)
+    }
+
+    @Test
+    fun `account switch discards old rows before next load finishes`() {
+        val uid = MutableStateFlow<String?>("first")
+        val gate = CompletableDeferred<Unit>()
+        val repository = object : BookListingRepository by FailingSaveRepository {
+            override fun currentUserId() = uid.value
+            override fun observeUserIds() = uid
+            override fun observeListings() = flow {
+                val owner = uid.value.orEmpty()
+                if (owner == "second") gate.await()
+                emit(listOf(fixtureBook().copy(ownerUid = owner)))
+            }
+        }
+        val model = BooksViewModel(BookListingUseCases(repository))
+        assertEquals("first", model.uiState.value.listings.single().ownerUid)
+        uid.value = "second"
+        assertTrue(model.uiState.value.isLoading)
+        assertTrue(model.uiState.value.listings.isEmpty())
+        gate.complete(Unit)
+        assertEquals("second", model.uiState.value.listings.single().ownerUid)
+    }
+
+    @Test
+    fun `identical refresh result is announced once and background updates are silent`() {
+        val rows = MutableStateFlow(listOf(fixtureBook()))
+        val repository = object : BookListingRepository by FailingSaveRepository {
+            override fun observeListings() = rows
+        }
+        val model = BooksViewModel(BookListingUseCases(repository))
+        assertFalse(model.uiState.value.refreshSucceeded)
+        model.onAction(BooksAction.Refresh)
+        assertTrue(model.uiState.value.refreshSucceeded)
+        model.consumeRefreshSuccess()
+        rows.value = listOf(fixtureBook().copy(title = "New title"))
+        assertFalse(model.uiState.value.refreshSucceeded)
+    }
+
+    private fun fixtureBook() = BookListing(
+        id = "book-1", title = "Kotlin", subject = "IT", condition = BookCondition.GOOD,
+        dealType = BookDealType.SALE, priceVnd = 1000, description = "", sellerName = "Student",
+        contact = "student@example.edu",
+    )
 
     @Test
     fun `failed save reports error and clears saving state`() {

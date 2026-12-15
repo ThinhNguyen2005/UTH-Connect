@@ -44,6 +44,8 @@ class SupabaseBookListingRepository @Inject constructor(
 
     override fun currentUserId(): String? = runCatching { client.userId }.getOrNull()
 
+    override fun observeUserIds(): Flow<String?> = client.userIds
+
     override fun observeListings(): Flow<List<BookListing>> = revision.map {
         fetchListings()
     }
