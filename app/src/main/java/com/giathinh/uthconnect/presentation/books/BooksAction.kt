@@ -5,7 +5,6 @@ import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
 
 sealed interface BooksAction {
-    data object ConsumeRefreshSuccess : BooksAction
     data object Refresh : BooksAction
     data object Retry : BooksAction
     data object ResetFilters : BooksAction

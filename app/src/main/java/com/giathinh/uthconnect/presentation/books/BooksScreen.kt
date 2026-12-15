@@ -112,6 +112,7 @@ fun BooksScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     initialListingId: String? = null,
+    onRefreshSuccessShown: () -> Unit = {},
 ) {
     var showForm by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -167,8 +168,10 @@ fun BooksScreen(
 
     LaunchedEffect(uiState.refreshSucceeded) {
         if (uiState.refreshSucceeded) {
-            onAction(BooksAction.ConsumeRefreshSuccess)
-            coroutineScope.launch { snackbarHostState.showSnackbar(context.getString(R.string.books_refresh_succeeded)) }
+            onRefreshSuccessShown()
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(context.getString(R.string.books_refresh_succeeded))
+            }
         }
     }
 
@@ -399,7 +402,11 @@ private fun BooksFeedBody(
             val isAuthRequired = uiState.currentUserUid == null
             UthEmptyState(
                 title = stringResource(
-                    if (isAuthRequired) R.string.books_auth_required_title else uiState.loadFailure.booksLoadFailureLabel(),
+                    if (isAuthRequired) {
+                        R.string.books_auth_required_title
+                    } else {
+                        uiState.loadFailure.booksLoadFailureLabel()
+                    },
                 ),
                 body = stringResource(
                     if (isAuthRequired) R.string.books_auth_required_body else R.string.books_error_body,

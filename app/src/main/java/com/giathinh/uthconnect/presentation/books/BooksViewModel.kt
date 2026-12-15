@@ -5,8 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
-import com.giathinh.uthconnect.domain.usecase.BookListingUseCases
 import com.giathinh.uthconnect.domain.repository.HttpStatusError
+import com.giathinh.uthconnect.domain.usecase.BookListingUseCases
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -58,8 +58,6 @@ class BooksViewModel @Inject constructor(
         when (action) {
             BooksAction.Refresh, BooksAction.Retry -> refresh()
 
-            BooksAction.ConsumeRefreshSuccess -> _uiState.update { it.copy(refreshSucceeded = false) }
-
             BooksAction.ResetFilters -> _uiState.update {
                 it.copy(
                     query = "",
@@ -95,6 +93,10 @@ class BooksViewModel @Inject constructor(
 
             is BooksAction.DismissError -> _uiState.update { it.copy(saveFailure = null) }
         }
+    }
+
+    fun consumeRefreshSuccess() {
+        _uiState.update { it.copy(refreshSucceeded = false) }
     }
 
     private fun refresh() {
@@ -143,6 +145,7 @@ class BooksViewModel @Inject constructor(
 
     private fun loadFailure(error: Throwable): BooksFailure = when (error) {
         is UnknownHostException, is NoRouteToHostException, is ConnectException -> BooksFailure.LOAD_NETWORK
+
         is HttpStatusError -> when (error.status) {
             HttpURLConnection.HTTP_UNAUTHORIZED, HttpURLConnection.HTTP_FORBIDDEN -> BooksFailure.LOAD_FORBIDDEN
             in HttpURLConnection.HTTP_INTERNAL_ERROR..LAST_SERVER_ERROR_STATUS -> BooksFailure.LOAD_SERVER

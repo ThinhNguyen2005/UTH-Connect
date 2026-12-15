@@ -15,6 +15,13 @@ fun BooksRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     androidx.compose.runtime.key(uiState.currentUserUid) {
-        BooksScreen(uiState, viewModel::onAction, onBack, modifier, initialListingId)
+        BooksScreen(
+            uiState,
+            viewModel::onAction,
+            onBack,
+            modifier,
+            initialListingId,
+            onRefreshSuccessShown = viewModel::consumeRefreshSuccess,
+        )
     }
 }

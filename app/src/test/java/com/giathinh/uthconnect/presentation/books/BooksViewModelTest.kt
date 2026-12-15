@@ -60,7 +60,7 @@ class BooksViewModelTest {
         assertTrue(model.uiState.value.listings.isEmpty())
         assertNull(model.uiState.value.loadFailure)
         assertTrue(model.uiState.value.refreshSucceeded)
-        model.onAction(BooksAction.ConsumeRefreshSuccess)
+        model.consumeRefreshSuccess()
         assertFalse(model.uiState.value.refreshSucceeded)
     }
 
@@ -123,7 +123,7 @@ class BooksViewModelTest {
         assertFalse(model.uiState.value.refreshSucceeded)
         model.onAction(BooksAction.Refresh)
         assertTrue(model.uiState.value.refreshSucceeded)
-        model.onAction(BooksAction.ConsumeRefreshSuccess)
+        model.consumeRefreshSuccess()
         rows.value = listOf(fixtureBook().copy(title = "New title"))
         assertFalse(model.uiState.value.refreshSucceeded)
     }
