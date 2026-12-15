@@ -30,8 +30,17 @@ jobs:
           set -euo pipefail
           test -c /dev/kvm
           sudo chown "$(id -u):$(id -g)" /dev/kvm
-          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          sdkmanager 'emulator' 'platform-tools' 'system-images;android-31;google_apis;x86_64'
+          sdk_bin="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -print 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$sdk_bin" ]; then
+            cmdline_zip="$RUNNER_TEMP/android-loading-cmdline.zip"
+            mkdir -p "$RUNNER_TEMP/android-loading-cmdline"
+            curl -fL --retry 2 'https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip' -o "$cmdline_zip"
+            printf '%s  %s\n' '4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583' "$cmdline_zip" | sha256sum -c -
+            unzip -q "$cmdline_zip" -d "$RUNNER_TEMP/android-loading-cmdline"
+            sdk_bin="$RUNNER_TEMP/android-loading-cmdline/cmdline-tools/bin/sdkmanager"
+          fi
+          export PATH="$(dirname "$sdk_bin"):$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          sdkmanager --sdk_root="$ANDROID_HOME" 'emulator' 'platform-tools' 'system-images;android-31;google_apis;x86_64'
           printf 'no\n' | avdmanager create avd --name loading-qa --package 'system-images;android-31;google_apis;x86_64'
           emulator -avd loading-qa -port 5558 -no-audio -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect > emulator.log 2>&1 &
           ep=$!
