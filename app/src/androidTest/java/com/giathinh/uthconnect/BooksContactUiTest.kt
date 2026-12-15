@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import com.giathinh.uthconnect.domain.model.BookCondition
 import com.giathinh.uthconnect.domain.model.BookDealType
@@ -68,7 +70,8 @@ class BooksContactUiTest {
         }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         fun label(id: Int) = context.getString(id)
-        compose.onNodeWithText(label(R.string.books_create), ignoreCase = true).performClick()
+        compose.onNodeWithText(label(R.string.books_create), ignoreCase = true, useUnmergedTree = true)
+            .performTouchInput { click() }
         listOf(
             R.string.books_book_title to "Offline book",
             R.string.books_subject to "QA",

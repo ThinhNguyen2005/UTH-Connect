@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
@@ -193,6 +194,7 @@ class BooksOwnerCardNarrowUiTest {
         composeRule.onNodeWithTag(BOOKS_GRID_TAG).performScrollToKey(availableBook.id)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("book_manage_${availableBook.id}")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
@@ -208,6 +210,7 @@ class BooksOwnerCardNarrowUiTest {
         composeRule.onNodeWithTag(BOOKS_GRID_TAG).performScrollToKey(soldBook.id)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("book_manage_${soldBook.id}")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
