@@ -1,4 +1,4 @@
-name: Temporary book-actions diagnostic
+name: Temporary Android loading acceptance
 on:
   push:
     branches:
@@ -72,14 +72,7 @@ jobs:
           adb install "$test_apk"
           runner="$(adb shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\([^ ]*\) (target=com.giathinh.uthconnect)$/\1/p' | head -n 1)"
           test -n "$runner"
-          set +e
-          adb shell am instrument -w -r -e class 'com.giathinh.uthconnect.presentation.books.BooksOwnerCardNarrowUiTest#ownerCardActionsRemainAccessibleAt320dpAnd200PercentFontScaleWithScrolling' "$runner" | tee instrumentation.log
-          adb logcat -d -s LoadingOwnerDiag:I | tee loading-owner-geometry.log
-          for stage in before touch semantic; do
-            adb exec-out run-as com.giathinh.uthconnect cat "files/loading-owner-$stage.png" > "loading-owner-$stage.png"
-            if [ ! -s "loading-owner-$stage.png" ]; then rm -f "loading-owner-$stage.png"; fi
-          done
-          set -e
+          adb shell am instrument -w -r -e class 'com.giathinh.uthconnect.presentation.LoadingFeedSmokeUiTest,com.giathinh.uthconnect.BooksContactUiTest,com.giathinh.uthconnect.presentation.books.BooksOwnerCardNarrowUiTest,com.giathinh.uthconnect.presentation.housing.HousingScreenUiTest,com.giathinh.uthconnect.presentation.notification.NotificationScreenUiTest,com.giathinh.uthconnect.presentation.publishannouncement.PublishAnnouncementConfirmationUiTest,com.giathinh.uthconnect.presentation.auth.AuthScreenUiTest' "$runner" | tee instrumentation.log
           ! grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=' instrumentation.log
           grep -Eq 'OK \([1-9][0-9]* tests?\)' instrumentation.log
       - uses: actions/upload-artifact@v4
@@ -89,6 +82,4 @@ jobs:
           path: |
             emulator.log
             instrumentation.log
-            loading-owner-geometry.log
-            loading-owner-*.png
             app/build/test-results/testDebugUnitTest/
