@@ -54,61 +54,11 @@ jobs:
           trap 'kill "$ep" 2>/dev/null || true' EXIT
           export ANDROID_SERIAL=emulator-5558
           for i in $(seq 1 60); do
-            if adb devices | grep -Eq '^emulator-5558[[:space:]]+device
-          for i in $(seq 1 60); do
-            if [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then break; fi
-            sleep 3
-          done
-          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
-          adb shell wm dismiss-keyguard
-          apk="$(find app/build/outputs/apk/debug -name '*.apk' -type f | head -n 1)"
-          test_apk="$(find app/build/outputs/apk/androidTest/debug -name '*.apk' -type f | head -n 1)"
-          test -n "$apk" && test -n "$test_apk"
-          adb install "$apk"
-          adb install "$test_apk"
-          runner="$(adb shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\([^ ]*\) (target=com.giathinh.uthconnect)$/\1/p' | head -n 1)"
-          test -n "$runner"
-          adb shell am instrument -w -r -e class 'com.giathinh.uthconnect.BooksContactUiTest,com.giathinh.uthconnect.presentation.books.BooksOwnerCardNarrowUiTest,com.giathinh.uthconnect.presentation.housing.HousingScreenUiTest,com.giathinh.uthconnect.presentation.notification.NotificationScreenUiTest,com.giathinh.uthconnect.presentation.publishannouncement.PublishAnnouncementConfirmationUiTest,com.giathinh.uthconnect.presentation.auth.AuthScreenUiTest' "$runner" | tee instrumentation.log
-          ! grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=' instrumentation.log
-          grep -Eq 'OK \([1-9][0-9]* tests?\)' instrumentation.log
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: loading-combined-ui-test-evidence
-          path: |
-            emulator.log
-            instrumentation.log
-            app/build/test-results/testDebugUnitTest/
-; then break; fi
+            if adb devices | grep -Eq '^emulator-5558[[:space:]]+device$'; then break; fi
             if ! kill -0 "$ep" 2>/dev/null; then cat emulator.log; exit 1; fi
             sleep 3
           done
-          adb devices | grep -Eq '^emulator-5558[[:space:]]+device
-          for i in $(seq 1 60); do
-            if [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then break; fi
-            sleep 3
-          done
-          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
-          adb shell wm dismiss-keyguard
-          apk="$(find app/build/outputs/apk/debug -name '*.apk' -type f | head -n 1)"
-          test_apk="$(find app/build/outputs/apk/androidTest/debug -name '*.apk' -type f | head -n 1)"
-          test -n "$apk" && test -n "$test_apk"
-          adb install "$apk"
-          adb install "$test_apk"
-          runner="$(adb shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\([^ ]*\) (target=com.giathinh.uthconnect)$/\1/p' | head -n 1)"
-          test -n "$runner"
-          adb shell am instrument -w -r -e class 'com.giathinh.uthconnect.BooksContactUiTest,com.giathinh.uthconnect.presentation.books.BooksOwnerCardNarrowUiTest,com.giathinh.uthconnect.presentation.housing.HousingScreenUiTest,com.giathinh.uthconnect.presentation.notification.NotificationScreenUiTest,com.giathinh.uthconnect.presentation.publishannouncement.PublishAnnouncementConfirmationUiTest,com.giathinh.uthconnect.presentation.auth.AuthScreenUiTest' "$runner" | tee instrumentation.log
-          ! grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=' instrumentation.log
-          grep -Eq 'OK \([1-9][0-9]* tests?\)' instrumentation.log
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: loading-combined-ui-test-evidence
-          path: |
-            emulator.log
-            instrumentation.log
-            app/build/test-results/testDebugUnitTest/
- || { tail -100 emulator.log; exit 1; }
+          adb devices | grep -Eq '^emulator-5558[[:space:]]+device$' || { tail -100 emulator.log; exit 1; }
           for i in $(seq 1 60); do
             if [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then break; fi
             sleep 3
