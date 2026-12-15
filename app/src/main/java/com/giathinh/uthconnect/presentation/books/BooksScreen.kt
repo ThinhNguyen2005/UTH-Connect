@@ -54,7 +54,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -243,18 +242,13 @@ fun BooksScreen(
                 }
             }
             val refreshState = rememberPullToRefreshState()
-            val refreshingLabel = stringResource(R.string.books_refreshing)
             PullToRefreshBox(
                 state = refreshState,
                 indicator = {
-                    PullToRefreshDefaults.Indicator(
+                    BooksRefreshIndicator(
                         state = refreshState,
                         isRefreshing = uiState.isRefreshing,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.align(Alignment.TopCenter).semantics {
-                            if (uiState.isRefreshing) contentDescription = refreshingLabel
-                        },
+                        modifier = Modifier.align(Alignment.TopCenter),
                     )
                 },
                 isRefreshing = uiState.isRefreshing,

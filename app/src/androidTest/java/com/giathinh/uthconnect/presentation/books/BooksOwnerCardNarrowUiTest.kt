@@ -18,7 +18,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -60,7 +59,17 @@ class BooksOwnerCardNarrowUiTest {
         }
         val indicator = composeRule.onNodeWithContentDescription(context.getString(R.string.books_refreshing))
         indicator.assertDoesNotExist()
-        composeRule.onNodeWithTag(BOOKS_GRID_TAG).performTouchInput { swipeDown() }
+        val grid = composeRule.onNodeWithTag(BOOKS_GRID_TAG)
+        val visualIndicator = composeRule.onNodeWithTag(BOOKS_REFRESH_INDICATOR_TAG)
+        visualIndicator.assertDoesNotExist()
+        grid.performTouchInput {
+            down(topCenter)
+            moveTo(center)
+            moveTo(bottomCenter)
+        }
+        visualIndicator.assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(emptyList<BooksAction>(), requests) }
+        grid.performTouchInput { up() }
         indicator.assertIsDisplayed()
         composeRule.onNodeWithText(book.title).assertIsDisplayed()
         composeRule.runOnIdle {
@@ -76,6 +85,7 @@ class BooksOwnerCardNarrowUiTest {
             state.value = state.value.copy(isRefreshing = false)
         }
         indicator.assertDoesNotExist()
+        visualIndicator.assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.common_retry)).assertDoesNotExist()
     }
 
