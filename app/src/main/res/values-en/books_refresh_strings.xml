@@ -1,6 +1,7 @@
 <resources>
     <string name="books_refresh_succeeded">Data updated</string>
     <string name="books_load_network">Could not connect to the network</string>
+    <string name="books_load_unauthenticated">Your session expired. Please sign in again</string>
     <string name="books_load_forbidden">You do not have permission to load the data</string>
     <string name="books_load_server">The server could not load the data</string>
 </resources>

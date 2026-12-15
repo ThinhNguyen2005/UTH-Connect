@@ -1,6 +1,7 @@
 <resources>
     <string name="books_refresh_succeeded">Đã cập nhật dữ liệu</string>
     <string name="books_load_network">Không thể kết nối mạng</string>
+    <string name="books_load_unauthenticated">Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại</string>
     <string name="books_load_forbidden">Bạn không có quyền tải dữ liệu</string>
     <string name="books_load_server">Máy chủ chưa thể tải dữ liệu</string>
 </resources>
