@@ -14,8 +14,10 @@ internal data class AssistantBubbleArea(val width: Float, val height: Float) {
 
     fun yFor(placement: AssistantBubblePlacement): Float = height * placement.heightFraction
 
-    fun dock(x: Float, y: Float, previous: AssistantBubblePlacement): AssistantBubblePlacement = AssistantBubblePlacement(
-        dockOnLeft = if (width > 0f) x < width * MIDPOINT else previous.dockOnLeft,
-        heightFraction = if (height > 0f) (y / height).coerceIn(0f, 1f) else previous.heightFraction,
-    )
+    fun dock(x: Float, y: Float, previous: AssistantBubblePlacement): AssistantBubblePlacement {
+        return AssistantBubblePlacement(
+            dockOnLeft = if (width > 0f) x < width * MIDPOINT else previous.dockOnLeft,
+            heightFraction = if (height > 0f) (y / height).coerceIn(0f, 1f) else previous.heightFraction,
+        )
+    }
 }
