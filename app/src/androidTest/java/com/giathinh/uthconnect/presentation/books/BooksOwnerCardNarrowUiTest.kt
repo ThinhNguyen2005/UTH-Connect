@@ -201,10 +201,10 @@ class BooksOwnerCardNarrowUiTest {
             .performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText(markSoldLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(editLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(deleteLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(markSoldLabel).performClick()
+        composeRule.onNodeWithText(markSoldLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(editLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(deleteLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(markSoldLabel).performScrollTo().performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(BOOKS_GRID_TAG).performScrollToKey(soldBook.id)
@@ -217,10 +217,10 @@ class BooksOwnerCardNarrowUiTest {
             .performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText(markAvailableLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(editLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(deleteLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(markAvailableLabel).performClick()
+        composeRule.onNodeWithText(markAvailableLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(editLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(deleteLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(markAvailableLabel).performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertEquals(
