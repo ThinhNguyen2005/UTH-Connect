@@ -90,6 +90,7 @@ import com.giathinh.uthconnect.presentation.scanner.scannerGraph
 import com.giathinh.uthconnect.presentation.schedule.ScheduleRoute
 import com.giathinh.uthconnect.presentation.studentassistant.StudentAssistantDestination
 import com.giathinh.uthconnect.presentation.studentassistant.StudentAssistantFloatingBubble
+import com.giathinh.uthconnect.presentation.studentassistant.rememberAssistantBubblePlacement
 import com.giathinh.uthconnect.presentation.studentassistant.studentAssistantScreen
 import com.giathinh.uthconnect.presentation.tickets.TicketQrDestination
 import com.giathinh.uthconnect.presentation.tickets.TicketsDestination
@@ -220,6 +221,7 @@ private fun SignedInUthApp(
     val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
     val useFrostedOverlay = showBottomBar && !largeText
     val isImmersiveReels = selectedDestination == UthDestination.REELS
+    var assistantBubblePlacement by rememberAssistantBubblePlacement()
     val showAssistantBubble = studentAssistantEnabled && showBottomBar && !isImmersiveReels
     val openStudentAssistant: () -> Unit = {
         if (studentAssistantEnabled) {
@@ -320,6 +322,8 @@ private fun SignedInUthApp(
                     )
                     if (showAssistantBubble) {
                         StudentAssistantFloatingBubble(
+                            placement = assistantBubblePlacement,
+                            onPlacementChange = { assistantBubblePlacement = it },
                             onClick = openStudentAssistant,
                             bottomClearance = innerPadding.calculateBottomPadding(),
                         )
@@ -397,6 +401,8 @@ private fun SignedInUthApp(
 
                 if (showAssistantBubble) {
                     StudentAssistantFloatingBubble(
+                        placement = assistantBubblePlacement,
+                        onPlacementChange = { assistantBubblePlacement = it },
                         onClick = openStudentAssistant,
                         bottomClearance = assistantBubbleBottomClearance,
                     )
