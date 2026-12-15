@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -76,8 +77,7 @@ class StudentAssistantScreenUiTest {
         }
 
         composeRule.onNodeWithTag("student_assistant_search_button").assertHasClickAction().performClick()
-        composeRule.onNodeWithText(composeRule.activity.getString(R.string.student_assistant_question_label))
-            .assertIsDisplayed()
+        composeRule.onNodeWithText("Tìm phòng gần CS2").assertIsDisplayed()
         composeRule.runOnIdle { assertEquals(StudentAssistantAction.Submit, action) }
     }
 
@@ -95,6 +95,8 @@ class StudentAssistantScreenUiTest {
             }
         }
 
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.student_assistant_question_label))
+            .assertIsDisplayed()
         composeRule.onNodeWithTag("student_assistant_groq_consent")
             .assertHasClickAction()
             .performClick()
@@ -197,7 +199,9 @@ class StudentAssistantScreenUiTest {
             }
         }
 
-        composeRule.onNodeWithText(composeRule.activity.getString(R.string.student_assistant_new_search)).performClick()
+        composeRule.onNodeWithContentDescription(
+            composeRule.activity.getString(R.string.student_assistant_new_search),
+        ).performClick()
         composeRule.runOnIdle { assertEquals(StudentAssistantAction.Clear, action) }
     }
 
