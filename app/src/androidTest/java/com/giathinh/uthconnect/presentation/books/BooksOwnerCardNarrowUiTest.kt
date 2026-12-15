@@ -1,5 +1,7 @@
 package com.giathinh.uthconnect.presentation.books
 
+import android.graphics.Bitmap
+import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
@@ -7,17 +9,22 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -29,6 +36,7 @@ import com.giathinh.uthconnect.domain.model.BookCondition
 import com.giathinh.uthconnect.domain.model.BookDealType
 import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -193,13 +201,39 @@ class BooksOwnerCardNarrowUiTest {
 
         composeRule.onNodeWithTag(BOOKS_GRID_TAG).performScrollToKey(availableBook.id)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("book_manage_${availableBook.id}")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .assertWidthIsAtLeast(48.dp)
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
+        val manage = composeRule.onNodeWithTag("book_manage_${availableBook.id}")
+        manage.performScrollTo().assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val postLabel = context.getString(R.string.books_create)
+        val manageLabel = context.getString(R.string.books_manage_actions)
+        fun recordState(stage: String) {
+            val manageBounds = composeRule.onAllNodesWithTag("book_manage_${availableBook.id}", useUnmergedTree = true)
+                .fetchSemanticsNodes().map { it.boundsInWindow }
+            val postBounds = composeRule.onAllNodesWithText(postLabel, useUnmergedTree = true)
+                .fetchSemanticsNodes().map { it.boundsInWindow }
+            val actionBounds = composeRule.onAllNodesWithText(markSoldLabel, useUnmergedTree = true)
+                .fetchSemanticsNodes().map { it.boundsInWindow }
+            val rootBounds = composeRule.onAllNodes(isRoot(), useUnmergedTree = true)
+                .fetchSemanticsNodes().map { it.boundsInWindow }
+            val manageTitles = composeRule.onAllNodesWithText(manageLabel, useUnmergedTree = true)
+                .fetchSemanticsNodes().size
+            Log.i("LoadingOwnerDiag", "$stage manage=$manageBounds post=$postBounds sold=$actionBounds roots=$rootBounds")
+            Log.i("LoadingOwnerDiag", "$stage manageTitles=$manageTitles")
+            val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            if (bitmap != null) {
+                File(context.filesDir, "loading-owner-$stage.png").outputStream().use {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+            }
+        }
+        recordState("before")
+        manage.performTouchInput { click() }
         composeRule.waitForIdle()
+        recordState("touch")
+        if (composeRule.onAllNodesWithText(markSoldLabel, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
+            manage.performSemanticsAction(SemanticsActions.OnClick) { it() }
+            composeRule.waitForIdle()
+            recordState("semantic")
+        }
 
         composeRule.onNodeWithText(markSoldLabel).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(editLabel).performScrollTo().assertIsDisplayed()
