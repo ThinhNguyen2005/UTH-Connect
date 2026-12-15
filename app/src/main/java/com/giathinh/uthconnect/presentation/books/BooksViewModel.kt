@@ -117,7 +117,9 @@ class BooksViewModel @Inject constructor(
                 if (uid == listings.currentUserId()) {
                     val failure = loadFailure(throwable)
                     _uiState.update {
-                        val snapshot = if (failure == BooksFailure.LOAD_FORBIDDEN) {
+                        val snapshot = if (
+                            failure == BooksFailure.LOAD_UNAUTHENTICATED || failure == BooksFailure.LOAD_FORBIDDEN
+                        ) {
                             it.copy(hasSnapshot = false, listings = emptyList())
                         } else {
                             it
@@ -147,7 +149,8 @@ class BooksViewModel @Inject constructor(
         is UnknownHostException, is NoRouteToHostException, is ConnectException -> BooksFailure.LOAD_NETWORK
 
         is HttpStatusError -> when (error.status) {
-            HttpURLConnection.HTTP_UNAUTHORIZED, HttpURLConnection.HTTP_FORBIDDEN -> BooksFailure.LOAD_FORBIDDEN
+            HttpURLConnection.HTTP_UNAUTHORIZED -> BooksFailure.LOAD_UNAUTHENTICATED
+            HttpURLConnection.HTTP_FORBIDDEN -> BooksFailure.LOAD_FORBIDDEN
             in HttpURLConnection.HTTP_INTERNAL_ERROR..LAST_SERVER_ERROR_STATUS -> BooksFailure.LOAD_SERVER
             else -> BooksFailure.LOAD_FAILED
         }

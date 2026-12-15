@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { registerHooks } from "node:module";
+import { beforeEach, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const webRoot = path.dirname(fileURLToPath(import.meta.url));
+const sourceUrl = (relativePath) => pathToFileURL(path.join(webRoot, relativePath)).href;
+const clientModule = `data:text/javascript,export const supabaseBrowserClient=globalThis.__authProviderTestClient`;
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    const aliases = {
+      "@/utils/registrationInput": sourceUrl("src/utils/registrationInput.ts"),
+      "@/utils/supabase-client": clientModule,
+      "@/utils/uth-auth": sourceUrl("src/utils/uth-auth.ts"),
+      "@/utils/student-verification": sourceUrl("src/utils/student-verification.ts"),
+      "@/utils/roles": sourceUrl("src/utils/roles.ts"),
+      "@refinedev/core": "data:text/javascript,export const AuthProvider={}",
+    };
+    if (aliases[specifier]) return { url: aliases[specifier], shortCircuit: true };
+    if (specifier.startsWith(".") && context.parentURL?.includes("/src/")) {
+      try {
+        return nextResolve(specifier, context);
+      } catch {
+        return nextResolve(`${specifier}.ts`, context);
+      }
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const state = {
+  user: { id: "current-user-id", email: "student@ut.edu.vn", user_metadata: {} },
+  authError: null,
+  profileError: null,
+  profile: { role: "student", student_id: "12345678", student_id_verified: true },
+  profileIds: [],
+};
+
+beforeEach(() => {
+  state.user = { id: "current-user-id", email: "student@ut.edu.vn", user_metadata: {} };
+  state.authError = null;
+  state.profileError = null;
+  state.profile = { role: "student", student_id: "12345678", student_id_verified: true };
+  state.profileIds = [];
+});
+
+globalThis.__authProviderTestClient = {
+  auth: {
+    getUser: async () => ({ data: { user: state.user }, error: state.authError }),
+  },
+  from: (table) => ({
+    select: () => ({
+      eq: (_column, userId) => {
+        state.profileIds.push([table, userId]);
+        return {
+          maybeSingle: async () => ({ data: state.profile, error: state.profileError }),
+        };
+      },
+    }),
+  }),
+};
+
+const { authProvider } = await import(`${sourceUrl("src/providers/auth-provider.ts")}?auth-provider-test`);
+
+test("missing Auth session redirects to login", async () => {
+  state.authError = { name: "AuthSessionMissingError" };
+
+  assert.deepEqual(await authProvider.check(), {
+    authenticated: false,
+    logout: true,
+    redirectTo: "/login",
+  });
+});
+
+test("Auth 401 redirects to login", async () => {
+  state.authError = Object.assign(new Error("expired session"), { status: 401 });
+
+  assert.deepEqual(await authProvider.check(), {
+    authenticated: false,
+    logout: true,
+    redirectTo: "/login",
+  });
+});
+
+test("transient getUser failure keeps the session and retries profile check", async () => {
+  state.authError = new TypeError("network unavailable");
+
+  const result = await authProvider.check();
+
+  assert.equal(result.authenticated, false);
+  assert.equal(result.logout, undefined);
+  assert.equal(result.redirectTo, "/student-verification?retry=profile");
+  assert.equal(result.error.message, "Chưa thể kiểm tra hồ sơ. Vui lòng thử lại.");
+});
+
+test("forbidden Auth failure keeps the session and preserves permission status", async () => {
+  state.authError = Object.assign(new Error("forbidden"), { status: 403 });
+
+  const result = await authProvider.check();
+  const resolvedError = await authProvider.onError(result.error);
+
+  assert.equal(result.authenticated, false);
+  assert.equal(result.logout, undefined);
+  assert.equal(result.redirectTo, "/student-verification?retry=profile");
+  assert.equal(resolvedError.error.name, "ForbiddenError");
+  assert.equal(resolvedError.error.status, 403);
+});
+
+test("profile failure keeps the session and fails closed to profile retry", async () => {
+  state.authError = null;
+  state.profileError = new TypeError("profile query unavailable");
+
+  const result = await authProvider.check();
+
+  assert.equal(result.authenticated, false);
+  assert.equal(result.logout, undefined);
+  assert.equal(result.redirectTo, "/student-verification?retry=profile");
+});
+
+test("profile 401 is a retryable profile failure, not an expired Auth session", async () => {
+  state.profileError = Object.assign(new Error("profile unauthorized"), { status: 401 });
+
+  const result = await authProvider.check();
+
+  assert.equal(result.authenticated, false);
+  assert.equal(result.logout, undefined);
+  assert.equal(result.redirectTo, "/student-verification?retry=profile");
+  assert.equal(result.error.message, "Chưa thể kiểm tra hồ sơ. Vui lòng thử lại.");
+});
+
+test("unverified users go to verification and profile lookup uses the Auth user ID", async () => {
+  state.profile = { role: "student", student_id: null, student_id_verified: false };
+
+  assert.deepEqual(await authProvider.check(), {
+    authenticated: false,
+    redirectTo: "/student-verification",
+  });
+  assert.deepEqual(state.profileIds, [["profiles", "current-user-id"]]);
+});
+
+test("verified account B checks B's profile and returns B's live permission", async () => {
+  state.user = { id: "user-b", email: "b@ut.edu.vn", user_metadata: {} };
+  state.profile = { role: "organizer", student_id: "87654321", student_id_verified: true };
+
+  assert.deepEqual(await authProvider.check(), { authenticated: true });
+  assert.equal(await authProvider.getPermissions(), "organizer");
+  assert.deepEqual(state.profileIds, [
+    ["profiles", "user-b"],
+    ["profiles", "user-b"],
+  ]);
+});

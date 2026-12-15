@@ -61,6 +61,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -97,7 +98,7 @@ fun StudentAssistantScreen(
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
-    val hasActiveConversation = state.isSubmitting || state.response != null || state.failure != null
+    val hasActiveConversation = state.submittedQuestion != null || state.response != null || state.failure != null
 
     Column(
         modifier = modifier
@@ -169,7 +170,7 @@ fun StudentAssistantScreen(
         }
 
         AssistantComposerBar(
-            question = state.question,
+            question = state.draftQuestion,
             groqConsent = state.groqConsent,
             isSubmitting = state.isSubmitting,
             onQuestionChange = { onAction(StudentAssistantAction.QuestionChanged(it)) },
@@ -312,9 +313,7 @@ private fun AssistantConversationContent(
     onAction: (StudentAssistantAction) -> Unit,
     onOpenItem: (StudentAssistantTopic, String) -> Unit,
 ) {
-    if (state.question.isNotBlank()) {
-        UserMessageBubble(question = state.question)
-    }
+    state.submittedQuestion?.let { UserMessageBubble(question = it) }
     if (state.isSubmitting) {
         AssistantLoadingBubble()
     }
@@ -510,9 +509,7 @@ private fun AssistantErrorBubble(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                if (failure == StudentAssistantFailure.Network ||
-                    failure == StudentAssistantFailure.Unavailable
-                ) {
+                if (failure.isRetryable) {
                     TextButton(
                         onClick = onRetry,
                         modifier = Modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
@@ -572,6 +569,14 @@ private fun AssistantResponseSection(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+            val eventCount = response.displayedEventCount()
+            if (eventCount > 0) {
+                Text(
+                    text = pluralStringResource(R.plurals.student_assistant_events_displayed, eventCount, eventCount),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
             if (response.degraded) {
                 Text(
                     text = stringResource(R.string.student_assistant_degraded),
@@ -681,7 +686,6 @@ private fun AssistantComposerBar(
                         },
                         minLines = 1,
                         maxLines = 4,
-                        enabled = !isSubmitting,
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Sentences,
                             keyboardType = KeyboardType.Text,

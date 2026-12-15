@@ -4,7 +4,8 @@ import com.giathinh.uthconnect.domain.model.StudentAssistantFailure
 import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
 
 data class StudentAssistantUiState(
-    val question: String = "",
+    val draftQuestion: String = "",
+    val submittedQuestion: String? = null,
     val groqConsent: Boolean = false,
     val isSubmitting: Boolean = false,
     val response: StudentAssistantResponse? = null,

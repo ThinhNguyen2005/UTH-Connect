@@ -4,11 +4,13 @@ const fs = require("node:fs");
 const path = require("node:path");
 const ts = require("typescript");
 
-function loadMiddleware(pathname, staleCookie = false, callback = false) {
+function loadMiddleware(pathname, staleCookie = false, callback = false, authError = { name: "AuthSessionMissingError" }) {
   const responses = [];
   class Response {
-    constructor(kind) {
+    constructor(kind, init) {
       this.kind = kind;
+      this.status = init?.status ?? 200;
+      this.body = kind;
       this.headers = new Headers();
       this.cookies = { values: new Map(), set: (name, value) => this.cookies.values.set(name, value) };
       responses.push(this);
@@ -31,13 +33,16 @@ function loadMiddleware(pathname, staleCookie = false, callback = false) {
         auth: {
           getUser: async () => {
             if (!staleCookie) options.cookies.setAll([{ name: "sb-session", value: "test", options: { path: "/" } }]);
-            return { data: { user: null }, error: { name: "AuthSessionMissingError" } };
+            return { data: { user: null }, error: authError };
           },
         },
       }),
     };
     if (name === "next/server") return { NextResponse: Response };
     if (name === "./roles") return { normalizeRole: () => "student" };
+    if (name === "./student-verification") return {
+      isUnauthenticatedAuthError: error => error?.name === "AuthSessionMissingError" || error?.status === 401 || ["session_not_found", "session_expired", "bad_jwt", "invalid_jwt", "user_not_found"].includes(error?.code),
+    };
     if (name === "./uth-auth") return {
       acceptsLegacyAuthCallback: () => callback,
       trustedSiteOrigin: origin => origin,
@@ -67,6 +72,17 @@ for (const pathname of ["/books", "/admin"]) {
 test("middleware prevents shared caching when a stale Supabase cookie is present", async () => {
   const { updateSession, request } = loadMiddleware("/books", true);
   const response = await updateSession(request);
+  assert.equal(response.headers.get("cache-control"), "private, no-store, max-age=0");
+});
+
+test("temporary auth lookup failures fail closed and preserve refreshed session for retry", async () => {
+  const { updateSession, request } = loadMiddleware("/admin", false, false, { name: "FetchError" });
+  const response = await updateSession(request);
+  assert.equal(response.status, 503);
+  assert.equal(response.body, "Không thể xác thực lúc này. Vui lòng tải lại trang.");
+  assert.equal(response.headers.get("content-type"), "text/plain; charset=utf-8");
+  assert.equal(response.headers.get("retry-after"), "1");
+  assert.equal(response.cookies.values.get("sb-session"), "test");
   assert.equal(response.headers.get("cache-control"), "private, no-store, max-age=0");
 });
 
