@@ -7,6 +7,9 @@ import com.giathinh.uthconnect.domain.model.BookListingStatus
 
 enum class BooksFailure {
     LOAD_FAILED,
+    LOAD_NETWORK,
+    LOAD_FORBIDDEN,
+    LOAD_SERVER,
     SAVE_FAILED,
     DELETE_FAILED,
     UPDATE_STATUS_FAILED,
@@ -28,6 +31,7 @@ data class BooksUiState(
     val sort: BooksSort = BooksSort.NEWEST,
     val includeSold: Boolean = false,
     val onlyMine: Boolean = false,
+    val refreshSucceeded: Boolean = false,
     val loadFailure: BooksFailure? = null,
     val saveFailure: BooksFailure? = null,
     val lastSavedId: String? = null,

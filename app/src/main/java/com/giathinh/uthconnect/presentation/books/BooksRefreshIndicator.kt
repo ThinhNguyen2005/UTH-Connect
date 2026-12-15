@@ -49,3 +49,10 @@ internal fun BooksRefreshIndicator(
         }
     }
 }
+
+internal fun BooksFailure.booksLoadFailureLabel(): Int = when (this) {
+    BooksFailure.LOAD_NETWORK -> R.string.books_load_network
+    BooksFailure.LOAD_FORBIDDEN -> R.string.books_load_forbidden
+    BooksFailure.LOAD_SERVER -> R.string.books_load_server
+    else -> R.string.books_error_title
+}

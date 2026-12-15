@@ -18,6 +18,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.net.UnknownHostException
 
 class BooksViewModelTest {
     @get:Rule
@@ -35,7 +36,7 @@ class BooksViewModelTest {
 
                     2 -> {
                         gate.await()
-                        error("offline")
+                        throw UnknownHostException("offline")
                     }
 
                     else -> emit(emptyList())
@@ -49,7 +50,8 @@ class BooksViewModelTest {
         assertTrue(model.uiState.value.isRefreshing)
         assertEquals(listOf(book), model.uiState.value.visibleListings)
         gate.complete(Unit)
-        assertEquals(BooksFailure.LOAD_FAILED, model.uiState.value.loadFailure)
+        assertEquals(BooksFailure.LOAD_NETWORK, model.uiState.value.loadFailure)
+        assertFalse(model.uiState.value.refreshSucceeded)
         assertEquals(listOf(book), model.uiState.value.listings)
         model.onAction(BooksAction.Retry)
         assertEquals(3, calls)
@@ -57,6 +59,9 @@ class BooksViewModelTest {
         assertTrue(model.uiState.value.hasSnapshot)
         assertTrue(model.uiState.value.listings.isEmpty())
         assertNull(model.uiState.value.loadFailure)
+        assertTrue(model.uiState.value.refreshSucceeded)
+        model.onAction(BooksAction.ConsumeRefreshSuccess)
+        assertFalse(model.uiState.value.refreshSucceeded)
     }
 
     @Test
@@ -106,6 +111,21 @@ class BooksViewModelTest {
         assertTrue(model.uiState.value.listings.isEmpty())
         gate.complete(Unit)
         assertEquals("second", model.uiState.value.listings.single().ownerUid)
+    }
+
+    @Test
+    fun `identical refresh result is announced once and background updates are silent`() {
+        val rows = MutableStateFlow(listOf(fixtureBook()))
+        val repository = object : BookListingRepository by FailingSaveRepository {
+            override fun observeListings() = rows
+        }
+        val model = BooksViewModel(BookListingUseCases(repository))
+        assertFalse(model.uiState.value.refreshSucceeded)
+        model.onAction(BooksAction.Refresh)
+        assertTrue(model.uiState.value.refreshSucceeded)
+        model.onAction(BooksAction.ConsumeRefreshSuccess)
+        rows.value = listOf(fixtureBook().copy(title = "New title"))
+        assertFalse(model.uiState.value.refreshSucceeded)
     }
 
     private fun fixtureBook() = BookListing(

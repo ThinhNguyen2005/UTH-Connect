@@ -165,6 +165,13 @@ fun BooksScreen(
         }
     }
 
+    LaunchedEffect(uiState.refreshSucceeded) {
+        if (uiState.refreshSucceeded) {
+            onAction(BooksAction.ConsumeRefreshSuccess)
+            coroutineScope.launch { snackbarHostState.showSnackbar(context.getString(R.string.books_refresh_succeeded)) }
+        }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0),
@@ -235,7 +242,7 @@ fun BooksScreen(
             }
             if (uiState.hasSnapshot && uiState.loadFailure != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.books_error_title), modifier = Modifier.weight(1f))
+                    Text(stringResource(uiState.loadFailure.booksLoadFailureLabel()), modifier = Modifier.weight(1f))
                     TextButton(onClick = { onAction(BooksAction.Retry) }) {
                         Text(stringResource(R.string.common_retry))
                     }
@@ -392,7 +399,7 @@ private fun BooksFeedBody(
             val isAuthRequired = uiState.currentUserUid == null
             UthEmptyState(
                 title = stringResource(
-                    if (isAuthRequired) R.string.books_auth_required_title else R.string.books_error_title,
+                    if (isAuthRequired) R.string.books_auth_required_title else uiState.loadFailure.booksLoadFailureLabel(),
                 ),
                 body = stringResource(
                     if (isAuthRequired) R.string.books_auth_required_body else R.string.books_error_body,

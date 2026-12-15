@@ -6,6 +6,7 @@ import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
 import com.giathinh.uthconnect.domain.usecase.BookListingUseCases
+import com.giathinh.uthconnect.domain.repository.HttpStatusError
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -17,8 +18,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.net.ConnectException
+import java.net.HttpURLConnection
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
 import javax.inject.Inject
 
+private const val LAST_SERVER_ERROR_STATUS = 599
 private const val LOG_TAG = "BooksViewModel"
 
 @HiltViewModel
@@ -51,6 +57,8 @@ class BooksViewModel @Inject constructor(
     fun onAction(action: BooksAction) {
         when (action) {
             BooksAction.Refresh, BooksAction.Retry -> refresh()
+
+            BooksAction.ConsumeRefreshSuccess -> _uiState.update { it.copy(refreshSucceeded = false) }
 
             BooksAction.ResetFilters -> _uiState.update {
                 it.copy(
@@ -91,18 +99,28 @@ class BooksViewModel @Inject constructor(
 
     private fun refresh() {
         val state = _uiState.value
-        if (!state.isLoading && !state.isRefreshing) state.currentUserUid?.let(::observe)
+        val uid = state.currentUserUid ?: return
+        if (!state.isLoading && !state.isRefreshing) observe(uid, announceRefresh = true)
     }
 
-    private fun observe(uid: String) {
+    private fun observe(uid: String, announceRefresh: Boolean = false) {
         observation?.cancel()
-        _uiState.update { it.copy(isLoading = !it.hasSnapshot, isRefreshing = it.hasSnapshot, loadFailure = null) }
+        _uiState.update {
+            it.copy(isLoading = !it.hasSnapshot, isRefreshing = announceRefresh, loadFailure = null)
+        }
         observation = viewModelScope.launch {
+            var firstResponse = true
             listings.observeListings().catch { throwable ->
                 if (throwable is CancellationException) throw throwable
                 if (uid == listings.currentUserId()) {
+                    val failure = loadFailure(throwable)
                     _uiState.update {
-                        it.copy(isLoading = false, isRefreshing = false, loadFailure = BooksFailure.LOAD_FAILED)
+                        val snapshot = if (failure == BooksFailure.LOAD_FORBIDDEN) {
+                            it.copy(hasSnapshot = false, listings = emptyList())
+                        } else {
+                            it
+                        }
+                        snapshot.copy(isLoading = false, isRefreshing = false, loadFailure = failure)
                     }
                 }
             }.collect { values ->
@@ -112,13 +130,26 @@ class BooksViewModel @Inject constructor(
                             isLoading = false,
                             isRefreshing = false,
                             hasSnapshot = true,
+                            refreshSucceeded = it.refreshSucceeded || (firstResponse && announceRefresh),
                             listings = values,
                             loadFailure = null,
                         )
                     }
+                    firstResponse = false
                 }
             }
         }
+    }
+
+    private fun loadFailure(error: Throwable): BooksFailure = when (error) {
+        is UnknownHostException, is NoRouteToHostException, is ConnectException -> BooksFailure.LOAD_NETWORK
+        is HttpStatusError -> when (error.status) {
+            HttpURLConnection.HTTP_UNAUTHORIZED, HttpURLConnection.HTTP_FORBIDDEN -> BooksFailure.LOAD_FORBIDDEN
+            in HttpURLConnection.HTTP_INTERNAL_ERROR..LAST_SERVER_ERROR_STATUS -> BooksFailure.LOAD_SERVER
+            else -> BooksFailure.LOAD_FAILED
+        }
+
+        else -> BooksFailure.LOAD_FAILED
     }
 
     private fun setStatus(id: String, status: BookListingStatus) {
