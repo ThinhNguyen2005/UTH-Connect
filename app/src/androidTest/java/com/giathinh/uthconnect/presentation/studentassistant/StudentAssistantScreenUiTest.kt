@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -68,7 +70,7 @@ class StudentAssistantScreenUiTest {
         composeRule.setContent {
             UTHConnectTheme {
                 AssistantQaScreen(
-                    state = StudentAssistantUiState(question = "Tìm phòng gần CS2"),
+                    state = StudentAssistantUiState(draftQuestion = "Tìm phòng gần CS2"),
                     onAction = { action = it },
                     onBack = {},
                     onOpenItem = { _, _ -> },
@@ -79,6 +81,61 @@ class StudentAssistantScreenUiTest {
         composeRule.onNodeWithTag("student_assistant_search_button").assertHasClickAction().performClick()
         composeRule.onNodeWithText("Tìm phòng gần CS2").assertIsDisplayed()
         composeRule.runOnIdle { assertEquals(StudentAssistantAction.Submit, action) }
+    }
+
+    @Test
+    fun typingKeepsTheSentBubbleAndMixedEventResultsVisible() {
+        val event = qaEvent()
+        val part = StudentAssistantPart(
+            topic = event.topic,
+            status = StudentAssistantStatus.EXACT_MATCH,
+            messageCode = StudentAssistantMessageCode.SEARCH_MATCHES,
+            items = listOf(event),
+            incomplete = false,
+        )
+        val initial = responseState(
+            StudentAssistantStatus.PARTIAL,
+            items = listOf(event),
+            messageCode = StudentAssistantMessageCode.SEARCH_MIXED_RESULTS,
+        )
+        val state = mutableStateOf(
+            initial.copy(
+                submittedQuestion = "Events and books",
+                response = requireNotNull(initial.response).copy(
+                    parts = listOf(
+                        part,
+                        part.copy(
+                            topic = StudentAssistantTopic.BOOK_SEARCH,
+                            items = listOf(event.copy(topic = StudentAssistantTopic.BOOK_SEARCH, title = "QA book")),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        composeRule.setContent {
+            UTHConnectTheme {
+                AssistantQaScreen(
+                    state = state.value,
+                    onAction = { action ->
+                        if (action is StudentAssistantAction.QuestionChanged) {
+                            state.value = state.value.copy(draftQuestion = action.question)
+                        }
+                    },
+                    onBack = {},
+                    onOpenItem = { _, _ -> },
+                )
+            }
+        }
+
+        composeRule.onNode(hasSetTextAction()).performTextInput("Next question")
+        composeRule.onNodeWithText("Next question").assertIsDisplayed()
+        composeRule.onNodeWithText("Events and books").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(event.title).performScrollTo().assertIsDisplayed()
+        val resources = composeRule.activity.resources
+        val summary = resources.getQuantityString(R.plurals.student_assistant_events_displayed, 1, 1)
+        composeRule.onNodeWithText(summary).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(resources.getString(R.string.student_assistant_registration_open))
+            .assertDoesNotExist()
     }
 
     @Test
@@ -191,7 +248,7 @@ class StudentAssistantScreenUiTest {
         composeRule.setContent {
             UTHConnectTheme {
                 AssistantQaScreen(
-                    state = StudentAssistantUiState(question = "Find a room"),
+                    state = StudentAssistantUiState(draftQuestion = "Find a room"),
                     onAction = { action = it },
                     onBack = {},
                     onOpenItem = { _, _ -> },
@@ -210,7 +267,7 @@ class StudentAssistantScreenUiTest {
         composeRule.setContent {
             UTHConnectTheme {
                 AssistantQaScreen(
-                    state = StudentAssistantUiState(question = "Tìm trọ", isSubmitting = true),
+                    state = StudentAssistantUiState(submittedQuestion = "Tìm trọ", isSubmitting = true),
                     onAction = {},
                     onBack = {},
                     onOpenItem = { _, _ -> },
@@ -345,7 +402,7 @@ class StudentAssistantScreenUiTest {
             Triple("empty", StudentAssistantUiState(), null),
             Triple(
                 "loading",
-                StudentAssistantUiState(question = "Tìm trọ", isSubmitting = true),
+                StudentAssistantUiState(submittedQuestion = "Tìm trọ", isSubmitting = true),
                 R.string.student_assistant_loading,
             ),
             Triple(
@@ -443,25 +500,15 @@ class StudentAssistantScreenUiTest {
             composeRule.onNodeWithText(localizedContext.getString(R.string.student_assistant_scope))
                 .assertIsDisplayed()
             captureQaScreenshot(name)
+
+            val event = qaEvent()
+            val events = listOf(event, event.copy(id = "another-event", title = "Another QA event"))
+            state.value = responseState(StudentAssistantStatus.EXACT_MATCH, items = events)
+            val expectedSummary = if (name == "vi") "Đang hiển thị 2 sự kiện." else "Showing 2 events."
+            composeRule.onNodeWithText(expectedSummary).assertIsDisplayed()
         }
 
-        val item = StudentAssistantItem(
-            id = "00000000-0000-4000-8000-000000000002",
-            topic = StudentAssistantTopic.EVENT_SEARCH,
-            title = "UTH QA event",
-            matchType = StudentAssistantMatchType.EXACT_MATCH,
-            differences = emptyList(),
-            priceVnd = null,
-            campus = null,
-            location = null,
-            subject = null,
-            startAt = null,
-            endAt = null,
-            dealType = null,
-            condition = null,
-            category = null,
-            registrationOpen = true,
-        )
+        val item = qaEvent().copy(registrationOpen = true)
         val navigationItems = listOf(
             item.copy(
                 id = "00000000-0000-4000-8000-000000000005",
@@ -502,6 +549,24 @@ class StudentAssistantScreenUiTest {
             captureQaScreenshot("navigation-${navigationItem.topic.name.lowercase(Locale.ROOT)}")
         }
     }
+
+    private fun qaEvent() = StudentAssistantItem(
+        id = "00000000-0000-4000-8000-000000000002",
+        topic = StudentAssistantTopic.EVENT_SEARCH,
+        title = "UTH QA event",
+        matchType = StudentAssistantMatchType.EXACT_MATCH,
+        differences = emptyList(),
+        priceVnd = null,
+        campus = null,
+        location = null,
+        subject = null,
+        startAt = null,
+        endAt = null,
+        dealType = null,
+        condition = null,
+        category = null,
+        registrationOpen = null,
+    )
 
     private fun responseState(
         status: StudentAssistantStatus,

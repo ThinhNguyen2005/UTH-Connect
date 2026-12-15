@@ -1,0 +1,89 @@
+package com.giathinh.uthconnect.presentation.studentassistant
+
+import com.giathinh.uthconnect.domain.model.StudentAssistantItem
+import com.giathinh.uthconnect.domain.model.StudentAssistantMatchType
+import com.giathinh.uthconnect.domain.model.StudentAssistantMessageCode
+import com.giathinh.uthconnect.domain.model.StudentAssistantPart
+import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
+import com.giathinh.uthconnect.domain.model.StudentAssistantStatus
+import com.giathinh.uthconnect.domain.model.StudentAssistantTopic
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class StudentAssistantResultSummaryTest {
+    @Test
+    fun `single search counts the displayed event cards including alternatives`() {
+        val result = response.copy(
+            status = StudentAssistantStatus.ALTERNATIVES,
+            items = listOf(event, event.copy(id = "alternative", matchType = StudentAssistantMatchType.ALTERNATIVE)),
+        )
+
+        assertEquals(2, result.displayedEventCount())
+    }
+
+    @Test
+    fun `mixed search counts rendered event parts instead of top level items`() {
+        val result = response.copy(
+            status = StudentAssistantStatus.PARTIAL,
+            messageCode = StudentAssistantMessageCode.SEARCH_MIXED_RESULTS,
+            items = listOf(event, event.copy(id = "top-level-only")),
+            parts = listOf(
+                StudentAssistantPart(
+                    topic = StudentAssistantTopic.EVENT_SEARCH,
+                    status = StudentAssistantStatus.EXACT_MATCH,
+                    messageCode = StudentAssistantMessageCode.SEARCH_MATCHES,
+                    items = listOf(event),
+                    incomplete = false,
+                ),
+                StudentAssistantPart(
+                    topic = StudentAssistantTopic.BOOK_SEARCH,
+                    status = StudentAssistantStatus.EXACT_MATCH,
+                    messageCode = StudentAssistantMessageCode.SEARCH_MATCHES,
+                    items = listOf(event.copy(id = "book", topic = StudentAssistantTopic.BOOK_SEARCH)),
+                    incomplete = false,
+                ),
+            ),
+        )
+
+        assertEquals(1, result.displayedEventCount())
+    }
+
+    @Test
+    fun `empty and non event results have no event count`() {
+        val book = event.copy(id = "book", topic = StudentAssistantTopic.BOOK_SEARCH)
+
+        assertEquals(0, response.displayedEventCount())
+        assertEquals(0, response.copy(items = listOf(book)).displayedEventCount())
+    }
+
+    private val response = StudentAssistantResponse(
+        requestId = "fake-request",
+        status = StudentAssistantStatus.NO_MATCH,
+        topic = StudentAssistantTopic.EVENT_SEARCH,
+        messageCode = StudentAssistantMessageCode.SEARCH_NO_MATCH,
+        items = emptyList(),
+        parts = emptyList(),
+        actions = emptyList(),
+        incomplete = false,
+        degraded = false,
+        context = null,
+    )
+
+    private val event = StudentAssistantItem(
+        id = "fake-event",
+        topic = StudentAssistantTopic.EVENT_SEARCH,
+        title = "Campus event",
+        matchType = StudentAssistantMatchType.EXACT_MATCH,
+        differences = emptyList(),
+        priceVnd = null,
+        campus = null,
+        location = null,
+        subject = null,
+        startAt = null,
+        endAt = null,
+        dealType = null,
+        condition = null,
+        category = null,
+        registrationOpen = null,
+    )
+}

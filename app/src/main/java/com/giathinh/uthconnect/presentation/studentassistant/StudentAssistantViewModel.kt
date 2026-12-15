@@ -54,12 +54,7 @@ class StudentAssistantViewModel @Inject constructor(
             sessions.session.collect { session ->
                 val profile = session.profile?.takeUnless { session.isRestoring }
                 if (!observedSession || session.isRestoring || profile != observedProfile) {
-                    searchJob?.cancel()
-                    searchJob = null
-                    activeRequestId = null
-                    contextToken = null
-                    contextExpiresAtMillis = 0L
-                    _uiState.value = StudentAssistantUiState()
+                    clear()
                     observedProfile = profile
                     observedSession = !session.isRestoring
                 }
@@ -78,32 +73,51 @@ class StudentAssistantViewModel @Inject constructor(
 
     fun onAction(action: StudentAssistantAction) {
         when (action) {
-            is StudentAssistantAction.QuestionChanged -> changeQuestion(action.question)
+            is StudentAssistantAction.QuestionChanged -> _uiState.update {
+                it.copy(draftQuestion = action.question)
+            }
 
             is StudentAssistantAction.GroqConsentChanged -> _uiState.update {
                 it.copy(groqConsent = action.isEnabled)
             }
 
-            StudentAssistantAction.Submit, StudentAssistantAction.Retry -> submit()
+            StudentAssistantAction.Submit -> submit(_uiState.value.draftQuestion.trim(), clearDraft = true)
+
+            StudentAssistantAction.Retry -> retry()
 
             StudentAssistantAction.Clear -> clear()
         }
     }
 
-    private fun submit() {
-        if (searchJob?.isActive == true) return
-        val session = sessions.session.value
-        val profile = session.profile?.takeUnless { session.isRestoring }
-        val question = _uiState.value.question.trim()
-        if (profile == null || question.isEmpty() || question.length > MAX_QUESTION_LENGTH) {
-            val failure = if (profile == null) {
-                StudentAssistantFailure.NotAuthenticated
-            } else {
-                StudentAssistantFailure.InvalidRequest
+    private fun retry() {
+        val state = _uiState.value
+        val question = state.submittedQuestion ?: return
+        if (state.failure?.isRetryable == true) submit(question, clearDraft = false)
+    }
+
+    private fun submit(question: String, clearDraft: Boolean) {
+        if (!_uiState.value.isSubmitting) {
+            val session = sessions.session.value
+            val profile = session.profile?.takeUnless { session.isRestoring }
+            val sessionChanged = profile != observedProfile
+            when {
+                sessionChanged -> clear()
+
+                profile == null || question.length !in 1..MAX_QUESTION_LENGTH -> {
+                    val failure = if (profile == null) {
+                        StudentAssistantFailure.NotAuthenticated
+                    } else {
+                        StudentAssistantFailure.InvalidRequest
+                    }
+                    _uiState.update { it.copy(failure = failure) }
+                }
+
+                else -> submitValidQuestion(question, clearDraft, profile)
             }
-            _uiState.update { it.copy(failure = failure) }
-            return
         }
+    }
+
+    private fun submitValidQuestion(question: String, clearDraft: Boolean, profile: StudentProfile) {
         val requestId = UUID.randomUUID().toString()
         val request = StudentAssistantRequest(
             question = question,
@@ -113,7 +127,20 @@ class StudentAssistantViewModel @Inject constructor(
             groqConsent = _uiState.value.groqConsent,
         )
         activeRequestId = requestId
-        _uiState.update { it.copy(isSubmitting = true, response = null, failure = null) }
+        _uiState.update {
+            it.copy(
+                draftQuestion = if (clearDraft) "" else it.draftQuestion,
+                submittedQuestion = question,
+                isSubmitting = true,
+                response = null,
+                failure = null,
+            )
+        }
+        runSearch(request, profile)
+    }
+
+    private fun runSearch(request: StudentAssistantRequest, profile: StudentProfile) {
+        val requestId = request.requestId
         searchJob = viewModelScope.launch {
             val requestJob = currentCoroutineContext()[Job]
             try {
@@ -148,13 +175,6 @@ class StudentAssistantViewModel @Inject constructor(
 
     private fun activeContext(): String? = contextToken?.takeIf { contextExpiresAtMillis > System.currentTimeMillis() }
 
-    private fun changeQuestion(question: String) {
-        searchJob?.cancel()
-        searchJob = null
-        activeRequestId = null
-        _uiState.update { it.copy(question = question, isSubmitting = false, response = null, failure = null) }
-    }
-
     private fun isValidContext(token: String): Boolean {
         if (token.length > MAX_CONTEXT_LENGTH) return false
         val expiry = contextExpiry(token)
@@ -170,9 +190,9 @@ class StudentAssistantViewModel @Inject constructor(
     }
 
     private fun clear() {
+        activeRequestId = null
         searchJob?.cancel()
         searchJob = null
-        activeRequestId = null
         contextToken = null
         contextExpiresAtMillis = 0L
         _uiState.value = StudentAssistantUiState()

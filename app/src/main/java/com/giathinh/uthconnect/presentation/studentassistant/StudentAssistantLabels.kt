@@ -8,6 +8,7 @@ import com.giathinh.uthconnect.domain.model.StudentAssistantDealType
 import com.giathinh.uthconnect.domain.model.StudentAssistantDifference
 import com.giathinh.uthconnect.domain.model.StudentAssistantFailure
 import com.giathinh.uthconnect.domain.model.StudentAssistantMessageCode
+import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
 import com.giathinh.uthconnect.domain.model.StudentAssistantStatus
 import com.giathinh.uthconnect.domain.model.StudentAssistantTopic
 
@@ -28,6 +29,15 @@ internal fun amenityLabel(value: StudentAssistantAmenity): Int = when (value) {
 internal fun dealTypeLabel(value: String): Int = when (StudentAssistantDealType.valueOf(value)) {
     StudentAssistantDealType.SALE -> R.string.student_assistant_sale
     StudentAssistantDealType.EXCHANGE -> R.string.student_assistant_exchange
+}
+
+internal val StudentAssistantFailure.isRetryable: Boolean
+    get() = this == StudentAssistantFailure.Network || this == StudentAssistantFailure.Unavailable
+
+internal fun StudentAssistantResponse.displayedEventCount(): Int = if (parts.isEmpty()) {
+    items.count { it.topic == StudentAssistantTopic.EVENT_SEARCH }
+} else {
+    parts.sumOf { part -> part.items.count { it.topic == StudentAssistantTopic.EVENT_SEARCH } }
 }
 
 internal fun failureLabel(value: StudentAssistantFailure): Int = when (value) {
