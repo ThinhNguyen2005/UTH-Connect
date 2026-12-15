@@ -797,6 +797,8 @@
     <string name="books_sort_price_high">Highest price</string>
     <string name="books_show_sold">Show sold books</string>
     <string name="books_create">Post a book</string>
+    <string name="books_refresh">Refresh book listings</string>
+    <string name="books_refreshing">Refreshing book listings…</string>
     <string name="books_loading">Loading listings…</string>
     <string name="books_error_title">Could not load listings</string>
     <string name="books_error_body">Try loading the listings again.</string>

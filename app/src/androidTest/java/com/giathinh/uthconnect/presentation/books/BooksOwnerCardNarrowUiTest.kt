@@ -12,10 +12,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -36,6 +39,45 @@ class BooksOwnerCardNarrowUiTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun pullFromTopShowsIndicatorUntilResultAndKeepsRowsOnFailure() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val book = BookListing(
+            "one", "Kotlin", "IT", BookCondition.GOOD, BookDealType.SALE, 1000, "", "Seller", "qa@example.com",
+        )
+        val state = mutableStateOf(
+            BooksUiState(isLoading = false, hasSnapshot = true, currentUserUid = "buyer", listings = listOf(book)),
+        )
+        val requests = mutableListOf<BooksAction>()
+        composeRule.setContent {
+            UTHConnectTheme {
+                BooksScreen(state.value, { action ->
+                    requests.add(action)
+                    state.value = state.value.copy(isRefreshing = true, loadFailure = null)
+                }, {})
+            }
+        }
+        val indicator = composeRule.onNodeWithContentDescription(context.getString(R.string.books_refreshing))
+        indicator.assertDoesNotExist()
+        composeRule.onNodeWithTag(BOOKS_GRID_TAG).performTouchInput { swipeDown() }
+        indicator.assertIsDisplayed()
+        composeRule.onNodeWithText(book.title).assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(listOf(BooksAction.Refresh), requests)
+            state.value = state.value.copy(isRefreshing = false, loadFailure = BooksFailure.LOAD_FAILED)
+        }
+        indicator.assertDoesNotExist()
+        composeRule.onNodeWithText(book.title).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.common_retry)).performClick()
+        indicator.assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(BooksAction.Retry, requests.last())
+            state.value = state.value.copy(isRefreshing = false)
+        }
+        indicator.assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.common_retry)).assertDoesNotExist()
+    }
 
     @Test
     fun ownerCardActionsRemainAccessibleInTwoColumnGridAt320dpUnderLargeTextThreshold() {

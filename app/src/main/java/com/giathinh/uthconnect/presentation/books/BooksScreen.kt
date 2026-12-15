@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -53,6 +54,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -171,6 +174,20 @@ fun BooksScreen(
             UthBrandTopBar(
                 title = stringResource(R.string.books_title),
                 onNavigateBack = onBack,
+                trailingAction = {
+                    if (uiState.hasSnapshot) {
+                        IconButton(
+                            onClick = { onAction(BooksAction.Refresh) },
+                            enabled = !uiState.isRefreshing,
+                        ) {
+                            Icon(
+                                Icons.Filled.Refresh,
+                                contentDescription = stringResource(R.string.books_refresh),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                    }
+                },
             )
         },
         floatingActionButton = {
@@ -225,7 +242,21 @@ fun BooksScreen(
                     }
                 }
             }
+            val refreshState = rememberPullToRefreshState()
+            val refreshingLabel = stringResource(R.string.books_refreshing)
             PullToRefreshBox(
+                state = refreshState,
+                indicator = {
+                    PullToRefreshDefaults.Indicator(
+                        state = refreshState,
+                        isRefreshing = uiState.isRefreshing,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.align(Alignment.TopCenter).semantics {
+                            if (uiState.isRefreshing) contentDescription = refreshingLabel
+                        },
+                    )
+                },
                 isRefreshing = uiState.isRefreshing,
                 onRefresh = { onAction(BooksAction.Refresh) },
                 modifier = Modifier.weight(1f).fillMaxWidth(),

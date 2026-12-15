@@ -532,6 +532,7 @@ private fun ListingFormBottomSheet(
             UthPrimaryButton(
                 text = stringResource(R.string.books_save),
                 loading = saving,
+                respectReducedMotion = true,
                 onClick = {
                     attemptedSubmit = true
                     if (valid) {
