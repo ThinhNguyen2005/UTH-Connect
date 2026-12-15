@@ -14,15 +14,24 @@ import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.StudentSession
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
+
+internal fun shouldInvalidateCurrentSession(
+    rejectedSession: RejectedSupabaseSession,
+    activeSession: RejectedSupabaseSession?,
+): Boolean = activeSession == rejectedSession
 
 /** Coordinates active student session state backed by Keystore-encrypted SecureSessionStore. */
 @Singleton
@@ -42,9 +51,24 @@ class PreferencesSessionRepository @Inject constructor(
     private val _session = MutableStateFlow(StudentSession())
     override val session: StateFlow<StudentSession> = _session.asStateFlow()
     private var restored = false
+    private var activeSession: RejectedSupabaseSession? = null
+    private val invalidationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {
         client.attachSecureStore(secureStore)
+        client.attachTerminalRefreshRejectionHandler { rejected ->
+            invalidationScope.launch {
+                try {
+                    invalidateRejectedSession(rejected)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: IllegalStateException) {
+                    AppErrorReporter.recordUnexpected(TAG, "Unable to clear rejected session", error)
+                } catch (error: SecurityException) {
+                    AppErrorReporter.recordUnexpected(TAG, "Unable to clear rejected session", error)
+                }
+            }
+        }
     }
 
     override suspend fun restore() {
@@ -62,7 +86,12 @@ class PreferencesSessionRepository @Inject constructor(
                     },
                 ) {
                     val hasSession = client.restoreSavedSession()
+                    val restoredIdentity = if (hasSession) client.sessionIdentity else null
                     val candidateProfile = if (hasSession) supabaseAuth.currentVerifiedProfile() else null
+                    check(restoredIdentity == client.sessionIdentity || !hasSession) {
+                        "Session changed during restore"
+                    }
+                    activeSession = if (candidateProfile != null) restoredIdentity else null
                     _session.value = StudentSession(
                         isRestoring = false,
                         profile = candidateProfile,
@@ -83,7 +112,10 @@ class PreferencesSessionRepository @Inject constructor(
 
     override suspend fun start(profile: StudentProfile, remember: Boolean) {
         mutex.withLock {
+            val startingSession = client.sessionIdentity ?: error("No authenticated Supabase session")
             client.setRememberSession(remember)
+            check(client.sessionIdentity == startingSession) { "Session changed while starting" }
+            activeSession = startingSession
             check(prefs.edit().remove(KEY_ID).commit()) { "Cannot clear old preferences" }
             _session.value = StudentSession(
                 isRestoring = false,
@@ -99,7 +131,10 @@ class PreferencesSessionRepository @Inject constructor(
     override suspend fun completePendingSession(remember: Boolean): Result<StudentProfile> = suspendResult {
         mutex.withLock {
             val profile = supabaseAuth.currentVerifiedProfile()
+            val startingSession = client.sessionIdentity ?: error("No authenticated Supabase session")
             client.setRememberSession(remember)
+            check(client.sessionIdentity == startingSession) { "Session changed while starting" }
+            activeSession = startingSession
             check(prefs.edit().remove(KEY_ID).commit()) { "Cannot clear old preferences" }
             _session.value = StudentSession(
                 isRestoring = false,
@@ -130,6 +165,7 @@ class PreferencesSessionRepository @Inject constructor(
     @Suppress("TooGenericExceptionCaught")
     override suspend fun signOut() {
         mutex.withLock {
+            activeSession = null
             analytics.setRole(null)
             CrashIdentity.clear()
             pushNotificationCoordinator.signOutStarted()
@@ -169,6 +205,17 @@ class PreferencesSessionRepository @Inject constructor(
                     }
                 }
             }
+        }
+    }
+
+    private suspend fun invalidateRejectedSession(rejectedSession: RejectedSupabaseSession) {
+        mutex.withLock {
+            if (!shouldInvalidateCurrentSession(rejectedSession, activeSession)) return
+            activeSession = null
+            _session.value = StudentSession(isRestoring = false)
+            analytics.setRole(null)
+            pushNotificationCoordinator.signOutStarted()
+            check(prefs.edit().remove(KEY_ID).commit()) { "Cannot clear rejected session preferences" }
         }
     }
 
