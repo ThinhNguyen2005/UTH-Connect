@@ -277,13 +277,11 @@ class HousingViewModel @Inject constructor(
                             hasMore = nextItems.size >= HOUSING_PAGE_SIZE,
                         )
                     }
-                    if (showRefreshing) _events.send(HousingEvent.RefreshSucceeded)
                     if (_uiState.value.shouldPrefetchFilteredPage) loadNextPage()
                 },
                 onFailure = {
                     if (generation != feedGeneration) return@fold
                     _uiState.update { it.copy(isLoadingMore = false, loadMoreError = true) }
-                    _events.send(HousingEvent.RefreshFailed)
                 },
             )
         }

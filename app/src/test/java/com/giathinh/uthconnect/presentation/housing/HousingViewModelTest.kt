@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -438,7 +439,7 @@ class HousingViewModelTest {
         viewModel.onAction(HousingAction.LoadMore)
         assertTrue(viewModel.uiState.value.loadMoreError)
         assertFalse(viewModel.uiState.value.isLoadingMore)
-        assertEquals(HousingEvent.RefreshFailed, viewModel.events.first())
+        assertNull(withTimeoutOrNull(100) { viewModel.events.first() })
         val callsAfterFailure = repository.pageCalls.size
 
         viewModel.onAction(HousingAction.LoadMore)
