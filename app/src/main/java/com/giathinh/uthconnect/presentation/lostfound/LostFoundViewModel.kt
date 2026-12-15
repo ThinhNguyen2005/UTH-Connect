@@ -145,7 +145,11 @@ class LostFoundViewModel @Inject constructor(
                             isLoading = false,
                             isRefreshing = false,
                             isError = if (isRefresh && hasExistingData) it.isError else true,
-                            userMessage = if (announce && hasExistingData) UserMessage.RefreshFailed else it.userMessage,
+                            userMessage = if (announce && hasExistingData) {
+                                UserMessage.RefreshFailed
+                            } else {
+                                it.userMessage
+                            },
                         )
                     }
                 },
