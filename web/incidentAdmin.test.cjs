@@ -27,6 +27,7 @@ function loadTsModule(relativePath, mocks = {}) {
   const mod = { exports: {} };
   function mockRequire(id) {
     if (Object.hasOwn(mocks, id)) return mocks[id];
+    if (id === "@/utils/incidentListActions") return loadTsModule("src/utils/incidentListActions.ts");
     if (id === "@/utils/incidentWorklist") return emptyIncidentWorklist;
     return require(id);
   }
@@ -311,7 +312,7 @@ test("AdminIncidentsPage & AdminIncidentDetailPage: tách sang trang riêng, đ�
   // đồng thời thumbnail lọc bỏ "../invalid.webp" nên chỉ còn 1 ảnh hợp lệ (không hiện +1 sai).
   let listStateCall = 0;
   const listStates = [
-    [sample], 0, 1,
+    [sample, makeIncident({ id: "duplicate-target", code: "INC-DUP", status: "DUPLICATE", image_paths: [] })], 0, 1,
     { CRITICAL: 0, HIGH: 1, MEDIUM: 0, LOW: 0 },
     { ALL: 2, OPEN: 2, SUBMITTED: 1, PROCESSING: 1, RESOLVED: 0, CLOSED_OTHER: 0 },
     false, null, null, "ALL", "ALL", "CS1", "", "", true, null,
@@ -337,7 +338,7 @@ test("AdminIncidentsPage & AdminIncidentDetailPage: tách sang trang riêng, đ�
   }).default;
 
   const listHtml = renderToStaticMarkup(React.createElement(ListPage));
-  assert.match(listHtml, /Tất cả \(1\)/);
+  assert.match(listHtml, /Mọi mức độ \(1\)/);
   assert.match(listHtml, /Khẩn cấp \(0\)/);
   assert.match(listHtml, /Cao \(1\)/);
   assert.match(listHtml, /Xóa bộ lọc/);
@@ -349,6 +350,8 @@ test("AdminIncidentsPage & AdminIncidentDetailPage: tách sang trang riêng, đ�
     /href="\/admin\/incidents\/11111111-2222-3333-4444-555555555555"/
   );
   assert.match(listHtml, /Tiếp nhận/);
+  assert.match(listHtml, /<option value="11111111-2222-3333-4444-555555555555"/);
+  assert.doesNotMatch(listHtml, /<option value="duplicate-target"/);
   assert.doesNotMatch(listHtml, /Đóng chi tiết/);
   assert.doesNotMatch(listHtml, /Đơn vị xử lý/);
 

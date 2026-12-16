@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import {
   acceptsLegacyAuthCallback,
@@ -157,7 +158,7 @@ test("all app routes require authentication and audience selection never grants 
 });
 
 test("auth callback keeps password recovery outside login-audience checks and matcher skips non-pages", () => {
-  const webRoot = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+  const webRoot = path.dirname(fileURLToPath(import.meta.url));
   const callbackSrc = fs.readFileSync(path.join(webRoot, "src/app/auth/callback/route.ts"), "utf8");
   const middlewareSrc = fs.readFileSync(path.join(webRoot, "src/middleware.ts"), "utf8");
   assert.match(callbackSrc, /searchParams\.get\("audience"\) === "staff" \? "staff" : "student"/);
@@ -210,7 +211,7 @@ test("resolvePostAuthDestination honors requested URL only when authorized for r
 });
 
 test("logout and redirect wiring stays intact across RefineWrapper, middleware, login, and callback", () => {
-  const webRoot = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+  const webRoot = path.dirname(fileURLToPath(import.meta.url));
   const refineWrapper = fs.readFileSync(path.join(webRoot, "src/components/RefineWrapper.tsx"), "utf8");
   const middleware = fs.readFileSync(path.join(webRoot, "src/utils/supabase-middleware.ts"), "utf8");
   const loginPage = fs.readFileSync(path.join(webRoot, "src/app/login/page.tsx"), "utf8");
@@ -246,7 +247,7 @@ test("resolveAuthProviderError logs out only on 401 and keeps session with permi
   assert.equal(serverRes.redirectTo, undefined);
   assert.equal(serverRes.error, serverError);
 
-  const webRoot = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+  const webRoot = path.dirname(fileURLToPath(import.meta.url));
   const authProviderSrc = fs.readFileSync(path.join(webRoot, "src/providers/auth-provider.ts"), "utf8");
   assert.match(authProviderSrc, /resolveAuthProviderError\(/);
   assert.doesNotMatch(authProviderSrc, /error\?\.status\s*===\s*403/);
