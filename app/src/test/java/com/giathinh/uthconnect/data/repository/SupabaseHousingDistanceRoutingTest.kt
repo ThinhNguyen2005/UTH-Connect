@@ -15,6 +15,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -214,6 +215,87 @@ class SupabaseHousingDistanceRoutingTest {
         }
     }
 
+    @Test
+    fun `createListing and updateListing retry without road_distance_m on legacy schema`() = runTest {
+        val postPayloads = mutableListOf<Boolean>()
+        val patchPayloads = mutableListOf<Boolean>()
+        val client = authenticatedClient { request ->
+            when {
+                request.method == "POST" && request.path.startsWith("/rest/v1/housing_posts") -> {
+                    val hasRoadField = request.body?.containsKey("road_distance_m") == true
+                    postPayloads += hasRoadField
+                    if (hasRoadField) {
+                        RawHttpResponse(
+                            HTTP_BAD_REQUEST,
+                            """{"code":"PGRST204","message":"Could not find the 'road_distance_m' """ +
+                                """column of 'housing_posts' in the schema cache"}""",
+                        )
+                    } else {
+                        RawHttpResponse(
+                            HTTP_OK,
+                            """[${legacyHousingRowJson(LISTING_ID, LAT_800M_FROM_CS1, LNG_CS1)}]""",
+                        )
+                    }
+                }
+
+                request.method == "GET" && request.path.startsWith("/rest/v1/housing_posts?select=images") ->
+                    RawHttpResponse(HTTP_OK, """[{"images":[]}]""")
+
+                request.method == "PATCH" && request.path.startsWith("/rest/v1/housing_posts") -> {
+                    val hasRoadField = request.body?.containsKey("road_distance_m") == true
+                    patchPayloads += hasRoadField
+                    if (hasRoadField) {
+                        RawHttpResponse(
+                            HTTP_BAD_REQUEST,
+                            """{"code":"42703","message":"column \"road_distance_m\" """ +
+                                """of relation \"housing_posts\" does not exist"}""",
+                        )
+                    } else {
+                        RawHttpResponse(
+                            HTTP_OK,
+                            """[${legacyHousingRowJson(LISTING_ID, LAT_800M_FROM_CS1, LNG_CS1)}]""",
+                        )
+                    }
+                }
+
+                else -> RawHttpResponse(HTTP_NOT_FOUND, """{}""")
+            }
+        }
+        val repository = createRepo(client) { _, _, _ -> ROUTED_FAR_M }
+
+        val created = repository.createListing(draftListing(LAT_800M_FROM_CS1, LNG_CS1)).getOrThrow()
+        assertEquals(listOf(true, false), postPayloads)
+        assertEquals(EXPECTED_RADIUS_M, created.distanceToCampusM)
+        assertNull(created.routedDistanceToCampusM)
+
+        val updated = repository.updateListing(
+            draftListing(LAT_800M_FROM_CS1, LNG_CS1).copy(id = LISTING_ID),
+        ).getOrThrow()
+        assertEquals(listOf(true, false), patchPayloads)
+        assertEquals(EXPECTED_RADIUS_M, updated.distanceToCampusM)
+        assertNull(updated.routedDistanceToCampusM)
+    }
+
+    @Test
+    fun `createListing does not retry on non-schema 400 error`() = runTest {
+        val postAttempts = AtomicInteger(0)
+        val client = authenticatedClient { request ->
+            if (request.method == "POST" && request.path.startsWith("/rest/v1/housing_posts")) {
+                postAttempts.incrementAndGet()
+                RawHttpResponse(HTTP_BAD_REQUEST, """{"code":"P0001","message":"HOUSING_OPEN_LIMIT"}""")
+            } else {
+                RawHttpResponse(HTTP_NOT_FOUND, """{}""")
+            }
+        }
+        val repository = createRepo(client) { _, _, _ -> ROUTED_FAR_M }
+
+        val result = repository.createListing(draftListing(LAT_800M_FROM_CS1, LNG_CS1))
+
+        assertTrue(result.isFailure)
+        assertEquals(1, postAttempts.get())
+        assertFalse(result.exceptionOrNull()?.message.isNullOrBlank())
+    }
+
     private suspend fun authenticatedClient(
         executor: suspend (SupabaseRestClient.RestRequest) -> RawHttpResponse,
     ): SupabaseRestClient = SupabaseRestClient(clockMillis = { 1_000L }, executor = executor).apply {
@@ -273,6 +355,18 @@ class SupabaseHousingDistanceRoutingTest {
         append(""""created_at":"2026-12-16T00:00:00Z"}""")
     }
 
+    private fun legacyHousingRowJson(id: String, lat: Double, lng: Double): String = buildString {
+        append("""{"id":"$id","type":"ROOM_FOR_RENT","campus":"CS1_QUANG_TRUNG",""")
+        append(""""title":"Phòng gần CS1","description":"Thoáng mát","host_name":"Sinh viên UTH",""")
+        append(""""host_student_id":"2251010001","contact_phone":"0901234567","contact_zalo_url":"",""")
+        append(""""contact_zalo_enabled":true,"images":[],"monthly_rent_vnd":2500000,"deposit_vnd":2500000,""")
+        append(""""utilities_included":true,"electricity_price":"","water_price":"","service_fee":"",""")
+        append(""""available_slots":1,"gender_preference":"ANY","schedule_note":"","amenities":[],""")
+        append(""""address_label":"138 Võ Oanh, Bình Thạnh","latitude":$lat,"longitude":$lng,""")
+        append(""""status":"OPEN","verified":true,"verification_method":"EMAIL_UTH","area_m2":22,""")
+        append(""""created_at":"2026-12-16T00:00:00Z"}""")
+    }
+
     private object NoopCleanupStore : HousingImageCleanupStore {
         override suspend fun pending(): List<String> = emptyList()
         override suspend fun enqueue(paths: List<String>) = Unit
@@ -290,6 +384,7 @@ class SupabaseHousingDistanceRoutingTest {
         const val ROUTED_FAR_M = 1_600
         const val FILTER_1KM_M = 1_000
         const val HTTP_OK = 200
+        const val HTTP_BAD_REQUEST = 400
         const val HTTP_NOT_FOUND = 404
     }
 }

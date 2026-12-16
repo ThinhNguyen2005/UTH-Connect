@@ -165,8 +165,7 @@ class SupabaseHousingRepository internal constructor(
         }
         val roadDistanceM = resolveRoadDistanceForSave(listing)
         try {
-            val payload = listing.toPayload(images, includeAuthor = true, roadDistanceM = roadDistanceM)
-            client.insertTable("housing_posts?select=*", payload).jsonArray.single().jsonObject.toHousingListing()
+            insertHousingRow(listing, images, roadDistanceM)
         } catch (rejected: SupabaseHttpException) {
             cleanupUploads(uploadedPaths, rejected.status, listingId = null)
             throw rejected
@@ -195,10 +194,7 @@ class SupabaseHousingRepository internal constructor(
         val roadDistanceM = resolveRoadDistanceForSave(listing)
         try {
             // status/report_count không gửi kèm: trigger backend chỉ cho đổi qua RPC.
-            val payload = listing.toPayload(images, includeAuthor = false, roadDistanceM = roadDistanceM)
-            val updated = client.patchTable("housing_posts?$authorFilter&select=*", payload)
-                .jsonArray.singleOrNull()?.jsonObject?.toHousingListing()
-                ?: throw NoSuchElementException("Không tìm thấy tin để cập nhật: ${listing.id}")
+            val updated = patchHousingRow(authorFilter, listing, images, roadDistanceM)
             val removedImages = previousImages.filter { it !in images }.mapNotNull { storagePathOf(it) }
             // Ảnh gỡ bỏ vào hàng đợi rồi trả kết quả sửa tin ngay; worker nền dọn,
             // hàng đợi lỗi đĩa thì dọn đồng bộ để không mồ côi.
@@ -550,14 +546,60 @@ class SupabaseHousingRepository internal constructor(
         deleteObjects(paths.filter { it !in referenced })
     }
 
+    private suspend fun insertHousingRow(
+        listing: HousingListing,
+        images: List<String>,
+        roadDistanceM: Int?,
+    ): HousingListing {
+        val payload = listing.toPayload(images, includeAuthor = true, roadDistanceM = roadDistanceM)
+        val response = try {
+            client.insertTable("housing_posts?select=*", payload)
+        } catch (rejected: SupabaseHttpException) {
+            if (!rejected.isMissingRoadDistanceColumn()) throw rejected
+            val legacyPayload = listing.toPayload(
+                images = images,
+                includeAuthor = true,
+                roadDistanceM = null,
+                includeRoadDistance = false,
+            )
+            client.insertTable("housing_posts?select=*", legacyPayload)
+        }
+        return response.jsonArray.single().jsonObject.toHousingListing()
+    }
+
+    private suspend fun patchHousingRow(
+        authorFilter: String,
+        listing: HousingListing,
+        images: List<String>,
+        roadDistanceM: Int?,
+    ): HousingListing {
+        val payload = listing.toPayload(images, includeAuthor = false, roadDistanceM = roadDistanceM)
+        val response = try {
+            client.patchTable("housing_posts?$authorFilter&select=*", payload)
+        } catch (rejected: SupabaseHttpException) {
+            if (!rejected.isMissingRoadDistanceColumn()) throw rejected
+            val legacyPayload = listing.toPayload(
+                images = images,
+                includeAuthor = false,
+                roadDistanceM = null,
+                includeRoadDistance = false,
+            )
+            client.patchTable("housing_posts?$authorFilter&select=*", legacyPayload)
+        }
+        return response.jsonArray.singleOrNull()?.jsonObject?.toHousingListing()
+            ?: throw NoSuchElementException("Không tìm thấy tin để cập nhật: ${listing.id}")
+    }
+
     private fun HousingListing.toPayload(
         images: List<String>,
         includeAuthor: Boolean,
         roadDistanceM: Int?,
+        includeRoadDistance: Boolean = true,
     ): JsonObject = toHousingPostPayload(
         images = images,
         authorId = if (includeAuthor) uuid(client.userId) else null,
         roadDistanceM = roadDistanceM,
+        includeRoadDistance = includeRoadDistance,
     )
 
     private fun JsonObject.toHousingListing(): HousingListing {
@@ -660,6 +702,17 @@ private fun hasRealLocation(latitude: Double, longitude: Double): Boolean {
     return hasCoords && !CampusReference.isReferencePoint(latitude, longitude)
 }
 
+private fun SupabaseHttpException.isMissingRoadDistanceColumn(): Boolean {
+    if (status != HttpURLConnection.HTTP_BAD_REQUEST) return false
+    val msg = message.orEmpty()
+    val mentionsColumn = msg.contains("road_distance_m", ignoreCase = true)
+    val isSchemaError = msg.contains("schema cache", ignoreCase = true) ||
+        msg.contains("does not exist", ignoreCase = true) ||
+        msg.contains("PGRST204", ignoreCase = true) ||
+        msg.contains("42703", ignoreCase = true)
+    return mentionsColumn && isSchemaError
+}
+
 private class BoundedRoadDistanceCache(
     private val maxEntries: Int,
 ) : LinkedHashMap<String, Int>(maxEntries, ROAD_CACHE_LOAD_FACTOR, true) {
@@ -696,6 +749,7 @@ internal fun HousingListing.toHousingPostPayload(
     images: List<String>,
     authorId: String? = null,
     roadDistanceM: Int? = null,
+    includeRoadDistance: Boolean = true,
 ): JsonObject = buildJsonObject {
     if (authorId != null) {
         put("author_id", authorId)
@@ -727,8 +781,10 @@ internal fun HousingListing.toHousingPostPayload(
     val (lat, lng) = if (latitude == 0.0 && longitude == 0.0) CampusReference.of(campus) else latitude to longitude
     put("latitude", lat)
     put("longitude", lng)
-    val storedRoadDistanceM = roadDistanceM?.takeIf { it in 1..MAX_STORED_ROAD_DISTANCE_M }
-    put("road_distance_m", storedRoadDistanceM?.let { JsonPrimitive(it) } ?: JsonNull)
+    if (includeRoadDistance) {
+        val storedRoadDistanceM = roadDistanceM?.takeIf { it in 1..MAX_STORED_ROAD_DISTANCE_M }
+        put("road_distance_m", storedRoadDistanceM?.let { JsonPrimitive(it) } ?: JsonNull)
+    }
     put("area_m2", areaM2?.let { JsonPrimitive(it) } ?: JsonNull)
     put("verified", verified)
     put("verification_method", verificationMethod?.name?.let { JsonPrimitive(it) } ?: JsonNull)

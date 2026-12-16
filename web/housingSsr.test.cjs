@@ -101,3 +101,56 @@ test("housing guest sees login without querying the database", async () => {
   assert.match(html, /Đăng nhập/);
   assert.match(html, /href="\/login"/);
 });
+
+test("Housing SSR falls back to legacy columns when road_distance_m is not migrated yet", async () => {
+  const selectedColumns = [];
+  const makeQuery = () => {
+    let cols = "";
+    return {
+      select(columns) { cols = columns; selectedColumns.push(columns); return this; },
+      eq() { return this; },
+      order() { return this; },
+      returns() {
+        if (cols.includes("road_distance_m")) {
+          return Promise.resolve({
+            data: null,
+            error: { code: "42703", message: "column housing_posts.road_distance_m does not exist" },
+          });
+        }
+        return Promise.resolve({ data: [post], error: null });
+      },
+    };
+  };
+  const page = load("src/app/housing/page.tsx", {
+    "@/components/housing/HousingListings": { __esModule: true, default: listings },
+    "@/utils/supabase-server": { getServerAuthContext: async () => ({ status: "authenticated", user: { id: "uid-a" }, client: { from: makeQuery } }) },
+  }).default;
+  const html = renderToStaticMarkup(await page());
+  assert.equal(selectedColumns.length, 2);
+  assert.ok(selectedColumns[0].includes("road_distance_m"));
+  assert.ok(!selectedColumns[1].includes("road_distance_m"));
+  assert.ok(html.includes("Phòng kiểm thử"));
+  assert.ok(!html.includes("Không tải được tin trọ"));
+});
+
+test("Housing SSR still surfaces non-schema database errors without silent fallback", async () => {
+  const selectedColumns = [];
+  const makeQuery = () => ({
+    select(columns) { selectedColumns.push(columns); return this; },
+    eq() { return this; },
+    order() { return this; },
+    returns() {
+      return Promise.resolve({
+        data: null,
+        error: { code: "42501", message: "permission denied for table housing_posts" },
+      });
+    },
+  });
+  const page = load("src/app/housing/page.tsx", {
+    "@/components/housing/HousingListings": { __esModule: true, default: listings },
+    "@/utils/supabase-server": { getServerAuthContext: async () => ({ status: "authenticated", user: { id: "uid-a" }, client: { from: makeQuery } }) },
+  }).default;
+  const html = renderToStaticMarkup(await page());
+  assert.equal(selectedColumns.length, 1);
+  assert.ok(html.includes("Không tải được tin trọ"));
+});
