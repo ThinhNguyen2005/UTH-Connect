@@ -234,18 +234,18 @@ export default function AdminUsersPage() {
     <AdminLayout>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            Quản Lý Thành Viên & Phân Quyền (RBAC)
+          <h1 className="admin-heading">
+            Thành viên và quyền
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Cấp quyền Sinh viên, Ban tổ chức, Giảng viên, Quản trị viên và xác minh MSSV chính thức
+          <p className="mt-1 text-sm leading-6 text-slate-600">
+            Duyệt mã số sinh viên và cập nhật vai trò tài khoản.
           </p>
         </div>
 
         <button
           type="button"
           onClick={fetchUsers}
-          className="inline-flex items-center gap-1.5 px-3 py-2 bg-white text-slate-700 text-xs font-medium rounded-lg shadow-subtle hover:bg-slate-50 transition active:scale-[0.98] self-start sm:self-auto"
+          className="inline-flex items-center gap-1.5 px-3 py-2 bg-white text-slate-700 text-xs font-medium rounded-lg shadow-subtle hover:bg-slate-50 transition self-start sm:self-auto"
         >
           <RefreshCw className="w-3.5 h-3.5 stroke-[1.5]" />
           <span>Làm mới</span>
@@ -270,7 +270,7 @@ export default function AdminUsersPage() {
         </div>
       )}
 
-      <section className="bg-white rounded-xl p-3 shadow-subtle mb-4">
+      <section className="bg-white rounded-xl border border-slate-200 p-3 shadow-subtle mb-4">
         <button
           type="button"
           aria-expanded={showRoleDescriptions}
@@ -286,10 +286,10 @@ export default function AdminUsersPage() {
               const meta = ROLE_META[roleKey];
               return (
                 <div key={roleKey} className="bg-[#F7FAFA] rounded-lg p-3">
-                  <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold ${meta.badgeClass}`}>
+                  <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${meta.badgeClass}`}>
                     {meta.shortLabel}
                   </span>
-                  <p className="mt-2 text-[11px] text-slate-600 leading-relaxed">{meta.summary}</p>
+                  <p className="mt-2 text-xs text-slate-600 leading-relaxed">{meta.summary}</p>
                 </div>
               );
             })}
@@ -298,7 +298,7 @@ export default function AdminUsersPage() {
       </section>
 
       {/* Filter Bar */}
-      <div className="bg-white rounded-xl p-3 shadow-subtle mb-4 flex flex-col gap-3 2xl:flex-row 2xl:flex-wrap 2xl:items-center 2xl:justify-between">
+      <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-subtle mb-4 flex flex-col gap-3 2xl:flex-row 2xl:flex-wrap 2xl:items-center 2xl:justify-between">
         <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center 2xl:flex-nowrap">
           <div className="flex flex-wrap gap-1.5 2xl:flex-nowrap">
             {ROLE_FILTERS.map((filter) => (
@@ -310,10 +310,10 @@ export default function AdminUsersPage() {
                   setRoleFilter(filter.value);
                   setPage(0);
                 }}
-                className={`whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-medium transition active:scale-[0.98] ${
+                className={`whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-medium transition ${
                   roleFilter === filter.value
-                    ? "bg-slate-900 text-white"
-                    : "bg-[#F1F5F9] text-slate-600 hover:bg-[#E2E8F0]"
+                    ? "bg-teal-700 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-[#E2E8F0]"
                 }`}
               >
                 {filter.label}
@@ -329,7 +329,7 @@ export default function AdminUsersPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm tên, email hoặc MSSV..."
-              className="w-full pl-8 pr-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 placeholder:text-slate-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
+              className="w-full pl-8 pr-3 py-2 bg-slate-100 rounded-lg text-xs text-slate-900 placeholder:text-slate-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
             />
           </div>
         </div>
@@ -354,10 +354,10 @@ export default function AdminUsersPage() {
                 else url.searchParams.delete("verification");
                 window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
                 studentIdFilter === value
-                  ? "bg-slate-900 text-white"
-                  : "bg-[#F1F5F9] text-slate-600 hover:bg-[#E2E8F0]"
+                  ? "bg-teal-700 text-white"
+                  : "bg-slate-100 text-slate-600 hover:bg-[#E2E8F0]"
               }`}
             >
               {label}
@@ -366,7 +366,7 @@ export default function AdminUsersPage() {
         </div>
       </div>
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 tabular-nums">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 tabular-nums">
         <span>
           {totalCount === 0
             ? "Hiển thị 0 thành viên"
@@ -382,15 +382,15 @@ export default function AdminUsersPage() {
       {/* Mobile Card List */}
       <div className="md:hidden space-y-3">
         {loading ? (
-          <div className="bg-white rounded-xl p-6 text-center text-xs text-slate-500 shadow-subtle">
+          <div className="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-500 shadow-subtle">
             Đang tải danh sách...
           </div>
         ) : profilesUnavailable ? (
-          <div className="bg-white rounded-xl p-6 text-center text-xs text-slate-600 shadow-subtle">
+          <div className="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-600 shadow-subtle">
             Danh sách thành viên tạm thời không khả dụng. Hãy thử tải lại.
           </div>
         ) : users.length === 0 ? (
-          <div className="bg-white rounded-xl p-6 text-center text-xs text-slate-500 shadow-subtle">
+          <div className="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-500 shadow-subtle">
             {hasActiveFilter
               ? "Không tìm thấy thành viên phù hợp với bộ lọc."
               : "Chưa có tài khoản nào."}
@@ -399,25 +399,25 @@ export default function AdminUsersPage() {
           users.map((u) => {
             const roleMeta = ROLE_META[normalizeRole(u.role)];
             return (
-              <div key={u.id} className="bg-white rounded-xl p-4 shadow-subtle space-y-3">
+              <div key={u.id} className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-slate-900 break-words">
                       {u.display_name || "Chưa đặt tên"}
                     </div>
-                    <div className="text-[11px] text-slate-500 break-all mt-0.5">
+                    <div className="text-xs text-slate-500 break-all mt-0.5">
                       {u.email}
                     </div>
                   </div>
                   <span
-                    className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap shrink-0 ${roleMeta.badgeClass}`}
+                    className={`inline-flex items-center px-2 py-0.5 rounded text-sm font-semibold whitespace-nowrap shrink-0 ${roleMeta.badgeClass}`}
                   >
                     {roleMeta.shortLabel}
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F8FAFC] rounded-lg px-3 py-2">
-                  <span className="text-[11px] font-medium text-slate-500">MSSV</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 rounded-lg px-3 py-2">
+                  <span className="text-xs font-medium text-slate-500">MSSV</span>
                   <div className="flex flex-wrap items-center gap-2">
                     {u.student_id && (
                       <span className="font-mono tabular-nums text-xs font-semibold text-slate-800 bg-white px-2 py-0.5 rounded whitespace-nowrap">
@@ -433,20 +433,20 @@ export default function AdminUsersPage() {
                     type="button"
                     onClick={() => handleVerifyStudentId(u.id, u.pendingStudentRequestId!)}
                     disabled={actionLoading === u.id}
-                    className="min-h-11 w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                    className="min-h-11 w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
                   >
                     Duyệt yêu cầu MSSV
                   </button>
                 )}
 
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-slate-500">Phân quyền</span>
+                  <span className="text-xs font-medium text-slate-500">Phân quyền</span>
                   <select
                     aria-label={`Phân quyền cho ${u.display_name || u.email}`}
                     value={normalizeRole(u.role)}
                     disabled={actionLoading === u.id}
                     onChange={(e) => handleRoleChange(u.id, e.target.value as AppUserRole)}
-                    className="flex-1 max-w-[200px] text-xs bg-[#F1F5F9] rounded-lg px-2.5 py-2 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
+                    className="flex-1 max-w-[200px] text-xs bg-slate-100 rounded-lg px-2.5 py-2 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
                   >
                     <option value="student">Gán: Sinh viên</option>
                     <option value="organizer">Gán: Ban tổ chức</option>
@@ -461,17 +461,17 @@ export default function AdminUsersPage() {
       </div>
 
       {/* Clean Tonal Table (No outer borders, subtle shadow, 12px rounded) */}
-      <div className="hidden md:block bg-white rounded-xl shadow-subtle overflow-hidden">
+      <div className="hidden md:block bg-white rounded-xl border border-slate-200 shadow-subtle overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <caption className="sr-only">Danh sách tài khoản và phân quyền thành viên UTH Connect</caption>
-            <thead className="bg-[#F8FAFC] text-slate-600 font-semibold uppercase tracking-wider">
+            <thead className="bg-slate-50 text-slate-600 font-semibold ">
               <tr>
                 <th scope="col" className="py-3 px-5">Người dùng</th>
-                <th scope="col" className="py-3 px-5">Mã số SV (MSSV)</th>
+                <th scope="col" className="py-3 px-5">MSSV</th>
                 <th scope="col" className="py-3 px-5">Xác minh MSSV</th>
                 <th scope="col" className="py-3 px-5">Vai trò hiện tại</th>
-                <th scope="col" className="py-3 px-5 text-right">Hành động Phân quyền</th>
+                <th scope="col" className="py-3 px-5 text-right">Phân quyền</th>
               </tr>
             </thead>
             <tbody>
@@ -499,13 +499,13 @@ export default function AdminUsersPage() {
                 users.map((u) => (
                   <tr
                     key={u.id}
-                    className="odd:bg-white even:bg-[#F8FAFC]/60 hover:bg-[#F1F5F9]/70 transition"
+                    className="odd:bg-white even:bg-slate-50/60 hover:bg-slate-100/70 transition"
                   >
                     <td className="py-3.5 px-5">
                       <div className="font-semibold text-slate-900">
                         {u.display_name || "Chưa đặt tên"}
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">{u.email}</div>
+                      <div className="text-xs text-slate-500 mt-0.5">{u.email}</div>
                     </td>
 
                     <td className="py-3.5 px-5">
@@ -525,7 +525,7 @@ export default function AdminUsersPage() {
                           type="button"
                           onClick={() => handleVerifyStudentId(u.id, u.pendingStudentRequestId!)}
                           disabled={actionLoading === u.id}
-                          className="min-h-10 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                          className="min-h-10 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
                         >
                           Duyệt yêu cầu
                         </button>
@@ -541,7 +541,7 @@ export default function AdminUsersPage() {
                         const meta = ROLE_META[normalizeRole(u.role)];
                         return (
                           <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap ${meta.badgeClass}`}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold whitespace-nowrap ${meta.badgeClass}`}
                           >
                             {meta.shortLabel}
                           </span>
@@ -555,7 +555,7 @@ export default function AdminUsersPage() {
                         value={normalizeRole(u.role)}
                         disabled={actionLoading === u.id}
                         onChange={(e) => handleRoleChange(u.id, e.target.value as AppUserRole)}
-                        className="text-xs bg-[#F8FAFC] rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
+                        className="text-xs bg-slate-50 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
                       >
                         <option value="student">Gán: Sinh viên</option>
                         <option value="organizer">Gán: Ban tổ chức</option>
@@ -584,7 +584,7 @@ export default function AdminUsersPage() {
               type="button"
               disabled={page === 0 || loading}
               onClick={() => setPage((current) => Math.max(0, current - 1))}
-              className="min-h-[44px] md:min-h-0 rounded-lg bg-white px-3.5 py-2 font-medium text-slate-700 shadow-subtle hover:bg-[#F1F5F9] transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-[44px] md:min-h-0 rounded-lg bg-white px-3.5 py-2 font-medium text-slate-700 shadow-subtle hover:bg-slate-100 transition disabled:cursor-not-allowed disabled:opacity-50"
             >
               Trước
             </button>
@@ -592,7 +592,7 @@ export default function AdminUsersPage() {
               type="button"
               disabled={page + 1 >= totalPages || loading}
               onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
-              className="min-h-[44px] md:min-h-0 rounded-lg bg-white px-3.5 py-2 font-medium text-slate-700 shadow-subtle hover:bg-[#F1F5F9] transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-[44px] md:min-h-0 rounded-lg bg-white px-3.5 py-2 font-medium text-slate-700 shadow-subtle hover:bg-slate-100 transition disabled:cursor-not-allowed disabled:opacity-50"
             >
               Tiếp
             </button>

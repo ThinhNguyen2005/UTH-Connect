@@ -119,11 +119,11 @@ function MetricRows({ metrics }: { metrics: MonitoringMetric[] }) {
     return <p className="py-4 text-sm text-slate-600">Nguồn chưa cung cấp chỉ số nào trong báo cáo này.</p>;
   }
   return (
-    <dl className="divide-y divide-slate-200">
+    <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {metrics.map((metric) => (
-        <div key={metric.label} className="flex min-h-12 items-center justify-between gap-4 py-2.5">
+        <div key={metric.label} className="rounded-lg bg-slate-50 p-4">
           <dt className="text-sm text-slate-700">{metric.label}</dt>
-          <dd className="text-right text-sm font-semibold tabular-nums text-slate-900">
+          <dd className="mt-2 break-words text-xl font-semibold tabular-nums text-slate-900">
             {formatMetric(metric)}
           </dd>
         </div>
@@ -147,18 +147,25 @@ function MonitoringSectionView({
   const canDisplayMetrics = section.state === "ready" || section.stale === true;
   const showSuccess = section.state === "ready" && !section.stale;
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-24 rounded-xl bg-white p-4 shadow-subtle sm:p-5">
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id={`${id}-title`} className="text-base font-semibold text-slate-900">{title}</h2>
-          <p className="mt-1 text-sm text-slate-600">Nguồn: {source}</p>
+          <p className="mt-1 text-sm text-slate-600">{source}</p>
         </div>
-        <span className={`inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium ${isProblem ? "bg-amber-50 text-amber-900" : "bg-slate-100 text-slate-700"}`}>
+        <span className={`inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium ${isProblem ? "bg-amber-50 text-amber-900" : showSuccess ? "bg-teal-50 text-teal-900" : "bg-slate-100 text-slate-700"}`}>
           {isProblem ? <AlertCircle aria-hidden="true" className="h-4 w-4" /> : showSuccess ? <CheckCircle2 aria-hidden="true" className="h-4 w-4" /> : <Clock3 aria-hidden="true" className="h-4 w-4" />}
           {sectionStatus(section)}
         </span>
       </div>
 
+      {section.state === "unavailable" && !section.stale && (
+        <p className="mt-3 text-sm text-slate-600">
+          {id === "monitoring-analytics"
+            ? "Kiểm tra luồng Android, kết nối Google Cloud và quyền đọc GA4."
+            : "Kiểm tra lịch xuất Firebase, dữ liệu tổng hợp và quyền đọc BigQuery."}
+        </p>
+      )}
       {section.limited && <p className="mt-3 text-sm text-amber-900">Nguồn có thể áp dụng lấy mẫu hoặc chưa xuất đủ dữ liệu.</p>}
       {section.state === "ready" && section.metrics.length === 0 && section.groups.length === 0 && (
         <p className="mt-3 text-sm text-slate-600">Nguồn không trả về chỉ số cho khoảng thời gian này.</p>
@@ -191,11 +198,11 @@ function MonitoringSectionView({
         </div>
       ))}
 
-      <dl className="mt-4 grid gap-x-6 gap-y-3 border-t border-slate-200 pt-3 text-sm sm:grid-cols-3">
-        <div><dt className="text-slate-600">Cập nhật</dt><dd className="mt-0.5 text-slate-800"><Clock3 aria-hidden="true" className="mr-1 inline h-3.5 w-3.5" />{formatDate(section.fetchedAt, section.timezone)}</dd></div>
+      {(section.fetchedAt || section.dataThrough || section.timezone) && <dl className="mt-4 grid gap-x-6 gap-y-3 border-t border-slate-200 pt-3 text-sm sm:grid-cols-3">
+        <div><dt className="text-slate-600">{section.state === "unavailable" || section.state === "error" || section.state === "quota" ? "Lần thử gần nhất" : "Cập nhật"}</dt><dd className="mt-0.5 text-slate-800"><Clock3 aria-hidden="true" className="mr-1 inline h-3.5 w-3.5" />{formatDate(section.fetchedAt, section.timezone)}</dd></div>
         <div><dt className="text-slate-600">Dữ liệu đến</dt><dd className="mt-0.5 text-slate-800">{formatCutoff(section.dataThrough ?? null, section.timezone)}</dd></div>
         <div><dt className="text-slate-600">Múi giờ nguồn</dt><dd className="mt-0.5 text-slate-800">{section.timezone || "Nguồn chưa cung cấp"}</dd></div>
-      </dl>
+      </dl>}
     </section>
   );
 }
@@ -261,14 +268,16 @@ export function SystemMonitoring() {
   const visibleState = state === "ready" && !currentReport ? "loading" : state;
   const firebaseUrl = safeConsoleUrl(currentReport?.firebaseConsoleUrl ?? null);
   const sections = currentReport ? [currentReport.analytics, currentReport.stability, currentReport.performance] : [];
-  const availableCount = sections.filter((section) => section.state === "ready").length;
+  const availableCount = sections.filter(section =>
+    !section.stale && (section.state === "ready" || section.state === "empty")
+  ).length;
 
   return (
     <div className="space-y-5">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Giám sát hệ thống</h1>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">Số liệu vận hành ứng dụng từ các nguồn được cấu hình. Dữ liệu chỉ đọc và có thể trễ theo thời gian cập nhật của từng nguồn.</p>
+          <h1 className="admin-heading">Giám sát hệ thống</h1>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">Theo dõi ứng dụng Android. GA4 chỉ tính các ngày đã kết thúc.</p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <fieldset>
@@ -286,7 +295,7 @@ export function SystemMonitoring() {
                     setState("loading");
                     setDays(period);
                   }}
-                  className={`min-h-11 min-w-14 rounded-md px-3 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 ${days === period ? "bg-white text-slate-900 shadow-subtle" : "text-slate-700 hover:bg-white/70"}`}
+                  className={`min-h-11 min-w-14 rounded-md px-3 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 ${days === period ? "bg-teal-700 text-white" : "text-slate-700 hover:bg-white/70"}`}
                 >{period} ngày</button>
               ))}
             </div>
@@ -305,19 +314,22 @@ export function SystemMonitoring() {
 
       {visibleState === "ready" && currentReport && (
         <>
-          <section id="monitoring-overview" aria-labelledby="monitoring-overview-title" className="scroll-mt-24 rounded-xl bg-slate-100 p-4 sm:p-5">
+          <section id="monitoring-overview" aria-labelledby="monitoring-overview-title" className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
-                <h2 id="monitoring-overview-title" className="text-base font-semibold text-slate-900">Tình hình nguồn dữ liệu</h2>
-                <p className="mt-1 text-sm text-slate-600">{availableCount} trên 3 dịch vụ có dữ liệu trong báo cáo này.</p>
+                <h2 id="monitoring-overview-title" className="text-base font-semibold text-slate-900">Trạng thái kết nối</h2>
+                <p className="mt-1 text-sm text-slate-600">{availableCount} trên 3 nguồn trả về báo cáo cho kỳ này.</p>
               </div>
-              <p className="text-sm text-slate-600">Khoảng: {currentReport.days} ngày gần nhất</p>
+              <p className="text-sm text-slate-600">Kỳ báo cáo · {currentReport.days} ngày</p>
             </div>
-            <nav aria-label="Các phần giám sát" className="mt-4 flex flex-wrap gap-x-5 gap-y-1 border-t border-slate-300 pt-3">
-              <a className="inline-flex min-h-11 items-center rounded-sm py-2 text-sm font-semibold text-slate-800 underline underline-offset-4 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700" href="#monitoring-overview">Tổng quan</a>
-              <a className="inline-flex min-h-11 items-center rounded-sm py-2 text-sm font-semibold text-slate-800 underline underline-offset-4 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700" href="#monitoring-analytics">Phân tích sử dụng</a>
-              <a className="inline-flex min-h-11 items-center rounded-sm py-2 text-sm font-semibold text-slate-800 underline underline-offset-4 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700" href="#monitoring-stability">Độ ổn định ứng dụng</a>
-              <a className="inline-flex min-h-11 items-center rounded-sm py-2 text-sm font-semibold text-slate-800 underline underline-offset-4 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700" href="#monitoring-performance">Hiệu năng</a>
+            <nav aria-label="Các phần giám sát" className="mt-4 grid gap-x-5 gap-y-1 border-t border-slate-200 pt-3 md:grid-cols-3">
+
+              {(["analytics", "stability", "performance"] as const).map(key => (
+                <a key={key} href={`#monitoring-${key}`} className="min-w-0 rounded-lg py-3 text-sm hover:bg-slate-50">
+                  <span className="block font-semibold text-teal-800">{sources[key]}</span>
+                  <span className="mt-1 block text-slate-600">{sectionStatus(currentReport[key])}</span>
+                </a>
+              ))}
             </nav>
           </section>
 
@@ -327,8 +339,9 @@ export function SystemMonitoring() {
             <MonitoringSectionView id="monitoring-performance" title="Hiệu năng" source={sources.performance} section={currentReport.performance} />
           </div>
 
+          <a href="#monitoring-overview" className="inline-flex min-h-11 items-center text-sm font-semibold text-teal-800">Về tổng quan nguồn</a>
           <footer className="flex flex-col justify-between gap-3 border-t border-slate-200 pt-3 sm:flex-row sm:items-center">
-            <p className="text-sm text-slate-600">Thời gian hiển thị theo múi giờ do từng nguồn cung cấp. Số 0 là dữ liệu có giá trị; mục thiếu được ghi riêng.</p>
+            <p className="text-sm text-slate-600">Mốc dữ liệu có thể khác nhau giữa các nguồn.</p>
             {firebaseUrl && <a href={firebaseUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-900 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700">Mở Firebase Console <ExternalLink aria-hidden="true" className="h-4 w-4" /></a>}
           </footer>
         </>
