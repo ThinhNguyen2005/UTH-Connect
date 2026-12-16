@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { issueContext, verifyContext } from "./context.ts";
+import { answerStudentCertificateQuestion, isStudentCertificateQuestion, type DocumentAnswers } from "./documents.ts";
 import { searchRows } from "./queries.ts";
 import { HOUSING_TOPIC_PATTERN, isIntent, parseIntent, search, type Intent, type Item, type Topic } from "./search.ts";
 
@@ -32,6 +33,7 @@ export interface HandlerOptions {
   enabled?: boolean;
   contextSecret?: string;
   now?: () => number;
+  documents?: DocumentAnswers;
   /** Reserved for a later validated keywords-only provider adapter. */
   supplementKeywords?: (intent: Intent, question: string, signal: AbortSignal, quotaContext: { actorId: string; requestId: string }) => Promise<unknown>;
   allowLegacySupplement?: (actorId: string) => boolean;
@@ -115,14 +117,15 @@ function sanitizeQuestion(text: string): string {
     .replace(/\s+/g, " ").trim();
 }
 
-function validRequest(value: unknown): value is { question: string; locale: "vi" | "en"; requestId: string; context?: string; groqConsent?: boolean } {
+function validRequest(value: unknown): value is { question: string; locale: "vi" | "en"; requestId: string; context?: string; groqConsent?: boolean; documentCitations?: boolean } {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const body = value as Record<string, unknown>;
-  if (Object.keys(body).some((key) => !["question", "locale", "requestId", "context", "groqConsent"].includes(key))) return false;
+  if (Object.keys(body).some((key) => !["question", "locale", "requestId", "context", "groqConsent", "documentCitations"].includes(key))) return false;
   return typeof body.question === "string" && body.question.length <= 400
     && (body.locale === "vi" || body.locale === "en") && typeof body.requestId === "string" && UUID.test(body.requestId)
     && (body.context === undefined || (typeof body.context === "string" && body.context.length <= 3072))
-    && (body.groqConsent === undefined || typeof body.groqConsent === "boolean");
+    && (body.groqConsent === undefined || typeof body.groqConsent === "boolean")
+    && (body.documentCitations === undefined || typeof body.documentCitations === "boolean");
 }
 
 function validClaims(claims: Record<string, unknown> | null | undefined): claims is Record<string, unknown> & { sub: string } {
@@ -344,6 +347,16 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   if (body.context !== undefined) {
     contextIntent = await verifyContext(body.context, claims.sub, typeof claims.session_id === "string" ? claims.session_id : null, options.contextSecret, timestamp) ?? undefined;
     if (!contextIntent) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "CONTEXT_EXPIRED", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
+  }
+
+  if (body.documentCitations === true && options.documents && !SPLIT.test(question)
+    && !CRITICAL_BLOCK.test(question) && !BLOCKED.test(question) && !OUT_OF_SCOPE.test(question)
+    && detectTopics(question).length === 0 && isStudentCertificateQuestion(question)) {
+    const answer = await answerStudentCertificateQuestion(question, options.documents, options.now ?? Date.now, signal);
+    if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
+    return jsonResponse(200, {
+      version: 1, requestId, topic: "UTH_REGULATION", items: [], actions: [], incomplete: false, usedGroq: false, ...answer,
+    });
   }
 
   const work = buildWork(question, contextIntent);
