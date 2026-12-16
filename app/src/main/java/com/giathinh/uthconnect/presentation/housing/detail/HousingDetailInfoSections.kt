@@ -320,6 +320,31 @@ internal fun formatUtilityFee(raw: String, isPerKwh: Boolean): String {
     }
 }
 
+internal enum class HousingDetailDistanceKind {
+    ROUTED,
+    STRAIGHT_LINE,
+    UNKNOWN,
+}
+
+internal data class HousingDetailDistanceDisplay(
+    val kind: HousingDetailDistanceKind,
+    val meters: Int,
+)
+
+internal fun HousingListing.detailDistanceDisplay(): HousingDetailDistanceDisplay {
+    val routed = routedDistanceToCampusM
+    return when {
+        routed != null && routed > 0 ->
+            HousingDetailDistanceDisplay(HousingDetailDistanceKind.ROUTED, routed)
+
+        distanceToCampusM > 0 ->
+            HousingDetailDistanceDisplay(HousingDetailDistanceKind.STRAIGHT_LINE, distanceToCampusM)
+
+        else ->
+            HousingDetailDistanceDisplay(HousingDetailDistanceKind.UNKNOWN, 0)
+    }
+}
+
 /** Ô nhấn khoảng cách tới cơ sở — bấm 1 chạm mở bản đồ chỉ đường. */
 @Composable
 internal fun ProximityBox(
@@ -328,6 +353,7 @@ internal fun ProximityBox(
     modifier: Modifier = Modifier,
 ) {
     val directionsLabel = stringResource(R.string.housing_detail_open_directions)
+    val distanceDisplay = listing.detailDistanceDisplay()
     Surface(
         onClick = onOpenMap,
         modifier = modifier
@@ -359,30 +385,52 @@ internal fun ProximityBox(
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
-                if (listing.distanceToCampusM > 0) {
-                    Text(
-                        text = stringResource(
-                            R.string.housing_detail_proximity,
-                            stringResource(listing.campus.labelRes()),
-                            distanceText(listing.distanceToCampusM),
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                } else {
-                    // Tin chưa gắn tọa độ: chỉ nêu cơ sở, không bịa khoảng cách 0 m.
-                    Text(
-                        text = stringResource(listing.campus.labelRes()),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = stringResource(R.string.housing_detail_proximity_unknown),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                when (distanceDisplay.kind) {
+                    HousingDetailDistanceKind.ROUTED -> {
+                        Text(
+                            text = stringResource(
+                                R.string.housing_detail_proximity_routed,
+                                stringResource(listing.campus.labelRes()),
+                                distanceText(distanceDisplay.meters),
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
+                    HousingDetailDistanceKind.STRAIGHT_LINE -> {
+                        Text(
+                            text = stringResource(
+                                R.string.housing_detail_proximity,
+                                stringResource(listing.campus.labelRes()),
+                                distanceText(distanceDisplay.meters),
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = stringResource(R.string.housing_detail_proximity_straight_line_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    HousingDetailDistanceKind.UNKNOWN -> {
+                        // Tin chưa gắn tọa độ: chỉ nêu cơ sở, không bịa khoảng cách 0 m.
+                        Text(
+                            text = stringResource(listing.campus.labelRes()),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = stringResource(R.string.housing_detail_proximity_unknown),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             Icon(

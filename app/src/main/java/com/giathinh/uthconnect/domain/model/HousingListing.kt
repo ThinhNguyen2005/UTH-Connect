@@ -139,11 +139,17 @@ data class HousingListing(
     val latitude: Double,
     val longitude: Double,
     /**
-     * Mét tới `campus`: ưu tiên đường đi thật (OSRM), fallback đường thẳng
-     * haversine qua [CampusReference]; 0 = tin chưa gắn vị trí thật.
-     * Mặc định 0 để chỗ dựng tin (repository/mock) tự tính, không nhập tay.
+     * Bán kính đường chim bay (mét, haversine qua [CampusReference]) tới `campus`;
+     * 0 = tin chưa gắn vị trí thật. Dùng đồng nhất cho danh sách, sắp xếp và bộ lọc
+     * bán kính, không bị ghi đè bởi kết quả định tuyến OSRM ở màn chi tiết.
      */
     val distanceToCampusM: Int = 0,
+    /**
+     * Quãng đường đi ước tính theo tuyến OSRM (mét) tới `campus`, chỉ nạp ở màn
+     * chi tiết; `null` khi ở danh sách, khi OSRM không trả về tuyến hợp lệ, hoặc
+     * tin chưa gắn tọa độ thật.
+     */
+    val routedDistanceToCampusM: Int? = null,
     /**
      * Default OPEN chỉ để fixture cục bộ không vỡ; nguồn sự thật là DB — server
      * luôn ép tin mới về PENDING (migration 20261114000000), client không gửi status.

@@ -1014,7 +1014,7 @@
     <string name="housing_filter_price_range_label">Khoảng giá</string>
     <string name="housing_filter_rent_label">Giá thuê tối đa mỗi tháng</string>
     <string name="housing_filter_rent_option">≤ %1$sđ</string>
-    <string name="housing_filter_distance_label">Khoảng cách tới cơ sở</string>
+    <string name="housing_filter_distance_label">Bán kính tới cơ sở</string>
     <string name="housing_filter_distance_option_m">≤ %1$d m</string>
     <string name="housing_filter_distance_option_km">≤ %1$d km</string>
     <string name="housing_filter_gender_label">Giới tính người ở ghép</string>
@@ -1022,7 +1022,7 @@
     <string name="housing_gender_female">Nữ</string>
     <string name="housing_filter_sort_label">Sắp xếp</string>
     <string name="housing_sort_newest">Mới nhất</string>
-    <string name="housing_sort_nearest">Gần cơ sở nhất</string>
+    <string name="housing_sort_nearest">Gần nhất (bán kính)</string>
     <string name="housing_sort_cheapest">Giá thấp nhất</string>
     <string name="housing_filter_done">Xong</string>
     <string name="housing_price_per_month">%1$sđ/tháng</string>
@@ -1154,7 +1154,7 @@
     <string name="housing_save_listing">Lưu tin</string>
     <string name="housing_unsave_listing">Bỏ lưu tin</string>
     <string name="housing_roommate_heading">Bạn ghép: %1$s</string>
-    <string name="housing_card_distance">Cách %1$s %2$s</string>
+    <string name="housing_card_distance">Bán kính %1$s: %2$s</string>
     <string name="housing_price_unit">đ/tháng</string>
     <string name="housing_create_type_share">Tìm bạn ở ghép</string>
     <string name="housing_create_type_entire">Thuê nguyên căn</string>
@@ -1206,7 +1206,9 @@
     <string name="housing_detail_rent_label">Giá thuê mỗi tháng</string>
     <string name="housing_detail_deposit_label">Tiền đặt cọc</string>
     <string name="housing_detail_deposit_amount">%1$sđ</string>
-    <string name="housing_detail_proximity">Cách %1$s: %2$s</string>
+    <string name="housing_detail_proximity">Đường chim bay tới %1$s: %2$s</string>
+    <string name="housing_detail_proximity_routed">Quãng đường ước tính tới %1$s: %2$s</string>
+    <string name="housing_detail_proximity_straight_line_note">Chưa có tuyến đường, đang hiển thị đường chim bay</string>
     <string name="housing_detail_map_title">Vị trí phòng</string>
     <string name="housing_detail_directions">Chỉ đường</string>
     <string name="housing_detail_map_preview">Xem bản đồ vị trí phòng</string>

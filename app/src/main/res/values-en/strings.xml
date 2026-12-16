@@ -1007,7 +1007,7 @@
     <string name="housing_filter_price_range_label">Price range</string>
     <string name="housing_filter_rent_label">Max monthly rent</string>
     <string name="housing_filter_rent_option">≤ %1$s VND</string>
-    <string name="housing_filter_distance_label">Distance to campus</string>
+    <string name="housing_filter_distance_label">Radius to campus</string>
     <string name="housing_filter_distance_option_m">≤ %1$d m</string>
     <string name="housing_filter_distance_option_km">≤ %1$d km</string>
     <string name="housing_filter_gender_label">Roommate gender</string>
@@ -1015,7 +1015,7 @@
     <string name="housing_gender_female">Female</string>
     <string name="housing_filter_sort_label">Sort by</string>
     <string name="housing_sort_newest">Newest</string>
-    <string name="housing_sort_nearest">Nearest to campus</string>
+    <string name="housing_sort_nearest">Nearest (radius)</string>
     <string name="housing_sort_cheapest">Lowest price</string>
     <string name="housing_filter_done">Done</string>
     <string name="housing_price_per_month">%1$s VND/month</string>
@@ -1148,7 +1148,7 @@
     <string name="housing_save_listing">Save listing</string>
     <string name="housing_unsave_listing">Unsave listing</string>
     <string name="housing_roommate_heading">Roommate: %1$s</string>
-    <string name="housing_card_distance">%2$s from %1$s</string>
+    <string name="housing_card_distance">%1$s radius: %2$s</string>
     <string name="housing_price_unit">VND/month</string>
     <string name="housing_create_type_share">Find a roommate</string>
     <string name="housing_create_type_entire">Rent entire place</string>
@@ -1200,7 +1200,9 @@
     <string name="housing_detail_rent_label">Monthly rent</string>
     <string name="housing_detail_deposit_label">Deposit</string>
     <string name="housing_detail_deposit_amount">%1$s VND</string>
-    <string name="housing_detail_proximity">Distance to %1$s: %2$s</string>
+    <string name="housing_detail_proximity">Straight-line distance to %1$s: %2$s</string>
+    <string name="housing_detail_proximity_routed">Estimated route to %1$s: %2$s</string>
+    <string name="housing_detail_proximity_straight_line_note">Route unavailable; showing straight-line distance</string>
     <string name="housing_detail_map_title">Room location</string>
     <string name="housing_detail_directions">Directions</string>
     <string name="housing_detail_map_preview">View room location map</string>

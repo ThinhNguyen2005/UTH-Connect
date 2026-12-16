@@ -84,7 +84,7 @@ data class HousingUiState(
             return when (sort) {
                 HousingSort.NEWEST -> kept
 
-                // Tin chưa gắn vị trí (distance == 0) xuống cuối thay vì đứng đầu như "gần nhất".
+                // Sắp theo bán kính đường chim bay; tin chưa gắn vị trí (distance == 0) xuống cuối.
                 HousingSort.NEAREST_CAMPUS -> kept.sortedBy {
                     if (it.distanceToCampusM == 0) Int.MAX_VALUE else it.distanceToCampusM
                 }
@@ -125,7 +125,10 @@ data class HousingUiState(
     }
 }
 
-/** Nhận cả [HousingUiState] để gom bộ lọc về một tham số (tránh LongParameterList). */
+/**
+ * Nhận cả [HousingUiState] để gom bộ lọc về một tham số (tránh LongParameterList);
+ * lọc khoảng cách dùng bán kính đường chim bay (`distanceToCampusM`).
+ */
 private fun HousingListing.matches(state: HousingUiState): Boolean = isPublishable &&
     (state.selectedType == null || type == state.selectedType) &&
     (state.selectedCampus == null || campus == state.selectedCampus) &&

@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
 import com.giathinh.uthconnect.BuildConfig
+import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.domain.model.CampusReference
 import com.giathinh.uthconnect.domain.model.GenderPreference
 import com.giathinh.uthconnect.domain.model.HostVerificationMethod
@@ -31,6 +32,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -67,21 +69,37 @@ import kotlin.math.roundToInt
  * ảnh cần dọn vào hàng đợi [HousingImageCleanupStore] rồi trả kết quả ngay;
  * worker nền dọn ảnh (không chặn thao tác lẫn feed, chỉ dọn ảnh đúng chủ).
  *
- * `distanceToCampusM` ưu tiên khoảng cách ĐƯỜNG ĐI thật qua OSRM (cùng dữ liệu
- * OpenStreetMap với picker, không key/billing) để khớp số km người dùng tra trên
- * Google Maps; OSRM lỗi/mất mạng thì giữ khoảng cách thẳng haversine qua
- * [CampusReference]. Tin chưa gắn vị trí (kể cả tin đời cũ lưu điểm chuẩn cũ)
- * trả khoảng cách 0 và tọa độ (0,0) để UI không bịa số km.
+ * `distanceToCampusM` luôn là bán kính đường chim bay (haversine qua
+ * [CampusReference]) để danh sách (`getListingsPage`, `getMyListings`), sắp xếp
+ * và bộ lọc bán kính phản hồi nhanh mà không gọi OSRM. Riêng màn chi tiết
+ * (`getListingById`) gọi thêm OSRM (cache theo tọa độ) để điền
+ * `routedDistanceToCampusM` (quãng đường ước tính); OSRM lỗi/không có tuyến thì
+ * giữ `routedDistanceToCampusM = null` để UI hiển thị rõ đang dùng đường chim bay.
+ * Tin chưa gắn vị trí (kể cả tin đời cũ lưu điểm chuẩn cũ) trả khoảng cách 0,
+ * `routedDistanceToCampusM = null` và tọa độ (0,0) để UI không bịa số km.
  */
 @Singleton
-class SupabaseHousingRepository @Inject constructor(
+class SupabaseHousingRepository internal constructor(
     private val client: SupabaseRestClient,
     private val cleanupStore: HousingImageCleanupStore,
-    @ApplicationContext private val context: Context,
+    private val context: Context?,
+    private val roadDistanceFetcher: (suspend (Double, Double, UthCampus) -> Int?)?,
 ) : HousingRepository {
 
+    @Inject
+    constructor(
+        client: SupabaseRestClient,
+        cleanupStore: HousingImageCleanupStore,
+        @ApplicationContext context: Context,
+    ) : this(
+        client = client,
+        cleanupStore = cleanupStore,
+        context = context,
+        roadDistanceFetcher = null,
+    )
+
     private val json = Json { ignoreUnknownKeys = true }
-    private val roadDistanceCache = android.util.LruCache<String, Int>(ROAD_CACHE_MAX_ENTRIES)
+    private val roadDistanceCache = BoundedRoadDistanceCache(ROAD_CACHE_MAX_ENTRIES)
 
     /** Dọn ảnh mồ côi là việc nền của cả vòng đời app, không theo scope của một màn hình. */
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -115,7 +133,7 @@ class SupabaseHousingRepository @Inject constructor(
         val listing = client.table("housing_posts?select=*&id=eq.${urlEncode(id)}")
             .jsonArray.singleOrNull()?.jsonObject?.toHousingListing()
             ?: throw NoSuchElementException("Không tìm thấy tin: $id")
-        withRoadDistances(listOf(listing)).single()
+        withRoutedDistance(listing)
     }
 
     override suspend fun getMyListings(): Result<List<HousingListing>> = suspendResult {
@@ -231,42 +249,41 @@ class SupabaseHousingRepository @Inject constructor(
     }
 
     /**
-     * Đường đi thật cho tin đã gắn vị trí; song song có trần để feed không
-     * dội request lên OSRM, cache theo tọa độ làm tròn ~11m để lần nạp sau
-     * không gọi lại. Tin chưa vị trí giữ 0.
-     *
-     * Trần thời gian cả feed: worker nằm TRONG scope timeout để hết ngân sách
-     * là bị hủy; hủy coroutine đóng socket ngay nên request đang chặn không
-     * giữ feed chờ hết timeout kết nối. Hết ngân sách giữ khoảng cách fallback.
+     * Nạp quãng đường đi ước tính (OSRM) cho màn chi tiết khi tin có tọa độ thật;
+     * cache theo tọa độ làm tròn ~11 m để lần mở lại không gọi lại. Không bao giờ
+     * ghi đè `distanceToCampusM` (bán kính đường chim bay). Hết ngân sách hoặc
+     * không có tuyến thì giữ `routedDistanceToCampusM = null` để UI hiển thị rõ
+     * khoảng cách đường chim bay.
      */
-    private suspend fun withRoadDistances(listings: List<HousingListing>): List<HousingListing> {
-        val routed = withTimeoutOrNull(ROAD_BUDGET_MS) { parallelRoadDistances(listings) }
-        return routed ?: listings
+    private suspend fun withRoutedDistance(listing: HousingListing): HousingListing {
+        if (listing.distanceToCampusM <= 0) return listing
+        val routedMeters = withTimeoutOrNull(ROAD_BUDGET_MS) { roadDistanceMeters(listing) }
+        return listing.copy(routedDistanceToCampusM = routedMeters)
     }
 
-    private suspend fun parallelRoadDistances(listings: List<HousingListing>): List<HousingListing> = coroutineScope {
-        val gate = Semaphore(MAX_PARALLEL_ROUTES)
-        listings.map { listing ->
-            async { gate.withPermit { listing.copy(distanceToCampusM = roadDistanceMeters(listing)) } }
-        }.awaitAll()
-    }
-
-    private suspend fun roadDistanceMeters(listing: HousingListing): Int {
-        val fallback = listing.distanceToCampusM
-        if (fallback == 0) return 0
+    private suspend fun roadDistanceMeters(listing: HousingListing): Int? {
+        if (listing.distanceToCampusM <= 0) return null
         val key = listing.campus.name + ":" +
             String.format(Locale.US, "%.4f:%.4f", listing.latitude, listing.longitude)
-        val meters = roadDistanceCache.get(key)
-            ?: fetchRoadDistanceOrNull(listing)?.also { roadDistanceCache.put(key, it) }
-        return meters ?: fallback
+        val cached = synchronized(roadDistanceCache) { roadDistanceCache[key] }
+        return cached ?: fetchRoadDistanceOrNull(listing)
+            ?.takeIf { it > 0 }
+            ?.also { meters -> synchronized(roadDistanceCache) { roadDistanceCache[key] = meters } }
     }
 
     private suspend fun fetchRoadDistanceOrNull(listing: HousingListing): Int? = try {
-        fetchOsrmDistanceM(listing.latitude, listing.longitude, listing.campus)
+        val fetcher = roadDistanceFetcher ?: ::fetchOsrmDistanceM
+        fetcher(listing.latitude, listing.longitude, listing.campus)
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (error: Exception) {
-        Log.w(LOG_TAG, "OSRM lỗi, giữ khoảng cách đường thẳng", error)
+    } catch (error: IOException) {
+        AppErrorReporter.warn(LOG_TAG, "OSRM lỗi, giữ khoảng cách đường chim bay", error)
+        null
+    } catch (error: SerializationException) {
+        AppErrorReporter.warn(LOG_TAG, "OSRM phản hồi không hợp lệ, giữ khoảng cách đường chim bay", error)
+        null
+    } catch (error: IllegalArgumentException) {
+        AppErrorReporter.warn(LOG_TAG, "OSRM dữ liệu không hợp lệ, giữ khoảng cách đường chim bay", error)
         null
     }
 
@@ -340,7 +357,7 @@ class SupabaseHousingRepository @Inject constructor(
 
     private suspend fun uploadLocalImage(uriString: String, uploadedPaths: MutableList<String>): String {
         val uri = Uri.parse(uriString)
-        val resolver = context.contentResolver
+        val resolver = requireNotNull(context) { "ApplicationContext is required for image uploads" }.contentResolver
         val original = resolver.openInputStream(uri)?.use { readBounded(it) }
             ?: throw IllegalArgumentException("Không đọc được ảnh: $uriString")
         require(original.size <= MAX_IMAGE_BYTES) { "Ảnh vượt quá dung lượng cho phép" }
@@ -590,7 +607,6 @@ class SupabaseHousingRepository @Inject constructor(
 
         const val READ_CHUNK_BYTES = 8192
 
-        const val MAX_PARALLEL_ROUTES = 4
         const val ROAD_CACHE_MAX_ENTRIES = 128
 
         const val HTTP_OK_MIN = 200
@@ -618,6 +634,15 @@ class SupabaseHousingRepository @Inject constructor(
 
 private const val NANOS_PER_MS = 1_000_000L
 private const val OSRM_BODY_CHUNK_CHARS = 4096
+private const val ROAD_CACHE_LOAD_FACTOR = 0.75f
+
+private class BoundedRoadDistanceCache(
+    private val maxEntries: Int,
+) : LinkedHashMap<String, Int>(maxEntries, ROAD_CACHE_LOAD_FACTOR, true) {
+    override fun removeEldestEntry(
+        eldest: MutableMap.MutableEntry<String, Int>?,
+    ): Boolean = size > maxEntries
+}
 
 /**
  * Đọc trọn response nhưng giới hạn TỔNG thời gian đọc chứ không chỉ từng lần
