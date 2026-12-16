@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { BookOpen, Trash2, User } from "lucide-react";
+import { FullImageFrame } from "@/components/ui/FullImageFrame";
 import { getBookImageUrl } from "@/utils/bookImages";
 import type { BookListingSummary } from "@/types/books";
 
@@ -19,17 +19,26 @@ const DEAL_TYPE_MAP: Record<string, { label: string; badgeClass: string }> = {
 
 interface Props {
   item: BookListingSummary;
-  isOwner: boolean;
-  togglingId: string | null;
-  deletingId: string | null;
-  refreshing: boolean;
-  handleToggleStatus: (item: BookListingSummary) => Promise<void>;
-  handleDeleteListing: (item: BookListingSummary) => Promise<void>;
+  isOwner?: boolean;
+  togglingId?: string | null;
+  deletingId?: string | null;
+  refreshing?: boolean;
+  handleToggleStatus?: (item: BookListingSummary) => Promise<void>;
+  handleDeleteListing?: (item: BookListingSummary) => Promise<void>;
 }
 
-export function BookListingCard({ item, isOwner, togglingId, deletingId, refreshing, handleToggleStatus, handleDeleteListing }: Props) {
+export function BookListingCard({
+  item,
+  isOwner = false,
+  togglingId = null,
+  deletingId = null,
+  refreshing = false,
+  handleToggleStatus,
+  handleDeleteListing,
+}: Props) {
   const imageUrl = getBookImageUrl(item.image_path);
   const isSold = item.status === "SOLD";
+  const showOwnerActions = Boolean(isOwner && handleToggleStatus && handleDeleteListing);
   return (
     <article
 
@@ -38,55 +47,52 @@ export function BookListingCard({ item, isOwner, togglingId, deletingId, refresh
       }`}
     >
       <div className="space-y-3">
-        {/* Book Cover Image with nested concentric radius (12px card -> 8px image) */}
+        {/* Book Cover Image: full uncropped frame (object-contain) */}
         <Link
           href={`/books/${item.id}`}
-          className="block relative w-full aspect-[16/10] bg-[#F1F5F9] rounded-lg overflow-hidden group"
+          className="block rounded-lg overflow-hidden group"
         >
-          {imageUrl ? (
-            <Image
-              src={imageUrl}
-              alt={item.title}
-              fill
-              sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
-              unoptimized
-              className="object-cover group-hover:scale-105 transition-transform duration-300"
-            />
-          ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-1.5">
-              <BookOpen className="w-8 h-8 stroke-[1.2]" />
-              <span className="text-[11px] font-medium">Chưa có ảnh bìa</span>
-            </div>
-          )}
-
-          {/* Status Badges Overlay */}
-          <div className="absolute top-2 left-2 flex flex-wrap gap-1">
-            <span
-              className={`px-2 py-0.5 rounded text-[10px] font-semibold tracking-wide ${
-                DEAL_TYPE_MAP[item.deal_type]?.badgeClass || "bg-slate-100 text-slate-700"
-              }`}
-            >
-              {DEAL_TYPE_MAP[item.deal_type]?.label || item.deal_type}
-            </span>
-
-            <span
-              className={`px-2 py-0.5 rounded text-[10px] font-semibold tracking-wide ${
-                CONDITION_MAP[item.condition]?.badgeClass || "bg-slate-100 text-slate-700"
-              }`}
-            >
-              {CONDITION_MAP[item.condition]?.label || item.condition}
-            </span>
-          </div>
-
-          {/* Sold Stamp */}
-          {isSold && (
-            <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center">
-              <span className="px-3 py-1 bg-red-600 text-white rounded-md text-xs font-bold uppercase tracking-wider">
-                Đã giao dịch xong
-              </span>
-            </div>
-          )}
+          <FullImageFrame
+            src={imageUrl}
+            alt={item.title}
+            className="w-full aspect-[4/3] rounded-lg p-1.5"
+            imgClassName="group-hover:scale-[1.02] transition-transform duration-300"
+            fallback={
+              <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-1.5">
+                <BookOpen className="w-8 h-8 stroke-[1.2]" />
+                <span className="text-[11px] font-medium">Chưa có ảnh bìa</span>
+              </div>
+            }
+            overlay={
+              isSold ? (
+                <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center">
+                  <span className="px-3 py-1 bg-red-600 text-white rounded-md text-xs font-bold uppercase tracking-wider">
+                    Đã giao dịch xong
+                  </span>
+                </div>
+              ) : null
+            }
+          />
         </Link>
+
+        {/* Status Badges Row (outside image so zero cover area is obscured) */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            className={`px-2 py-0.5 rounded text-[10px] font-semibold tracking-wide ${
+              DEAL_TYPE_MAP[item.deal_type]?.badgeClass || "bg-slate-100 text-slate-700"
+            }`}
+          >
+            {DEAL_TYPE_MAP[item.deal_type]?.label || item.deal_type}
+          </span>
+
+          <span
+            className={`px-2 py-0.5 rounded text-[10px] font-semibold tracking-wide ${
+              CONDITION_MAP[item.condition]?.badgeClass || "bg-slate-100 text-slate-700"
+            }`}
+          >
+            {CONDITION_MAP[item.condition]?.label || item.condition}
+          </span>
+        </div>
 
         {/* Book Details */}
         <div>
@@ -150,10 +156,10 @@ export function BookListingCard({ item, isOwner, togglingId, deletingId, refresh
         </div>
 
         {/* Role-based Bottom Actions */}
-        {isOwner ? (
+        {showOwnerActions ? (
           <div className="flex items-center gap-2">
             <button
-              onClick={() => handleToggleStatus(item)}
+              onClick={() => handleToggleStatus?.(item)}
               disabled={refreshing || togglingId !== null || deletingId !== null}
               className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition active:scale-[0.98] ${
                 isSold
@@ -169,7 +175,7 @@ export function BookListingCard({ item, isOwner, togglingId, deletingId, refresh
             </button>
 
             <button
-              onClick={() => handleDeleteListing(item)}
+              onClick={() => handleDeleteListing?.(item)}
               disabled={refreshing || togglingId !== null || deletingId !== null}
               title="Xóa bài đăng"
               className="p-1.5 bg-slate-100 hover:bg-red-50 text-slate-500 hover:text-red-600 rounded-lg transition"
