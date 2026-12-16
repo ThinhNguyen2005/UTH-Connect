@@ -22,14 +22,14 @@ function SafeModerationImage({ src, alt }: { src: string; alt: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) {
     return (
-      <div className="w-full h-56 sm:h-64 rounded-xl bg-[#F1F5F9] flex items-center justify-center text-sm text-slate-500">
+      <div className="w-full h-56 sm:h-64 rounded-xl bg-slate-100 flex items-center justify-center text-sm text-slate-500">
         Không thể tải ảnh phòng.
       </div>
     );
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt} onError={() => setFailed(true)} className="w-full h-56 sm:h-64 object-contain rounded-xl bg-[#F1F5F9]" />
+    <img src={src} alt={alt} onError={() => setFailed(true)} className="w-full h-56 sm:h-64 object-contain rounded-xl bg-slate-100" />
   );
 }
 const AMENITY_LABEL: Record<string, string> = {
@@ -220,8 +220,8 @@ export default function AdminModerationPage() {
   return (
     <AdminLayout>
       <div aria-busy={loading} className="flex flex-wrap items-center justify-between gap-4 mb-6">
-        <div><h1 className="text-xl font-bold tracking-tight text-slate-900">Kiểm duyệt tin trọ</h1><p className="text-sm text-slate-500 mt-1">Xem nội dung, kiểm tra báo cáo và quyết định hiển thị tin.</p></div>
-        <button type="button" onClick={fetchPosts} disabled={loading} className="bg-white hover:bg-[#F1F5F9] px-4 py-2 rounded-lg text-sm font-medium text-slate-700 transition active:scale-[0.98]">Làm mới</button>
+        <div><h1 className="admin-heading">Kiểm duyệt tin trọ</h1><p className="mt-1 text-sm leading-6 text-slate-600">Xem nội dung, kiểm tra báo cáo và quyết định hiển thị tin.</p></div>
+        <button type="button" onClick={fetchPosts} disabled={loading} className="bg-white hover:bg-slate-100 px-4 py-2 rounded-lg text-sm font-medium text-slate-700 transition">Làm mới</button>
       </div>
       {!selected && toast && <p role="status" className="bg-blue-50 text-blue-900 p-3 rounded-lg text-sm mb-4">{toast}</p>}
       <div role="group" aria-label="Lọc trạng thái kiểm duyệt" className="flex flex-wrap gap-2 mb-5">
@@ -231,25 +231,25 @@ export default function AdminModerationPage() {
             const url = new URL(window.location.href);
             url.searchParams.set("tab", value);
             window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
-          }} aria-pressed={tab === value} className={`px-4 py-2 rounded-lg text-sm font-medium tabular-nums transition active:scale-[0.98] ${tab === value ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-[#F1F5F9]"}`}>{label}</button>
+          }} aria-pressed={tab === value} className={`px-4 py-2 rounded-lg text-sm font-medium tabular-nums transition ${tab === value ? "bg-teal-700 text-white" : "bg-white text-slate-600 hover:bg-slate-100"}`}>{label}</button>
         ))}
       </div>
-      {tab === "all" && allCount > PAGE_SIZE && <nav aria-label="Trang tất cả tin trọ" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={allPage === 0 || loading} onClick={() => setAllPage(page => page - 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {allPage + 1} / {Math.ceil(allCount / PAGE_SIZE)}</span><button type="button" disabled={(allPage + 1) * PAGE_SIZE >= allCount || loading} onClick={() => setAllPage(page => page + 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Tiếp</button></nav>}
-      {tab === "pending" && pendingCount > PAGE_SIZE && <nav aria-label="Trang chờ duyệt" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={pendingPage === 0 || loading} onClick={() => setPendingPage(page => page - 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {pendingPage + 1} / {Math.ceil(pendingCount / PAGE_SIZE)}</span><button type="button" disabled={(pendingPage + 1) * PAGE_SIZE >= pendingCount || loading} onClick={() => setPendingPage(page => page + 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Tiếp</button></nav>}
-      {tab === "open" && openCount > PAGE_SIZE && <nav aria-label="Trang tin đang hiện" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={openPage === 0 || loading} onClick={() => setOpenPage(page => page - 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {openPage + 1} / {Math.ceil(openCount / PAGE_SIZE)}</span><button type="button" disabled={(openPage + 1) * PAGE_SIZE >= openCount || loading} onClick={() => setOpenPage(page => page + 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Tiếp</button></nav>}
-      {tab === "reported" && reportedCount > PAGE_SIZE && <nav aria-label="Trang tin có báo cáo" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={reportedPage === 0 || loading} onClick={() => setReportedPage(page => page - 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {reportedPage + 1} / {Math.ceil(reportedCount / PAGE_SIZE)}</span><button type="button" disabled={(reportedPage + 1) * PAGE_SIZE >= reportedCount || loading} onClick={() => setReportedPage(page => page + 1)} className="rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 transition active:scale-[0.98] disabled:opacity-50">Tiếp</button></nav>}
+      {tab === "all" && allCount > PAGE_SIZE && <nav aria-label="Trang tất cả tin trọ" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={allPage === 0 || loading} onClick={() => setAllPage(page => page - 1)} className="rounded-lg bg-white hover:bg-slate-100 px-3 py-2 transition disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {allPage + 1} / {Math.ceil(allCount / PAGE_SIZE)}</span><button type="button" disabled={(allPage + 1) * PAGE_SIZE >= allCount || loading} onClick={() => setAllPage(page => page + 1)} className="rounded-lg bg-white hover:bg-slate-100 px-3 py-2 transition disabled:opacity-50">Tiếp</button></nav>}
+      {tab === "pending" && pendingCount > PAGE_SIZE && <nav aria-label="Trang chờ duyệt" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={pendingPage === 0 || loading} onClick={() => setPendingPage(page => page - 1)} className="rounded-lg bg-white hover:bg-slate-100 px-3 py-2 transition disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {pendingPage + 1} / {Math.ceil(pendingCount / PAGE_SIZE)}</span><button type="button" disabled={(pendingPage + 1) * PAGE_SIZE >= pendingCount || loading} onClick={() => setPendingPage(page => page + 1)} className="rounded-lg bg-white hover:bg-slate-100 px-3 py-2 transition disabled:opacity-50">Tiếp</button></nav>}
+      {tab === "open" && openCount > PAGE_SIZE && <nav aria-label="Trang tin đang hiện" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={openPage === 0 || loading} onClick={() => setOpenPage(page => page - 1)} className="rounded-lg bg-white hover:bg-slate-100 px-3 py-2 transition disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {openPage + 1} / {Math.ceil(openCount / PAGE_SIZE)}</span><button type="button" disabled={(openPage + 1) * PAGE_SIZE >= openCount || loading} onClick={() => setOpenPage(page => page + 1)} className="rounded-lg bg-white hover:bg-slate-100 px-3 py-2 transition disabled:opacity-50">Tiếp</button></nav>}
+      {tab === "reported" && reportedCount > PAGE_SIZE && <nav aria-label="Trang tin có báo cáo" className="flex items-center justify-end gap-3 mb-4 text-sm"><button type="button" disabled={reportedPage === 0 || loading} onClick={() => setReportedPage(page => page - 1)} className="rounded-lg bg-white hover:bg-slate-100 px-3 py-2 transition disabled:opacity-50">Trước</button><span className="tabular-nums text-slate-600">Trang {reportedPage + 1} / {Math.ceil(reportedCount / PAGE_SIZE)}</span><button type="button" disabled={(reportedPage + 1) * PAGE_SIZE >= reportedCount || loading} onClick={() => setReportedPage(page => page + 1)} className="rounded-lg bg-white hover:bg-slate-100 px-3 py-2 transition disabled:opacity-50">Tiếp</button></nav>}
       <div className="md:hidden space-y-3">
         {loading ? (
-          <div className="bg-white rounded-xl p-6 text-center text-sm text-slate-500 shadow-subtle">
+          <div className="bg-white rounded-xl border border-slate-200 p-6 text-center text-sm text-slate-500 shadow-subtle">
             Đang tải danh sách tin...
           </div>
         ) : !visible.length ? (
-          <div className="bg-white rounded-xl p-6 text-center text-sm text-slate-500 shadow-subtle">
+          <div className="bg-white rounded-xl border border-slate-200 p-6 text-center text-sm text-slate-500 shadow-subtle">
             Không có tin nào trong mục này.
           </div>
         ) : (
           visible.map((post) => (
-            <div key={post.id} className="bg-white rounded-xl p-4 shadow-subtle space-y-2.5">
+            <div key={post.id} className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span
@@ -258,7 +258,7 @@ export default function AdminModerationPage() {
                         ? "bg-amber-50 text-amber-700"
                         : post.status === "OPEN"
                         ? "bg-emerald-50 text-emerald-700"
-                        : "bg-[#F1F5F9] text-slate-600"
+                        : "bg-slate-100 text-slate-600"
                     }`}
                   >
                     {STATUS_LABEL[post.status]}
@@ -271,7 +271,7 @@ export default function AdminModerationPage() {
                   className={`text-xs tabular-nums px-2 py-0.5 rounded ${
                     post.report_count
                       ? "bg-red-50 font-semibold text-red-700"
-                      : "bg-[#F8FAFC] text-slate-600"
+                      : "bg-slate-50 text-slate-600"
                   }`}
                 >
                   Báo cáo: {post.report_count || 0}
@@ -297,7 +297,7 @@ export default function AdminModerationPage() {
                 <button
                   type="button"
                   onClick={() => openPost(post)}
-                  className="rounded-lg bg-[#F1F5F9] hover:bg-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-800 shrink-0 transition active:scale-[0.98]"
+                  className="rounded-lg bg-slate-100 hover:bg-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-800 shrink-0 transition"
                 >
                   Xem chi tiết
                 </button>
@@ -307,36 +307,36 @@ export default function AdminModerationPage() {
         )}
       </div>
 
-      <div className="hidden md:block bg-white rounded-xl overflow-x-auto shadow-subtle">
+      <div className="hidden md:block bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-subtle">
         <table className="w-full text-left text-sm">
-          <thead className="bg-[#F8FAFC] text-slate-500"><tr><th className="p-4">Tin đăng</th><th className="p-4">Cơ sở</th><th className="p-4">Giá / tháng</th><th className="p-4">Trạng thái</th><th className="p-4">Báo cáo</th><th className="p-4"><span className="sr-only">Thao tác</span></th></tr></thead>
+          <thead className="bg-slate-50 text-slate-500"><tr><th className="p-4">Tin đăng</th><th className="p-4">Cơ sở</th><th className="p-4">Giá / tháng</th><th className="p-4">Trạng thái</th><th className="p-4">Báo cáo</th><th className="p-4"><span className="sr-only">Thao tác</span></th></tr></thead>
           <tbody>{loading ? <tr><td colSpan={6} className="p-8 text-center text-slate-500">Đang tải danh sách tin...</td></tr> : !visible.length ? <tr><td colSpan={6} className="p-8 text-center text-slate-500">Không có tin nào trong mục này.</td></tr> : visible.map(post => (
-            <tr key={post.id} className="even:bg-[#F8FAFC]/60 hover:bg-[#F1F5F9]/70 transition-colors align-top">
+            <tr key={post.id} className="even:bg-slate-50/60 hover:bg-slate-100/70 transition-colors align-top">
               <td className="p-4"><button type="button" onClick={() => openPost(post)} className="text-left font-semibold text-slate-900 hover:underline max-w-sm break-words">{post.title}</button><p className="text-xs text-slate-500 mt-1">{post.profiles?.display_name || post.host_name}</p></td>
               <td className="p-4 whitespace-nowrap"><span className="inline-block px-2 py-0.5 rounded text-xs font-medium bg-uth-navy-subtle text-uth-navy">{CAMPUS_LABEL[post.campus] || post.campus || "Chưa rõ"}</span></td>
               <td className="p-4 tabular-nums whitespace-nowrap text-slate-900">{new Intl.NumberFormat("vi-VN").format(post.monthly_rent_vnd)} đ</td>
-              <td className="p-4"><span className={`inline-block px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${post.status === "PENDING" ? "bg-amber-50 text-amber-700" : post.status === "OPEN" ? "bg-emerald-50 text-emerald-700" : "bg-[#F1F5F9] text-slate-600"}`}>{STATUS_LABEL[post.status]}</span></td>
+              <td className="p-4"><span className={`inline-block px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${post.status === "PENDING" ? "bg-amber-50 text-amber-700" : post.status === "OPEN" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{STATUS_LABEL[post.status]}</span></td>
               <td className="p-4 tabular-nums"><button type="button" onClick={() => openPost(post)} className={post.report_count ? "font-semibold text-red-700 underline" : "text-slate-600"}>{post.report_count || 0}</button></td>
-              <td className="p-4"><button type="button" onClick={() => openPost(post)} className="rounded-lg bg-[#F1F5F9] hover:bg-slate-200 text-slate-800 px-3 py-2 whitespace-nowrap text-xs font-medium transition active:scale-[0.98]">Xem chi tiết</button></td>
+              <td className="p-4"><button type="button" onClick={() => openPost(post)} className="rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-2 whitespace-nowrap text-xs font-medium transition">Xem chi tiết</button></td>
             </tr>
           ))}</tbody>
         </table>
       </div>
-      {p && <dialog ref={drawer} aria-labelledby="housing-review-title" onCancel={event => { event.preventDefault(); closePost(); }} className="fixed inset-0 sm:left-auto m-0 h-dvh max-h-none w-screen max-w-full sm:w-full sm:max-w-2xl overflow-x-hidden p-0 bg-[#F8FAFC] backdrop:bg-slate-900/40">
+      {p && <dialog ref={drawer} aria-labelledby="housing-review-title" onCancel={event => { event.preventDefault(); closePost(); }} className="fixed inset-0 sm:left-auto m-0 h-dvh max-h-none w-screen max-w-full sm:w-full sm:max-w-2xl overflow-x-hidden p-0 bg-slate-50 backdrop:bg-slate-900/40">
         <div className="flex flex-col h-full w-full min-w-0 overflow-hidden">
-          <header className="bg-white px-4 sm:px-6 py-4 flex items-start justify-between gap-3 shrink-0 min-w-0"><div className="min-w-0 flex-1"><p className="text-xs text-slate-500 mb-1">{STATUS_LABEL[p.status]} · {TYPE_LABEL[p.type]} · {CAMPUS_LABEL[p.campus] || p.campus || "Chưa rõ cơ sở"}</p><h2 id="housing-review-title" className="font-semibold text-base sm:text-lg tracking-tight text-slate-900 break-words">{p.title}</h2></div><button type="button" autoFocus onClick={closePost} disabled={busy} aria-label="Đóng chi tiết" className="shrink-0 rounded-lg bg-[#F1F5F9] hover:bg-slate-200 text-slate-700 px-3 py-2 text-xs sm:text-sm font-medium transition active:scale-[0.98]">Đóng</button></header>
+          <header className="bg-white px-4 sm:px-6 py-4 flex items-start justify-between gap-3 shrink-0 min-w-0"><div className="min-w-0 flex-1"><p className="text-xs text-slate-500 mb-1">{STATUS_LABEL[p.status]} · {TYPE_LABEL[p.type]} · {CAMPUS_LABEL[p.campus] || p.campus || "Chưa rõ cơ sở"}</p><h2 id="housing-review-title" className="font-semibold text-base sm:text-lg tracking-tight text-slate-900 break-words">{p.title}</h2></div><button type="button" autoFocus onClick={closePost} disabled={busy} aria-label="Đóng chi tiết" className="shrink-0 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 text-xs sm:text-sm font-medium transition">Đóng</button></header>
           <div className="overflow-y-auto overflow-x-hidden flex-1 min-h-0 p-4 sm:p-6 space-y-4 sm:space-y-5">
             {toast && <p role="alert" className="bg-red-50 text-red-700 rounded-lg p-3 text-sm">{toast}</p>}
             <section className="space-y-3">
               {activeSelectedImage ? <>
                 <SafeModerationImage key={activeSelectedImage} src={activeSelectedImage} alt={`Ảnh phòng ${imageIndex + 1}`} />
-                {selectedImages.length > 1 && <div className="flex gap-2 overflow-x-auto">{selectedImages.map((image: string, index: number) => <button key={image} type="button" onClick={() => setImageIndex(index)} aria-pressed={imageIndex === index} aria-label={`Xem ảnh ${index + 1}`} className={`shrink-0 rounded-lg p-1 transition active:scale-[0.98] ${imageIndex === index ? "bg-slate-900" : "bg-white"}`}>
+                {selectedImages.length > 1 && <div className="flex gap-2 overflow-x-auto">{selectedImages.map((image: string, index: number) => <button key={image} type="button" onClick={() => setImageIndex(index)} aria-pressed={imageIndex === index} aria-label={`Xem ảnh ${index + 1}`} className={`shrink-0 rounded-lg p-1 transition ${imageIndex === index ? "bg-slate-900" : "bg-white"}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={image} alt="" className="w-16 h-12 object-cover rounded-sm" />
                 </button>)}</div>}
               </> : <p className="text-sm text-slate-500 bg-white p-5 rounded-xl">Chưa có ảnh phòng.</p>}
             </section>
-            <section className="bg-white rounded-xl p-5 space-y-3 text-sm"><h3 className="font-semibold text-slate-900">Thông tin phòng</h3><p className="text-xl font-bold tabular-nums text-slate-900">{new Intl.NumberFormat("vi-VN").format(p.monthly_rent_vnd)} đ / tháng</p><p className="break-words text-slate-600">{p.address_label}{p.campus ? ` · ${CAMPUS_LABEL[p.campus] || p.campus}` : ""}</p><a className="inline-block underline" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(mapDestination)}`}>Xem vị trí trên bản đồ</a>
+            <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-3 text-sm"><h3 className="font-semibold text-slate-900">Thông tin phòng</h3><p className="text-xl font-bold tabular-nums text-slate-900">{new Intl.NumberFormat("vi-VN").format(p.monthly_rent_vnd)} đ / tháng</p><p className="break-words text-slate-600">{p.address_label}{p.campus ? ` · ${CAMPUS_LABEL[p.campus] || p.campus}` : ""}</p><a className="inline-block underline" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(mapDestination)}`}>Xem vị trí trên bản đồ</a>
               <dl className="grid grid-cols-2 gap-3 sm:gap-4 pt-2">
                 <div className="min-w-0"><dt className="text-slate-500">Cơ sở</dt><dd className="mt-1 font-medium text-slate-900">{CAMPUS_LABEL[p.campus] || p.campus || "Chưa cung cấp"}</dd></div>
                 <div className="min-w-0"><dt className="text-slate-500">Tiền cọc</dt><dd className="mt-1 tabular-nums">{new Intl.NumberFormat("vi-VN").format(p.deposit_vnd)} đ</dd></div>
@@ -350,19 +350,19 @@ export default function AdminModerationPage() {
                 <div className="min-w-0"><dt className="text-slate-500">Giờ giấc</dt><dd className="mt-1 break-words">{p.schedule_note || "Chưa cung cấp"}</dd></div>
               </dl>
             </section>
-            <section className="bg-white rounded-xl p-5 text-sm"><h3 className="font-semibold text-slate-900 mb-3">Mô tả & tiện ích</h3><p className="whitespace-pre-wrap break-words leading-relaxed text-slate-600">{p.description || "Chưa có mô tả."}</p><div className="flex flex-wrap gap-2 mt-4">{(p.amenities || []).map((item: string) => <span key={item} className="bg-[#F1F5F9] rounded px-3 py-1.5 text-slate-700">{AMENITY_LABEL[item] || item}</span>)}</div></section>
-            <section className="bg-white rounded-xl p-5 text-sm space-y-2 break-words"><h3 className="font-semibold text-slate-900 mb-3">Người đăng & liên hệ</h3><p className="tabular-nums">{p.host_name} · MSSV: {p.host_student_id}</p><p className="text-slate-500">{p.verified ? "Đã xác minh sinh viên" : "Chưa xác minh sinh viên"}</p><p className="select-text tabular-nums">Điện thoại: {p.contact_phone}</p><p>{p.profiles?.email}</p><p className="text-slate-500 tabular-nums">Đăng lúc {new Date(p.created_at).toLocaleString("vi-VN")}</p>{safeSelectedZaloUrl && <a href={safeSelectedZaloUrl} target="_blank" rel="noopener noreferrer" className="inline-block underline">Nhắn Zalo</a>}</section>
-            <section className="bg-white rounded-xl p-5 text-sm"><h3 className="font-semibold text-slate-900 mb-2 tabular-nums">Báo cáo ({p.report_count || 0})</h3><p className="text-slate-500 mb-3">Tin tự ẩn khi có báo cáo từ 3 người khác nhau.</p>{reportsLoading ? <p role="status">Đang tải báo cáo...</p> : reportError ? <p role="alert" className="text-red-700">{reportError}</p> : reports.length ? <ul className="space-y-3">{reports.map((r, index) => <li key={index} className="rounded-lg bg-red-50 p-3"><p className="whitespace-pre-wrap break-words">{r.reason}</p><p className="text-xs text-slate-500 mt-1 tabular-nums">{new Date(r.created_at).toLocaleString("vi-VN")}</p></li>)}</ul> : <p className="text-slate-500">Chưa có lý do báo cáo được ghi nhận.</p>}</section>
+            <section className="bg-white rounded-xl border border-slate-200 p-5 text-sm"><h3 className="font-semibold text-slate-900 mb-3">Mô tả & tiện ích</h3><p className="whitespace-pre-wrap break-words leading-relaxed text-slate-600">{p.description || "Chưa có mô tả."}</p><div className="flex flex-wrap gap-2 mt-4">{(p.amenities || []).map((item: string) => <span key={item} className="bg-slate-100 rounded px-3 py-1.5 text-slate-700">{AMENITY_LABEL[item] || item}</span>)}</div></section>
+            <section className="bg-white rounded-xl border border-slate-200 p-5 text-sm space-y-2 break-words"><h3 className="font-semibold text-slate-900 mb-3">Người đăng & liên hệ</h3><p className="tabular-nums">{p.host_name} · MSSV: {p.host_student_id}</p><p className="text-slate-500">{p.verified ? "Đã xác minh sinh viên" : "Chưa xác minh sinh viên"}</p><p className="select-text tabular-nums">Điện thoại: {p.contact_phone}</p><p>{p.profiles?.email}</p><p className="text-slate-500 tabular-nums">Đăng lúc {new Date(p.created_at).toLocaleString("vi-VN")}</p>{safeSelectedZaloUrl && <a href={safeSelectedZaloUrl} target="_blank" rel="noopener noreferrer" className="inline-block underline">Nhắn Zalo</a>}</section>
+            <section className="bg-white rounded-xl border border-slate-200 p-5 text-sm"><h3 className="font-semibold text-slate-900 mb-2 tabular-nums">Báo cáo ({p.report_count || 0})</h3><p className="text-slate-500 mb-3">Tin tự ẩn khi có báo cáo từ 3 người khác nhau.</p>{reportsLoading ? <p role="status">Đang tải báo cáo...</p> : reportError ? <p role="alert" className="text-red-700">{reportError}</p> : reports.length ? <ul className="space-y-3">{reports.map((r, index) => <li key={index} className="rounded-lg bg-red-50 p-3"><p className="whitespace-pre-wrap break-words">{r.reason}</p><p className="text-xs text-slate-500 mt-1 tabular-nums">{new Date(r.created_at).toLocaleString("vi-VN")}</p></li>)}</ul> : <p className="text-slate-500">Chưa có lý do báo cáo được ghi nhận.</p>}</section>
             {p.rejection_reason && <p className="bg-red-50 p-4 rounded-xl text-sm break-words">Lý do từ chối: {p.rejection_reason}</p>}
           </div>
           <footer className="bg-white p-4 sm:p-5 shrink-0 space-y-3">
             {intent ? <div className="space-y-3"><p className="text-sm font-semibold text-slate-900">{intent === "delete" ? "Xóa vĩnh viễn tin, toàn bộ báo cáo và tệp ảnh? Không thể hoàn tác." : intent === "hide" ? "Ẩn tin khỏi bảng tin? Nội dung và báo cáo vẫn được giữ để kiểm tra." : "Nhập lý do từ chối để chủ tin có thể chỉnh sửa."}</p>
-              {intent === "reject" && <textarea aria-label="Lý do từ chối" value={reason} onChange={e => setReason(e.target.value)} rows={2} disabled={busy} className="w-full bg-[#F1F5F9] rounded-lg p-3 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />}
-              <div className="flex justify-end gap-2"><button type="button" disabled={busy} onClick={() => setIntent(null)} className="px-4 py-2 rounded-lg bg-[#F1F5F9] hover:bg-slate-200 text-slate-700 text-sm font-medium transition active:scale-[0.98]">Hủy</button><button type="button" disabled={busy || (intent === "reject" && !reason.trim())} onClick={() => act(intent)} className="px-4 py-2 rounded-lg bg-red-700 hover:bg-red-800 text-white text-sm font-medium transition active:scale-[0.98] disabled:opacity-50">{busy ? "Đang xử lý..." : "Xác nhận"}</button></div>
+              {intent === "reject" && <textarea aria-label="Lý do từ chối" value={reason} onChange={e => setReason(e.target.value)} rows={2} disabled={busy} className="w-full bg-slate-100 rounded-lg p-3 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />}
+              <div className="flex justify-end gap-2"><button type="button" disabled={busy} onClick={() => setIntent(null)} className="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium transition">Hủy</button><button type="button" disabled={busy || (intent === "reject" && !reason.trim())} onClick={() => act(intent)} className="px-4 py-2 rounded-lg bg-red-700 hover:bg-red-800 text-white text-sm font-medium transition disabled:opacity-50">{busy ? "Đang xử lý..." : "Xác nhận"}</button></div>
             </div> : <div className="flex flex-wrap gap-2">
-              {p.status === "PENDING" && <><button type="button" disabled={busy} onClick={() => act("approve")} className="rounded-lg bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 text-sm font-medium transition active:scale-[0.98]">Duyệt tin</button><button type="button" disabled={busy} onClick={() => setIntent("reject")} className="rounded-lg bg-[#F1F5F9] hover:bg-slate-200 text-slate-800 px-4 py-2 text-sm font-medium transition active:scale-[0.98]">Từ chối</button></>}
-              {p.status !== "HIDDEN_BY_REPORTS" && <button type="button" disabled={busy} onClick={() => setIntent("hide")} className="rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 px-4 py-2 text-sm font-medium transition active:scale-[0.98]">Ẩn tin</button>}
-              <button type="button" disabled={busy} onClick={() => setIntent("delete")} className="rounded-lg bg-red-50 hover:bg-red-100 text-red-700 px-4 py-2 text-sm font-medium transition active:scale-[0.98] ml-auto">Xóa tin</button>
+              {p.status === "PENDING" && <><button type="button" disabled={busy} onClick={() => act("approve")} className="rounded-lg bg-slate-900 hover:bg-teal-800 text-white px-4 py-2 text-sm font-medium transition">Duyệt tin</button><button type="button" disabled={busy} onClick={() => setIntent("reject")} className="rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2 text-sm font-medium transition">Từ chối</button></>}
+              {p.status !== "HIDDEN_BY_REPORTS" && <button type="button" disabled={busy} onClick={() => setIntent("hide")} className="rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 px-4 py-2 text-sm font-medium transition">Ẩn tin</button>}
+              <button type="button" disabled={busy} onClick={() => setIntent("delete")} className="rounded-lg bg-red-50 hover:bg-red-100 text-red-700 px-4 py-2 text-sm font-medium transition ml-auto">Xóa tin</button>
             </div>}
           </footer>
         </div>

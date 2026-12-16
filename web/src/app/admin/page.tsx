@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { Users, BadgeCheck, CalendarDays, TriangleAlert, RefreshCw } from "lucide-react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { OperationsActivitySummary } from "@/components/admin/operations/OperationsActivitySummary";
 import { OperationsAccountAnalytics } from "@/components/admin/operations/OperationsAccountAnalytics";
@@ -118,7 +118,7 @@ export default function AdminDashboardPage() {
             type="button"
             aria-pressed={preset === days}
             onClick={() => setPresetRange(days)}
-            className={`min-h-11 rounded-md border px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 ${preset === days ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}
+            className={`min-h-11 rounded-md border px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 ${preset === days ? "border-teal-700 bg-teal-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}
           >
             {days} ngày
           </button>
@@ -132,7 +132,7 @@ export default function AdminDashboardPage() {
             setDraftTo(range.to);
             setCustomOpen((open) => !open);
           }}
-          className={`min-h-11 rounded-md border px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 ${preset === "custom" ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}
+          className={`min-h-11 rounded-md border px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 ${preset === "custom" ? "border-teal-700 bg-teal-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}
         >
           Tùy chỉnh
         </button>
@@ -147,7 +147,7 @@ export default function AdminDashboardPage() {
             <label htmlFor="operations-date-to" className="mb-1 block text-sm font-medium text-slate-700">Đến ngày</label>
             <input id="operations-date-to" type="date" value={draftTo} min={draftFrom || undefined} max={getBusinessCalendarDate()} onChange={(event) => setDraftTo(event.target.value)} className="min-h-11 w-full rounded-md border border-slate-400 bg-white px-3 text-sm text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-700 sm:w-auto" />
           </div>
-          <button type="button" onClick={applyCustomRange} disabled={!isValidOperationsDateRange(draftFrom, draftTo) || draftTo > getBusinessCalendarDate()} className="min-h-11 rounded-md bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 disabled:cursor-not-allowed disabled:opacity-50">Áp dụng</button>
+          <button type="button" onClick={applyCustomRange} disabled={!isValidOperationsDateRange(draftFrom, draftTo) || draftTo > getBusinessCalendarDate()} className="min-h-11 rounded-xl bg-teal-700 px-4 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 disabled:cursor-not-allowed disabled:opacity-50">Áp dụng</button>
           {isValidOperationsDateRange(draftFrom, draftTo) && draftTo > getBusinessCalendarDate() && <p className="text-sm text-red-700" role="alert">Ngày kết thúc không được ở tương lai.</p>}
         </div>
       )}
@@ -157,10 +157,10 @@ export default function AdminDashboardPage() {
   return (
     <AdminLayout>
       <div className="space-y-6">
-        <header className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <header className="flex flex-col gap-3 rounded-2xl bg-gradient-to-r from-slate-950 to-teal-900 p-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Tổng quan điều hành</h1>
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600" aria-live="polite">
+            <h1 className="text-3xl font-bold tracking-tight text-white">Tổng quan điều hành</h1>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-teal-100" aria-live="polite">
               <p>{timestamp ? `Cập nhật đầy đủ ${timestamp} (UTC+7)` : loading ? "Đang tải dữ liệu…" : "Chưa có lần tải đầy đủ thành công."}</p>
               {attemptedTimestamp && snapshot?.attemptedAt !== lastSuccessfulAt && <p>Thử gần nhất {attemptedTimestamp} (UTC+7)</p>}
             </div>
@@ -170,7 +170,7 @@ export default function AdminDashboardPage() {
             onClick={() => setReloadVersion((version) => version + 1)}
             disabled={loading}
             aria-busy={loading}
-            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 disabled:cursor-wait disabled:opacity-70"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 disabled:cursor-wait disabled:opacity-70"
           >
             <RefreshCw aria-hidden="true" className="h-4 w-4" />
             {loading ? "Đang tải…" : "Làm mới"}
@@ -195,21 +195,21 @@ export default function AdminDashboardPage() {
             <p className="text-sm text-slate-600">Không phụ thuộc khoảng ngày</p>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
-            <OperationsMetricCard label="Tài khoản" description="Tổng số hồ sơ tài khoản hiện có." href="/admin/users" actionLabel="Quản lý tài khoản" metric={snapshot?.metrics.accounts ?? (initialLoadFailed ? metricUnavailable : null)} />
-            <OperationsMetricCard label="Chờ xác thực MSSV" description="Yêu cầu xác thực đang ở trạng thái chờ." href="/admin/users?verification=PENDING" actionLabel="Duyệt yêu cầu" metric={snapshot?.metrics.pendingVerification ?? (initialLoadFailed ? metricUnavailable : null)} />
-            <OperationsMetricCard label="Sự kiện sắp diễn ra" description="Sự kiện đã xuất bản và chưa bắt đầu." href="/admin/events" actionLabel="Xem sự kiện" metric={snapshot?.metrics.upcomingEvents ?? (initialLoadFailed ? metricUnavailable : null)} />
-            <OperationsMetricCard label="Sự cố chưa xử lý" description="Sự cố đang được tiếp nhận hoặc xử lý." href="/admin/incidents?status=OPEN" actionLabel="Xem sự cố" metric={snapshot?.metrics.unresolvedIncidents ?? (initialLoadFailed ? metricUnavailable : null)} />
+            <OperationsMetricCard icon={<Users aria-hidden="true" className="h-10 w-10 rounded-xl bg-teal-100 p-2 text-teal-800" />} label="Tài khoản" description="Tổng số hồ sơ tài khoản hiện có." href="/admin/users" actionLabel="Quản lý tài khoản" metric={snapshot?.metrics.accounts ?? (initialLoadFailed ? metricUnavailable : null)} />
+            <OperationsMetricCard icon={<BadgeCheck aria-hidden="true" className="h-10 w-10 rounded-xl bg-amber-100 p-2 text-amber-800" />} label="Chờ xác thực MSSV" description="Yêu cầu xác thực đang ở trạng thái chờ." href="/admin/users?verification=PENDING" actionLabel="Duyệt yêu cầu" metric={snapshot?.metrics.pendingVerification ?? (initialLoadFailed ? metricUnavailable : null)} />
+            <OperationsMetricCard icon={<CalendarDays aria-hidden="true" className="h-10 w-10 rounded-xl bg-indigo-100 p-2 text-indigo-800" />} label="Sự kiện sắp diễn ra" description="Sự kiện đã xuất bản và chưa bắt đầu." href="/admin/events" actionLabel="Xem sự kiện" metric={snapshot?.metrics.upcomingEvents ?? (initialLoadFailed ? metricUnavailable : null)} />
+            <OperationsMetricCard icon={<TriangleAlert aria-hidden="true" className="h-10 w-10 rounded-xl bg-rose-100 p-2 text-rose-800" />} label="Sự cố chưa xử lý" description="Sự cố đang được tiếp nhận hoặc xử lý." href="/admin/incidents?status=OPEN" actionLabel="Xem sự cố" metric={snapshot?.metrics.unresolvedIncidents ?? (initialLoadFailed ? metricUnavailable : null)} />
           </div>
         </section>
 
+          <OperationsActivitySummary activity={snapshot?.activity ?? null} loading={loading && !initialLoadFailed} range={snapshot?.range ?? range} periodControls={periodControls} />
+        <div className="grid min-w-0 gap-5 lg:grid-cols-2">
         <OperationsWorkQueue
           queues={snapshot?.queues ?? null}
           oldestPendingAt={snapshot?.accountVerification.oldestPendingAt ?? null}
           loadFailed={initialLoadFailed}
         />
 
-        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(20rem,1fr)]">
-          <OperationsActivitySummary activity={snapshot?.activity ?? null} loading={loading && !initialLoadFailed} range={snapshot?.range ?? range} periodControls={periodControls} />
           <OperationsAccountAnalytics
             totalAccounts={snapshot?.metrics.accounts ?? null}
             roleDistribution={snapshot?.roleDistribution ?? null}

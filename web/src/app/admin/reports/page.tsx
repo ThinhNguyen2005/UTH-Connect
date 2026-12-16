@@ -80,11 +80,11 @@ export default function AdminReportsPage() {
     <AdminLayout>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            Trung Tâm Xuất Báo Cáo &amp; Dữ Liệu
+          <h1 className="admin-heading">
+            Xuất báo cáo
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Xuất dữ liệu định dạng CSV chuẩn UTF-8 tương thích Microsoft Excel dành cho Ban Quản Trị và Ban Tổ Chức
+          <p className="mt-1 text-sm leading-6 text-slate-600">
+            Chọn loại báo cáo để tải tệp CSV dùng trong Excel.
           </p>
         </div>
       </div>
@@ -107,10 +107,11 @@ export default function AdminReportsPage() {
       <div className="flex flex-wrap gap-2 mb-6">
         <button
           type="button"
+          aria-pressed={activeTab === "attendance"}
           onClick={() => setActiveTab("attendance")}
-          className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
+          className={`px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "attendance"
-              ? "bg-slate-900 text-white"
+              ? "bg-teal-700 text-white"
               : "bg-white text-slate-600 hover:bg-slate-100"
           }`}
         >
@@ -120,10 +121,11 @@ export default function AdminReportsPage() {
 
         <button
           type="button"
+          aria-pressed={activeTab === "events"}
           onClick={() => setActiveTab("events")}
-          className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
+          className={`px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "events"
-              ? "bg-slate-900 text-white"
+              ? "bg-teal-700 text-white"
               : "bg-white text-slate-600 hover:bg-slate-100"
           }`}
         >
@@ -133,28 +135,30 @@ export default function AdminReportsPage() {
 
         <button
           type="button"
+          aria-pressed={activeTab === "users"}
           onClick={() => setActiveTab("users")}
-          className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
+          className={`px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "users"
-              ? "bg-slate-900 text-white"
+              ? "bg-teal-700 text-white"
               : "bg-white text-slate-600 hover:bg-slate-100"
           }`}
         >
           <Users className="w-4 h-4 stroke-[1.5]" />
-          <span>Tài khoản &amp; RBAC</span>
+          <span>Tài khoản và quyền</span>
         </button>
 
         <button
           type="button"
+          aria-pressed={activeTab === "community"}
           onClick={() => setActiveTab("community")}
-          className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
+          className={`px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "community"
-              ? "bg-slate-900 text-white"
+              ? "bg-teal-700 text-white"
               : "bg-white text-slate-600 hover:bg-slate-100"
           }`}
         >
           <Home className="w-4 h-4 stroke-[1.5]" />
-          <span>Tiện ích Nhà trọ &amp; Chợ sách</span>
+          <span>Tin trọ và chợ sách</span>
         </button>
       </div>
 
@@ -165,11 +169,11 @@ export default function AdminReportsPage() {
 
       {/* Tab 2: Tất cả Sự kiện */}
       {activeTab === "events" && (
-        <div className="bg-white rounded-xl p-6 shadow-subtle">
+        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-subtle">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
               <h2 className="text-sm font-bold text-slate-900">
-                Xuất Thống Kê Toàn Bộ Sự Kiện UTH
+                Danh sách sự kiện
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Bao gồm danh sách sự kiện, thời gian, số lượng đăng ký, sức chứa và điểm rèn luyện.
@@ -179,13 +183,13 @@ export default function AdminReportsPage() {
             <button
               onClick={handleExportEvents}
               disabled={isExporting}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-teal-700 text-white rounded-lg text-xs font-semibold hover:bg-teal-800 transition disabled:opacity-50"
             >
               <Download className="w-4 h-4 stroke-[1.5]" />
-              <span>{isExporting ? "Đang xuất..." : "Tải CSV Danh Sách Sự Kiện"}</span>
+              <span>{isExporting ? "Đang xuất..." : "Tải CSV"}</span>
             </button>
           </div>
-          <div className="p-4 rounded-lg bg-[#F8FAFC] text-xs text-slate-600">
+          <div className="p-4 rounded-lg bg-slate-50 text-xs text-slate-600">
             Hiện có <strong className="text-slate-900 font-semibold tabular-nums">{events.length}</strong> sự kiện được lưu trong hệ thống.
           </div>
         </div>
@@ -193,11 +197,11 @@ export default function AdminReportsPage() {
 
       {/* Tab 3: Tài khoản & RBAC */}
       {activeTab === "users" && (
-        <div className="bg-white rounded-xl p-6 shadow-subtle">
+        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-subtle">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
               <h2 className="text-sm font-bold text-slate-900">
-                Xuất Báo Cáo Tài Khoản &amp; Phân Quyền
+                Tài khoản và quyền
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Danh sách chi tiết thành viên, email, vai trò (admin, lecturer, organizer, student) và trạng thái xác thực MSSV.
@@ -207,13 +211,13 @@ export default function AdminReportsPage() {
             <button
               onClick={handleExportUsers}
               disabled={isExporting}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-teal-700 text-white rounded-lg text-xs font-semibold hover:bg-teal-800 transition disabled:opacity-50"
             >
               <Download className="w-4 h-4 stroke-[1.5]" />
-              <span>{isExporting ? "Đang xuất..." : "Tải CSV Người Dùng &amp; RBAC"}</span>
+              <span>{isExporting ? "Đang xuất..." : "Tải CSV"}</span>
             </button>
           </div>
-          <div className="p-4 rounded-lg bg-[#F8FAFC] text-xs text-slate-600">
+          <div className="p-4 rounded-lg bg-slate-50 text-xs text-slate-600">
             Hỗ trợ rà soát định kỳ danh sách sinh viên xác thực và ban tổ chức sự kiện.
           </div>
         </div>
@@ -222,12 +226,12 @@ export default function AdminReportsPage() {
       {/* Tab 4: Tiện ích Nhà trọ & Chợ sách */}
       {activeTab === "community" && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-white rounded-xl p-6 shadow-subtle flex flex-col justify-between">
+          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-subtle flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2 mb-2">
                 <Home className="w-4 h-4 text-slate-700 stroke-[1.5]" />
                 <h2 className="text-sm font-bold text-slate-900">
-                  Báo Cáo Nhà Trọ &amp; Ghép Trọ
+                  Tin trọ
                 </h2>
               </div>
               <p className="text-xs text-slate-500 mb-4 leading-relaxed">
@@ -238,19 +242,19 @@ export default function AdminReportsPage() {
             <button
               onClick={handleExportHousing}
               disabled={isExporting}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-teal-700 text-white rounded-lg text-xs font-semibold hover:bg-teal-800 transition disabled:opacity-50"
             >
               <Download className="w-4 h-4 stroke-[1.5]" />
-              <span>{isExporting ? "Đang xuất..." : "Tải CSV Tin Trọ"}</span>
+              <span>{isExporting ? "Đang xuất..." : "Tải CSV"}</span>
             </button>
           </div>
 
-          <div className="bg-white rounded-xl p-6 shadow-subtle flex flex-col justify-between">
+          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-subtle flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2 mb-2">
                 <BookOpen className="w-4 h-4 text-slate-700 stroke-[1.5]" />
                 <h2 className="text-sm font-bold text-slate-900">
-                  Báo Cáo Chợ Sách Giáo Trình
+                  Chợ sách
                 </h2>
               </div>
               <p className="text-xs text-slate-500 mb-4 leading-relaxed">
@@ -261,10 +265,10 @@ export default function AdminReportsPage() {
             <button
               onClick={handleExportBooks}
               disabled={isExporting}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-teal-700 text-white rounded-lg text-xs font-semibold hover:bg-teal-800 transition disabled:opacity-50"
             >
               <Download className="w-4 h-4 stroke-[1.5]" />
-              <span>{isExporting ? "Đang xuất..." : "Tải CSV Chợ Sách"}</span>
+              <span>{isExporting ? "Đang xuất..." : "Tải CSV"}</span>
             </button>
           </div>
         </div>

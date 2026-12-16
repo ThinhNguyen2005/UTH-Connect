@@ -76,10 +76,13 @@ function CapacityEventRow({ event, rank }: { event: OperationsCapacityEvent; ran
 export function OperationsEventCapacityList({ result }: OperationsEventCapacityListProps) {
   const events = result?.status === "available" ? rankEventCapacities(result.events) : [];
 
+  const ranked = events.filter(e => e.registered !== null)
+    .sort((a, b) => (b.registered ?? 0) - (a.registered ?? 0));
+  const peak = Math.max(1, ranked[0]?.registered ?? 0);
   return (
-    <section aria-labelledby="operations-capacity-heading" className="rounded-xl bg-white p-4 shadow-subtle sm:p-5">
+    <section aria-labelledby="operations-capacity-heading" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-subtle sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="operations-capacity-heading" className="text-base font-semibold text-slate-900">Sức chứa sự kiện</h2>
+        <h2 id="operations-capacity-heading" className="text-lg font-bold text-slate-900">Sức chứa sự kiện</h2>
         <OperationsMetricInfo label="sức chứa sự kiện">
           Hiển thị tối đa 8 sự kiện đã xuất bản sắp diễn ra gần nhất. Sự kiện không giới hạn chỗ hoặc chưa xác định sức chứa được xếp sau sự kiện có sức chứa cụ thể.
         </OperationsMetricInfo>
@@ -92,11 +95,32 @@ export function OperationsEventCapacityList({ result }: OperationsEventCapacityL
       ) : events.length === 0 ? (
         <p className="mt-4 text-sm text-slate-600">Chưa có sự kiện đã xuất bản sắp diễn ra.</p>
       ) : (
+        <>
+        {ranked.length > 0 && (
+          <div className="my-5 rounded-xl bg-slate-50 p-4">
+            <h3 className="mb-4 font-semibold">Lượt đăng ký · sự kiện sắp diễn ra</h3>
+            {ranked.map((event, index) => (
+              <div key={index} className="my-3 grid items-center gap-2 text-sm sm:grid-cols-[minmax(0,2fr)_3fr]">
+                <span className="break-words">{index + 1}. {event.title || "Sự kiện chưa có tên"}</span>
+                <div className="flex items-center gap-3">
+                  <div className="flex-1 rounded-full bg-slate-200">
+                    <div className="h-4 rounded-full bg-gradient-to-r from-teal-700 to-teal-500" style={{ width: (event.registered ?? 0) / peak * 100 + "%" }} />
+                  </div>
+                  <strong className="min-w-8 text-right">{event.registered}</strong>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        <details>
+        <summary className="cursor-pointer py-3 font-semibold text-teal-800">Xem chi tiết theo tỷ lệ lấp đầy</summary>
         <ol className="mt-2">
           {events.map((event, index) => (
             <CapacityEventRow key={`${event.startAt}:${event.title}:${index}`} event={event} rank={index + 1} />
           ))}
         </ol>
+        </details>
+        </>
       )}
     </section>
   );

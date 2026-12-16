@@ -10,6 +10,7 @@ function createClient({
   failCall = () => false,
   reportCounts = [0, 1, 2, 3],
   events = [],
+  timestamps = [],
 } = {}) {
   const calls = [];
   let queryIndex = 0;
@@ -64,7 +65,7 @@ function createClient({
             : 3;
           const eventRows = call.table === "events" && call.column.includes("current_registered");
           const response = call.options
-            ? { count, error: null }
+            ? { count, error: null, data: call.options.head ? null : timestamps.map(t => ({ [call.column]: t })) }
             : eventRows
               ? { data: events, error: null }
               : { data: [{ created_at: "2026-03-04T02:00:00.000Z" }], error: null };
@@ -141,7 +142,7 @@ test("registration period count uses a valid key projection and active status fi
 
   const registrationCalls = client.calls.filter((call) => call.table === "registrations");
   assert.equal(registrationCalls.length, 2);
-  assert.ok(registrationCalls.every((call) => call.column === "event_id"));
+  assert.deepEqual(registrationCalls.map(call => call.column).sort(), ["event_id", "registered_at"]);
   assert.ok(registrationCalls.every((call) => call.filters.some(([column, value]) => column === "status" && value === "REGISTERED")));
 });
 
@@ -255,4 +256,13 @@ test("capacity query failures stay independent and unavailable", async () => {
 
   assert.deepEqual(snapshot.eventCapacity, { status: "error" });
   assert.deepEqual(snapshot.metrics.accounts, { status: "available", value: 3 });
+});
+
+test("activity respects Vietnamese midnight and hides incomplete series", async () => {
+  const range = { from: "2026-03-02", to: "2026-03-04" };
+  const timestamps = ["2026-03-01T17:00:00Z", "2026-03-02T16:59:59Z", "2026-03-02T17:00:00Z"];
+  const full = await loadOperationsDashboardWithClient(range, createClient({ timestamps }));
+  assert.deepEqual(full.activity.activeRegistrations.current.daily, [2, 1, 0]);
+  const partial = await loadOperationsDashboardWithClient(range, createClient({ timestamps: timestamps.slice(1) }));
+  assert.deepEqual(partial.activity.newAccounts.current, { status: "available", value: 3 });
 });

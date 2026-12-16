@@ -66,8 +66,8 @@ function loadAdminLayoutWithDomHarness({
 
   const menuTrigger = makeFakeControl("Mở menu điều hướng", { onFocus: setActive });
   const closeButton = makeFakeControl("Đóng menu điều hướng", { onFocus: setActive });
-  const navFirst = makeFakeControl("Tổng quan Quản trị", { onFocus: setActive });
-  const navLast = makeFakeControl("Xuất Báo cáo & Thống kê", { onFocus: setActive });
+  const navFirst = makeFakeControl("Tổng quan", { onFocus: setActive });
+  const navLast = makeFakeControl("Xuất báo cáo", { onFocus: setActive });
   const portalLink = makeFakeControl("Xem Cổng Sinh viên", { onFocus: setActive });
   const backgroundLogout = makeFakeControl("Đăng xuất (nền)", { onFocus: setActive });
   const disabledButton = makeFakeControl("Disabled", { disabled: true, onFocus: setActive });
@@ -359,21 +359,23 @@ test("AdminLayout: mobile drawer hiển thị đúng điều hướng cho cả 3
     loadAdminLayoutWithDomHarness({ role: "admin", initialOpen: true }).tree
   );
   assert.match(adminHtml, /UTH Admin Console/);
-  assert.match(adminHtml, /Thành viên &amp; RBAC/);
+  assert.match(adminHtml, /Thành viên và quyền/);
+  assert.match(adminHtml, /Giám sát hệ thống/);
 
   const orgHtml = renderToStaticMarkup(
     loadAdminLayoutWithDomHarness({ role: "organizer", initialOpen: true }).tree
   );
   assert.match(orgHtml, /UTH Organizer Desk/);
-  assert.match(orgHtml, /Quản lý Sự kiện/);
-  assert.doesNotMatch(orgHtml, /Thành viên &amp; RBAC/);
+  assert.match(orgHtml, /Sự kiện/);
+  assert.doesNotMatch(orgHtml, /Thành viên và quyền/);
 
   const lecHtml = renderToStaticMarkup(
     loadAdminLayoutWithDomHarness({ role: "lecturer", initialOpen: true }).tree
   );
   assert.match(lecHtml, /UTH Lecturer Desk/);
-  assert.match(lecHtml, /Soạn thảo Thông báo/);
-  assert.doesNotMatch(lecHtml, /Quản lý Sự kiện/);
+  assert.match(lecHtml, /Thông báo/);
+  assert.doesNotMatch(lecHtml, /href="\/admin\/events"/);
+  assert.doesNotMatch(lecHtml, /Giám sát hệ thống/);
 });
 
 test("AdminLayout: desktop sidebar stays in the viewport and scrolls independently", () => {

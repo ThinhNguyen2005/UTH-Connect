@@ -270,10 +270,10 @@ export default function AdminEventsPage() {
       <div className="space-y-5">
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              {isOrganizerOnly ? "Sự kiện của Ban tổ chức" : "Quản lý Sự kiện"}
+            <h1 className="admin-heading">
+              {isOrganizerOnly ? "Sự kiện của Ban tổ chức" : "Sự kiện"}
             </h1>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-1 text-sm leading-6 text-slate-600">
               {isOrganizerOnly
                 ? "Tạo, sửa, xuất bản, mở QR và xuất CSV điểm danh cho các sự kiện bạn phụ trách"
                 : "Tạo, sửa, xuất bản sự kiện và quản lý điểm danh QR toàn trường"}
@@ -287,7 +287,7 @@ export default function AdminEventsPage() {
               disabled={loading || processingId !== null}
               aria-label="Làm mới danh sách sự kiện"
               title="Làm mới danh sách sự kiện"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 text-xs font-semibold text-slate-700 shadow-subtle transition active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white hover:bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 shadow-subtle transition disabled:opacity-50"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 stroke-[1.5] ${loading ? "animate-spin" : ""}`}
@@ -299,7 +299,7 @@ export default function AdminEventsPage() {
             <button
               type="button"
               onClick={() => setEditor({ mode: "create" })}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold transition active:scale-[0.98]"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-teal-800 text-white rounded-lg text-xs font-semibold transition"
             >
               <Plus className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
               <span>Tạo sự kiện</span>
@@ -332,7 +332,7 @@ export default function AdminEventsPage() {
             <button
               type="button"
               onClick={() => setNotice(null)}
-              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold hover:bg-black/5 transition"
+              className="px-2.5 py-1 rounded-lg text-xs font-semibold hover:bg-black/5 transition"
             >
               Đóng
             </button>
@@ -341,7 +341,7 @@ export default function AdminEventsPage() {
 
         <section
           aria-label="Lọc và tìm kiếm sự kiện"
-          className="bg-white rounded-xl p-4 shadow-subtle"
+          className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle"
         >
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             <div
@@ -357,10 +357,10 @@ export default function AdminEventsPage() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setStatusFilter(filter.value)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums whitespace-nowrap transition active:scale-[0.98] ${
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums whitespace-nowrap transition ${
                       active
-                        ? "bg-slate-900 text-white"
-                        : "bg-[#F1F5F9] text-slate-700 hover:bg-[#E2E8F0]"
+                        ? "bg-teal-700 text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-[#E2E8F0]"
                     }`}
                   >
                     {filter.label} ({statusCounts[filter.value]})
@@ -374,7 +374,7 @@ export default function AdminEventsPage() {
                 aria-label="Lọc theo cơ sở tổ chức"
                 value={campusFilter}
                 onChange={(e) => setCampusFilter(e.target.value)}
-                className="w-full sm:w-auto px-3 py-1.5 bg-[#F1F5F9] rounded-lg text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
+                className="w-full sm:w-auto px-3 py-1.5 bg-slate-100 rounded-lg text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
               >
                 {CAMPUS_FILTERS.map((filter) => (
                   <option key={filter.value} value={filter.value}>
@@ -394,7 +394,7 @@ export default function AdminEventsPage() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Tìm theo tên sự kiện..."
-                  className="w-full pl-8 pr-3 py-1.5 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
+                  className="w-full pl-8 pr-3 py-1.5 bg-slate-100 rounded-lg text-xs text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
                 />
               </div>
 
@@ -402,7 +402,7 @@ export default function AdminEventsPage() {
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-xs font-semibold text-slate-700 whitespace-nowrap transition active:scale-[0.98]"
+                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-[#E2E8F0] text-xs font-semibold text-slate-700 whitespace-nowrap transition"
                 >
                   <X className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
                   <span>Xóa bộ lọc</span>
@@ -415,12 +415,12 @@ export default function AdminEventsPage() {
         {loading ? (
           <div
             role="status"
-            className="bg-white rounded-xl p-12 text-center text-xs text-slate-500 shadow-subtle"
+            className="bg-white rounded-xl border border-slate-200 p-12 text-center text-xs text-slate-500 shadow-subtle"
           >
             Đang tải danh sách sự kiện...
           </div>
         ) : filteredEvents.length === 0 ? (
-          <div className="bg-white rounded-xl p-12 shadow-subtle text-center space-y-2">
+          <div className="bg-white rounded-xl border border-slate-200 p-12 shadow-subtle text-center space-y-2">
             <Calendar
               className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto"
               aria-hidden="true"
@@ -438,7 +438,7 @@ export default function AdminEventsPage() {
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white transition active:scale-[0.98]"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-teal-800 text-xs font-semibold text-white transition"
                 >
                   <X className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
                   <span>Xóa bộ lọc</span>
@@ -464,20 +464,20 @@ export default function AdminEventsPage() {
                 return (
                   <div
                     key={event.id}
-                    className="bg-white rounded-xl p-4 shadow-subtle space-y-3"
+                    className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle space-y-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded ${badge.className}`}
+                          className={`inline-block text-xs font-semibold px-2 py-0.5 rounded ${badge.className}`}
                         >
                           {badge.label}
                         </span>
-                        <span className="inline-block text-[11px] font-medium px-2 py-0.5 rounded bg-[#F1F5F9] text-slate-700">
+                        <span className="inline-block text-xs font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700">
                           {campusLabel}
                         </span>
                       </div>
-                      <span className="text-[11px] font-medium text-slate-600 bg-[#F8FAFC] px-2 py-0.5 rounded tabular-nums">
+                      <span className="text-xs font-medium text-slate-600 bg-slate-50 px-2 py-0.5 rounded tabular-nums">
                         {event.current_registered || 0}
                         {event.max_participants > 0
                           ? ` / ${event.max_participants}`
@@ -493,12 +493,12 @@ export default function AdminEventsPage() {
                         {event.title}
                       </Link>
                       <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-xs text-slate-500">
                           {event.organizer_name || "Ban tổ chức"}
                         </span>
                         <Link
                           href={`/events/${event.id}`}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-uth-navy hover:underline"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-uth-navy hover:underline"
                         >
                           <span>Xem chi tiết</span>
                           <ExternalLink
@@ -509,7 +509,7 @@ export default function AdminEventsPage() {
                       </div>
                     </div>
 
-                    <div className="bg-[#F8FAFC] rounded-lg px-3 py-2 text-[11px] text-slate-600 tabular-nums space-y-0.5">
+                    <div className="bg-slate-50 rounded-lg px-3 py-2 text-xs text-slate-600 tabular-nums space-y-0.5">
                       <div>Bắt đầu: {formatDateTime(event.start_at)}</div>
                       <div className="text-slate-400">
                         Kết thúc: {formatDateTime(event.end_at)}
@@ -544,10 +544,10 @@ export default function AdminEventsPage() {
             </div>
 
             {/* Desktop Data-Dense Table */}
-            <div className="hidden lg:block bg-white rounded-xl shadow-subtle overflow-hidden">
+            <div className="hidden lg:block bg-white rounded-xl border border-slate-200 shadow-subtle overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F8FAFC] text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
                     <tr>
                       <th scope="col" className="py-3 px-4">
                         Sự kiện
@@ -580,7 +580,7 @@ export default function AdminEventsPage() {
                       return (
                         <tr
                           key={event.id}
-                          className="odd:bg-white even:bg-[#F8FAFC]/60 hover:bg-[#F1F5F9]/70 transition align-middle"
+                          className="odd:bg-white even:bg-slate-50/60 hover:bg-slate-100/70 transition align-middle"
                         >
                           <td className="py-3 px-4 min-w-[240px] max-w-md">
                             <Link
@@ -589,7 +589,7 @@ export default function AdminEventsPage() {
                             >
                               {event.title}
                             </Link>
-                            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
                               <span className="text-slate-500">
                                 {event.organizer_name || "Ban tổ chức"}
                               </span>
@@ -616,7 +616,7 @@ export default function AdminEventsPage() {
                             <div className="text-slate-700">
                               {formatDateTime(event.start_at)}
                             </div>
-                            <div className="text-[11px] text-slate-400">
+                            <div className="text-xs text-slate-400">
                               đến {formatDateTime(event.end_at)}
                             </div>
                           </td>
@@ -630,7 +630,7 @@ export default function AdminEventsPage() {
 
                           <td className="py-3 px-4 whitespace-nowrap">
                             <span
-                              className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold ${badge.className}`}
+                              className={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${badge.className}`}
                             >
                               {badge.label}
                             </span>
