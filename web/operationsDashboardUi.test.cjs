@@ -77,3 +77,21 @@ test("failed initial queue and activity data show errors instead of loading plac
   assert.equal((activityHtml.match(/Không tải được số liệu/g) ?? []).length, 3);
   assert.doesNotMatch(activityHtml, /Đang tải…/);
 });
+
+test("activity chart shares one scale and distinguishes zero from unavailable counts", () => {
+  const available = (value) => ({ status: "available", value });
+  const html = renderToStaticMarkup(React.createElement(activitySummary, {
+    activity: {
+      newAccounts: { current: available(8), previous: available(4) },
+      activeRegistrations: { current: available(2), previous: available(0) },
+      incidentsSubmitted: { current: { status: "error" }, previous: available(500) },
+    },
+    loading: false,
+    range: { from: "2025-12-28", to: "2026-01-03" },
+    periodControls: null,
+  }));
+  assert.deepEqual(html.match(/width:\d+%/g), ["width:100%", "width:50%", "width:25%", "width:0%"]);
+  assert.match(html, /2025.*2026/);
+  assert.match(html, /<summary[^>]*>Xem bảng số liệu/);
+  assert.match(html, /Chưa có số liệu<\/td><td[^>]*>500/);
+});
