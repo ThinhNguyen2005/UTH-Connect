@@ -19,7 +19,7 @@ export const AdminPagination: React.FC<AdminPaginationProps> = ({
   disabled = false,
   onPageChange,
 }) => {
-  if (totalCount <= pageSize) return null;
+  if (pageSize <= 0 || (totalCount <= pageSize && page <= 0)) return null;
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const hasPrev = page > 0;
   const hasNext = (page + 1) * pageSize < totalCount;

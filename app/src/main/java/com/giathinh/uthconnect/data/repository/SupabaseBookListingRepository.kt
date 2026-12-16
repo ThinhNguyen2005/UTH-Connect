@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -104,9 +105,13 @@ class SupabaseBookListingRepository internal constructor(
                 analytics.track(AnalyticsEvent.BOOK_LISTING_CREATED)
             }
 
-            // Old-image cleanup runs after DB commit so cancellation here never rolls back the live image.
+            // Clean up old photo after DB commit under NonCancellable+timeout; never roll back the new one.
             if (newlyUploadedPath != null && !oldImagePath.isNullOrBlank() && oldImagePath != newlyUploadedPath) {
-                deleteStorageBestEffort(oldImagePath)
+                withContext(NonCancellable) {
+                    withTimeoutOrNull(POST_COMMIT_CLEANUP_TIMEOUT_MS) {
+                        deleteStorageBestEffort(oldImagePath)
+                    }
+                }
             }
 
             refresh()
@@ -181,7 +186,11 @@ class SupabaseBookListingRepository internal constructor(
                 client.deleteTable("book_listings?id=eq.${urlEncode(listingId)}")
 
                 if (!imagePath.isNullOrBlank()) {
-                    deleteStorageBestEffort(imagePath)
+                    withContext(NonCancellable) {
+                        withTimeoutOrNull(POST_COMMIT_CLEANUP_TIMEOUT_MS) {
+                            deleteStorageBestEffort(imagePath)
+                        }
+                    }
                 }
             }
             refresh()
@@ -205,6 +214,7 @@ class SupabaseBookListingRepository internal constructor(
     companion object {
         const val BUCKET_NAME = "book_listings"
         private const val MAX_PHOTO_BYTES = 5L * 1024 * 1024 // 5 MB
+        private const val POST_COMMIT_CLEANUP_TIMEOUT_MS = 5_000L
 
         internal fun buildListingPayload(
             listing: BookListing,

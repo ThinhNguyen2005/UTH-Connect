@@ -12,6 +12,7 @@ import {
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { parseHousingModerationTab, type HousingModerationTab } from "@/utils/adminWorklistFilters";
 import { deleteListingWithImages } from "@/utils/housingImages";
+import { restoreFocus } from "@/utils/modalFocus";
 import { HOUSING_CAMPUS_LABELS as CAMPUS_LABEL } from "@/utils/campuses";
 import type { HousingModerationItem } from "@/types/housing";
 
@@ -50,6 +51,7 @@ export default function AdminModerationPage() {
   const [allCount, setAllCount] = useState(0);
   const [allPage, setAllPage] = useState(0);
   const drawer = useRef<HTMLDialogElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
   const mutationRunning = useRef(false);
 
   useEffect(() => {
@@ -132,7 +134,9 @@ export default function AdminModerationPage() {
 
   useEffect(() => {
     if (!selected) return;
-    drawer.current?.showModal();
+    if (drawer.current && !drawer.current.open && typeof drawer.current.showModal === "function") {
+      drawer.current.showModal();
+    }
     let active = true;
     setReports([]);
     setReportError("");
@@ -148,6 +152,7 @@ export default function AdminModerationPage() {
   }, [selected]);
 
   function openPost(post: HousingModerationItem) {
+    triggerRef.current = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
     setSelected(post);
     setIntent(null);
     setReason("");
@@ -157,9 +162,11 @@ export default function AdminModerationPage() {
 
   function closePost() {
     if (mutationRunning.current) return;
-    drawer.current?.close();
+    if (drawer.current?.open) drawer.current.close();
     setSelected(null);
     setIntent(null);
+    restoreFocus(triggerRef.current);
+    triggerRef.current = null;
   }
 
   async function act(action: Action) {
@@ -181,7 +188,9 @@ export default function AdminModerationPage() {
       }
       setSelected(null);
       setIntent(null);
-      drawer.current?.close();
+      if (drawer.current?.open) drawer.current.close();
+      restoreFocus(triggerRef.current);
+      triggerRef.current = null;
       setToast(action === "delete" ? "Đã xóa tin, báo cáo và tệp ảnh." : action === "hide" ? "Đã ẩn tin khỏi bảng tin sinh viên." : action === "approve" ? "Đã duyệt tin." : "Đã từ chối tin.");
       await fetchPosts();
       router.refresh();

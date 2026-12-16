@@ -99,3 +99,10 @@ internal fun AuthUiState.withSelectedStep(step: AuthScreenStep, staysInRecovery:
         passwordError = null,
     )
 }
+
+internal fun AuthUiState.canStartGoogleSignIn(): Boolean {
+    val activeAuthBusy = isRestoring || isSigningIn || isSigningInWithGoogle || isSwitchingAccount
+    val recoveryBusy = isVerifyingOtp || isResettingPassword || isVerifyingAuthLink
+    val hasAccount = student != null || pendingStudentVerification != null
+    return !activeAuthBusy && !recoveryBusy && !hasAccount
+}

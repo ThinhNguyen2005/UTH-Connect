@@ -55,6 +55,7 @@ async function renderPage(file, rows = [post], states = {}) {
     if (name === 'lucide-react') return new Proxy({}, { get: () => () => null });
     if (name === '@/utils/supabase-client') return { supabaseBrowserClient: { from: () => query, rpc: () => Promise.resolve({ data: [], error: null }) } };
     if (name === '@/utils/housingImages') return loadHelper();
+    if (name === '@/utils/modalFocus') return loadHelper('modalFocus.ts');
     if (name === '@/utils/campusReference') return loadHelper('campusReference.ts');
     if (name === '@/utils/campuses') return loadHelper('campuses.ts');
     if (name === '@/utils/zaloUrl') return loadHelper('zaloUrl.ts');

@@ -22,9 +22,12 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [redirectSuffix, setRedirectSuffix] = useState("");
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
+      const redirect = params.get("redirect");
+      setRedirectSuffix(redirect ? `?redirect=${encodeURIComponent(redirect)}` : "");
       const hash = window.location.hash.substring(1);
       const hashParams = new URLSearchParams(hash);
 
@@ -223,8 +226,8 @@ export default function LoginPage() {
             <div className="flex items-center justify-between text-xs">
               {!isStaffLogin ? (
                 <Link
-                  href="/register"
-                  className="font-medium text-[#086F73] hover:underline"
+                  href={`/register${redirectSuffix}`}
+                  className="inline-flex min-h-11 items-center font-medium text-[#086F73] hover:underline"
                 >
                   Chưa có tài khoản? Đăng ký
                 </Link>
@@ -233,7 +236,7 @@ export default function LoginPage() {
               )}
               <Link
                 href="/forgot-password"
-                className="font-medium text-neutral-900 hover:underline"
+                className="inline-flex min-h-11 items-center font-medium text-neutral-900 hover:underline"
               >
                 Quên mật khẩu?
               </Link>
@@ -285,7 +288,10 @@ export default function LoginPage() {
           </button>
           <p className="mt-5 text-center text-xs text-neutral-500">
             {isStaffLogin ? "Là sinh viên? " : "Là cán bộ UTH? "}
-            <Link href={isStaffLogin ? "/login" : "/staff-login"} className="font-semibold text-[#086F73] underline underline-offset-2">
+            <Link
+              href={`${isStaffLogin ? "/login" : "/staff-login"}${redirectSuffix}`}
+              className="inline-flex min-h-11 items-center font-semibold text-[#086F73] underline underline-offset-2"
+            >
               {isStaffLogin ? "Đăng nhập sinh viên" : "Đăng nhập cán bộ"}
             </Link>
           </p>

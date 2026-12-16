@@ -90,8 +90,17 @@ internal fun announcementInsertBody(draft: AnnouncementDraft, author: String, im
 }
 
 private fun SupabaseHttpException.isDuplicateCover(): Boolean {
-    if (status != STORAGE_BAD_REQUEST && status != STORAGE_CONFLICT) return false
-    val details = runCatching { Json.parseToJsonElement(message.orEmpty()).jsonObject }.getOrNull()
-    return (details?.string("code") ?: details?.string("error")) in
+    val msg = message.orEmpty()
+    val matchesMessage = msg.contains("already exists", ignoreCase = true) ||
+        msg.contains("Duplicate", ignoreCase = true) ||
+        msg.contains("ResourceAlreadyExists", ignoreCase = true) ||
+        msg.contains("KeyAlreadyExists", ignoreCase = true)
+    val details = if (status == STORAGE_BAD_REQUEST && !matchesMessage) {
+        runCatching { Json.parseToJsonElement(msg).jsonObject }.getOrNull()
+    } else {
+        null
+    }
+    val matchesJson = (details?.string("code") ?: details?.string("error")) in
         setOf("Duplicate", "ResourceAlreadyExists", "KeyAlreadyExists")
+    return status == STORAGE_CONFLICT || (status == STORAGE_BAD_REQUEST && (matchesMessage || matchesJson))
 }

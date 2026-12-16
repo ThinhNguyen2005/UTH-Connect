@@ -525,8 +525,20 @@ class SupabaseRestClient internal constructor(
 
     /** Updates the password for the currently authenticated user. */
     suspend fun updatePassword(password: String, expectedUserId: String? = null): JsonElement {
-        val token = freshToken(expectedUserId = expectedUserId)
-        return send("/auth/v1/user", "PUT", buildJsonObject { put("password", password) }, bearer = token)
+        val body = buildJsonObject { put("password", password) }
+        val initial = freshBearer(expectedUserId = expectedUserId)
+        return try {
+            send("/auth/v1/user", "PUT", body, bearer = initial.accessToken)
+        } catch (error: SupabaseHttpException) {
+            if (error.status != HTTP_UNAUTHORIZED) throw error
+            val pinnedUserId = expectedUserId ?: initial.userId
+            val refreshed = freshBearer(
+                expectedUserId = pinnedUserId,
+                forceRefresh = true,
+                rejectedAccessToken = initial.accessToken,
+            )
+            send("/auth/v1/user", "PUT", body, bearer = refreshed.accessToken)
+        }
     }
 
     private suspend fun authorized(
@@ -539,31 +551,51 @@ class SupabaseRestClient internal constructor(
         expectedUserId: String? = null,
     ): JsonElement {
         val deadlineNanos = requestTimeoutMs?.let { System.nanoTime() + it * NANOS_PER_MILLISECOND }
-        val accessToken = if (allowAnonymous) {
-            freshTokenOrNull(deadlineNanos)
+        val initial = if (allowAnonymous) {
+            freshBearerOrNull(deadlineNanos = deadlineNanos, expectedUserId = expectedUserId)
         } else {
-            freshToken(deadlineNanos, expectedUserId)
+            freshBearer(deadlineNanos = deadlineNanos, expectedUserId = expectedUserId)
         }
         return try {
-            send(path, method, body, bearer = accessToken, prefer = prefer, deadlineNanos = deadlineNanos)
+            send(path, method, body, bearer = initial?.accessToken, prefer = prefer, deadlineNanos = deadlineNanos)
         } catch (error: SupabaseHttpException) {
-            if (error.status != HTTP_UNAUTHORIZED || accessToken == null) throw error
-            val refreshedToken = freshToken(
-                deadlineNanos = deadlineNanos,
-                expectedUserId = expectedUserId,
-                forceRefresh = true,
-                rejectedAccessToken = accessToken,
-            )
-            send(path, method, body, bearer = refreshedToken, prefer = prefer, deadlineNanos = deadlineNanos)
+            if (error.status != HTTP_UNAUTHORIZED || initial == null) throw error
+            val pinnedUserId = expectedUserId ?: initial.userId
+            val refreshed = if (allowAnonymous) {
+                freshBearerOrNull(
+                    deadlineNanos = deadlineNanos,
+                    expectedUserId = pinnedUserId,
+                    forceRefresh = true,
+                    rejectedAccessToken = initial.accessToken,
+                )
+            } else {
+                freshBearer(
+                    deadlineNanos = deadlineNanos,
+                    expectedUserId = pinnedUserId,
+                    forceRefresh = true,
+                    rejectedAccessToken = initial.accessToken,
+                )
+            }
+            send(path, method, body, bearer = refreshed?.accessToken, prefer = prefer, deadlineNanos = deadlineNanos)
         }
     }
 
-    private suspend fun freshTokenOrNull(deadlineNanos: Long? = null): String? = AppErrorReporter.runReporting(
+    private suspend fun freshBearerOrNull(
+        deadlineNanos: Long? = null,
+        expectedUserId: String? = null,
+        forceRefresh: Boolean = false,
+        rejectedAccessToken: String? = null,
+    ): AcquiredBearer? = AppErrorReporter.runReporting(
         tag = "SupabaseRestClient",
-        operation = "freshTokenOrNull",
+        operation = "freshBearerOrNull",
         onFailure = { null },
     ) {
-        freshToken(deadlineNanos)
+        freshBearer(
+            deadlineNanos = deadlineNanos,
+            expectedUserId = expectedUserId,
+            forceRefresh = forceRefresh,
+            rejectedAccessToken = rejectedAccessToken,
+        )
     }
 
     private fun encodedStorageObjectPath(bucket: String, cleanPath: String): String {
@@ -584,17 +616,18 @@ class SupabaseRestClient internal constructor(
 
     private suspend fun storageRequest(op: StorageOperation) {
         require(BuildConfig.USE_SUPABASE) { "Supabase is disabled" }
-        val accessToken = freshToken(expectedUserId = op.expectedUserId)
+        val initial = freshBearer(expectedUserId = op.expectedUserId)
         try {
-            sendStorage(op, accessToken)
+            sendStorage(op, initial.accessToken)
         } catch (error: SupabaseHttpException) {
             if (error.status != HTTP_UNAUTHORIZED) throw error
-            val refreshedToken = freshToken(
-                expectedUserId = op.expectedUserId,
+            val pinnedUserId = op.expectedUserId ?: initial.userId
+            val refreshed = freshBearer(
+                expectedUserId = pinnedUserId,
                 forceRefresh = true,
-                rejectedAccessToken = accessToken,
+                rejectedAccessToken = initial.accessToken,
             )
-            sendStorage(op, refreshedToken)
+            sendStorage(op, refreshed.accessToken)
         }
     }
 
@@ -612,13 +645,13 @@ class SupabaseRestClient internal constructor(
         )
         val raw = runRequest(request)
         if (raw.status in HTTP_OK_MIN..HTTP_OK_MAX) return
-        if (op.ignoreNotFound && raw.status == HTTP_NOT_FOUND) return
+        if (op.ignoreNotFound && isStorageNotFound(raw.status, raw.body, json)) return
         val parsed = parseSupabaseError(raw.body, raw.status, json)
         throw SupabaseHttpException(raw.status, parsed.message, parsed.errorCode)
     }
 
     /** Returns the current access token, refreshing it when it is close to expiration. */
-    internal suspend fun realtimeAccessToken(userId: String): String = freshToken(expectedUserId = userId)
+    internal suspend fun realtimeAccessToken(userId: String): String = freshBearer(expectedUserId = userId).accessToken
 
     private fun Credentials.isFresh(): Boolean = clockMillis() < expiresAtMillis - TOKEN_REFRESH_LEAD_MS
 
@@ -627,20 +660,22 @@ class SupabaseRestClient internal constructor(
         return rotated || (!forceRefresh && isFresh())
     }
 
-    private suspend fun freshToken(
+    private suspend fun freshBearer(
         deadlineNanos: Long? = null,
         expectedUserId: String? = null,
         forceRefresh: Boolean = false,
         rejectedAccessToken: String? = null,
-    ): String {
+    ): AcquiredBearer {
         val session = credentials ?: error("Supabase sign-in required")
         expectedUserId?.let { check(session.userId == it) { "Supabase session changed" } }
-        if (!forceRefresh && session.isFresh()) return session.accessToken
+        if (!forceRefresh && session.isFresh()) return AcquiredBearer(session.userId, session.accessToken)
         return sessionMutex.withLock {
             val latest = credentials ?: error("Supabase session expired")
             expectedUserId?.let { check(latest.userId == it) { "Supabase session changed" } }
-            if (latest.canReuse(forceRefresh, rejectedAccessToken)) return@withLock latest.accessToken
-            rotateSessionLocked(latest, deadlineNanos)
+            if (latest.canReuse(forceRefresh, rejectedAccessToken)) {
+                return@withLock AcquiredBearer(latest.userId, latest.accessToken)
+            }
+            AcquiredBearer(latest.userId, rotateSessionLocked(latest, deadlineNanos))
         }
     }
 
@@ -655,8 +690,18 @@ class SupabaseRestClient internal constructor(
     } catch (error: SupabaseHttpException) {
         if (isRejectedRefresh(error.status)) {
             clearRejectedSessionLocked(latest)
+            throw normalizeRejectedRefreshError(error)
         }
         throw error
+    }
+
+    private fun normalizeRejectedRefreshError(error: SupabaseHttpException): SupabaseHttpException {
+        if (error.status == HTTP_UNAUTHORIZED) return error
+        return SupabaseHttpException(
+            status = HTTP_UNAUTHORIZED,
+            message = error.message ?: "Supabase session expired",
+            errorCode = error.errorCode,
+        ).apply { initCause(error) }
     }
 
     private fun clearRejectedSessionLocked(latest: Credentials) {
@@ -762,7 +807,11 @@ class SupabaseRestClient internal constructor(
         BuildConfig.SUPABASE_URL + request.path,
     ) {
         method = HttpMethod(request.method)
-        timeout { requestTimeoutMillis = request.timeoutMs }
+        timeout {
+            requestTimeoutMillis = request.timeoutMs
+            socketTimeoutMillis = request.timeoutMs
+            connectTimeoutMillis = minOf(request.timeoutMs, DEFAULT_REQUEST_TIMEOUT_MS)
+        }
         headers {
             append("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
             if (request.rawBody == null) {
@@ -812,6 +861,11 @@ class SupabaseRestClient internal constructor(
         val timeoutMs: Long,
     )
 
+    private data class AcquiredBearer(
+        val userId: String,
+        val accessToken: String,
+    )
+
     private data class Credentials(
         val userId: String,
         val accessToken: String,
@@ -819,6 +873,22 @@ class SupabaseRestClient internal constructor(
         val expiresAtMillis: Long,
         val sessionIdentity: Any = Any(),
     )
+}
+
+internal fun isStorageNotFound(status: Int, responseBody: String, json: Json): Boolean = when (status) {
+    HTTP_NOT_FOUND -> true
+
+    HTTP_BAD_REQUEST -> {
+        val obj = runCatching { json.parseToJsonElement(responseBody) as? JsonObject }.getOrNull()
+        val statusCode = obj?.nonBlankPrimitive("statusCode")
+        val error = obj?.nonBlankPrimitive("error")
+        val message = obj?.nonBlankPrimitive("message").orEmpty()
+        statusCode == HTTP_NOT_FOUND.toString() ||
+            error.equals("not_found", ignoreCase = true) ||
+            message.contains("Object not found", ignoreCase = true)
+    }
+
+    else -> false
 }
 
 internal data class ParsedSupabaseError(

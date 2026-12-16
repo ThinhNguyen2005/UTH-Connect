@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+private const val USER_ID_SHARING_TIMEOUT_MS = 5_000L
+
 @HiltViewModel
 class NotificationBadgeViewModel @Inject constructor(
     private val repository: UserNotificationRepository,
@@ -17,7 +19,7 @@ class NotificationBadgeViewModel @Inject constructor(
     val unreadCount = repository.unreadCount
     val userIds: StateFlow<String?> = repository.userIds.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.Eagerly,
+        started = SharingStarted.WhileSubscribed(USER_ID_SHARING_TIMEOUT_MS),
         initialValue = repository.currentUserId,
     )
     val currentUserId: String? get() = repository.currentUserId
@@ -41,6 +43,7 @@ class NotificationBadgeViewModel @Inject constructor(
     }
 
     fun onSignedInSessionEnded() {
+        observedUserId = null
         repository.clearUnreadCount()
     }
 

@@ -62,6 +62,11 @@ class HousingLocationPickerViewModel @Inject constructor() : ViewModel() {
 
             HousingLocationPickerAction.CurrentLocationFailed -> applyLocationFailure()
 
+            HousingLocationPickerAction.CurrentLocationCancelled -> {
+                gpsRequestPending = false
+                _uiState.update { it.copy(isLocating = false) }
+            }
+
             is HousingLocationPickerAction.AddressGeocoded -> {
                 val keepManualAddress = addressEditedManually
                 _uiState.update {

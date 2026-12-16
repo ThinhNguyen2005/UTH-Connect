@@ -90,12 +90,12 @@ app/src/main/java/com/giathinh/uthconnect/
 │       ├── component/  UthBrandMark.kt · UthComponents.kt · UthEventCard.kt · UthFeatureHeader.kt · UthFormBottomSheet.kt · UthPillTab.kt · UthSkeleton.kt · UthStatusBadge.kt  [chủ repo]
 │       └── theme/      Color.kt · Dimens.kt · Theme.kt · Type.kt                     [chủ repo]
 ├── data/
-│   ├── di/            UtilitiesDataModule.kt · TicketDataModule.kt                   [utilities · checkin]
-│   └── repository/    StaticUtilityModuleRepository.kt · MockTicketRepository.kt     [utilities · checkin]
+│   ├── di/            CoreDataModule.kt · CampusDataModule.kt · MarketplaceDataModule.kt [DI gom 3 miền]
+│   └── repository/    Supabase* · StaticUtilityModuleRepository.kt · LocalAccountTimetableRepository.kt
 ├── domain/
-│   ├── model/         UtilityModule.kt · Ticket.kt · Attendance.kt                    [utilities · checkin]
-│   ├── repository/    UtilityModuleRepository.kt · TicketRepository.kt                [utilities · checkin]
-│   └── usecase/       GetUtilityModulesUseCase.kt · GetTicketsUseCase.kt               [utilities · checkin]
+│   ├── model/         UtilityModule.kt · Ticket.kt · Attendance.kt · HousingListing.kt · BookListing.kt · …
+│   ├── repository/    Auth · Session · Event · Ticket · AttendanceRoster · Announcement · Notification · Housing · BookListing · LostFound · Incident · Reels · StudentAssistant · Utilities
+│   └── usecase/       GetUtilityModulesUseCase.kt · GetTicketsUseCase.kt · …
 └── presentation/
     ├── navigation/    UthApp.kt · UthDestination.kt                                   [chủ repo; extended for tickets]
     ├── tickets/       README · TicketsScreen · Route · ViewModel · UiState · Action · Navigation [checkin]
@@ -104,13 +104,12 @@ app/src/main/java/com/giathinh/uthconnect/
     ├── events/        EventsScreen · EventsRoute · EventsViewModel · EventsNavigation.kt (`@Serializable data object EventsDestination` + `eventsGraph`, route của tab Tiện ích)   [events]
     ├── attendance/    Screen · Route · ViewModel · UiState · Action · Navigation        [checkin]
     ├── home/          HomeScreen.kt          (placeholder, chưa MVVM)                 [events]
-│   ├── di/            Auth · Events · Firebase · Grade · Home · Network · Notification · Schedule · User · Utilities
+│   ├── di/            CoreDataModule · CampusDataModule · MarketplaceDataModule
 │   ├── network/       NetworkMonitor · ConnectivityManagerNetworkMonitor
-│   ├── repository/    demo/Firebase auth, session, Firestore events, fake data, announcements, utilities
-│   └── seed/          FirestoreEventSeeder.kt
+│   └── repository/    Supabase REST/Storage/Auth repositories, local preferences/DataStore stores
 ├── domain/
-│   ├── model/         Announcement · Event · HomeFeed · User · StudentProfile · CourseSchedule · ServerErrorCode · ReelVideo · …
-│   ├── repository/    Auth · Session · Event · Announcement · User · Schedule · Grade · Notification · Utilities · ReelStreamResolver · ReelsRepository
+│   ├── model/         Announcement · Event · HomeFeed · StudentProfile · ServerErrorCode · ReelVideo · HousingListing · BookListing · …
+│   ├── repository/    Auth · Session · Event · Announcement · Notification · Utilities · Housing · BookListing · LostFound · Incident · ReelStreamResolver · ReelsRepository · StudentAssistantRepository
 │   ├── usecase/       SignIn · GetProfile · GetHomeFeed · GetAnnouncementDetail · GetUtilityModules · ResendSignupConfirmationUseCase · VerifyEmailTokenHashUseCase · CheckInTicketQrUseCase · IssueEventCheckInQrUseCase · SelfCheckInEventQrUseCase
 │   ├── qr/            QrFrameDecoder.kt — nén luminance + giải mã QR, thuần JVM          [checkin]
 │   └── validation/    LoginValidator.kt

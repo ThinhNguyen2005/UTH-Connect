@@ -138,8 +138,72 @@ class SupabaseRestClientAuthTest {
         val failure = runCatching { client.table("events?select=id") }.exceptionOrNull()
 
         assertTrue(failure is SupabaseHttpException)
-        assertEquals(400, (failure as SupabaseHttpException).status)
+        assertEquals(401, (failure as SupabaseHttpException).status)
         assertNull(client.userIdOrNull)
         assertEquals("00000000-0000-0000-0000-000000000001", rejectedUserId)
+    }
+
+    @Test
+    fun `HTTP 401 retry refuses to replay under a different signed-in account`() = runTest {
+        lateinit var client: SupabaseRestClient
+        val requestBearers = mutableListOf<String?>()
+        client = SupabaseRestClient(clockMillis = { 1_000L }) { request ->
+            requestBearers += request.bearer
+            if (request.path.startsWith("/rest/v1/events") && request.bearer == "access-a") {
+                client.attachSession(
+                    userId = "00000000-0000-0000-0000-000000000002",
+                    accessToken = "access-b",
+                    refreshToken = "refresh-b",
+                    expiresInSeconds = 3600L,
+                )
+                RawHttpResponse(401, """{"message":"JWT expired"}""")
+            } else {
+                RawHttpResponse(200, """[]""")
+            }
+        }
+        client.attachSession(
+            userId = "00000000-0000-0000-0000-000000000001",
+            accessToken = "access-a",
+            refreshToken = "refresh-a",
+            expiresInSeconds = 3600L,
+        )
+
+        val failure = runCatching { client.table("events?select=id") }.exceptionOrNull()
+
+        assertTrue(failure is IllegalStateException)
+        assertEquals(listOf("access-a"), requestBearers)
+    }
+
+    @Test
+    fun `allowAnonymous falls back to unauthenticated request when stale token fails 401 refresh`() = runTest {
+        val bearers = mutableListOf<String?>()
+        val client = SupabaseRestClient(clockMillis = { 1_000L }) { request ->
+            when {
+                request.path == "/auth/v1/token?grant_type=refresh_token" ->
+                    RawHttpResponse(400, """{"error":"invalid_grant"}""")
+
+                request.path.startsWith("/rest/v1/lost_found_items") -> {
+                    bearers += request.bearer
+                    if (request.bearer != null) {
+                        RawHttpResponse(401, """{"message":"JWT expired"}""")
+                    } else {
+                        RawHttpResponse(200, """[]""")
+                    }
+                }
+
+                else -> RawHttpResponse(404, """{}""")
+            }
+        }
+        client.attachSession(
+            userId = "00000000-0000-0000-0000-000000000001",
+            accessToken = "stale-access",
+            refreshToken = "revoked-refresh",
+            expiresInSeconds = 3600L,
+        )
+
+        val rows = client.table("lost_found_items?select=id", allowAnonymous = true).jsonArray
+
+        assertTrue(rows.isEmpty())
+        assertEquals(listOf("stale-access", null), bearers)
     }
 }

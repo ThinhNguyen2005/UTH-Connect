@@ -26,6 +26,7 @@ class SupabaseLostFoundImageLifecycleTest {
         val storedObjects = ConcurrentHashMap.newKeySet<String>().apply { add(OLD_STORAGE_PATH) }
         val deletedPaths = CopyOnWriteArrayList<String>()
         val oldCleanupStarted = CompletableDeferred<Unit>()
+        val releaseOldCleanup = CompletableDeferred<Unit>()
         var uploadedPath: String? = null
         var committedImageUrl: String? = null
 
@@ -47,7 +48,7 @@ class SupabaseLostFoundImageLifecycleTest {
                     val path = request.path.removePrefix(STORAGE_PREFIX)
                     if (path == OLD_STORAGE_PATH) {
                         oldCleanupStarted.complete(Unit)
-                        awaitCancellation()
+                        releaseOldCleanup.await()
                     }
                     deletedPaths.add(path)
                     storedObjects.remove(path)
@@ -68,18 +69,15 @@ class SupabaseLostFoundImageLifecycleTest {
             )
         }
         oldCleanupStarted.await()
-        updateJob.cancelAndJoin()
+        updateJob.cancel()
+        releaseOldCleanup.complete(Unit)
+        updateJob.join()
 
-        assertNotNull(uploadedPath)
-        assertEquals(publicUrl(uploadedPath!!), committedImageUrl)
-        assertTrue(
-            "Newly committed image must remain in storage when old-image cleanup is cancelled",
-            storedObjects.contains(uploadedPath),
-        )
-        assertFalse(
-            "Newly committed image must never be deleted on post-commit cancellation",
-            deletedPaths.contains(uploadedPath),
-        )
+        val newPath = requireNotNull(uploadedPath)
+        assertEquals(publicUrl(newPath), committedImageUrl)
+        assertTrue(storedObjects.contains(newPath))
+        assertFalse(deletedPaths.contains(newPath))
+        assertTrue(deletedPaths.contains(OLD_STORAGE_PATH))
     }
 
     @Test

@@ -189,8 +189,11 @@ class AuthViewModel @Inject constructor(
             AuthAction.Retry -> if (_uiState.value.failure == AuthFailure.SessionRestore) retryRestore() else submit()
 
             AuthAction.RequestGoogleSignIn -> _uiState.update {
-                val canStart = googleEnabled && it.student == null && it.pendingStudentVerification == null
-                if (canStart) it.copy(isSigningInWithGoogle = true, failure = null) else it
+                if (googleEnabled && it.canStartGoogleSignIn()) {
+                    it.copy(isSigningInWithGoogle = true, failure = null)
+                } else {
+                    it
+                }
             }
 
             is AuthAction.GoogleIdTokenReceived -> googleSignIn(action.idToken, action.rawNonce)
@@ -524,7 +527,8 @@ class AuthViewModel @Inject constructor(
     private fun submitVerificationRequest() {
         val snapshot = _uiState.value
         val studentId = snapshot.verificationStudentId.trim()
-        if (snapshot.isSubmittingVerification || studentId.isBlank()) return
+        val busy = snapshot.isSubmittingVerification || snapshot.isCheckingVerificationStatus
+        if (busy || studentId.isBlank()) return
         _uiState.update { it.copy(isSubmittingVerification = true, verificationNotice = null) }
         verificationJob = viewModelScope.launchReporting(LOG_TAG, "submitVerificationRequest", {
             _uiState.update {
@@ -627,6 +631,7 @@ class AuthViewModel @Inject constructor(
                 pendingStudentVerification = notice,
                 registeredEmail = registeredEmail ?: state.registeredEmail,
                 verificationStudentId = "",
+                isSubmittingVerification = false,
                 isCheckingVerificationStatus = false,
             )
             when (outcome) {
@@ -652,7 +657,7 @@ class AuthViewModel @Inject constructor(
     private fun retryVerificationStatus() {
         val snapshot = _uiState.value
         val notice = snapshot.pendingStudentVerification ?: return
-        if (snapshot.isCheckingVerificationStatus) return
+        if (snapshot.isCheckingVerificationStatus || snapshot.isSubmittingVerification) return
         verificationJob?.cancel()
         _uiState.update {
             it.copy(
@@ -865,7 +870,10 @@ class AuthViewModel @Inject constructor(
 
     private fun googleSignIn(idToken: String, rawNonce: String) {
         val snapshot = _uiState.value
-        if (!googleEnabled || snapshot.isBusyWithPasswordOrRestore() || snapshot.hasActiveAccount()) return
+        if (!googleEnabled || snapshot.isBusyWithPasswordOrRestore() || snapshot.hasActiveAccount()) {
+            _uiState.update { it.copy(isSigningInWithGoogle = false) }
+            return
+        }
         _uiState.update {
             it.copy(isSigningInWithGoogle = true, failure = null, pendingStudentVerification = null)
         }

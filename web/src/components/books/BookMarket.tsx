@@ -33,6 +33,29 @@ const POPULAR_SUBJECTS = [
   "Giáo trình Đại cương",
 ];
 
+const SUBJECT_KEYWORDS: Record<string, string[]> = {
+  "Công nghệ thông tin": ["công nghệ thông tin", "cntt", "lập trình", "cấu trúc dữ liệu", "mạng máy tính", "cơ sở dữ liệu", "phần mềm"],
+  "Kinh tế vận tải": ["kinh tế", "vận tải", "logistics", "xuất nhập khẩu", "quản trị"],
+  "Cơ khí - Ô tô": ["cơ khí", "ô tô", "động cơ", "sức bền", "vẽ kỹ thuật"],
+  "Hàng hải & Cảng": ["hàng hải", "cảng", "tàu thủy", "điều khiển tàu"],
+  "Điện - Điện tử": ["điện", "điện tử", "tự động hóa", "mạch", "vi điều khiển"],
+  "Toán & Khoa học cơ bản": ["toán", "giải tích", "đại số", "xác suất", "vật lý", "hóa học", "khoa học cơ bản"],
+  "Ngoại ngữ": ["ngoại ngữ", "tiếng anh", "anh văn", "toeic", "ielts"],
+  "Giáo trình Đại cương": ["đại cương", "triết học", "pháp luật", "chủ nghĩa", "tư tưởng", "lịch sử đảng"],
+};
+
+function matchesSubjectChip(rawSubject: string | null | undefined, chip: string): boolean {
+  const subject = (rawSubject ?? "").trim().toLowerCase();
+  if (!subject) return false;
+  const keywords = SUBJECT_KEYWORDS[chip] ?? chip
+    .toLowerCase()
+    .replace(/^giáo trình\s+/, "")
+    .split(/[&-]/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return keywords.some((keyword) => subject.includes(keyword));
+}
+
 export default function BookMarket({ initialListings, initialError, initialUserId }: {
   initialListings: BookListingSummary[];
   initialError: boolean;
@@ -149,10 +172,7 @@ export default function BookMarket({ initialListings, initialError, initialUserI
 
     // Subject filter
     if (selectedSubject !== "Tất cả") {
-      const normalizedSubject = selectedSubject.toLowerCase();
-      result = result.filter((l) =>
-        l.subject.toLowerCase().includes(normalizedSubject)
-      );
+      result = result.filter((l) => matchesSubjectChip(l.subject, selectedSubject));
     }
 
     // Search query

@@ -102,13 +102,14 @@ export const HousingReviewDrawer: React.FC<HousingReviewDrawerProps> = ({
         event.preventDefault();
         onClose();
       }}
+      onClose={() => onClose()}
       className="fixed inset-0 sm:left-auto m-0 h-dvh max-h-none w-screen max-w-full sm:w-full sm:max-w-2xl overflow-x-hidden p-0 bg-slate-50 backdrop:bg-slate-900/40"
     >
       <div className="flex flex-col h-full w-full min-w-0 overflow-hidden">
         <header className="bg-white px-4 sm:px-6 py-4 flex items-start justify-between gap-3 shrink-0 min-w-0">
           <div className="min-w-0 flex-1">
             <p className="text-xs text-slate-500 mb-1">
-              {STATUS_LABEL[post.status]} · {HOUSING_TYPE_LABELS[post.type]} ·{" "}
+              {STATUS_LABEL[post.status] || post.status} · {HOUSING_TYPE_LABELS[post.type] || post.type} ·{" "}
               {campusLabel}
             </p>
             <h2
@@ -124,7 +125,7 @@ export const HousingReviewDrawer: React.FC<HousingReviewDrawerProps> = ({
             onClick={onClose}
             disabled={busy}
             aria-label="Đóng chi tiết"
-            className="shrink-0 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 text-xs sm:text-sm font-medium transition"
+            className="shrink-0 min-h-11 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 text-xs sm:text-sm font-medium transition"
           >
             Đóng
           </button>
@@ -382,7 +383,7 @@ export const HousingReviewDrawer: React.FC<HousingReviewDrawerProps> = ({
                   type="button"
                   disabled={busy}
                   onClick={() => onIntentChange(null)}
-                  className="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium transition"
+                  className="min-h-11 px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium transition"
                 >
                   Hủy
                 </button>
@@ -390,7 +391,7 @@ export const HousingReviewDrawer: React.FC<HousingReviewDrawerProps> = ({
                   type="button"
                   disabled={busy || (intent === "reject" && !reason.trim())}
                   onClick={() => onAction(intent)}
-                  className="px-4 py-2 rounded-lg bg-red-700 hover:bg-red-800 text-white text-sm font-medium transition disabled:opacity-50"
+                  className="min-h-11 px-4 py-2 rounded-lg bg-red-700 hover:bg-red-800 text-white text-sm font-medium transition disabled:opacity-50"
                 >
                   {busy ? "Đang xử lý..." : "Xác nhận"}
                 </button>
@@ -404,7 +405,7 @@ export const HousingReviewDrawer: React.FC<HousingReviewDrawerProps> = ({
                     type="button"
                     disabled={busy}
                     onClick={() => onAction("approve")}
-                    className="rounded-lg bg-slate-900 hover:bg-teal-800 text-white px-4 py-2 text-sm font-medium transition"
+                    className="min-h-11 rounded-lg bg-slate-900 hover:bg-teal-800 text-white px-4 py-2 text-sm font-medium transition"
                   >
                     Duyệt tin
                   </button>
@@ -412,7 +413,7 @@ export const HousingReviewDrawer: React.FC<HousingReviewDrawerProps> = ({
                     type="button"
                     disabled={busy}
                     onClick={() => onIntentChange("reject")}
-                    className="rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2 text-sm font-medium transition"
+                    className="min-h-11 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2 text-sm font-medium transition"
                   >
                     Từ chối
                   </button>
@@ -423,7 +424,7 @@ export const HousingReviewDrawer: React.FC<HousingReviewDrawerProps> = ({
                   type="button"
                   disabled={busy}
                   onClick={() => onIntentChange("hide")}
-                  className="rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 px-4 py-2 text-sm font-medium transition"
+                  className="min-h-11 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 px-4 py-2 text-sm font-medium transition"
                 >
                   Ẩn tin
                 </button>
@@ -432,7 +433,7 @@ export const HousingReviewDrawer: React.FC<HousingReviewDrawerProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => onIntentChange("delete")}
-                className="rounded-lg bg-red-50 hover:bg-red-100 text-red-700 px-4 py-2 text-sm font-medium transition ml-auto"
+                className="min-h-11 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 px-4 py-2 text-sm font-medium transition ml-auto"
               >
                 Xóa tin
               </button>

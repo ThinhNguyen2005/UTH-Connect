@@ -1219,7 +1219,6 @@
     <string name="housing_detail_not_found_body">Tin có thể đã bị gỡ hoặc đã hết phòng.</string>
     <string name="housing_detail_verified_uth">Phòng Trọ Xác Thực UTH</string>
     <string name="housing_detail_host_badge">Người đăng tin</string>
-    <string name="housing_detail_proximity_sub">~4 phút xe máy • 12 phút đi bộ</string>
     <string name="housing_detail_amenities_heading">Tiện nghi &amp; Chi phí</string>
     <string name="housing_detail_amenities_sub">%1$d tiện ích chính</string>
     <string name="housing_detail_description_heading">Mô tả phòng &amp; Bạn cùng phòng</string>

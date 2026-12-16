@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -24,7 +25,9 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.LocationSettingsRequest
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -56,6 +59,17 @@ fun HousingLocationPickerRoute(
     val scope = rememberCoroutineScope()
     val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
     val settingsClient = remember { LocationServices.getSettingsClient(context) }
+    val locationJobRef = remember { arrayOfNulls<Job>(1) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            val activeJob = locationJobRef[0]
+            if (activeJob?.isActive == true) {
+                activeJob.cancel()
+                viewModel.onAction(HousingLocationPickerAction.CurrentLocationCancelled)
+            }
+        }
+    }
 
     // OSMDroid bắt buộc user-agent theo package và cache tile nội bộ (không xin quyền storage).
     remember(context) {
@@ -68,14 +82,15 @@ fun HousingLocationPickerRoute(
     }
 
     fun fetchCurrentLocation() {
-        scope.launch {
+        locationJobRef[0]?.cancel()
+        locationJobRef[0] = scope.launch {
             val tokenSource = CancellationTokenSource()
             val location = try {
                 fusedClient.getCurrentLocation(
                     Priority.PRIORITY_BALANCED_POWER_ACCURACY,
                     tokenSource.token,
                 ).await()
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            } catch (cancelled: CancellationException) {
                 tokenSource.cancel()
                 throw cancelled
             } catch (_: Exception) {
@@ -104,7 +119,8 @@ fun HousingLocationPickerRoute(
     }
 
     fun fetchWithLocationSettings() {
-        scope.launch {
+        locationJobRef[0]?.cancel()
+        locationJobRef[0] = scope.launch {
             val request = LocationSettingsRequest.Builder()
                 .addLocationRequest(
                     LocationRequest.Builder(
@@ -117,7 +133,7 @@ fun HousingLocationPickerRoute(
             val resolvable = try {
                 settingsClient.checkLocationSettings(request).await()
                 null
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 error as? ResolvableApiException
@@ -148,6 +164,9 @@ fun HousingLocationPickerRoute(
     }
 
     val handleAction: (HousingLocationPickerAction) -> Unit = { action ->
+        if (action is HousingLocationPickerAction.PinMoved) {
+            locationJobRef[0]?.cancel()
+        }
         viewModel.onAction(action)
         if (action is HousingLocationPickerAction.UseCurrentLocation) {
             if (hasLocationPermission()) {

@@ -33,13 +33,6 @@ export const HOUSING_GENDER_LABELS: Record<string, string> = {
   FEMALE: "Nữ",
 };
 
-export const EVENT_CAMPUS_OPTIONS = [
-  "CS1 Võ Oanh",
-  "CS2 Thủ Đức",
-  "CS3 Tô Ký",
-  "Online",
-] as const;
-
 export function getHousingCampusLabel(campus?: string | null): string {
   if (!campus) return "Cơ sở UTH";
   return HOUSING_CAMPUS_LABELS[campus] || campus;

@@ -17,12 +17,14 @@ function load(file, dependencies) {
 }
 
 const images = load("src/utils/zaloUrl.ts", {});
+const campusesHelper = load("src/utils/campuses.ts", {});
 const listings = load("src/components/housing/HousingListings.tsx", {
   "lucide-react": new Proxy({}, { get: () => () => null }),
   "next/link": ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children),
   "next/navigation": { useRouter: () => ({ refresh() {} }) },
   "@/components/layout/PortalLayout": { PortalLayout: ({ children }) => children },
   "@/utils/browserSession": { useBrowserSessionUserId: () => undefined },
+  "@/utils/campuses": campusesHelper,
   "@/utils/zaloUrl": images,
 }).default;
 
@@ -82,6 +84,7 @@ test("Housing hides cached A payload after browser session becomes B", () => {
     "next/link": ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children),
     "next/navigation": { useRouter: () => ({ refresh() {} }) },
     "@/components/layout/PortalLayout": { PortalLayout: ({ children }) => children },
+    "@/utils/campuses": campusesHelper,
     "@/utils/zaloUrl": images,
     "@/utils/browserSession": { useBrowserSessionUserId: () => "uid-b" },
   }).default;

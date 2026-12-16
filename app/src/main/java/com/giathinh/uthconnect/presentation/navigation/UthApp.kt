@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -280,18 +281,18 @@ private fun SignedInUthApp(
     }
 
     val rootContentColor = if (isImmersiveReels) Color.White else MaterialTheme.colorScheme.onBackground
-    val navHostSlot = remember(navController, screenReporter, badgeViewModel, navigateToTab, studentAssistantEnabled) {
-        movableContentOf<Modifier, Int, Boolean, Boolean> { navModifier, unreadCount, reelsSelected, hostResumed ->
+    val navHostSlot = remember(navController, screenReporter, badgeViewModel, navigateToTab) {
+        movableContentOf<NavHostSlotParams> { params ->
             UthNavHost(
                 navController = navController,
                 screenReporter = screenReporter,
-                unreadNotificationCount = unreadCount,
-                isReelsSelected = reelsSelected,
-                isHostResumed = hostResumed,
+                unreadNotificationCount = params.unreadCount,
+                isReelsSelected = params.reelsSelected,
+                isHostResumed = params.hostResumed,
                 onHomeResumed = badgeViewModel::refresh,
                 onNavigateToTab = navigateToTab,
-                studentAssistantEnabled = studentAssistantEnabled,
-                modifier = navModifier,
+                studentAssistantEnabled = params.studentAssistantEnabled,
+                modifier = params.modifier,
             )
         }
     }
@@ -327,10 +328,16 @@ private fun SignedInUthApp(
             ) { innerPadding ->
                 Box(modifier = Modifier.fillMaxSize()) {
                     navHostSlot(
-                        Modifier.padding(innerPadding),
-                        unreadNotificationCount,
-                        isImmersiveReels,
-                        isHostResumed,
+                        NavHostSlotParams(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                                .consumeWindowInsets(innerPadding),
+                            unreadCount = unreadNotificationCount,
+                            reelsSelected = isImmersiveReels,
+                            hostResumed = isHostResumed,
+                            studentAssistantEnabled = studentAssistantEnabled,
+                        ),
                     )
                     if (showAssistantBubble) {
                         StudentAssistantFloatingBubble(
@@ -371,10 +378,13 @@ private fun SignedInUthApp(
                         ),
                 ) {
                     navHostSlot(
-                        contentModifier,
-                        unreadNotificationCount,
-                        isImmersiveReels,
-                        isHostResumed,
+                        NavHostSlotParams(
+                            modifier = contentModifier,
+                            unreadCount = unreadNotificationCount,
+                            reelsSelected = isImmersiveReels,
+                            hostResumed = isHostResumed,
+                            studentAssistantEnabled = studentAssistantEnabled,
+                        ),
                     )
                 }
 
@@ -560,6 +570,14 @@ private fun UthNavHost(
         incidentsGraph(navController)
     }
 }
+
+private data class NavHostSlotParams(
+    val modifier: Modifier,
+    val unreadCount: Int,
+    val reelsSelected: Boolean,
+    val hostResumed: Boolean,
+    val studentAssistantEnabled: Boolean,
+)
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this

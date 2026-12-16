@@ -200,8 +200,12 @@ export default function HousingDetailPage({ params }: { params: { id: string } }
               <p className="text-sm text-slate-500">{types[post.type] || post.type}{campusLabel ? ` · ${campusLabel}` : ""}</p>
               <h1 className="text-2xl font-bold tracking-tight text-slate-900 mt-2 break-words">{post.title}</h1>
               <p className="text-slate-600 mt-3 break-words">{post.address_label}</p>
-              {post.road_distance_m != null && post.road_distance_m > 0 && campusLabel && (
-                <p className="text-sm font-medium text-[#0F5FC2] mt-1.5 tabular-nums">
+              {Boolean(post.latitude || post.longitude) &&
+                !isReferencePoint(post.latitude, post.longitude) &&
+                post.road_distance_m != null &&
+                post.road_distance_m > 0 &&
+                campusLabel && (
+                <p className="text-sm font-medium text-teal-700 mt-1.5 tabular-nums">
                   Quãng đường đi xe tới {campusLabel}:{" "}
                   {post.road_distance_m >= 1000
                     ? `${(post.road_distance_m / 1000).toFixed(1)} km`

@@ -102,7 +102,7 @@ fun AuthRoute(
                 uiState = state,
                 onAction = { action ->
                     when (action) {
-                        AuthAction.RequestGoogleSignIn -> if (!state.isSigningInWithGoogle && !state.isSigningIn) {
+                        AuthAction.RequestGoogleSignIn -> if (state.canStartGoogleSignIn()) {
                             launchGoogleSignIn(
                                 activity = findAuthActivity(context),
                                 source = googleIdTokens,
@@ -162,11 +162,14 @@ private fun launchGoogleSignIn(
         return
     }
     scopes.launch {
-        val result = try {
+        val result = runCatching {
             source.request(activity, BuildConfig.GOOGLE_WEB_CLIENT_ID)
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            viewModel.onAction(AuthAction.GoogleSignInCancelled)
-            throw cancelled
+        }.getOrElse { error ->
+            if (error is kotlinx.coroutines.CancellationException) {
+                viewModel.onAction(AuthAction.GoogleSignInCancelled)
+                throw error
+            }
+            GoogleIdTokenResult.Unavailable
         }
         when (result) {
             is GoogleIdTokenResult.Granted -> viewModel.onAction(

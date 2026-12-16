@@ -6,6 +6,7 @@ import com.giathinh.uthconnect.domain.model.LostFoundListing
 import com.giathinh.uthconnect.domain.repository.LostFoundRepository
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -21,6 +22,7 @@ import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
 
 private const val LOST_FOUND_BUCKET = "lost-found"
+private const val POST_COMMIT_CLEANUP_TIMEOUT_MS = 5_000L
 
 /**
  * Supabase-backed implementation of [LostFoundRepository].
@@ -94,11 +96,15 @@ class SupabaseLostFoundRepository @Inject constructor(
             throw rejected
         }
 
-        // Old-image cleanup runs after DB commit so cancellation here never rolls back the live image.
+        // Clean up old photo after DB commit under NonCancellable+timeout; never roll back the new one.
         if (uploadedBucketPath != null || removeExistingImage) {
             val oldPath = extractStoragePath(previousImageUrl)
             if (oldPath != null && oldPath != uploadedBucketPath) {
-                deleteStorageBestEffort(oldPath)
+                withContext(NonCancellable) {
+                    withTimeoutOrNull(POST_COMMIT_CLEANUP_TIMEOUT_MS) {
+                        deleteStorageBestEffort(oldPath)
+                    }
+                }
             }
         }
 
@@ -143,7 +149,11 @@ class SupabaseLostFoundRepository @Inject constructor(
         val rowId = runCatching { uuid(id) }.getOrNull() ?: id
         client.deleteTable("lost_found_items?id=eq.${urlEncode(rowId)}")
         extractStoragePath(imageUrl)?.let { path ->
-            deleteStorageBestEffort(path)
+            withContext(NonCancellable) {
+                withTimeoutOrNull(POST_COMMIT_CLEANUP_TIMEOUT_MS) {
+                    deleteStorageBestEffort(path)
+                }
+            }
         }
         Unit
     }.onFailure { if (it is CancellationException) throw it }
@@ -190,7 +200,6 @@ class SupabaseLostFoundRepository @Inject constructor(
             path = bucketPath,
             bytes = validatedBytes,
             contentType = resolvedMime,
-            upsert = true,
         )
         return bucketPath to publicUrl
     }

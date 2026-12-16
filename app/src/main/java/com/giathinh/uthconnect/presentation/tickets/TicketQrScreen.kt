@@ -61,13 +61,10 @@ import com.giathinh.uthconnect.domain.model.Ticket
  * Screen **stateless**: chỉ render [Ticket] đang mở trong state, không tự gọi repository.
  */
 @Composable
-@Suppress("UnusedParameter")
 fun TicketQrScreen(
     ticket: Ticket?,
     studentName: String?,
-    secondsRemaining: Int,
     onBack: () -> Unit,
-    onCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
     qrToken: String? = null,
     qrError: String? = null,
@@ -400,11 +397,11 @@ private fun TicketNotchDivider(modifier: Modifier = Modifier) {
 @Preview(name = "QR light", showBackground = true)
 @Composable
 private fun TicketQrScreenLightPreview() = UthPreview {
-    TicketQrScreen(PreviewTicket, PREVIEW_STUDENT_NAME, 60, onBack = {}, onCopy = {})
+    TicketQrScreen(PreviewTicket, PREVIEW_STUDENT_NAME, onBack = {})
 }
 
 @Preview(name = "QR dark", showBackground = true)
 @Composable
 private fun TicketQrScreenDarkPreview() = UthPreview(darkTheme = true) {
-    TicketQrScreen(PreviewTicket, PREVIEW_STUDENT_NAME, 60, onBack = {}, onCopy = {})
+    TicketQrScreen(PreviewTicket, PREVIEW_STUDENT_NAME, onBack = {})
 }

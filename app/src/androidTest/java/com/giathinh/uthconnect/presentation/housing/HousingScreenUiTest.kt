@@ -41,8 +41,8 @@ class HousingScreenUiTest {
         addressLabel = "123 Quang Trung, Gò Vấp, TP.HCM, Việt Nam",
         latitude = 10.8313,
         longitude = 106.6553,
-        distanceToCampusM = 300,
-        routedDistanceToCampusM = 300,
+        distanceToCampusM = 400,
+        routedDistanceToCampusM = 1_500,
         verified = true,
         areaM2 = 22,
     )
@@ -77,9 +77,16 @@ class HousingScreenUiTest {
             string(
                 R.string.housing_card_distance,
                 string(R.string.housing_campus_cs1),
-                string(R.string.housing_distance_m, 300),
+                string(R.string.housing_distance_km, 1.5f),
             ),
         ).assertExists()
+        rule.onNodeWithText(
+            string(
+                R.string.housing_card_distance,
+                string(R.string.housing_campus_cs1),
+                string(R.string.housing_distance_m, 400),
+            ),
+        ).assertDoesNotExist()
         rule.onNodeWithText(string(R.string.housing_gender_any)).assertExists()
         rule.onNodeWithText(string(R.string.housing_area_sqm, 22)).assertExists()
 

@@ -119,7 +119,6 @@ class SupabaseEventRepository @Inject constructor(
             path = "$ownerId/${UUID.randomUUID()}.webp",
             bytes = bytes,
             contentType = "image/webp",
-            upsert = true,
         )
     }
 

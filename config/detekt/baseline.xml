@@ -75,7 +75,6 @@
     <ID>MagicNumber:SupabaseRestClient.kt$SupabaseRestClient$400</ID>
     <ID>MagicNumber:SupabaseRestClient.kt$SupabaseRestClient$401</ID>
     <ID>MagicNumber:SupabaseRestClient.kt$SupabaseRestClient$404</ID>
-    <ID>MagicNumber:SupabaseUniversityRepositories.kt$SupabaseAnnouncementRepository$5</ID>
     <ID>MagicNumber:TuitionUiState.kt$TuitionUiState$3</ID>
     <ID>MatchingDeclarationName:AnnouncementNavigation.kt$AnnouncementDetailDestination</ID>
     <ID>MatchingDeclarationName:AttendanceNavigation.kt$AttendanceDestination</ID>
@@ -86,7 +85,6 @@
     <ID>MatchingDeclarationName:UtilitiesNavigation.kt$UtilitiesDestination</ID>
     <ID>MaxLineLength:AnnouncementScreen.kt$private</ID>
     <ID>MaxLineLength:AnnouncementViewModelTest.kt$AnnouncementViewModelTest.FakeRepository$override suspend fun homeFeed(): Result&lt;HomeFeed&gt;</ID>
-    <ID>MaxLineLength:AttendanceRosterDataModule.kt$AttendanceRosterDataModule$@Binds abstract fun bindRosterRepository(implementation: SupabaseAttendanceRosterRepository): AttendanceRosterRepository</ID>
     <ID>MaxLineLength:AttendanceScreen.kt$Text(entry.displayName.ifBlank { entry.studentId }, style = MaterialTheme.typography.titleMedium)</ID>
     <ID>MaxLineLength:AttendanceScreen.kt$Text(stringResource(if (exporting) R.string.attendance_exporting else R.string.attendance_export))</ID>
     <ID>MaxLineLength:AttendanceScreen.kt$color = if (entry.checkedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant</ID>
@@ -236,9 +234,6 @@
     <ID>MaxLineLength:SupabaseEventRepository.kt$SupabaseEventRepository$override suspend fun cancelCurrentRegistration(eventId: String): Result&lt;Unit&gt;</ID>
     <ID>MaxLineLength:SupabaseRestClient.kt$SupabaseRestClient$suspend</ID>
     <ID>MaxLineLength:SupabaseRestClient.kt$SupabaseRestClient$val response = send(if (redirectTo.isBlank()) "/auth/v1/signup" else "/auth/v1/signup?redirect_to=$encodedRedirect", "POST", payload, bearer = null).jsonObject</ID>
-    <ID>MaxLineLength:SupabaseUniversityRepositories.kt$SupabaseAnnouncementRepository$blocks = notice.content.takeIf { it.isNotBlank() }?.let { listOf(AnnouncementBlock.Paragraph(it)) }.orEmpty()</ID>
-    <ID>MaxLineLength:SupabaseUniversityRepositories.kt$SupabaseStudentGradeRepository$emit(if (totalCredits == 0) 0f else grades.sumOf { it.totalScore4.toDouble() * it.credits }.div(totalCredits).toFloat())</ID>
-    <ID>MaxLineLength:SupabaseUniversityRepositories.kt$private</ID>
     <ID>MaxLineLength:TicketRepository.kt$TicketRepository$suspend fun checkIn(identifier: String, organizerId: String): Result&lt;TicketCheckInOutcome&gt;</ID>
     <ID>MaxLineLength:TicketRepository.kt$TicketRepository$suspend fun checkIn(token: String): Result&lt;Unit&gt;</ID>
     <ID>MaxLineLength:TicketRepository.kt$TicketRepository$suspend fun issueCheckInToken(eventId: String): Result&lt;String&gt;</ID>

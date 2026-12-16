@@ -312,7 +312,7 @@ class SupabaseHousingRepository internal constructor(
                 connection.setRequestProperty("Accept", "application/json")
                 connection.setRequestProperty("User-Agent", OSRM_USER_AGENT)
                 if (connection.responseCode !in HTTP_OK_MIN..HTTP_OK_MAX) {
-                    Log.w(LOG_TAG, "OSRM HTTP ${connection.responseCode}")
+                    runCatching { Log.w(LOG_TAG, "OSRM HTTP ${connection.responseCode}") }
                     return@withContext null
                 }
                 val body = connection.inputStream.bufferedReader().use {
@@ -320,7 +320,7 @@ class SupabaseHousingRepository internal constructor(
                 }
                 val route = json.parseToJsonElement(body).jsonObject["routes"]?.jsonArray?.firstOrNull()?.jsonObject
                 val meters = (route?.get("distance") as? JsonPrimitive)?.doubleOrNull?.roundToInt()
-                Log.i(LOG_TAG, "OSRM khoảng cách đường đi m=$meters")
+                runCatching { Log.i(LOG_TAG, "OSRM khoảng cách đường đi m=$meters") }
                 meters
             } finally {
                 onFinished?.dispose()
@@ -413,11 +413,11 @@ class SupabaseHousingRepository internal constructor(
         val failed = mutableListOf<String>()
         for (path in paths) {
             try {
-                client.deleteStorageObject(IMAGE_BUCKET, path)
+                client.deleteStorageObject(IMAGE_BUCKET, path, ignoreNotFound = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Log.w(LOG_TAG, "Xóa ảnh Storage thất bại: $path", error)
+                AppErrorReporter.warn(LOG_TAG, "Xóa ảnh Storage thất bại: $path", error)
                 failed += path
             }
         }
@@ -436,7 +436,7 @@ class SupabaseHousingRepository internal constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: IOException) {
-            Log.w(LOG_TAG, "Không lưu được hàng đợi dọn ảnh", error)
+            AppErrorReporter.warn(LOG_TAG, "Không lưu được hàng đợi dọn ảnh", error)
             false
         }
     }
@@ -454,7 +454,7 @@ class SupabaseHousingRepository internal constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Log.w(LOG_TAG, "Dọn ảnh mồ côi nền thất bại", error)
+                AppErrorReporter.warn(LOG_TAG, "Dọn ảnh mồ côi nền thất bại", error)
             } finally {
                 cleanupRunning.set(false)
             }
@@ -468,7 +468,7 @@ class SupabaseHousingRepository internal constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: IOException) {
-            Log.w(LOG_TAG, "Không đọc được hàng đợi dọn ảnh", error)
+            AppErrorReporter.warn(LOG_TAG, "Không đọc được hàng đợi dọn ảnh", error)
             return
         }
         // Path luôn mở đầu bằng uid chủ ảnh — chỉ dọn ảnh của tài khoản hiện tại;
@@ -491,7 +491,7 @@ class SupabaseHousingRepository internal constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: IOException) {
-            Log.w(LOG_TAG, "Không cập nhật được hàng đợi dọn ảnh", error)
+            AppErrorReporter.warn(LOG_TAG, "Không cập nhật được hàng đợi dọn ảnh", error)
         }
     }
 
@@ -529,7 +529,7 @@ class SupabaseHousingRepository internal constructor(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
-        Log.w(LOG_TAG, "Không đối chiếu được tin tham chiếu ảnh — giữ ảnh", error)
+        AppErrorReporter.warn(LOG_TAG, "Không đối chiếu được tin tham chiếu ảnh — giữ ảnh", error)
         null
     }
 

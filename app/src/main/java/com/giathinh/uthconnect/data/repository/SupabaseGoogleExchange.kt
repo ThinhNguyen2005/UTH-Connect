@@ -30,7 +30,7 @@ class SupabaseGoogleExchange @Inject constructor(
             throw cancelled
         } catch (error: Exception) {
             // Exception text and stack traces may contain provider responses or sensitive claims.
-            Log.w(GOOGLE_EXCHANGE_LOG_TAG, "Google ID-token exchange rejected")
+            runCatching { Log.w(GOOGLE_EXCHANGE_LOG_TAG, "Google ID-token exchange rejected") }
             throw error
         }
     }

@@ -84,9 +84,9 @@ data class HousingUiState(
             return when (sort) {
                 HousingSort.NEWEST -> kept
 
-                // Ưu tiên quãng đường đi xe thực tế; tin chưa gắn vị trí (== 0) xuống cuối.
+                // Ưu tiên quãng đường đi xe thực tế; tin chưa gắn vị trí (<= 0) xuống cuối.
                 HousingSort.NEAREST_CAMPUS -> kept.sortedBy {
-                    if (it.effectiveDistanceToCampusM == 0) Int.MAX_VALUE else it.effectiveDistanceToCampusM
+                    if (it.effectiveDistanceToCampusM <= 0) Int.MAX_VALUE else it.effectiveDistanceToCampusM
                 }
 
                 HousingSort.CHEAPEST -> kept.sortedBy { it.monthlyRentVnd }

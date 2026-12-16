@@ -46,6 +46,12 @@ export default function CreateHousingPostPage() {
       return;
     }
 
+    const parsedPrice = Number(price);
+    if (!Number.isFinite(parsedPrice) || !Number.isInteger(parsedPrice) || parsedPrice <= 0) {
+      setErrorMsg("Vui lòng nhập giá thuê mỗi tháng hợp lệ (số nguyên lớn hơn 0).");
+      return;
+    }
+
     const derivedZaloUrl = buildZaloUrlFromInput(contactPhone);
     if (!derivedZaloUrl) {
       setErrorMsg("Vui lòng nhập số điện thoại liên hệ hợp lệ (8-15 chữ số).");
@@ -78,7 +84,7 @@ export default function CreateHousingPostPage() {
         author_id: user.id,
         title: title.trim(),
         description: description.trim(),
-        monthly_rent_vnd: Number(price) || 1000000,
+        monthly_rent_vnd: parsedPrice,
         type: resolvedType,
         campus: resolvedCampus,
         address_label: location.trim() || "Gần cơ sở UTH",
@@ -99,15 +105,15 @@ export default function CreateHousingPostPage() {
         } else if (msg.includes("HOUSING_ZALO_URL_INVALID")) {
           setErrorMsg("Link Zalo phải dùng HTTPS thuộc tên miền zalo.me.");
         } else {
-          setErrorMsg(`Lỗi khi tạo bài đăng: ${msg}`);
+          setErrorMsg("Không thể tạo bài đăng lúc này. Vui lòng kiểm tra thông tin và thử lại.");
         }
+        setLoading(false);
       } else {
         router.push("/housing");
         router.refresh();
       }
     } catch {
       setErrorMsg("Không thể gửi bài đăng do lỗi kết nối. Vui lòng thử lại.");
-    } finally {
       setLoading(false);
     }
   };
