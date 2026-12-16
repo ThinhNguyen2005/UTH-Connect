@@ -47,6 +47,8 @@ const room = {
   created_at: "2026-12-13T00:00:00Z",
   owner_phone: "0901234567",
 };
+const fixtureNow = Date.now();
+const hourMs = 60 * 60 * 1_000;
 const event = {
   id: "00000000-0000-4000-8000-000000000151",
   status: "PUBLISHED",
@@ -54,9 +56,9 @@ const event = {
   location: "Cơ sở 1",
   campus: "Cơ sở 1",
   category: "CAREER",
-  start_at: "2026-12-15T03:00:00Z",
-  end_at: "2026-12-15T05:00:00Z",
-  registration_deadline: "2026-12-15T02:00:00Z",
+  start_at: new Date(fixtureNow + 2 * hourMs).toISOString(),
+  end_at: new Date(fixtureNow + 4 * hourMs).toISOString(),
+  registration_deadline: new Date(fixtureNow + hourMs).toISOString(),
   current_registered: 2,
   max_participants: 20,
 };
@@ -301,7 +303,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     await assertDeniedBeforeTransport(makeRequest(token), "a malformed account allowlist");
     Deno.env.set("ASSISTANT_ALLOWED_USER_ID", allowedUserId!);
 
-    const positive = await entry.fetch(makeRequest(token));
+    const positive = await entry.fetch(makeRequest(token, "Tìm trọ dưới 1 triệu 9"));
     const positivePayload = await positive.json();
     assert(positive.status === 200, `authenticated request expected 200, received ${positive.status}`);
     assert(positivePayload.items.length === 1 && positivePayload.items[0].id === room.id, "TC302 AI-disabled endpoint returns the deterministic fixture row");
@@ -313,6 +315,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     assert(counter && business, "authenticated request should use the limiter and the caller-scoped query");
     assert(counter.headers.get("apikey") === secretKey, "only the limiter RPC uses the admin API key");
     assert(counter.headers.get("authorization") === `Bearer ${secretKey}`, "only the limiter RPC uses admin authorization");
+    assert(new URL(business.url).searchParams.get("monthly_rent_vnd") === "lt.1900000", "spoken housing budget reaches the read-only API as an exclusive price cap");
     assert(business.headers.get("apikey") === publishableKey, "business query uses publishable API key");
     assert(business.headers.get("authorization") === `Bearer ${token}`, "business query forwards caller JWT for RLS");
     assert(!requests.some((item) => item.url.includes("groq.com")), "AI is off when AI_ENABLED is false");

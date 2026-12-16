@@ -95,6 +95,71 @@ testCase("TC148", "uses explicit public housing predicates and only returns elig
   assert.equal(calls[0].table, "housing_posts");
   assert.deepEqual(calls[0].filters.slice(0, 3), [["eq", "status", "OPEN"], ["gt", "available_slots", 0], ["in", "type", ["ROOM_FOR_RENT", "LOOKING_FOR_ROOMMATE"]]]);
 });
+test("short Vietnamese housing searches apply the spoken budget and return only eligible cards", async () => {
+  const below = room(11, { monthly_rent_vnd: 1_899_999 });
+  const exact = room(12, { monthly_rent_vnd: 1_900_000 });
+  const above = room(13, { monthly_rent_vnd: 1_950_000 });
+  let providerCalls = 0;
+  for (const budget of ["1 triệu 9", "1,9 triệu", "1 triệu 900", "1 triệu 900 nghìn"]) {
+    const question = `Tìm trọ dưới ${budget}`;
+    const { response, payload, calls } = await call(question, { housing_posts: [below, exact, above] }, {
+      supplementKeywords: () => { providerCalls += 1; return null; },
+    }, claims, { groqConsent: true });
+    assert.equal(response.status, 200, question);
+    assert.equal(payload.topic, "HOUSING_SEARCH", question);
+    assert.equal(payload.status, "EXACT_MATCH", question);
+    assert.equal(payload.messageCode, "SEARCH_MATCHES", question);
+    assert.deepEqual(payload.appliedFilters, [
+      { field: "MAX_PRICE_VND", value: 1_900_000, inclusive: false, preference: "REQUIRED" },
+    ], question);
+    assert.deepEqual(payload.items.map(({ id, priceVnd }) => [id, priceVnd]), [[below.id, 1_899_999]], question);
+    assert.deepEqual(calls.map(({ table, operations }) => [table, operations]), [["housing_posts", ["select"]]], question);
+    assert.ok(calls[0].filters.some(([op, column, value]) => op === "lt" && column === "monthly_rent_vnd" && value === 1_900_000), question);
+    assert.equal(JSON.stringify(payload).includes(question), false);
+  }
+  assert.equal(providerCalls, 0);
+});
+
+test("a housing question in the same session returns a new result after a book question", async () => {
+  const first = "Tìm sách Giải tích";
+  const second = "Tìm trọ dưới 1 triệu 9";
+  const secondId = "00000000-0000-4000-8000-000000000100";
+  const { supabase, calls } = supabaseMock({ book_listings: [book(21)], housing_posts: [room(22)] });
+  const handler = createStudentAssistantHandler({ enabled: true, now: () => now, contextSecret, consumeRequest: () => "allowed" });
+  const auth = { jwtClaims: claims, supabase };
+  const a = await (await handler(makeRequest(first), auth)).json();
+  assert.equal(a.requestId, requestId);
+  assert.equal(a.items[0].id, book(21).id);
+  assert.ok(a.context);
+
+  const b = await (await handler(makeRequest(second, { context: a.context }, { id: secondId }), auth)).json();
+  assert.equal(b.requestId, secondId);
+  assert.equal(b.topic, "HOUSING_SEARCH");
+  assert.equal(b.messageCode, "SEARCH_MATCHES");
+  assert.deepEqual(b.items.map(({ id }) => id), [room(22).id]);
+  assert.deepEqual(calls.map(({ table }) => table), ["book_listings", "housing_posts"]);
+  assert.equal(JSON.stringify(b).includes(first), false);
+  assert.equal(JSON.stringify(b).includes(second), false);
+});
+
+test("a recognized housing query with no eligible data returns no match, while ambiguity does not query", async () => {
+  const { payload, calls } = await call("Tìm trọ dưới 1 triệu 9", {
+    housing_posts: [room(31, { monthly_rent_vnd: 1_900_000 })],
+  });
+  assert.equal(payload.topic, "HOUSING_SEARCH");
+  assert.equal(payload.status, "NO_MATCH");
+  assert.equal(payload.messageCode, "SEARCH_NO_MATCH");
+  assert.deepEqual(payload.items, []);
+  assert.equal(calls.length, 1);
+
+  for (const question of ["Tìm trọ dưới 1 triệu 90", "Tìm trợ giảng dưới 2 triệu", "Tìm trò"]) {
+    const ambiguous = await call(question, { housing_posts: [room(31)] });
+    assert.equal(ambiguous.payload.status, "NEEDS_CLARIFICATION", question);
+    assert.deepEqual(ambiguous.payload.items, [], question);
+    assert.equal(ambiguous.calls.length, 0, question);
+  }
+});
+
 testCase("TC149", "does not bypass RLS for an unverified user", async () => {
   const auth = { ...claims, email_confirmed_at: null, user_metadata: { verified: false } };
   const { payload, calls } = await call("Tìm phòng trọ", { housing_posts: [room(1)] }, {}, auth);

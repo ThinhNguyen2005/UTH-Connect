@@ -11,6 +11,9 @@ export type DealType = "SALE" | "EXCHANGE";
 export type BookCondition = "NEW" | "GOOD" | "USED";
 export type PriceMode = "MAX" | "MIN" | "RANGE" | "TARGET";
 
+// "Tro" without Vietnamese tone marks can also mean "trợ" or "trò".
+export const HOUSING_TOPIC_PATTERN = /\b(?:phong tro|nha tro|o ghep|tim phong|cho thue phong|rooms?|roommate|(?:tim tro|^tro)(?=\s+(?:duoi|nho hon|toi da|khong qua|tren|tu|khoang|tam|gan)\b))\b/;
+
 export interface Intent {
   version: 1;
   topic: Topic;
@@ -160,26 +163,41 @@ function moneyValue(token: string, context: "housing" | "book"): number | null {
   return Number.isSafeInteger(value) && value > 0 && value <= 1_000_000_000 ? value : null;
 }
 
-function extractMoney(text: string, context: "housing" | "book"): Array<{ at: number; raw: string; value: number }> {
+function extractMoney(text: string, context: "housing" | "book"): Array<{ at: number; value: number }> | null {
   const numberWords: Record<string, string> = { mot: "1", hai: "2", ba: "3", bon: "4", tu: "4", nam: "5", sau: "6", bay: "7", tam: "8", chin: "9" };
   const moneyText = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLocaleLowerCase("vi-VN")
     .replace(/\b(mot|hai|ba|bon|tu|nam|sau|bay|tam|chin)\b(?=\s*(?:trieu|tr|k|ngan|nghin|cu)\b)/g, (word) => numberWords[word]);
   const pattern = /\b\d+(?:(?:[.,]\d{3})+|[.,]\d+)*(?:\s*(?:tri[eê]u|tr|k|ng[aà]n|ngh[iì]n|c[uủ]|d|dong|vnd|millions?)(?:\s*ruoi)?|tr[1-9])?\b/giu;
   const matches = [...moneyText.matchAll(pattern)];
-  const found: Array<{ at: number; raw: string; value: number }> = [];
+  const found: Array<{ at: number; value: number }> = [];
   const range = /\b(?:tu|from)\b.*\b(?:den|toi|to)\b/.test(normalize(text));
   for (let i = 0; i < matches.length; i += 1) {
     const match = matches[i];
     if (!match[0].trim() || !/\d/.test(match[0])) continue;
     let token = match[0];
-    const next = matches[i + 1]?.[0] ?? "";
+    const nextMatch = matches[i + 1];
+    const next = nextMatch?.[0] ?? "";
     const hasUnit = /(?:tri[eê]u|tr|k|ng[aà]n|ngh[iì]n|c[uủ]|d|dong|vnd|millions?)/iu.test(token);
     const nextHasUnit = /(?:tri[eê]u|tr|k|ng[aà]n|ngh[iì]n|c[uủ]|d|dong|vnd|millions?)/iu.test(next);
     const before = moneyText.slice(Math.max(0, (match.index ?? 0) - 18), match.index ?? 0);
     const isSlotCount = /(?:cho|nguoi|slot)\s*$/.test(before);
     if (!hasUnit && nextHasUnit && range && !isSlotCount) token += next.match(/(?:tri[eê]u|tr|k|ng[aà]n|ngh[iì]n|c[uủ]|d|dong|vnd|millions?)(?:\s*ruoi)?/iu)?.[0] ?? "";
     const value = moneyValue(token, context);
-    if (value !== null) found.push({ at: match.index ?? 0, raw: token, value });
+    const at = match.index ?? 0;
+    if (context === "housing" && nextMatch && /^\d+\s*trieu$/.test(token)
+      && /^\s+$/.test(moneyText.slice(at + token.length, nextMatch.index))
+      && !/^\s*(?:cho|nguoi|slots?)\b/.test(moneyText.slice(nextMatch.index + next.length))) {
+      // A single digit gives tenths of a million. Three digits give thousands.
+      let remainder: number | null = null;
+      if (/^\d$/.test(next)) remainder = Number(next) * 100_000;
+      else if (/^\d{3}$/.test(next)) remainder = Number(next) * 1_000;
+      else if (/^\d{1,3}\s*(?:k|ngan|nghin)$/.test(next)) remainder = moneyValue(next, context);
+      if (value === null || remainder === null || value + remainder > 1_000_000_000) return null;
+      found.push({ at, value: value + remainder });
+      i += 1;
+      continue;
+    }
+    if (value !== null) found.push({ at, value });
   }
   return found;
 }
@@ -273,7 +291,7 @@ function datesFor(text: string, now: number): { fromDate: string; toDate: string
 
 function inferTopic(text: string, previous?: Intent): Topic | null {
   const matches: Topic[] = [];
-  if (/\b(?:phong tro|nha tro|o ghep|tim phong|cho thue phong|rooms?|roommate)\b/.test(text)) matches.push("HOUSING_SEARCH");
+  if (HOUSING_TOPIC_PATTERN.test(text)) matches.push("HOUSING_SEARCH");
   if (/\b(?:sach|giao trinh|books?|cho sach|mon hoc)\b/.test(text)) matches.push("BOOK_SEARCH");
   if (/\b(?:su kien|workshop|events?|hoi thao|chuong trinh)\b/.test(text)) matches.push("EVENT_SEARCH");
   if (matches.length === 1) return matches[0];
@@ -318,6 +336,7 @@ export function parseIntent(text: string, now: number, previous?: Intent): Inten
 
   if (topic === "HOUSING_SEARCH") {
     const money = extractMoney(text, "housing");
+    if (money === null) return null;
     const comparator = /\b(?:duoi|nho hon|less than|under)\b/.test(q);
     const inclusiveMax = /\b(?:khong qua|toi da|khong vuot qua|at most|no more than)\b/.test(q);
     const min = /\b(?:tren|hon|greater than|above|tu|it nhat|at least|no less than)\b/.test(q);
@@ -372,6 +391,7 @@ export function parseIntent(text: string, now: number, previous?: Intent): Inten
 
   if (topic === "BOOK_SEARCH") {
     const money = extractMoney(text, "book");
+    if (money === null) return null;
     const comparator = /\b(?:duoi|nho hon|less than|under)\b/.test(q);
     const inclusiveMax = /\b(?:khong qua|toi da|khong vuot qua|at most|no more than)\b/.test(q);
     const min = /\b(?:tren|hon|greater than|above|tu|it nhat|at least|no less than)\b/.test(q);

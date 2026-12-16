@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { issueContext, verifyContext } from "./context.ts";
 import { searchRows } from "./queries.ts";
-import { isIntent, parseIntent, search, type Intent, type Item, type Topic } from "./search.ts";
+import { HOUSING_TOPIC_PATTERN, isIntent, parseIntent, search, type Intent, type Item, type Topic } from "./search.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_BODY_BYTES = 4096;
@@ -9,7 +9,7 @@ const MAX_ITEMS = 5;
 const MAX_PARTS = 3;
 const MAX_DURATION_MS = 8000;
 const TOPIC_WORDS: Array<[Topic, RegExp]> = [
-  ["HOUSING_SEARCH", /\b(?:phong tro|nha tro|o ghep|tim phong|cho thue phong|rooms?|roommate)\b/],
+  ["HOUSING_SEARCH", HOUSING_TOPIC_PATTERN],
   ["EVENT_SEARCH", /\b(?:su kien|workshop|events?|hoi thao)\b/],
   ["BOOK_SEARCH", /\b(?<!danh )(?:sach|giao trinh|books?|mon hoc)\b/],
 ];
