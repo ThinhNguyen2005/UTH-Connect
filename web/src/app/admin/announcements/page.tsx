@@ -59,9 +59,9 @@ const fieldClass =
   "w-full rounded-lg bg-slate-100 px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-700 disabled:opacity-60";
 const labelClass = "mb-1.5 block text-sm font-medium text-slate-700";
 const primaryButton =
-  "inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-[0.98] disabled:opacity-50";
+  "inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50";
 const secondaryButton =
-  "inline-flex items-center justify-center gap-2 rounded-lg bg-slate-100 px-3 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-200 active:scale-[0.98] disabled:opacity-50";
+  "inline-flex items-center justify-center gap-2 rounded-lg bg-slate-100 px-3 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-200 disabled:opacity-50";
 const historyLimit = 50;
 export default function AdminAnnouncementsPage() {
   return (
@@ -105,7 +105,7 @@ function AnnouncementsWorkspace() {
 
   return (
     <>
-      <h1 className="mb-5 text-xl font-bold leading-tight tracking-tight text-slate-900">Quản lý thông báo</h1>
+      <h1 className="admin-heading mb-5">Thông báo</h1>
       <div
         role="tablist"
         aria-label="Phạm vi gửi thông báo"

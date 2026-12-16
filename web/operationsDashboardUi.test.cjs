@@ -77,3 +77,48 @@ test("failed initial queue and activity data show errors instead of loading plac
   assert.equal((activityHtml.match(/Không tải được số liệu/g) ?? []).length, 3);
   assert.doesNotMatch(activityHtml, /Đang tải…/);
 });
+
+test("activity chart shares one scale and distinguishes zero from unavailable counts", () => {
+  const available = (value) => ({ status: "available", value });
+  const html = renderToStaticMarkup(React.createElement(activitySummary, {
+    activity: {
+      newAccounts: { current: available(8), previous: available(4) },
+      activeRegistrations: { current: available(2), previous: available(0) },
+      incidentsSubmitted: { current: { status: "error" }, previous: available(500) },
+    },
+    loading: false,
+    range: { from: "2025-12-28", to: "2026-01-03" },
+    periodControls: null,
+  }));
+  assert.deepEqual(html.match(/width:\d+%/g), ["width:100%", "width:50%", "width:25%", "width:0%"]);
+  assert.match(html, /2025.*2026/);
+  assert.match(html, /<summary[^>]*>Xem bảng số liệu/);
+  assert.match(html, /Chưa có số liệu<\/td><td[^>]*>500/);
+});
+
+test("trend renders daily data, skips missing series and avoids division by zero", () => {
+  const metric = { current: { status: "available", value: 3, daily: [0, 3] }, previous: { status: "available", value: 0 } };
+  const missing = { current: { status: "error" }, previous: { status: "error" } };
+  const html = renderToStaticMarkup(React.createElement(activitySummary, {
+    activity: { newAccounts: metric, activeRegistrations: missing, incidentsSubmitted: missing },
+    loading: false,
+    range: { from: "2026-03-01", to: "2026-03-02" },
+    periodControls: null,
+  }));
+  assert.match(html, /type="range"/);
+  assert.match(html, /Chỉ vẽ các chỉ số/);
+  assert.match(html, /Tăng 3 · kỳ trước 0/);
+  assert.doesNotMatch(html, /NaN|Infinity/);
+});
+
+test("role donut requires a reconciled total, verification requires eligible students", () => {
+  const accounts = loadTsModule("src/components/admin/operations/OperationsAccountAnalytics.tsx").OperationsAccountAnalytics;
+  const count = value => ({ status: "available", value });
+  const render = total => renderToStaticMarkup(React.createElement(accounts, {
+    totalAccounts: count(total),
+    roleDistribution: { student: count(3), organizer: count(0), lecturer: count(1), admin: count(1) },
+    accountVerification: { eligibleStudents: count(0), verifiedStudents: count(0) },
+  }));
+  assert.match(render(5), /conic-gradient/);
+  assert.doesNotMatch(render(6), /conic-gradient/);
+});

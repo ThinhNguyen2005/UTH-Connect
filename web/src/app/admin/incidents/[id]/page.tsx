@@ -68,7 +68,7 @@ function SafeIncidentPhoto({
 
   if (failed) {
     return (
-      <div className="w-full h-56 rounded-lg bg-[#F1F5F9] flex items-center justify-center text-xs text-slate-600 tabular-nums">
+      <div className="w-full h-56 rounded-lg bg-slate-100 flex items-center justify-center text-xs text-slate-600 tabular-nums">
         Không thể tải ảnh #{index + 1}.
       </div>
     );
@@ -79,7 +79,7 @@ function SafeIncidentPhoto({
       href={src}
       target="_blank"
       rel="noopener noreferrer"
-      className="group relative block rounded-lg bg-[#F1F5F9] overflow-hidden"
+      className="group relative block rounded-lg bg-slate-100 overflow-hidden"
       title="Mở ảnh kích thước gốc ở tab mới"
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -90,7 +90,7 @@ function SafeIncidentPhoto({
         onError={() => setFailedSrc(src)}
         className="w-full max-h-80 object-contain mx-auto"
       />
-      <span className="inline-flex items-center gap-1 absolute bottom-2 right-2 px-2 py-1 rounded bg-slate-900/80 text-white text-[10px] font-medium tabular-nums opacity-95 group-hover:opacity-100 transition">
+      <span className="inline-flex items-center gap-1 absolute bottom-2 right-2 px-2 py-1 rounded bg-slate-900/80 text-white text-xs font-medium tabular-nums opacity-95 group-hover:opacity-100 transition">
         <span>Ảnh #{index + 1}</span>
         <ExternalLink className="w-3 h-3 stroke-[1.5]" aria-hidden="true" />
       </span>
@@ -385,7 +385,7 @@ function IncidentDetailContent() {
     return (
       <div
         role="status"
-        className="bg-white rounded-xl p-12 text-center text-xs text-slate-500 shadow-subtle"
+        className="bg-white rounded-xl border border-slate-200 p-12 text-center text-xs text-slate-500 shadow-subtle"
       >
         Đang tải chi tiết báo cáo sự cố…
       </div>
@@ -394,17 +394,17 @@ function IncidentDetailContent() {
 
   if (!incident) {
     return (
-      <div className="max-w-2xl mx-auto bg-white rounded-xl p-10 text-center shadow-subtle space-y-3">
+      <div className="max-w-2xl mx-auto bg-white rounded-xl border border-slate-200 p-10 text-center shadow-subtle space-y-3">
         <Wrench
           className="w-8 h-8 text-slate-400 stroke-[1.5] mx-auto"
           aria-hidden="true"
         />
-        <h1 className="text-base font-bold text-slate-900">
+        <h1 className="admin-heading">
           {loadFailed
             ? "Không tải được chi tiết sự cố"
             : "Không tìm thấy báo cáo sự cố"}
         </h1>
-        <p className="text-xs text-slate-500">
+        <p className="mt-1 text-sm leading-6 text-slate-600">
           {loadFailed
             ? "Vui lòng kiểm tra kết nối mạng và thử tải lại."
             : "Phiếu không tồn tại hoặc bạn không có quyền truy cập."}
@@ -414,7 +414,7 @@ function IncidentDetailContent() {
             <button
               type="button"
               onClick={() => void loadDetail()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold transition active:scale-[0.98]"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-teal-700 text-white text-xs font-semibold transition"
             >
               <RefreshCw className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
               <span>Thử lại</span>
@@ -422,7 +422,7 @@ function IncidentDetailContent() {
           )}
           <Link
             href="/admin/incidents"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-800 text-xs font-semibold transition active:scale-[0.98]"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-100 hover:bg-[#E2E8F0] text-slate-800 text-xs font-semibold transition"
           >
             <ArrowLeft className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
             <span>Về danh sách sự cố</span>
@@ -460,7 +460,7 @@ function IncidentDetailContent() {
           type="button"
           onClick={() => void loadDetail()}
           disabled={busy || loading}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-subtle transition active:scale-[0.98] disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-white hover:bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-subtle transition disabled:opacity-50"
         >
           <RefreshCw
             className={`w-3.5 h-3.5 stroke-[1.5] ${loading ? "animate-spin" : ""}`}
@@ -495,7 +495,7 @@ function IncidentDetailContent() {
           <button
             type="button"
             onClick={() => setNotice(null)}
-            className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold hover:bg-black/5 transition"
+            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold hover:bg-black/5 transition"
           >
             Đóng
           </button>
@@ -509,10 +509,10 @@ function IncidentDetailContent() {
           {/* Core Report Card */}
           <section
             aria-label="Thông tin sự cố"
-            className="bg-white rounded-xl p-5 sm:p-6 shadow-subtle space-y-4"
+            className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-subtle space-y-4"
           >
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-1 rounded bg-[#F1F5F9] text-slate-800 text-xs font-bold tabular-nums">
+              <span className="px-2.5 py-1 rounded bg-slate-100 text-slate-800 text-xs font-bold tabular-nums">
                 {incident.code}
               </span>
               <span
@@ -525,23 +525,23 @@ function IncidentDetailContent() {
               >
                 {statusMeta.label}
               </span>
-              <span className="px-2.5 py-1 rounded bg-[#F8FAFC] text-slate-700 text-xs font-medium">
+              <span className="px-2.5 py-1 rounded bg-slate-50 text-slate-700 text-xs font-medium">
                 {getIncidentCategoryLabel(incident.category)}
               </span>
             </div>
 
-            <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-snug break-words">
+            <h1 className="admin-heading">
               {incident.title}
             </h1>
 
-            <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#F8FAFC] rounded-lg p-3.5 text-xs">
+            <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 rounded-lg p-3.5 text-xs">
               <div className="min-w-0">
                 <dt className="text-slate-500 font-medium">Vị trí</dt>
                 <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">
                   {incident.campus} · Phòng {incident.room_code}
                 </dd>
                 {incident.location_detail && (
-                  <dd className="text-[11px] text-slate-600 mt-0.5 break-words">
+                  <dd className="text-xs text-slate-600 mt-0.5 break-words">
                     {incident.location_detail}
                   </dd>
                 )}
@@ -553,12 +553,12 @@ function IncidentDetailContent() {
                   {reporterLabel}
                 </dd>
                 {reporter?.email && reporter.display_name && (
-                  <dd className="text-[11px] text-slate-600 break-all">
+                  <dd className="text-xs text-slate-600 break-all">
                     {reporter.email}
                   </dd>
                 )}
                 {incident.is_anonymous_public && (
-                  <dd className="text-[11px] text-slate-500 mt-0.5">
+                  <dd className="text-xs text-slate-500 mt-0.5">
                     Ẩn danh trên bảng tin công khai
                   </dd>
                 )}
@@ -570,7 +570,7 @@ function IncidentDetailContent() {
                   {formatIncidentDateTime(incident.created_at)}
                 </dd>
                 {incident.resolved_at && (
-                  <dd className="text-[11px] text-emerald-700 tabular-nums mt-0.5">
+                  <dd className="text-xs text-emerald-700 tabular-nums mt-0.5">
                     Xong: {formatIncidentDateTime(incident.resolved_at)}
                   </dd>
                 )}
@@ -578,7 +578,7 @@ function IncidentDetailContent() {
             </dl>
 
             <div className="space-y-1.5">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <h2 className="text-xs font-semibold text-slate-500">
                 Mô tả chi tiết
               </h2>
               <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed break-words">
@@ -622,21 +622,21 @@ function IncidentDetailContent() {
           {/* Inline Photos Card — rendered directly on the page */}
           <section
             aria-label="Ảnh hiện trạng"
-            className="bg-white rounded-xl p-5 sm:p-6 shadow-subtle space-y-3"
+            className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-subtle space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-slate-900 tabular-nums">
                 Ảnh hiện trạng ({imageUrls.length})
               </h2>
               {imageUrls.length > 0 && (
-                <span className="text-[11px] text-slate-500">
+                <span className="text-xs text-slate-500">
                   Nhấn vào ảnh để mở kích thước gốc
                 </span>
               )}
             </div>
 
             {imageUrls.length === 0 ? (
-              <div className="rounded-lg bg-[#F8FAFC] p-6 text-center text-xs text-slate-500">
+              <div className="rounded-lg bg-slate-50 p-6 text-center text-xs text-slate-500">
                 Người gửi không đính kèm ảnh hiện trạng.
               </div>
             ) : (
@@ -681,7 +681,7 @@ function IncidentDetailContent() {
           {/* Fast Action Card */}
           <section
             aria-label="Xử lý sự cố"
-            className="bg-white rounded-xl p-5 sm:p-6 shadow-subtle space-y-4"
+            className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-subtle space-y-4"
           >
             <h2 className="text-sm font-bold text-slate-900">Thao tác xử lý</h2>
 
@@ -692,7 +692,7 @@ function IncidentDetailContent() {
                   type="button"
                   disabled={busy || loading}
                   onClick={() => void transition("ACKNOWLEDGED")}
-                  className="w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+                  className="w-full rounded-lg bg-slate-900 hover:bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white transition disabled:opacity-50"
                 >
                   {busy ? "Đang cập nhật…" : "Tiếp nhận xử lý ngay"}
                 </button>
@@ -707,7 +707,7 @@ function IncidentDetailContent() {
                       setNote("");
                       setNotice(null);
                     }}
-                    className={`rounded-lg px-3 py-2 text-xs font-semibold transition active:scale-[0.98] ${
+                    className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
                       subMode === "REJECT"
                         ? "bg-red-700 text-white"
                         : "bg-red-50 hover:bg-red-100 text-red-700"
@@ -726,10 +726,10 @@ function IncidentDetailContent() {
                       setDuplicateId("");
                       setNotice(null);
                     }}
-                    className={`rounded-lg px-3 py-2 text-xs font-semibold transition active:scale-[0.98] ${
+                    className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
                       subMode === "DUPLICATE"
                         ? "bg-slate-800 text-white"
-                        : "bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700"
+                        : "bg-slate-100 hover:bg-[#E2E8F0] text-slate-700"
                     }`}
                   >
                     Gộp phiếu trùng
@@ -737,9 +737,9 @@ function IncidentDetailContent() {
                 </div>
 
                 {subMode === "REJECT" && (
-                  <div className="rounded-lg bg-[#F8FAFC] p-3.5 space-y-3">
+                  <div className="rounded-lg bg-slate-50 p-3.5 space-y-3">
                     <div className="space-y-1.5">
-                      <span className="text-[11px] font-semibold text-slate-600">
+                      <span className="text-xs font-semibold text-slate-600">
                         Chọn nhanh lý do từ chối:
                       </span>
                       <div className="flex flex-wrap gap-1.5">
@@ -748,10 +748,10 @@ function IncidentDetailContent() {
                             key={preset}
                             type="button"
                             onClick={() => setNote(preset)}
-                            className={`text-left px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition active:scale-[0.98] ${
+                            className={`text-left px-2.5 py-1.5 rounded-lg text-xs font-medium transition ${
                               note === preset
-                                ? "bg-slate-900 text-white"
-                                : "bg-white text-slate-700 hover:bg-[#F1F5F9] shadow-subtle"
+                                ? "bg-teal-700 text-white"
+                                : "bg-white text-slate-700 hover:bg-slate-100 shadow-subtle"
                             }`}
                           >
                             {preset}
@@ -774,7 +774,7 @@ function IncidentDetailContent() {
                       type="button"
                       disabled={busy || loading || !note.trim()}
                       onClick={() => void transition("REJECTED")}
-                      className="w-full rounded-lg bg-red-700 hover:bg-red-800 px-3 py-2 text-xs font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+                      className="w-full rounded-lg bg-red-700 hover:bg-red-800 px-3 py-2 text-xs font-semibold text-white transition disabled:opacity-50"
                     >
                       {busy ? "Đang gửi…" : "Xác nhận từ chối"}
                     </button>
@@ -782,7 +782,7 @@ function IncidentDetailContent() {
                 )}
 
                 {subMode === "DUPLICATE" && (
-                  <div className="rounded-lg bg-[#F8FAFC] p-3.5 space-y-3">
+                  <div className="rounded-lg bg-slate-50 p-3.5 space-y-3">
                     <label className="block text-xs font-medium text-slate-700">
                       Chọn phiếu gốc đang mở (ưu tiên cùng phòng):
                       <select
@@ -827,7 +827,7 @@ function IncidentDetailContent() {
                       type="button"
                       disabled={busy || loading || !duplicateId || !note.trim()}
                       onClick={() => void transition("DUPLICATE")}
-                      className="w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-xs font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+                      className="w-full rounded-lg bg-slate-900 hover:bg-teal-800 px-3 py-2 text-xs font-semibold text-white transition disabled:opacity-50"
                     >
                       {busy ? "Đang gộp…" : "Xác nhận gộp trùng"}
                     </button>
@@ -847,7 +847,7 @@ function IncidentDetailContent() {
                   type="button"
                   disabled={busy || loading}
                   onClick={() => void transition("IN_PROGRESS")}
-                  className="w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+                  className="w-full rounded-lg bg-slate-900 hover:bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white transition disabled:opacity-50"
                 >
                   {busy ? "Đang cập nhật…" : "Bắt đầu xử lý"}
                 </button>
@@ -867,10 +867,10 @@ function IncidentDetailContent() {
                         key={preset}
                         type="button"
                         onClick={() => setNote(preset)}
-                        className={`text-left px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition active:scale-[0.98] ${
+                        className={`text-left px-2.5 py-1.5 rounded-lg text-xs font-medium transition ${
                           note === preset
-                            ? "bg-slate-900 text-white"
-                            : "bg-[#F1F5F9] text-slate-700 hover:bg-[#E2E8F0]"
+                            ? "bg-teal-700 text-white"
+                            : "bg-slate-100 text-slate-700 hover:bg-[#E2E8F0]"
                         }`}
                       >
                         {preset}
@@ -886,14 +886,14 @@ function IncidentDetailContent() {
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="Nhập kết quả xử lý để thông báo cho người gửi..."
-                  className="w-full rounded-lg bg-[#F1F5F9] p-3 text-xs text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
+                  className="w-full rounded-lg bg-slate-100 p-3 text-xs text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
                 />
 
                 <button
                   type="button"
                   disabled={busy || loading || !note.trim()}
                   onClick={() => void transition("RESOLVED")}
-                  className="w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+                  className="w-full rounded-lg bg-slate-900 hover:bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white transition disabled:opacity-50"
                 >
                   {busy ? "Đang hoàn tất…" : "Hoàn tất khắc phục"}
                 </button>
@@ -904,7 +904,7 @@ function IncidentDetailContent() {
             {!["SUBMITTED", "ACKNOWLEDGED", "REOPENED", "IN_PROGRESS"].includes(
               incident.status
             ) && (
-              <p className="text-xs text-slate-600 bg-[#F8FAFC] rounded-lg p-3.5 leading-relaxed">
+              <p className="text-xs text-slate-600 bg-slate-50 rounded-lg p-3.5 leading-relaxed">
                 {incident.status === "RESOLVED"
                   ? "Sự cố đã được đánh dấu khắc phục và gửi thông báo cho người báo cáo xác nhận đóng phiếu."
                   : `Phiếu đang ở trạng thái "${statusMeta.label}", không cần thêm thao tác từ quản trị viên.`}
@@ -915,7 +915,7 @@ function IncidentDetailContent() {
           {/* Timeline History Card */}
           <section
             aria-label="Lịch sử xử lý"
-            className="bg-white rounded-xl p-5 sm:p-6 shadow-subtle space-y-3"
+            className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-subtle space-y-3"
           >
             <h2 className="text-sm font-bold text-slate-900">Lịch sử trạng thái</h2>
 
@@ -936,29 +936,29 @@ function IncidentDetailContent() {
                   return (
                     <li
                       key={entry.id}
-                      className="rounded-lg bg-[#F8FAFC] p-3 text-xs space-y-1"
+                      className="rounded-lg bg-slate-50 p-3 text-xs space-y-1"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
                           {fromMeta && (
                             <>
-                              <span className="text-[11px] font-medium text-slate-500">
+                              <span className="text-xs font-medium text-slate-500">
                                 {fromMeta.label}
                               </span>
-                              <span className="text-[11px] text-slate-500" aria-hidden="true">
+                              <span className="text-xs text-slate-500" aria-hidden="true">
                                 →
                               </span>
                             </>
                           )}
                           <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-semibold ${toMeta.badgeClass}`}
+                            className={`px-2 py-0.5 rounded text-xs font-semibold ${toMeta.badgeClass}`}
                           >
                             {toMeta.label}
                           </span>
                         </div>
                         <time
                           dateTime={entry.created_at}
-                          className="text-[11px] text-slate-500 tabular-nums"
+                          className="text-xs text-slate-500 tabular-nums"
                         >
                           {formatIncidentDateTime(entry.created_at)}
                         </time>

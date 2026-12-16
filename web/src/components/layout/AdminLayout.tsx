@@ -110,32 +110,32 @@ export const AdminLayout: React.FC<{
 
   const navItems = [
     {
-      name: "Tổng quan Quản trị",
+      name: "Tổng quan",
       href: "/admin",
       icon: LayoutDashboard,
     },
     {
-      name: "Thành viên & RBAC",
+      name: "Thành viên và quyền",
       href: "/admin/users",
       icon: Users,
     },
     {
-      name: "Kiểm duyệt Tin trọ",
+      name: "Kiểm duyệt tin trọ",
       href: "/admin/moderation",
       icon: Home,
     },
     {
-      name: "Quản lý Sự kiện",
+      name: "Sự kiện",
       href: "/admin/events",
       icon: Calendar,
     },
     {
-      name: "Quản lý Chợ sách",
+      name: "Chợ sách",
       href: "/admin/books",
       icon: BookOpen,
     },
     {
-      name: "Soạn thảo Thông báo",
+      name: "Thông báo",
       href: announcementsPath,
       icon: Bell,
     },
@@ -145,7 +145,7 @@ export const AdminLayout: React.FC<{
       icon: Wrench,
     },
     {
-      name: "Xuất Báo cáo & Thống kê",
+      name: "Xuất báo cáo",
       href: "/admin/reports",
       icon: FileSpreadsheet,
     },
@@ -180,16 +180,16 @@ export const AdminLayout: React.FC<{
               href={item.href}
               aria-current={isActive ? "page" : undefined}
               onClick={onItemClick}
-              className={`flex items-center gap-2.5 px-3 py-2.5 min-h-[44px] lg:min-h-0 lg:py-2 rounded-lg text-xs font-medium transition active:scale-[0.98] ${
+              className={`flex items-center gap-2.5 px-3 py-2.5 min-h-[44px] rounded-lg text-sm font-medium transition-colors focus-visible:outline-teal-700 ${
                 isActive
-                  ? "bg-slate-900 text-white"
+                  ? "bg-teal-50 text-teal-900 ring-1 ring-inset ring-teal-200"
                   : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               }`}
             >
               <Icon
                 aria-hidden="true"
                 className={`w-4 h-4 stroke-[1.5] shrink-0 ${
-                  isActive ? "text-white" : "text-slate-600"
+                  isActive ? "text-teal-700" : "text-slate-600"
                 }`}
               />
               <span>{item.name}</span>
@@ -341,12 +341,12 @@ export const AdminLayout: React.FC<{
         {/* Body Layout */}
         <div className="flex flex-1 min-w-0 max-w-full">
           {/* Admin Sidebar */}
-          <aside className="hidden lg:flex sticky top-14 h-[calc(100dvh-3.5rem)] min-h-0 w-60 bg-white p-4 shrink-0 flex-col justify-between overflow-y-auto shadow-subtle">
+          <aside className="hidden lg:flex sticky top-14 h-[calc(100dvh-3.5rem)] min-h-0 w-64 border-r border-slate-200 bg-white p-4 shrink-0 flex-col justify-between overflow-y-auto">
             {renderNav()}
           </aside>
 
           {/* Main Admin Content */}
-          <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+          <main className="admin-workspace flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
             {children}
           </main>
         </div>

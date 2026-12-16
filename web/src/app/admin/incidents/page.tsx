@@ -63,7 +63,7 @@ function IncidentThumbnail({ paths }: { paths: string[] }) {
   const failed = Boolean(src && failedSrc === src);
 
   return (
-    <div className="relative w-12 h-12 rounded-lg bg-[#F1F5F9] overflow-hidden shrink-0 flex items-center justify-center">
+    <div className="relative w-12 h-12 rounded-lg bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">
       {src && !failed ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -316,11 +316,11 @@ function IncidentsContent() {
       {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+          <h1 className="admin-heading">
             Báo cáo sự cố
           </h1>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Phân loại mức độ ưu tiên, xem nhanh ảnh hiện trạng và tiếp nhận xử lý cơ sở vật chất.
+          <p className="mt-1 text-sm leading-6 text-slate-600">
+            Phân loại sự cố và theo dõi tiến độ xử lý.
           </p>
         </div>
 
@@ -331,7 +331,7 @@ function IncidentsContent() {
             disabled={loading || busyId !== null}
             aria-label="Làm mới danh sách"
             title="Làm mới danh sách"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-white hover:bg-[#F1F5F9] px-3 py-2 text-xs font-semibold text-slate-700 shadow-subtle transition active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-white hover:bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 shadow-subtle transition disabled:opacity-50"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 stroke-[1.5] ${loading ? "animate-spin" : ""}`}
@@ -344,7 +344,7 @@ function IncidentsContent() {
             type="button"
             onClick={exportCsv}
             disabled={!filtered.length}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-teal-800 px-3.5 py-2 text-xs font-semibold text-white transition disabled:opacity-50"
           >
             <Download className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
             <span>Xuất CSV</span>
@@ -372,7 +372,7 @@ function IncidentsContent() {
           <button
             type="button"
             onClick={() => setNotice(null)}
-            className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold hover:bg-black/5 transition"
+            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold hover:bg-black/5 transition"
           >
             Đóng
           </button>
@@ -391,7 +391,7 @@ function IncidentsContent() {
             type="button"
             onClick={() => void load()}
             disabled={loading || busyId !== null}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-semibold transition disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 stroke-[1.5] ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
             <span>Thử lại</span>
@@ -402,12 +402,79 @@ function IncidentsContent() {
       {/* 1-Click Classification & Filter Bar */}
       <section
         aria-label="Phân loại và lọc báo cáo sự cố"
-        className="bg-white rounded-xl p-4 shadow-subtle space-y-3"
+        className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle space-y-3"
       >
-        <div className="flex flex-col md:flex-row gap-2.5">
-          <div className="relative flex-1">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-            <input type="text" aria-label="Tìm mã phiếu, phòng, hạng mục hoặc tiêu đề" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm mã, phòng, hạng mục..." className="w-full pl-8 pr-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900" />
+        {/* Row 1: Severity Classification + Search */}
+        <div className="flex flex-col md:flex-row md:items-center gap-2.5">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Phân loại mức độ sự cố"
+          >
+            <span className="text-xs font-semibold text-slate-500  mr-1">
+              Mức độ:
+            </span>
+            <button
+              type="button"
+              aria-pressed={severityFilter === "ALL"}
+              onClick={() => { setPage(0); setSeverityFilter("ALL"); }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition ${
+                severityFilter === "ALL"
+                  ? "bg-teal-700 text-white"
+                  : "bg-slate-100 text-slate-700 hover:bg-[#E2E8F0]"
+              }`}
+            >
+              Tất cả ({Object.values(severityCounts).reduce((sum, count) => sum + count, 0)})
+            </button>
+
+            {INCIDENT_SEVERITY_ORDER.map((sev) => {
+              const meta = getIncidentSeverityMeta(sev);
+              const active = severityFilter === sev;
+              const count = severityCounts[sev];
+              return (
+                <button
+                  key={sev}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => { setPage(0); setSeverityFilter(active ? "ALL" : sev); }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition ${
+                    active
+                      ? "bg-teal-700 text-white"
+                      : `${meta.badgeClass} hover:opacity-90`
+                  }`}
+                >
+                  {meta.label} ({count})
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 md:ml-auto">
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-[#E2E8F0] text-xs font-semibold text-slate-700 whitespace-nowrap transition"
+              >
+                <X className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
+                <span>Xóa bộ lọc</span>
+              </button>
+            )}
+
+            <div className="relative w-full md:w-64">
+              <Search
+                className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                aria-label="Tìm mã phiếu, phòng, hạng mục hoặc tiêu đề"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Tìm mã, phòng, hạng mục..."
+                className="w-full pl-8 pr-3 py-1.5 bg-slate-100 rounded-lg text-xs text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
+              />
+            </div>
           </div>
           <select aria-label="Lọc mức độ sự cố" value={severityFilter} onChange={(e) => { setPage(0); setSeverityFilter(e.target.value as "ALL" | IncidentSeverity); }} className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900">
             <option value="ALL">Mọi mức độ ({Object.values(severityCounts).reduce((sum, count) => sum + count, 0)})</option>
@@ -420,8 +487,59 @@ function IncidentsContent() {
           {customCampus && <input type="text" aria-label="Lọc theo cơ sở khác" placeholder="Tên cơ sở" value={campusFilter} onChange={(e) => { setPage(0); setCampusFilter(e.target.value); }} className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-slate-900" />}
           {hasActiveFilter && <button type="button" onClick={resetFilters} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-[#F1F5F9] text-xs font-semibold text-slate-700 whitespace-nowrap"><X className="w-3.5 h-3.5" aria-hidden="true" /> Xóa bộ lọc</button>}
         </div>
-        <div className="flex items-center gap-1.5 overflow-x-auto" role="group" aria-label="Lọc trạng thái xử lý">
-          {STATUS_TABS.map((tab) => <button key={tab.value} type="button" aria-pressed={statusGroup === tab.value} onClick={() => { setPage(0); setStatusGroup(tab.value); }} className={`px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums whitespace-nowrap ${statusGroup === tab.value ? "bg-[#086F73] text-white" : "bg-[#F8FAFC] text-slate-600 hover:bg-[#F1F5F9]"}`}>{tab.label} ({statusCounts[tab.value]})</button>)}
+
+        {/* Row 2: Status Group + Campus */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Lọc trạng thái xử lý"
+          >
+            {STATUS_TABS.map((tab) => {
+              const active = statusGroup === tab.value;
+              return (
+                <button
+                  key={tab.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => { setPage(0); setStatusGroup(tab.value); }}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums whitespace-nowrap transition ${
+                    active
+                      ? "bg-[#086F73] text-white"
+                      : "bg-slate-50 text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  {tab.label} ({statusCounts[tab.value]})
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1 shrink-0" role="group" aria-label="Lọc cơ sở">
+            {STATIC_CAMPUSES.map((c) => (
+              <button
+                key={c.value}
+                type="button"
+                aria-pressed={campusFilter === c.value}
+                onClick={() => { setPage(0); setCampusFilter(c.value); }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition ${
+                  campusFilter === c.value
+                    ? "bg-teal-700 text-white"
+                    : "bg-slate-100 text-slate-700 hover:bg-[#E2E8F0]"
+                }`}
+              >
+                {c.label}
+              </button>
+            ))}
+            <input
+              type="text"
+              aria-label="Lọc theo cơ sở khác"
+              placeholder="Cơ sở khác"
+              value={campusFilter === "ALL" || STATIC_CAMPUSES.some(campus => campus.value === campusFilter) ? "" : campusFilter}
+              onChange={event => { setPage(0); setCampusFilter(event.target.value || "ALL"); }}
+              className="w-32 px-2.5 py-1.5 rounded-lg bg-slate-100 text-xs text-slate-700 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900"
+            />
+          </div>
         </div>
       </section>
 
@@ -429,14 +547,14 @@ function IncidentsContent() {
       {viewState === "loading" ? (
         <div
           role="status"
-          className="bg-white rounded-xl p-12 text-center text-xs text-slate-500 shadow-subtle"
+          className="bg-white rounded-xl border border-slate-200 p-12 text-center text-xs text-slate-500 shadow-subtle"
         >
           Đang tải danh sách sự cố…
         </div>
       ) : viewState === "error" ? (
         <div
           role="alert"
-          className="bg-white rounded-xl p-12 text-center shadow-subtle space-y-3"
+          className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-subtle space-y-3"
         >
           <AlertCircle
             className="w-8 h-8 text-red-500 stroke-[1.5] mx-auto"
@@ -453,7 +571,7 @@ function IncidentsContent() {
               type="button"
               onClick={() => void load()}
               disabled={loading || busyId !== null}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-teal-800 text-xs font-semibold text-white transition disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 stroke-[1.5] ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
               <span>Thử lại</span>
@@ -461,7 +579,7 @@ function IncidentsContent() {
           </div>
         </div>
       ) : viewState === "empty" || viewState === "filtered_empty" ? (
-        <div className="bg-white rounded-xl p-12 text-center shadow-subtle space-y-2">
+        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-subtle space-y-2">
           <Wrench
             className="w-8 h-8 text-slate-400 stroke-[1.5] mx-auto"
             aria-hidden="true"
@@ -481,7 +599,7 @@ function IncidentsContent() {
               <button
                 type="button"
                 onClick={resetFilters}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white transition active:scale-[0.98]"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-teal-800 text-xs font-semibold text-white transition"
               >
                 <X className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
                 <span>Xóa bộ lọc</span>
@@ -512,7 +630,7 @@ function IncidentsContent() {
               return (
                 <div
                   key={item.id}
-                  className="bg-white rounded-xl p-4 shadow-subtle space-y-3"
+                  className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle space-y-3"
                 >
                   <div className="flex gap-3 min-w-0">
                     {item.status === "SUBMITTED" && <input type="checkbox" aria-label={`Chọn ${item.code}`} checked={selected.includes(item.id)} onChange={(e) => setSelected((prev) => e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id))} disabled={busyId !== null || loading} />}
@@ -526,16 +644,16 @@ function IncidentsContent() {
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-semibold ${sevMeta.badgeClass}`}
+                          className={`px-2 py-0.5 rounded text-xs font-semibold ${sevMeta.badgeClass}`}
                         >
                           {sevMeta.label}
                         </span>
                         <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-semibold ${statusMeta.badgeClass}`}
+                          className={`px-2 py-0.5 rounded text-xs font-semibold ${statusMeta.badgeClass}`}
                         >
                           {statusMeta.label}
                         </span>
-                        <span className="px-2 py-0.5 rounded bg-[#F1F5F9] text-slate-700 text-[10px] font-medium">
+                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-medium">
                           {getIncidentCategoryLabel(item.category)}
                         </span>
                       </div>
@@ -547,14 +665,14 @@ function IncidentsContent() {
                         {item.title}
                       </Link>
 
-                      <div className="text-[11px] text-slate-600 tabular-nums">
+                      <div className="text-xs text-slate-600 tabular-nums">
                         {item.code} · {item.campus} · Phòng {item.room_code}
                       </div>
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <span className="text-[11px] text-slate-500 tabular-nums">
+                    <span className="text-xs text-slate-500 tabular-nums">
                       {formatIncidentDateTime(item.created_at)}
                     </span>
 
@@ -564,17 +682,17 @@ function IncidentsContent() {
                           type="button"
                           disabled={isBusy || loading || busyId !== null}
                           onClick={() => void handleQuickProgress(item)}
-                          className="rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+                          className="rounded-lg bg-slate-900 hover:bg-teal-800 px-3 py-1.5 text-xs font-semibold text-white transition disabled:opacity-50"
                         >
                           {isBusy ? "Đang lưu…" : quickAction.label}
                         </button>
                       )}
                       <Link
                         href={`/admin/incidents/${item.id}`}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                           item.status === "IN_PROGRESS"
-                            ? "bg-slate-900 hover:bg-slate-800 text-white"
-                            : "bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-800"
+                            ? "bg-slate-900 hover:bg-teal-800 text-white"
+                            : "bg-slate-100 hover:bg-[#E2E8F0] text-slate-800"
                         }`}
                       >
                         {item.status === "IN_PROGRESS" ? "Khắc phục / Xem" : "Xem"}
@@ -587,10 +705,10 @@ function IncidentsContent() {
           </div>
 
           {/* Desktop Data-Dense Table */}
-          <div className="hidden md:block bg-white rounded-xl shadow-subtle overflow-hidden">
+          <div className="hidden md:block bg-white rounded-xl border border-slate-200 shadow-subtle overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#F8FAFC] text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
                   <tr>
                     <th scope="col" className="py-3 px-4">Chọn</th>
                     <th scope="col" className="py-3 px-4">
@@ -623,7 +741,7 @@ function IncidentsContent() {
                     return (
                       <tr
                         key={item.id}
-                        className="odd:bg-white even:bg-[#F8FAFC]/60 hover:bg-[#F1F5F9]/70 transition align-middle"
+                        className="odd:bg-white even:bg-slate-50/60 hover:bg-slate-100/70 transition align-middle"
                       >
                         <td className="py-3 px-4">{item.status === "SUBMITTED" && <input type="checkbox" aria-label={`Chọn ${item.code}`} checked={selected.includes(item.id)} onChange={(e) => setSelected((prev) => e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id))} disabled={busyId !== null || loading} />}</td>
                         <td className="py-3 px-4 w-16">
@@ -643,7 +761,7 @@ function IncidentsContent() {
                           >
                             {item.code}
                           </Link>
-                          <div className="text-[11px] text-slate-500 mt-0.5">
+                          <div className="text-xs text-slate-500 mt-0.5">
                             {item.campus} · Phòng {item.room_code}
                           </div>
                         </td>
@@ -655,8 +773,8 @@ function IncidentsContent() {
                           >
                             {item.title}
                           </Link>
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                            <span className="px-1.5 py-0.5 rounded bg-[#F1F5F9] text-slate-700 font-medium">
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
                               {getIncidentCategoryLabel(item.category)}
                             </span>
                             {item.location_detail && (
@@ -672,7 +790,7 @@ function IncidentsContent() {
 
                         <td className="py-3 px-4 whitespace-nowrap">
                           <span
-                            className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold ${sevMeta.badgeClass}`}
+                            className={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${sevMeta.badgeClass}`}
                           >
                             {sevMeta.label}
                           </span>
@@ -680,7 +798,7 @@ function IncidentsContent() {
 
                         <td className="py-3 px-4 whitespace-nowrap">
                           <span
-                            className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold ${statusMeta.badgeClass}`}
+                            className={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${statusMeta.badgeClass}`}
                           >
                             {statusMeta.label}
                           </span>
@@ -693,7 +811,7 @@ function IncidentsContent() {
                                 type="button"
                                 disabled={isBusy || loading || busyId !== null}
                                 onClick={() => void handleQuickProgress(item)}
-                                className="rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-[11px] font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+                                className="rounded-lg bg-slate-900 hover:bg-teal-800 px-3 py-1.5 text-xs font-semibold text-white transition disabled:opacity-50"
                               >
                                 {isBusy ? "Đang lưu…" : quickAction.label}
                               </button>
@@ -701,10 +819,10 @@ function IncidentsContent() {
 
                             <Link
                               href={`/admin/incidents/${item.id}`}
-                              className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold transition active:scale-[0.98] ${
+                              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                                 item.status === "IN_PROGRESS"
-                                  ? "bg-slate-900 hover:bg-slate-800 text-white"
-                                  : "bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-800"
+                                  ? "bg-slate-900 hover:bg-teal-800 text-white"
+                                  : "bg-slate-100 hover:bg-[#E2E8F0] text-slate-800"
                               }`}
                             >
                               {item.status === "IN_PROGRESS"
