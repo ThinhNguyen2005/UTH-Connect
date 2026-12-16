@@ -95,3 +95,30 @@ test("activity chart shares one scale and distinguishes zero from unavailable co
   assert.match(html, /<summary[^>]*>Xem bảng số liệu/);
   assert.match(html, /Chưa có số liệu<\/td><td[^>]*>500/);
 });
+
+test("trend renders daily data, skips missing series and avoids division by zero", () => {
+  const metric = { current: { status: "available", value: 3, daily: [0, 3] }, previous: { status: "available", value: 0 } };
+  const missing = { current: { status: "error" }, previous: { status: "error" } };
+  const html = renderToStaticMarkup(React.createElement(activitySummary, {
+    activity: { newAccounts: metric, activeRegistrations: missing, incidentsSubmitted: missing },
+    loading: false,
+    range: { from: "2026-03-01", to: "2026-03-02" },
+    periodControls: null,
+  }));
+  assert.match(html, /type="range"/);
+  assert.match(html, /Chỉ vẽ các chỉ số/);
+  assert.match(html, /Tăng 3 · kỳ trước 0/);
+  assert.doesNotMatch(html, /NaN|Infinity/);
+});
+
+test("role donut requires a reconciled total, verification requires eligible students", () => {
+  const accounts = loadTsModule("src/components/admin/operations/OperationsAccountAnalytics.tsx").OperationsAccountAnalytics;
+  const count = value => ({ status: "available", value });
+  const render = total => renderToStaticMarkup(React.createElement(accounts, {
+    totalAccounts: count(total),
+    roleDistribution: { student: count(3), organizer: count(0), lecturer: count(1), admin: count(1) },
+    accountVerification: { eligibleStudents: count(0), verifiedStudents: count(0) },
+  }));
+  assert.match(render(5), /conic-gradient/);
+  assert.doesNotMatch(render(6), /conic-gradient/);
+});

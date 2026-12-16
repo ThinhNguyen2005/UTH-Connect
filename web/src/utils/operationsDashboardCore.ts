@@ -26,7 +26,7 @@ export type OperationsCapacityResult =
   | { status: "error" };
 
 export interface OperationsPeriodMetric {
-  current: OperationsMetricResult;
+  current: OperationsMetricResult & { daily?: number[] };
   previous: OperationsMetricResult;
 }
 
@@ -83,7 +83,7 @@ interface QueryResponse {
 }
 
 interface Query extends PromiseLike<QueryResponse> {
-  select(column: string, options?: { count: "exact"; head: true }): Query;
+  select(column: string, options?: { count: "exact"; head: boolean }): Query;
   eq(column: string, value: string | boolean): Query;
   gte(column: string, value: string): Query;
   gt(column: string, value: number): Query;
@@ -94,7 +94,7 @@ interface Query extends PromiseLike<QueryResponse> {
 }
 
 interface TableQuery {
-  select(column: string, options?: { count: "exact"; head: true }): Query;
+  select(column: string, options?: { count: "exact"; head: boolean }): Query;
 }
 
 export interface OperationsDashboardClient {
@@ -297,6 +297,38 @@ async function countReportedHousing(client: OperationsDashboardClient): Promise<
     .gt("report_count", 0));
 }
 
+// Fetch only timestamps. A truncated PostgREST response still has an exact
+// total, but must never be plotted as a complete time series.
+async function currentActivity(
+  client: OperationsDashboardClient,
+  table: "profiles" | "registrations" | "incident_reports",
+  column: "created_at" | "registered_at",
+  window: DateWindow,
+): Promise<OperationsPeriodMetric["current"]> {
+  try {
+    let query = client.from(table).select(column, { count: "exact", head: false })
+      .gte(column, window.from).lt(column, window.toExclusive).limit(1000);
+    if (table === "registrations") query = query.eq("status", "REGISTERED");
+    const { data, count, error } = await query;
+    if (error || count === null || !Number.isSafeInteger(count) || count < 0) return ERROR_RESULT;
+    const total = { status: "available" as const, value: count };
+    const start = Date.parse(window.from);
+    const days = (Date.parse(window.toExclusive) - start) / 86400000;
+    if (!Array.isArray(data) || data.length !== count || days > 3660) return total;
+    const daily = Array<number>(days).fill(0);
+    for (const row of data) {
+      const timestamp = row?.[column];
+      if (typeof timestamp !== "string") return total;
+      const day = Math.floor((Date.parse(timestamp) - start) / 86400000);
+      if (!Number.isInteger(day) || day < 0 || day >= days) return total;
+      daily[day]++;
+    }
+    return { ...total, daily };
+  } catch {
+    return ERROR_RESULT;
+  }
+}
+
 async function countInWindow(
   client: OperationsDashboardClient,
   table: "profiles" | "registrations" | "incident_reports",
@@ -420,11 +452,11 @@ export async function loadOperationsDashboardWithClient(
     countUnresolvedIncidents(client),
     countPendingHousing(client),
     countReportedHousing(client),
-    countInWindow(client, "profiles", "created_at", windows.current),
+    currentActivity(client, "profiles", "created_at", windows.current),
     countInWindow(client, "profiles", "created_at", windows.previous),
-    countInWindow(client, "registrations", "registered_at", windows.current),
+    currentActivity(client, "registrations", "registered_at", windows.current),
     countInWindow(client, "registrations", "registered_at", windows.previous),
-    countInWindow(client, "incident_reports", "created_at", windows.current),
+    currentActivity(client, "incident_reports", "created_at", windows.current),
     countInWindow(client, "incident_reports", "created_at", windows.previous),
     countProfileRole(client, "student"),
     countProfileRole(client, "organizer"),
