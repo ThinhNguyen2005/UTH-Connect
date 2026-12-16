@@ -13,7 +13,7 @@ import kotlin.math.max
  * đính kèm thì `attachments` khác rỗng. Thêm một dạng nội dung mới = thêm một nhánh `when`,
  * không phải nhân bản màn hình.
  *
- * `title`, `lead`, nội dung khối… là **dữ liệu** (nguồn thật là Firestore), không phải chuỗi
+ * `title`, `lead`, nội dung khối… là **dữ liệu** (nguồn thật từ Supabase), không phải chuỗi
  * giao diện — nên không nằm trong `strings.xml` (`docs/CODING_STANDARDS.md` mục 8).
  */
 data class AnnouncementDetail(

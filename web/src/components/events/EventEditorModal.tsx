@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { useGetIdentity } from "@refinedev/core";
 import { AlertCircle, Save, Send, X } from "lucide-react";
@@ -139,9 +139,16 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
   const [bannerUrl, setBannerUrl] = useState(event?.banner_url ?? "");
   const [bannerFile, setBannerFile] = useState<File | null>(null);
 
-  const bannerPreview = useMemo(() => {
-    if (bannerFile) return URL.createObjectURL(bannerFile);
-    return bannerUrl;
+  const [bannerPreview, setBannerPreview] = useState(event?.banner_url ?? "");
+
+  useEffect(() => {
+    if (!bannerFile) {
+      setBannerPreview(bannerUrl);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(bannerFile);
+    setBannerPreview(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
   }, [bannerFile, bannerUrl]);
 
   const values: EventFormValues = {

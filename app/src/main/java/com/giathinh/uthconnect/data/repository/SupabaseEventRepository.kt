@@ -64,14 +64,15 @@ class SupabaseEventRepository @Inject constructor(
             .jsonArray.any { row -> row.jsonObject.string("status") == "REGISTERED" }
     }
 
-    override suspend fun registerCurrentUser(eventId: String): Result<Unit> = registerEvent(
-        eventId = eventId,
-        uid = client.userId,
-        studentId = "",
-        studentName = "",
-    )
+    override suspend fun registerCurrentUser(eventId: String): Result<Unit> = suspendResult {
+        val uid = client.userId
+        registerEvent(eventId = eventId, uid = uid, studentId = "", studentName = "").getOrThrow()
+    }
 
-    override suspend fun cancelCurrentRegistration(eventId: String): Result<Unit> = cancelRegistration(eventId, client.userId)
+    override suspend fun cancelCurrentRegistration(eventId: String): Result<Unit> = suspendResult {
+        val uid = client.userId
+        cancelRegistration(eventId, uid).getOrThrow()
+    }
 
     override fun currentUserRegistrations(): Flow<Set<String>> = revision.map {
         client.table("registrations?select=event_id&status=eq.REGISTERED&user_id=eq.${urlEncode(uuid(client.userId))}")
@@ -82,7 +83,7 @@ class SupabaseEventRepository @Inject constructor(
         revision.value++
     }
 
-    override fun currentUserId(): String = client.userId
+    override fun currentUserId(): String? = client.userIdOrNull
 
     override suspend fun saveEvent(eventId: String?, draft: EventDraft): Result<Unit> = suspendResult {
         val inputs = buildJsonObject {
@@ -113,11 +114,12 @@ class SupabaseEventRepository @Inject constructor(
     override suspend fun uploadEventBanner(bytes: ByteArray): Result<String> = suspendResult {
         require(bytes.isNotEmpty()) { "EVENT_IMAGE_REQUIRED" }
         val ownerId = uuid(client.userId)
-        client.uploadStorage(
+        client.uploadStorageObject(
             bucket = MEDIA_UPLOADS_BUCKET,
             path = "$ownerId/${UUID.randomUUID()}.webp",
             bytes = bytes,
-            mimeType = "image/webp",
+            contentType = "image/webp",
+            upsert = true,
         )
     }
 

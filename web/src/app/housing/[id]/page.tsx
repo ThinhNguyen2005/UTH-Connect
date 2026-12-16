@@ -7,21 +7,13 @@ import type { HousingDetail } from "@/types/housing";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { isReferencePoint } from "@/utils/campusReference";
+import {
+  HOUSING_AMENITY_LABELS as amenities,
+  HOUSING_CAMPUS_LABELS as campuses,
+  HOUSING_GENDER_LABELS as genders,
+  HOUSING_TYPE_LABELS as types,
+} from "@/utils/campuses";
 import { getSafeHttpsImages, resolveHousingZaloUrl } from "@/utils/zaloUrl";
-
-const amenities: Record<string, string> = {
-  MEZZANINE: "Gác lửng", AIR_CONDITIONER: "Điều hòa", MACHINE_WASH: "Máy giặt",
-  FREE_HOURS: "Giờ giấc tự do", GOVERNMENT_UTILITY_RATES: "Điện nước giá nhà nước",
-  SECURED_PARKING: "Chỗ để xe an toàn", COOKING: "Được nấu ăn", HIGH_SPEED_WIFI: "Wi-Fi tốc độ cao",
-  HOT_WATER: "Nước nóng", BALCONY: "Ban công", KEY_CARD: "Thẻ ra vào",
-};
-const genders: Record<string, string> = { ANY: "Bất kỳ", MALE: "Nam", FEMALE: "Nữ" };
-const campuses: Record<string, string> = {
-  CS1: "CS1 Võ Oanh", CS1_QUANG_TRUNG: "CS1 Võ Oanh",
-  CS2: "CS2 Thủ Đức", CS2_THU_DUC: "CS2 Thủ Đức",
-  CS3: "CS3 Tô Ký", CS3_TO_KY: "CS3 Tô Ký",
-};
-const types: Record<string, string> = { ROOM_FOR_RENT: "Phòng cho thuê", LOOKING_FOR_ROOMMATE: "Tìm người ở ghép", LOOKING_FOR_ROOM: "Tìm phòng" };
 
 function SafeGalleryImage({ src, alt, className }: { src: string; alt: string; className: string }) {
   const [failed, setFailed] = useState(false);

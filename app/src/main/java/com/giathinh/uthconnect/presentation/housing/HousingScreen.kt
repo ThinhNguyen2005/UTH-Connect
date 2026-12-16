@@ -5,8 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,29 +25,21 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,7 +59,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -82,8 +71,6 @@ import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
-import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
-import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.component.UthPullToRefreshBox
 import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
@@ -655,290 +642,6 @@ private fun HousingCoverMedia(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun HousingFilterBottomSheet(uiState: HousingUiState, onAction: (HousingAction) -> Unit) {
-    ModalBottomSheet(
-        onDismissRequest = { onAction(HousingAction.CloseFilters) },
-        shape = MaterialTheme.shapes.large,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = UthDimens.Spacing.Lg)
-                .padding(bottom = UthDimens.Spacing.Xl),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.housing_filter_dialog_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                if (uiState.hasActiveFilters) {
-                    TextButton(
-                        onClick = { onAction(HousingAction.ClearFilters) },
-                    ) {
-                        Text(
-                            text = stringResource(R.string.housing_clear_filters),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(UthDimens.Spacing.Md))
-
-            Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg),
-            ) {
-                FilterGroup(label = stringResource(R.string.housing_filter_campus_label)) {
-                    UthPillTab(
-                        label = stringResource(R.string.housing_filter_all),
-                        selected = uiState.selectedCampus == null,
-                        onClick = { onAction(HousingAction.SelectCampus(null)) },
-                    )
-                    UthCampus.entries.forEach { campus ->
-                        UthPillTab(
-                            label = stringResource(campus.labelRes()),
-                            selected = uiState.selectedCampus == campus,
-                            onClick = { onAction(HousingAction.SelectCampus(campus)) },
-                        )
-                    }
-                }
-                FilterGroup(label = stringResource(R.string.housing_filter_type_label)) {
-                    UthPillTab(
-                        label = stringResource(R.string.housing_filter_all),
-                        selected = uiState.selectedType == null,
-                        onClick = { onAction(HousingAction.SelectType(null)) },
-                    )
-                    HousingListingType.entries.forEach { type ->
-                        UthPillTab(
-                            label = stringResource(type.labelRes()),
-                            selected = uiState.selectedType == type,
-                            onClick = { onAction(HousingAction.SelectType(type)) },
-                        )
-                    }
-                }
-                FilterGroup(label = stringResource(R.string.housing_filter_price_range_label)) {
-                    HousingPriceRange.entries.forEach { range ->
-                        UthPillTab(
-                            label = stringResource(range.labelRes()),
-                            selected = uiState.priceRange == range,
-                            onClick = { onAction(HousingAction.SelectPriceRange(range)) },
-                        )
-                    }
-                }
-                FilterGroup(label = stringResource(R.string.housing_filter_rent_label)) {
-                    UthPillTab(
-                        label = stringResource(R.string.housing_filter_all),
-                        selected = uiState.maxRentVnd == null,
-                        onClick = { onAction(HousingAction.SelectMaxRent(null)) },
-                    )
-                    RentPresets.forEach { rent ->
-                        UthPillTab(
-                            label = stringResource(R.string.housing_filter_rent_option, formatVnd(rent)),
-                            selected = uiState.maxRentVnd == rent,
-                            onClick = { onAction(HousingAction.SelectMaxRent(rent)) },
-                        )
-                    }
-                }
-                FilterGroup(label = stringResource(R.string.housing_filter_distance_label)) {
-                    UthPillTab(
-                        label = stringResource(R.string.housing_filter_all),
-                        selected = uiState.maxDistanceM == null,
-                        onClick = { onAction(HousingAction.SelectMaxDistance(null)) },
-                    )
-                    DistancePresetsM.forEach { distanceM ->
-                        val label = if (distanceM >= 1_000) {
-                            stringResource(R.string.housing_filter_distance_option_km, distanceM / 1_000)
-                        } else {
-                            stringResource(R.string.housing_filter_distance_option_m, distanceM)
-                        }
-                        UthPillTab(
-                            label = label,
-                            selected = uiState.maxDistanceM == distanceM,
-                            onClick = { onAction(HousingAction.SelectMaxDistance(distanceM)) },
-                        )
-                    }
-                }
-                FilterGroup(label = stringResource(R.string.housing_filter_gender_label)) {
-                    UthPillTab(
-                        label = stringResource(R.string.housing_filter_all),
-                        selected = uiState.genderPreference == null,
-                        onClick = { onAction(HousingAction.SelectGender(null)) },
-                    )
-                    listOf(GenderPreference.MALE, GenderPreference.FEMALE).forEach { gender ->
-                        UthPillTab(
-                            label = gender.label(),
-                            selected = uiState.genderPreference == gender,
-                            onClick = { onAction(HousingAction.SelectGender(gender)) },
-                        )
-                    }
-                }
-                FilterGroup(label = stringResource(R.string.housing_filter_sort_label)) {
-                    HousingSort.entries.forEach { sort ->
-                        UthPillTab(
-                            label = stringResource(sort.labelRes()),
-                            selected = uiState.sort == sort,
-                            onClick = { onAction(HousingAction.SelectSort(sort)) },
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(UthDimens.Spacing.Lg))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        onAction(HousingAction.ClearFilters)
-                        onAction(HousingAction.CloseFilters)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = UthDimens.Size.ButtonHeight),
-                    shape = MaterialTheme.shapes.small,
-                ) {
-                    Text(stringResource(R.string.housing_clear_filters))
-                }
-                UthPrimaryButton(
-                    text = stringResource(R.string.housing_filter_done),
-                    onClick = { onAction(HousingAction.CloseFilters) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun FilterGroup(label: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs)) {
-        Text(text = label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-        ) {
-            content()
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun HousingReportBottomSheet(
-    selectedReason: HousingReportReason?,
-    onSelectReason: (HousingReportReason) -> Unit,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = MaterialTheme.shapes.large,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = UthDimens.Spacing.Lg)
-                .padding(bottom = UthDimens.Spacing.Xl),
-        ) {
-            // Danh sách lý do dài hoặc chữ phóng to có thể tràn màn hình: nội dung
-            // cuộn được, hàng nút luôn ghim đáy như sheet bộ lọc.
-            Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                Text(
-                    text = stringResource(R.string.housing_report_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.housing_report_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = UthTheme.extendedColors.textSecondary,
-                    modifier = Modifier.padding(top = UthDimens.Spacing.Xs),
-                )
-
-                Spacer(Modifier.height(UthDimens.Spacing.Lg))
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-                ) {
-                    HousingReportReason.entries.forEach { reason ->
-                        val isSelected = selectedReason == reason
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(MaterialTheme.shapes.small)
-                                .selectable(
-                                    selected = isSelected,
-                                    onClick = { onSelectReason(reason) },
-                                    role = Role.RadioButton,
-                                )
-                                .padding(vertical = UthDimens.Spacing.Sm, horizontal = UthDimens.Spacing.Xs),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-                        ) {
-                            RadioButton(selected = isSelected, onClick = null)
-                            Text(
-                                text = stringResource(reason.labelRes()),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(UthDimens.Spacing.Xl))
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
-            ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = UthDimens.Size.ButtonHeight),
-                    shape = MaterialTheme.shapes.small,
-                ) {
-                    Text(stringResource(R.string.housing_report_cancel))
-                }
-                UthPrimaryButton(
-                    text = stringResource(R.string.housing_report_submit),
-                    onClick = onConfirm,
-                    enabled = selectedReason != null,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
 /**
  * Rút gọn hậu tố hành chính thừa (HCM, Việt Nam, mã bưu điện) ở cuối địa chỉ
  * để hiển thị đầy đủ phần đường/phường/quận.
@@ -970,13 +673,6 @@ private fun distanceText(distanceM: Int): String = if (distanceM >= METERS_PER_K
     stringResource(R.string.housing_distance_km, distanceM / METERS_PER_KM.toFloat())
 } else {
     stringResource(R.string.housing_distance_m, distanceM)
-}
-
-@Composable
-private fun GenderPreference.label(): String = when (this) {
-    GenderPreference.ANY -> stringResource(R.string.housing_gender_any)
-    GenderPreference.MALE -> stringResource(R.string.housing_gender_male)
-    GenderPreference.FEMALE -> stringResource(R.string.housing_gender_female)
 }
 
 @StringRes
@@ -1032,13 +728,10 @@ fun RoomAmenity.labelRes(): Int = when (this) {
     RoomAmenity.KEY_CARD -> R.string.housing_amenity_key_card
 }
 
-private fun formatVnd(amount: Int): String {
+internal fun formatVnd(amount: Int): String {
     val formatter = NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN"))
     return formatter.format(amount)
 }
-
-private val RentPresets = listOf(1_500_000, 2_000_000, 2_500_000, 3_000_000)
-private val DistancePresetsM = listOf(500, 1_000, 2_000, 3_000)
 
 @Preview
 @Composable

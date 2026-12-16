@@ -28,6 +28,7 @@ function loadTsModule(relativePath, mocks = {}) {
   function mockRequire(id) {
     if (Object.hasOwn(mocks, id)) return mocks[id];
     if (id === "@/utils/incidentListActions") return loadTsModule("src/utils/incidentListActions.ts");
+    if (id === "@/utils/downloadReportCsv") return loadTsModule("src/utils/downloadReportCsv.ts");
     if (id === "@/utils/incidentWorklist") return emptyIncidentWorklist;
     return require(id);
   }

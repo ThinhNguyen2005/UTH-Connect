@@ -149,10 +149,9 @@ export default function BookMarket({ initialListings, initialError, initialUserI
 
     // Subject filter
     if (selectedSubject !== "Tất cả") {
-      result = result.filter(
-        (l) =>
-          l.subject.toLowerCase().includes(selectedSubject.toLowerCase()) ||
-          selectedSubject.toLowerCase().includes(l.subject.toLowerCase())
+      const normalizedSubject = selectedSubject.toLowerCase();
+      result = result.filter((l) =>
+        l.subject.toLowerCase().includes(normalizedSubject)
       );
     }
 

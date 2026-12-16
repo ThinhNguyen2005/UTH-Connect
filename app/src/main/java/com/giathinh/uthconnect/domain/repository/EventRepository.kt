@@ -6,7 +6,7 @@ import com.giathinh.uthconnect.domain.model.EventStatus
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Kho dữ liệu Sự kiện sinh viên (kết nối Firestore).
+ * Kho dữ liệu Sự kiện sinh viên (kết nối Supabase).
  */
 interface EventRepository {
     /** Lấy danh sách sự kiện, có thể lọc theo cơ sở (campus). */

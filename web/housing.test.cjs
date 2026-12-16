@@ -42,14 +42,25 @@ async function renderPage(file, rows = [post], states = {}) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true },
   }).outputText;
   const module = { exports: {} };
+  function loadComponent(relPath) {
+    const compCode = ts.transpileModule(fs.readFileSync(path.join(__dirname, relPath), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true },
+    }).outputText;
+    const compMod = { exports: {} };
+    new Function('require', 'module', 'exports', compCode)(load, compMod, compMod.exports);
+    return compMod.exports;
+  }
   function load(name) {
     if (name === 'react') return mockReact;
     if (name === 'lucide-react') return new Proxy({}, { get: () => () => null });
     if (name === '@/utils/supabase-client') return { supabaseBrowserClient: { from: () => query, rpc: () => Promise.resolve({ data: [], error: null }) } };
     if (name === '@/utils/housingImages') return loadHelper();
     if (name === '@/utils/campusReference') return loadHelper('campusReference.ts');
+    if (name === '@/utils/campuses') return loadHelper('campuses.ts');
     if (name === '@/utils/zaloUrl') return loadHelper('zaloUrl.ts');
     if (name === '@/utils/adminWorklistFilters') return loadHelper('adminWorklistFilters.ts');
+    if (name === '@/components/admin/AdminPagination') return loadComponent('src/components/admin/AdminPagination.tsx');
+    if (name === '@/components/admin/HousingReviewDrawer') return loadComponent('src/components/admin/HousingReviewDrawer.tsx');
     if (name.includes('/layout/')) return new Proxy({}, { get: () => ({ children }) => children });
     if (name === 'next/navigation') return { useRouter: () => ({ refresh() {} }) };
     if (name === 'next/link') return ({ children, ...props }) => React.createElement('a', props, children);

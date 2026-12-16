@@ -27,6 +27,9 @@ style:
     ignorePropertyDeclaration: true
     ignoreCompanionObjectPropertyDeclaration: true
     ignoreAnnotated: ['Composable', 'Preview']
+  UnusedPrivateMember:
+    active: true
+    ignoreAnnotated: ['Preview']
 
 exceptions:
   TooGenericExceptionCaught:

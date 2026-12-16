@@ -147,9 +147,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.collections.immutable)
 
-    // Supabase Auth SDK + Google Credential Manager.
+    // Supabase Realtime SDK + Google Credential Manager.
     implementation(platform(libs.supabase.bom))
-    implementation(libs.supabase.auth)
     implementation(libs.supabase.realtime)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.credentials.core)

@@ -1,11 +1,15 @@
 package com.giathinh.uthconnect.domain.repository
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 
 interface UserNotificationRepository {
     val unreadCount: StateFlow<Int>
 
     val currentUserId: String? get() = null
+
+    val userIds: Flow<String?> get() = flowOf(currentUserId)
 
     suspend fun refreshUnreadCount(): Result<Int>
 

@@ -64,7 +64,7 @@ class NotificationViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(NotificationUiState(isLoading = true))
     val uiState: StateFlow<NotificationUiState> = _uiState.asStateFlow()
 
-    private val _events = MutableSharedFlow<NotificationNavigationEvent>()
+    private val _events = MutableSharedFlow<NotificationNavigationEvent>(extraBufferCapacity = 64)
     val events: SharedFlow<NotificationNavigationEvent> = _events.asSharedFlow()
 
     private val readMutationMutex = Mutex()

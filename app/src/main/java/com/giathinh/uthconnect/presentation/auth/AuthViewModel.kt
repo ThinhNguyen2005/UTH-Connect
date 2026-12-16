@@ -8,14 +8,9 @@ import com.giathinh.uthconnect.core.util.launchReporting
 import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
 import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.analytics.NoopAnalyticsTracker
-import com.giathinh.uthconnect.domain.model.AppSettings
 import com.giathinh.uthconnect.domain.model.LANGUAGE_TAG_ENGLISH
 import com.giathinh.uthconnect.domain.model.LANGUAGE_TAG_VIETNAMESE
-import com.giathinh.uthconnect.domain.model.StudentProfile
-import com.giathinh.uthconnect.domain.model.ThemeMode
-import com.giathinh.uthconnect.domain.repository.AuthRepository
 import com.giathinh.uthconnect.domain.repository.HttpStatusError
-import com.giathinh.uthconnect.domain.repository.SettingsRepository
 import com.giathinh.uthconnect.domain.repository.VerificationStatus
 import com.giathinh.uthconnect.domain.usecase.AccessStudentSessionUseCase
 import com.giathinh.uthconnect.domain.usecase.CompletePasswordResetOutcome
@@ -23,7 +18,6 @@ import com.giathinh.uthconnect.domain.usecase.CompletePasswordResetUseCase
 import com.giathinh.uthconnect.domain.usecase.ForgotPasswordOutcome
 import com.giathinh.uthconnect.domain.usecase.ForgotPasswordUseCase
 import com.giathinh.uthconnect.domain.usecase.GetSettingsUseCase
-import com.giathinh.uthconnect.domain.usecase.PasswordResetFormError
 import com.giathinh.uthconnect.domain.usecase.ResendSignupConfirmationUseCase
 import com.giathinh.uthconnect.domain.usecase.SignInResult
 import com.giathinh.uthconnect.domain.usecase.SignInUseCase
@@ -56,12 +50,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -85,24 +77,6 @@ class AuthViewModel @Inject constructor(
     private val updateSettings: UpdateSettingsUseCase,
     private val analytics: AnalyticsTracker = NoopAnalyticsTracker,
 ) : ViewModel() {
-
-    constructor(
-        signIn: SignInUseCase,
-        sessions: AccessStudentSessionUseCase,
-        signInWithGoogle: SignInWithGoogleUseCase,
-    ) : this(
-        signIn = signIn,
-        sessions = sessions,
-        signInWithGoogle = signInWithGoogle,
-        signUp = SignUpUseCase(NoopAuthRepository),
-        forgotPassword = ForgotPasswordUseCase(NoopAuthRepository),
-        completePasswordReset = CompletePasswordResetUseCase(NoopAuthRepository),
-        submitVerification = SubmitVerificationRequestUseCase(NoopAuthRepository),
-        resendSignupConfirmation = ResendSignupConfirmationUseCase(NoopAuthRepository),
-        verifyEmailTokenHash = VerifyEmailTokenHashUseCase(NoopAuthRepository),
-        getSettings = GetSettingsUseCase(NoopSettingsRepository),
-        updateSettings = UpdateSettingsUseCase(NoopSettingsRepository),
-    )
     private val googleEnabled = BuildConfig.USE_SUPABASE && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()
     private val validator = LoginValidator()
     private val _uiState = MutableStateFlow(AuthUiState(googleSignInAvailable = googleEnabled))
@@ -433,9 +407,15 @@ class AuthViewModel @Inject constructor(
         }
     }
 
+    private fun AuthUiState.hasActiveAccount(): Boolean = student != null || pendingStudentVerification != null
+
+    private fun AuthUiState.isBusyWithPasswordOrRestore(): Boolean = isRestoring || isSigningIn
+
     private fun submitFirstTimeSetup() {
-        analytics.track(AnalyticsEvent.AUTH_SIGNUP_SUBMIT)
         val snapshot = _uiState.value
+        val blocked = snapshot.isBusyWithPasswordOrRestore() || snapshot.isSigningInWithGoogle
+        if (blocked || snapshot.hasActiveAccount()) return
+        analytics.track(AnalyticsEvent.AUTH_SIGNUP_SUBMIT)
         _uiState.update { it.copy(isSigningIn = true, failure = null, setupError = null) }
         viewModelScope.launchReporting(LOG_TAG, "submitFirstTimeSetup", {
             _uiState.update { it.withSignUpFailure(AuthMessage.RegistrationFailed) }
@@ -885,8 +865,7 @@ class AuthViewModel @Inject constructor(
 
     private fun googleSignIn(idToken: String, rawNonce: String) {
         val snapshot = _uiState.value
-        val hasAccount = snapshot.student != null || snapshot.pendingStudentVerification != null
-        if (!googleEnabled || snapshot.isSigningIn || hasAccount) return
+        if (!googleEnabled || snapshot.isBusyWithPasswordOrRestore() || snapshot.hasActiveAccount()) return
         _uiState.update {
             it.copy(isSigningInWithGoogle = true, failure = null, pendingStudentVerification = null)
         }
@@ -914,8 +893,8 @@ class AuthViewModel @Inject constructor(
 
     private fun submit() {
         val snapshot = _uiState.value
-        val hasAccount = snapshot.student != null || snapshot.pendingStudentVerification != null
-        if (snapshot.isRestoring || snapshot.isSigningIn || hasAccount) return
+        val blocked = snapshot.isBusyWithPasswordOrRestore() || snapshot.isSigningInWithGoogle
+        if (blocked || snapshot.hasActiveAccount()) return
         _uiState.update { it.copy(isSigningIn = true, failure = null) }
         viewModelScope.launchReporting(LOG_TAG, "signIn", {
             _uiState.update { it.copy(isSigningIn = false, failure = AuthFailure.Unexpected) }
@@ -983,123 +962,4 @@ class AuthViewModel @Inject constructor(
 private fun String.toLanguageCode(): String = when (this) {
     LANGUAGE_TAG_ENGLISH -> LANGUAGE_CODE_ENGLISH
     else -> LANGUAGE_CODE_VIETNAMESE
-}
-
-/**
- * Cài đặt không trạng thái, chỉ phục vụ constructor tiện lợi của [AuthViewModel] trong
- * test: đọc trả mặc định, ghi bỏ qua — test assert `uiState`, không cần giá trị đã lưu.
- */
-private object NoopSettingsRepository : SettingsRepository {
-    override fun getSettings(): Flow<AppSettings> = flowOf(AppSettings())
-    override fun currentLanguageTag(): String = LANGUAGE_TAG_VIETNAMESE
-    override suspend fun updateTuitionReminder(enabled: Boolean): Unit = Unit
-    override suspend fun updateTrainingPointNotif(enabled: Boolean): Unit = Unit
-    override suspend fun setLanguageTag(languageTag: String): Unit = Unit
-    override suspend fun setThemeMode(themeMode: ThemeMode): Unit = Unit
-}
-
-private object NoopAuthRepository : AuthRepository {
-    override suspend fun authenticate(
-        identifier: String,
-        password: String,
-    ): Result<StudentProfile?> = Result.success(null)
-    override suspend fun findStudent(studentId: String): Result<StudentProfile?> = Result.success(null)
-    override suspend fun changePassword(
-        studentId: String,
-        oldPassword: String,
-        newPassword: String,
-    ): Result<Boolean> = Result.success(false)
-}
-
-private fun PasswordResetFormError.toAuthMessage(): AuthMessage = when (this) {
-    PasswordResetFormError.RequiredPassword -> AuthMessage.PasswordRequired
-    PasswordResetFormError.WeakPassword -> AuthMessage.PasswordWeak
-    PasswordResetFormError.RequiredConfirmation -> AuthMessage.PasswordConfirmationRequired
-    PasswordResetFormError.Mismatch -> AuthMessage.PasswordMismatch
-}
-
-private fun SignUpOutcome.InvalidForm.firstFieldMessage(): AuthMessage = when {
-    nameError != null -> AuthMessage.NameRequired
-    emailError != null -> AuthMessage.InvalidIdentifier
-    studentIdError != null -> AuthMessage.InvalidStudentId
-    passwordError != null -> AuthMessage.SignupPasswordShort
-    else -> AuthMessage.PasswordMismatch
-}
-
-private const val VERIFY_EMAIL_COOLDOWN_SECONDS = 60
-
-private fun AuthUiState.withSignUpFailure(
-    message: AuthMessage,
-    failure: AuthFailure? = AuthFailure.Unexpected,
-): AuthUiState = copy(isSigningIn = false, failure = failure, setupError = message)
-
-private fun AuthUiState.withPendingEmailVerification(email: String): AuthUiState = copy(
-    isSigningIn = false,
-    screenStep = AuthScreenStep.VerifyEmail,
-    registeredEmail = email,
-    verifyEmailSent = true,
-    verifyEmailCooldownSeconds = VERIFY_EMAIL_COOLDOWN_SECONDS,
-    verifyOtp = "",
-    verifyOtpError = null,
-    setupError = null,
-)
-
-private fun AuthUiState.withSetupComplete(): AuthUiState = copy(
-    isSigningIn = false,
-    screenStep = AuthScreenStep.Password,
-    setupSuccessNotice = true,
-    resetSuccessNotice = false,
-    setupError = null,
-    password = "",
-    confirmPassword = "",
-    newStudentId = "",
-    failure = null,
-)
-
-private fun AuthUiState.withResetSuccess(): AuthUiState = copy(
-    isResettingPassword = false,
-    resetSuccessNotice = true,
-    setupSuccessNotice = false,
-    screenStep = AuthScreenStep.Password,
-    resetNewPassword = "",
-    resetConfirmPassword = "",
-    resetOtp = "",
-    recoveryAccessToken = null,
-    showManualOtpField = false,
-    forgotEmail = "",
-)
-
-private fun AuthUiState.withResetInvalidOtp(): AuthUiState = copy(
-    isResettingPassword = false,
-    resetPasswordError = AuthMessage.InvalidOtp,
-    showManualOtpField = if (recoveryAccessToken == null) true else showManualOtpField,
-)
-
-private fun AuthUiState.withSignInSuccess(): AuthUiState = copy(
-    isSigningIn = false,
-    password = "",
-    identifierError = null,
-    passwordError = null,
-    setupSuccessNotice = false,
-    resetSuccessNotice = false,
-)
-
-private fun AuthUiState.withSelectedStep(step: AuthScreenStep, staysInRecovery: Boolean): AuthUiState {
-    val clearPassword = screenStep != step &&
-        (step == AuthScreenStep.FirstTimeSetup || screenStep == AuthScreenStep.FirstTimeSetup)
-    return copy(
-        screenStep = step,
-        password = if (clearPassword) "" else password,
-        confirmPassword = if (clearPassword) "" else confirmPassword,
-        resetOtp = if (staysInRecovery) resetOtp else "",
-        resetNewPassword = if (staysInRecovery) resetNewPassword else "",
-        resetConfirmPassword = if (staysInRecovery) resetConfirmPassword else "",
-        resetPasswordError = null,
-        setupError = null,
-        setupSuccessNotice = false,
-        resetSuccessNotice = false,
-        failure = null,
-        identifierError = null,
-        passwordError = null,
-    )
 }

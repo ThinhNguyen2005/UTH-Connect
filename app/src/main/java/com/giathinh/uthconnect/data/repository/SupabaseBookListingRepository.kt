@@ -79,8 +79,13 @@ class SupabaseBookListingRepository @Inject constructor(
             try {
                 if (listing.photoUri != null) {
                     val (imageBytes, mimeType) = readAndValidateImage(context, listing.photoUri)
-                    val objectPath = "$uid/$listingId/${UUID.randomUUID()}.jpg"
-                    client.uploadStorage(BUCKET_NAME, objectPath, mimeType, imageBytes)
+                    val extension = when (mimeType) {
+                        "image/png" -> "png"
+                        "image/webp" -> "webp"
+                        else -> "jpg"
+                    }
+                    val objectPath = "$uid/$listingId/${UUID.randomUUID()}.$extension"
+                    client.uploadStorageObject(BUCKET_NAME, objectPath, imageBytes, mimeType)
                     newlyUploadedPath = objectPath
                 }
 
@@ -97,17 +102,15 @@ class SupabaseBookListingRepository @Inject constructor(
 
                 // Cleanup old image if replaced
                 if (newlyUploadedPath != null && !oldImagePath.isNullOrBlank() && oldImagePath != newlyUploadedPath) {
-                    runCatching { client.deleteStorage(BUCKET_NAME, oldImagePath) }
+                    deleteStorageBestEffort(oldImagePath)
                 }
 
                 refresh()
             } catch (error: Exception) {
-                // Compensating cleanup for newly uploaded photo when DB save fails
+                // Compensating cleanup for newly uploaded photo when DB save fails or is cancelled
                 if (newlyUploadedPath != null) {
-                    try {
-                        client.deleteStorage(BUCKET_NAME, newlyUploadedPath)
-                    } catch (cleanupFailure: Exception) {
-                        Log.w("SupabaseBookListing", "Compensating storage cleanup failed for $newlyUploadedPath", cleanupFailure)
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                        deleteStorageBestEffort(newlyUploadedPath)
                     }
                 }
                 throw error
@@ -142,10 +145,20 @@ class SupabaseBookListingRepository @Inject constructor(
                 client.deleteTable("book_listings?id=eq.${urlEncode(listingId)}")
 
                 if (!imagePath.isNullOrBlank()) {
-                    runCatching { client.deleteStorage(BUCKET_NAME, imagePath) }
+                    deleteStorageBestEffort(imagePath)
                 }
             }
             refresh()
+        }
+    }
+
+    private suspend fun deleteStorageBestEffort(path: String) {
+        try {
+            client.deleteStorageObject(BUCKET_NAME, path, ignoreNotFound = true)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (cleanupFailure: Exception) {
+            Log.w("SupabaseBookListing", "Storage cleanup failed for $path", cleanupFailure)
         }
     }
 

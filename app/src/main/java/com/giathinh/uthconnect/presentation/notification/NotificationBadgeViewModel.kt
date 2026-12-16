@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.domain.repository.UserNotificationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -12,6 +15,11 @@ class NotificationBadgeViewModel @Inject constructor(
     private val repository: UserNotificationRepository,
 ) : ViewModel() {
     val unreadCount = repository.unreadCount
+    val userIds: StateFlow<String?> = repository.userIds.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = repository.currentUserId,
+    )
     val currentUserId: String? get() = repository.currentUserId
     private var observedUserId = currentUserId
 

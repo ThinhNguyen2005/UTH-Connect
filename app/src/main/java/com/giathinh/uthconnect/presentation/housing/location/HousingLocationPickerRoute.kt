@@ -69,12 +69,18 @@ fun HousingLocationPickerRoute(
 
     fun fetchCurrentLocation() {
         scope.launch {
-            val location = runCatching {
+            val tokenSource = CancellationTokenSource()
+            val location = try {
                 fusedClient.getCurrentLocation(
                     Priority.PRIORITY_BALANCED_POWER_ACCURACY,
-                    CancellationTokenSource().token,
+                    tokenSource.token,
                 ).await()
-            }.getOrNull()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                tokenSource.cancel()
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
             if (location != null) {
                 viewModel.onAction(
                     HousingLocationPickerAction.CurrentLocationResult(location.latitude, location.longitude),
@@ -108,8 +114,14 @@ fun HousingLocationPickerRoute(
                 )
                 .setAlwaysShow(true)
                 .build()
-            val resolvable = runCatching { settingsClient.checkLocationSettings(request).await() }
-                .exceptionOrNull() as? ResolvableApiException
+            val resolvable = try {
+                settingsClient.checkLocationSettings(request).await()
+                null
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                error as? ResolvableApiException
+            }
             if (resolvable != null) {
                 resolutionLauncher.launch(IntentSenderRequest.Builder(resolvable.resolution).build())
             } else {

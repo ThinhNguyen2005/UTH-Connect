@@ -15,6 +15,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
+import io.ktor.http.encodeURLPathPart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -33,39 +34,76 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.HttpURLConnection.HTTP_BAD_REQUEST
-import java.net.HttpURLConnection.HTTP_UNAUTHORIZED
-import java.net.URL
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /** Minimal PostgREST/GoTrue transport. Only publishable keys are shipped in the APK. */
-private const val STORAGE_READ_TIMEOUT_MS = 60_000
+private const val STORAGE_READ_TIMEOUT_MS = 60_000L
 private const val NANOS_PER_MILLISECOND = 1_000_000L
 private const val DEFAULT_REQUEST_TIMEOUT_MS = 15_000L
+private const val HTTP_OK_MIN = 200
+private const val HTTP_OK_MAX = 299
+private const val HTTP_BAD_REQUEST = 400
+private const val HTTP_UNAUTHORIZED = 401
+private const val HTTP_NOT_FOUND = 404
+private const val TOKEN_REFRESH_LEAD_MS = 30_000L
+private const val DEFAULT_TOKEN_EXPIRES_IN_SECONDS = 3600L
+private const val MILLIS_PER_SECOND = 1000L
 
 internal fun isRejectedRefresh(status: Int): Boolean = status == HTTP_BAD_REQUEST || status == HTTP_UNAUTHORIZED
 
 internal data class RejectedSupabaseSession(val userId: String, val identity: Any)
 
-@Singleton
-class SupabaseRestClient @Inject constructor() {
-    private val json = Json { ignoreUnknownKeys = true }
-    private val httpClient = HttpClient(OkHttp) {
-        engine {
-            config {
-                addInterceptor { chain -> chain.proceed(chain.request().preventReelToggleReplay()) }
-            }
+internal data class RawHttpResponse(val status: Int, val body: String)
+
+private fun defaultSupabaseHttpClient(): HttpClient = HttpClient(OkHttp) {
+    engine {
+        config {
+            addInterceptor { chain -> chain.proceed(chain.request().preventReelToggleReplay()) }
         }
-        expectSuccess = false
-        install(HttpTimeout)
     }
+    expectSuccess = false
+    install(HttpTimeout)
+}
+
+@Singleton
+class SupabaseRestClient internal constructor(
+    private val httpClient: HttpClient,
+    initialStore: SecureSessionStore?,
+    private val clockMillis: () -> Long,
+    private val customExecutor: (suspend (RestRequest) -> RawHttpResponse)?,
+) {
+    @Inject
+    constructor(secureStore: SecureSessionStore) : this(
+        httpClient = defaultSupabaseHttpClient(),
+        initialStore = secureStore,
+        clockMillis = System::currentTimeMillis,
+        customExecutor = null,
+    )
+
+    internal constructor() : this(
+        httpClient = defaultSupabaseHttpClient(),
+        initialStore = null,
+        clockMillis = System::currentTimeMillis,
+        customExecutor = null,
+    )
+
+    internal constructor(
+        clockMillis: () -> Long = System::currentTimeMillis,
+        executor: suspend (RestRequest) -> RawHttpResponse,
+    ) : this(
+        httpClient = defaultSupabaseHttpClient(),
+        initialStore = null,
+        clockMillis = clockMillis,
+        customExecutor = executor,
+    )
+
+    private val json = Json { ignoreUnknownKeys = true }
     private val sessionMutex = SessionMutationGate()
 
-    @Volatile private var sessionStore: SecureSessionStore? = null
+    @Volatile private var sessionStore: SecureSessionStore? = initialStore
 
     @Volatile private var rememberSession = false
 
@@ -152,6 +190,27 @@ class SupabaseRestClient @Inject constructor() {
                 buildJsonObject {
                     put("email", email)
                     put("password", password)
+                },
+                bearer = null,
+            ).jsonObject
+            credentials = parseCredentials(data)
+        }
+    }
+
+    /** Exchanges a Google ID token + raw nonce directly with GoTrue so only this client owns the refresh token. */
+    suspend fun signInWithGoogleIdToken(idToken: String, rawNonce: String) {
+        sessionMutex.withLock {
+            credentials = null
+            CrashIdentity.clear()
+            rememberSession = false
+            sessionStore?.clear()
+            val data = send(
+                "/auth/v1/token?grant_type=id_token",
+                "POST",
+                buildJsonObject {
+                    put("provider", "google")
+                    put("id_token", idToken)
+                    put("nonce", rawNonce)
                 },
                 bearer = null,
             ).jsonObject
@@ -361,7 +420,7 @@ class SupabaseRestClient @Inject constructor() {
             userId = userId,
             accessToken = accessToken,
             refreshToken = refreshToken,
-            expiresAtMillis = System.currentTimeMillis() + expiresInSeconds.coerceAtLeast(0L) * 1000L,
+            expiresAtMillis = clockMillis() + expiresInSeconds.coerceAtLeast(0L) * MILLIS_PER_SECOND,
         )
         rememberSession = false
         sessionStore?.clear()
@@ -418,122 +477,54 @@ class SupabaseRestClient @Inject constructor() {
         expectedUserId = expectedUserId,
     )
 
-    /** Upload nhị phân lên Storage; path phải thuộc thư mục `auth.uid()` để qua RLS. */
+    /** Returns the public object URL for a bucket and path. */
+    fun publicStorageUrl(bucket: String, path: String): String {
+        val cleanPath = path.trimStart('/')
+        return "${BuildConfig.SUPABASE_URL}/storage/v1/object/public/$bucket/$cleanPath"
+    }
+
+    /** Upload nhị phân lên Storage qua Ktor; path phải thuộc thư mục `auth.uid()` để qua RLS. */
     suspend fun uploadStorageObject(
         bucket: String,
         path: String,
         bytes: ByteArray,
         contentType: String,
         expectedUserId: String? = null,
-    ) {
-        storageRequest("/object/$bucket/$path", "POST", bytes, contentType, expectedUserId)
+        upsert: Boolean = false,
+    ): String {
+        val cleanPath = path.trimStart('/')
+        storageRequest(
+            StorageOperation(
+                encodedEndpoint = encodedStorageObjectPath(bucket, cleanPath),
+                method = "POST",
+                body = bytes,
+                contentType = contentType,
+                expectedUserId = expectedUserId,
+                upsert = upsert,
+                ignoreNotFound = false,
+            ),
+        )
+        return publicStorageUrl(bucket, cleanPath)
     }
 
-    suspend fun deleteStorageObject(bucket: String, path: String) {
-        storageRequest("/object/$bucket/$path", "DELETE", null, null)
-    }
-
-    /** Uploads binary data to Supabase Storage using the authenticated session. */
-    suspend fun uploadStorage(
+    suspend fun deleteStorageObject(
         bucket: String,
         path: String,
-        mimeType: String,
-        data: ByteArray,
-    ): String = withContext(Dispatchers.IO) {
-        require(BuildConfig.USE_SUPABASE) { "Supabase is disabled" }
-        val accessToken = freshToken()
-        val cleanPath = path.trimStart('/')
-        val endpoint = "/storage/v1/object/$bucket/$cleanPath"
-        val connection = (URL(BuildConfig.SUPABASE_URL + endpoint).openConnection() as HttpURLConnection)
-        try {
-            connection.requestMethod = "POST"
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 15_000
-            connection.setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-            connection.setRequestProperty("Authorization", "Bearer $accessToken")
-            connection.setRequestProperty("Content-Type", mimeType)
-            connection.doOutput = true
-            connection.outputStream.use { it.write(data) }
-            val status = connection.responseCode
-            val response = (if (status in 200..299) connection.inputStream else connection.errorStream)
-                ?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) {
-                val message = runCatching {
-                    val error = json.parseToJsonElement(response).jsonObject
-                    (error["error_description"] ?: error["message"] ?: error["error"])?.jsonPrimitive?.content
-                }.getOrNull() ?: "Supabase Storage HTTP $status"
-                throw SupabaseHttpException(status, message)
-            }
-            cleanPath
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    /** Deletes an object from Supabase Storage. */
-    suspend fun deleteStorage(bucket: String, path: String): Unit = withContext(Dispatchers.IO) {
-        require(BuildConfig.USE_SUPABASE) { "Supabase is disabled" }
-        val accessToken = freshToken()
-        val cleanPath = path.trimStart('/')
-        val endpoint = "/storage/v1/object/$bucket/$cleanPath"
-        val connection = (URL(BuildConfig.SUPABASE_URL + endpoint).openConnection() as HttpURLConnection)
-        try {
-            connection.requestMethod = "DELETE"
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 15_000
-            connection.setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-            connection.setRequestProperty("Authorization", "Bearer $accessToken")
-            val status = connection.responseCode
-            if (status !in 200..299 && status != 404) {
-                val response = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                val message = runCatching {
-                    val error = json.parseToJsonElement(response).jsonObject
-                    (error["error_description"] ?: error["message"] ?: error["error"])?.jsonPrimitive?.content
-                }.getOrNull() ?: "Supabase Storage delete HTTP $status"
-                throw SupabaseHttpException(status, message)
-            }
-        } finally {
-            connection.disconnect()
-        }
+        ignoreNotFound: Boolean = false,
+    ) {
+        storageRequest(
+            StorageOperation(
+                encodedEndpoint = encodedStorageObjectPath(bucket, path.trimStart('/')),
+                method = "DELETE",
+                ignoreNotFound = ignoreNotFound,
+            ),
+        )
     }
 
     /** Updates the password for the currently authenticated user. */
     suspend fun updatePassword(password: String, expectedUserId: String? = null): JsonElement {
         val token = freshToken(expectedUserId = expectedUserId)
         return send("/auth/v1/user", "PUT", buildJsonObject { put("password", password) }, bearer = token)
-    }
-
-    suspend fun uploadStorage(
-        bucket: String,
-        path: String,
-        bytes: ByteArray,
-        mimeType: String = "image/jpeg",
-    ): String = withContext(Dispatchers.IO) {
-        val token = freshToken()
-        val uploadUrl = "${BuildConfig.SUPABASE_URL}/storage/v1/object/$bucket/$path"
-        val connection = (URL(uploadUrl).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            doOutput = true
-            connectTimeout = 15_000
-            readTimeout = STORAGE_READ_TIMEOUT_MS
-            setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-            setRequestProperty("Authorization", "Bearer $token")
-            setRequestProperty("Content-Type", mimeType)
-            setRequestProperty("x-upsert", "true")
-            setFixedLengthStreamingMode(bytes.size)
-        }
-        try {
-            connection.outputStream.use { it.write(bytes) }
-            val status = connection.responseCode
-            if (status !in 200..299) {
-                val errBody = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                throw SupabaseHttpException(status, errBody.ifBlank { "Storage upload failed ($status)" })
-            }
-            connection.inputStream?.bufferedReader()?.use { it.readText() }
-            "${BuildConfig.SUPABASE_URL}/storage/v1/object/public/$bucket/$path"
-        } finally {
-            connection.disconnect()
-        }
     }
 
     private suspend fun authorized(
@@ -551,7 +542,18 @@ class SupabaseRestClient @Inject constructor() {
         } else {
             freshToken(deadlineNanos, expectedUserId)
         }
-        return send(path, method, body, bearer = accessToken, prefer = prefer, deadlineNanos = deadlineNanos)
+        return try {
+            send(path, method, body, bearer = accessToken, prefer = prefer, deadlineNanos = deadlineNanos)
+        } catch (error: SupabaseHttpException) {
+            if (error.status != HTTP_UNAUTHORIZED || accessToken == null) throw error
+            val refreshedToken = freshToken(
+                deadlineNanos = deadlineNanos,
+                expectedUserId = expectedUserId,
+                forceRefresh = true,
+                rejectedAccessToken = accessToken,
+            )
+            send(path, method, body, bearer = refreshedToken, prefer = prefer, deadlineNanos = deadlineNanos)
+        }
     }
 
     private suspend fun freshTokenOrNull(deadlineNanos: Long? = null): String? = AppErrorReporter.runReporting(
@@ -562,71 +564,109 @@ class SupabaseRestClient @Inject constructor() {
         freshToken(deadlineNanos)
     }
 
-    private suspend fun storageRequest(
-        path: String,
-        method: String,
-        body: ByteArray?,
-        contentType: String?,
-        expectedUserId: String? = null,
-    ) = withContext(Dispatchers.IO) {
+    private fun encodedStorageObjectPath(bucket: String, cleanPath: String): String {
+        val encodedBucket = bucket.encodeURLPathPart()
+        val encodedPath = cleanPath.split('/').joinToString("/") { it.encodeURLPathPart() }
+        return "/storage/v1/object/$encodedBucket/$encodedPath"
+    }
+
+    private data class StorageOperation(
+        val encodedEndpoint: String,
+        val method: String,
+        val body: ByteArray? = null,
+        val contentType: String? = null,
+        val expectedUserId: String? = null,
+        val upsert: Boolean = false,
+        val ignoreNotFound: Boolean = false,
+    )
+
+    private suspend fun storageRequest(op: StorageOperation) {
         require(BuildConfig.USE_SUPABASE) { "Supabase is disabled" }
-        val accessToken = freshToken(expectedUserId = expectedUserId)
-        val connection = (URL(BuildConfig.SUPABASE_URL + "/storage/v1" + path).openConnection() as HttpURLConnection)
+        val accessToken = freshToken(expectedUserId = op.expectedUserId)
         try {
-            connection.requestMethod = method
-            connection.connectTimeout = 15_000
-            connection.readTimeout = STORAGE_READ_TIMEOUT_MS
-            connection.setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-            connection.setRequestProperty("Authorization", "Bearer $accessToken")
-            if (body != null) {
-                connection.doOutput = true
-                connection.setRequestProperty("Content-Type", contentType ?: "application/octet-stream")
-                connection.outputStream.use { it.write(body) }
-            }
-            val status = connection.responseCode
-            if (status !in 200..299) {
-                val message = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                throw SupabaseHttpException(status, message.ifBlank { "Storage HTTP $status" })
-            }
-        } finally {
-            connection.disconnect()
+            sendStorage(op, accessToken)
+        } catch (error: SupabaseHttpException) {
+            if (error.status != HTTP_UNAUTHORIZED) throw error
+            val refreshedToken = freshToken(
+                expectedUserId = op.expectedUserId,
+                forceRefresh = true,
+                rejectedAccessToken = accessToken,
+            )
+            sendStorage(op, refreshedToken)
         }
+    }
+
+    private suspend fun sendStorage(op: StorageOperation, accessToken: String) {
+        val request = RestRequest(
+            path = op.encodedEndpoint,
+            method = op.method,
+            body = null,
+            rawBody = op.body,
+            rawContentType = op.contentType,
+            bearer = accessToken,
+            prefer = null,
+            upsert = op.upsert,
+            timeoutMs = STORAGE_READ_TIMEOUT_MS,
+        )
+        val raw = runRequest(request)
+        if (raw.status in HTTP_OK_MIN..HTTP_OK_MAX) return
+        if (op.ignoreNotFound && raw.status == HTTP_NOT_FOUND) return
+        val parsed = parseSupabaseError(raw.body, raw.status, json)
+        throw SupabaseHttpException(raw.status, parsed.message, parsed.errorCode)
     }
 
     /** Returns the current access token, refreshing it when it is close to expiration. */
     internal suspend fun realtimeAccessToken(userId: String): String = freshToken(expectedUserId = userId)
 
-    private suspend fun freshToken(deadlineNanos: Long? = null, expectedUserId: String? = null): String {
+    private fun Credentials.isFresh(): Boolean = clockMillis() < expiresAtMillis - TOKEN_REFRESH_LEAD_MS
+
+    private fun Credentials.canReuse(forceRefresh: Boolean, rejectedAccessToken: String?): Boolean {
+        val rotated = forceRefresh && rejectedAccessToken != null && accessToken != rejectedAccessToken
+        return rotated || (!forceRefresh && isFresh())
+    }
+
+    private suspend fun freshToken(
+        deadlineNanos: Long? = null,
+        expectedUserId: String? = null,
+        forceRefresh: Boolean = false,
+        rejectedAccessToken: String? = null,
+    ): String {
         val session = credentials ?: error("Supabase sign-in required")
         expectedUserId?.let { check(session.userId == it) { "Supabase session changed" } }
-        if (System.currentTimeMillis() < session.expiresAtMillis - 30_000L) return session.accessToken
+        if (!forceRefresh && session.isFresh()) return session.accessToken
         return sessionMutex.withLock {
             val latest = credentials ?: error("Supabase session expired")
             expectedUserId?.let { check(latest.userId == it) { "Supabase session changed" } }
-            if (System.currentTimeMillis() < latest.expiresAtMillis - 30_000L) return@withLock latest.accessToken
-            try {
-                val updated = refreshSession(latest.userId, latest.refreshToken, deadlineNanos)
-                    .copy(sessionIdentity = latest.sessionIdentity)
-                if (rememberSession) sessionStore?.save(updated.userId, updated.refreshToken)
-                credentials = updated
-                updated.accessToken
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: SupabaseHttpException) {
-                if (isRejectedRefresh(error.status)) {
-                    credentials = null
-                    CrashIdentity.clear()
-                    rememberSession = false
-                    AppErrorReporter.runReporting(
-                        tag = "SupabaseRestClient",
-                        operation = "clearRejectedRefreshToken",
-                        onFailure = { Unit },
-                    ) { sessionStore?.clear() }
-                    notifyTerminalRefreshRejection(RejectedSupabaseSession(latest.userId, latest.sessionIdentity))
-                }
-                throw error
-            }
+            if (latest.canReuse(forceRefresh, rejectedAccessToken)) return@withLock latest.accessToken
+            rotateSessionLocked(latest, deadlineNanos)
         }
+    }
+
+    private suspend fun rotateSessionLocked(latest: Credentials, deadlineNanos: Long?): String = try {
+        val updated = refreshSession(latest.userId, latest.refreshToken, deadlineNanos)
+            .copy(sessionIdentity = latest.sessionIdentity)
+        if (rememberSession) sessionStore?.save(updated.userId, updated.refreshToken)
+        credentials = updated
+        updated.accessToken
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: SupabaseHttpException) {
+        if (isRejectedRefresh(error.status)) {
+            clearRejectedSessionLocked(latest)
+        }
+        throw error
+    }
+
+    private fun clearRejectedSessionLocked(latest: Credentials) {
+        credentials = null
+        CrashIdentity.clear()
+        rememberSession = false
+        AppErrorReporter.runReporting(
+            tag = "SupabaseRestClient",
+            operation = "clearRejectedRefreshToken",
+            onFailure = { Unit },
+        ) { sessionStore?.clear() }
+        notifyTerminalRefreshRejection(RejectedSupabaseSession(latest.userId, latest.sessionIdentity))
     }
 
     private fun notifyTerminalRefreshRejection(rejected: RejectedSupabaseSession) {
@@ -664,8 +704,9 @@ class SupabaseRestClient @Inject constructor() {
             ?: error("Auth response missing access token")
         val refresh = payload["refresh_token"]?.jsonPrimitive?.content
             ?: error("Auth response missing refresh token")
-        val expiresIn = payload["expires_in"]?.jsonPrimitive?.content?.toLongOrNull() ?: 3600L
-        return Credentials(id, access, refresh, System.currentTimeMillis() + expiresIn * 1000L)
+        val expiresIn = payload["expires_in"]?.jsonPrimitive?.content?.toLongOrNull()
+            ?: DEFAULT_TOKEN_EXPIRES_IN_SECONDS
+        return Credentials(id, access, refresh, clockMillis() + expiresIn * MILLIS_PER_SECOND)
     }
 
     /** Performs one HTTP request and converts non-success responses to [SupabaseHttpException]. */
@@ -678,11 +719,21 @@ class SupabaseRestClient @Inject constructor() {
         deadlineNanos: Long? = null,
     ): JsonElement {
         require(BuildConfig.USE_SUPABASE) { "Supabase is disabled" }
-        val request = RestRequest(path, method, body, bearer, prefer, requestTimeoutMs(deadlineNanos))
-        val response = executeRequest(request)
-        val responseBody = response.bodyAsText()
-        val status = response.status.value
-        if (status !in 200..299) {
+        val request = RestRequest(
+            path = path,
+            method = method,
+            body = body,
+            rawBody = null,
+            rawContentType = null,
+            bearer = bearer,
+            prefer = prefer,
+            upsert = false,
+            timeoutMs = requestTimeoutMs(deadlineNanos),
+        )
+        val raw = runRequest(request)
+        val responseBody = raw.body
+        val status = raw.status
+        if (status !in HTTP_OK_MIN..HTTP_OK_MAX) {
             val parsed = parseSupabaseError(responseBody, status, json)
             val exception = SupabaseHttpException(status, parsed.message, parsed.errorCode)
             if (path.startsWith("/auth/v1/")) {
@@ -699,6 +750,12 @@ class SupabaseRestClient @Inject constructor() {
         return if (responseBody.isBlank()) JsonNull else json.parseToJsonElement(responseBody)
     }
 
+    private suspend fun runRequest(request: RestRequest): RawHttpResponse {
+        customExecutor?.let { return it(request) }
+        val response = executeRequest(request)
+        return RawHttpResponse(status = response.status.value, body = response.bodyAsText())
+    }
+
     private suspend fun executeRequest(request: RestRequest) = httpClient.request(
         BuildConfig.SUPABASE_URL + request.path,
     ) {
@@ -706,14 +763,26 @@ class SupabaseRestClient @Inject constructor() {
         timeout { requestTimeoutMillis = request.timeoutMs }
         headers {
             append("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-            append(HttpHeaders.Accept, ContentType.Application.Json.toString())
+            if (request.rawBody == null) {
+                append(HttpHeaders.Accept, ContentType.Application.Json.toString())
+            }
             request.bearer?.let { append(HttpHeaders.Authorization, "Bearer $it") }
+            if (request.upsert) {
+                append("x-upsert", "true")
+            }
             requestPrefer(request.method, request.path, request.prefer)
                 ?.let { append(HttpHeaders.Prefer, it) }
         }
-        if (request.body != null) {
-            contentType(ContentType.Application.Json)
-            setBody(request.body.toString())
+        when {
+            request.rawBody != null -> {
+                contentType(ContentType.parse(request.rawContentType ?: "application/octet-stream"))
+                setBody(request.rawBody)
+            }
+
+            request.body != null -> {
+                contentType(ContentType.Application.Json)
+                setBody(request.body.toString())
+            }
         }
     }
 
@@ -729,12 +798,15 @@ class SupabaseRestClient @Inject constructor() {
         else -> null
     }
 
-    private data class RestRequest(
+    internal data class RestRequest(
         val path: String,
         val method: String,
         val body: JsonObject?,
+        val rawBody: ByteArray? = null,
+        val rawContentType: String? = null,
         val bearer: String?,
         val prefer: String?,
+        val upsert: Boolean = false,
         val timeoutMs: Long,
     )
 

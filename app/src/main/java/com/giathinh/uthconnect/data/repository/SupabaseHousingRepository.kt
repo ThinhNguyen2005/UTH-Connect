@@ -52,7 +52,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -82,7 +81,7 @@ class SupabaseHousingRepository @Inject constructor(
 ) : HousingRepository {
 
     private val json = Json { ignoreUnknownKeys = true }
-    private val roadDistanceCache = ConcurrentHashMap<String, Int>()
+    private val roadDistanceCache = android.util.LruCache<String, Int>(ROAD_CACHE_MAX_ENTRIES)
 
     /** Dọn ảnh mồ côi là việc nền của cả vòng đời app, không theo scope của một màn hình. */
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -109,8 +108,7 @@ class SupabaseHousingRepository @Inject constructor(
         }
         val query = "housing_posts?select=*&status=eq.OPEN&available_slots=gt.0" +
             "&order=created_at.desc&limit=$limit&offset=$offset$searchFilter"
-        val listings = client.table(query).jsonArray.map { it.jsonObject.toHousingListing() }
-        withRoadDistances(listings)
+        client.table(query).jsonArray.map { it.jsonObject.toHousingListing() }
     }
 
     override suspend fun getListingById(id: String): Result<HousingListing> = suspendResult {
@@ -258,7 +256,8 @@ class SupabaseHousingRepository @Inject constructor(
         if (fallback == 0) return 0
         val key = listing.campus.name + ":" +
             String.format(Locale.US, "%.4f:%.4f", listing.latitude, listing.longitude)
-        val meters = roadDistanceCache[key] ?: fetchRoadDistanceOrNull(listing)?.also { roadDistanceCache[key] = it }
+        val meters = roadDistanceCache.get(key)
+            ?: fetchRoadDistanceOrNull(listing)?.also { roadDistanceCache.put(key, it) }
         return meters ?: fallback
     }
 
@@ -592,6 +591,7 @@ class SupabaseHousingRepository @Inject constructor(
         const val READ_CHUNK_BYTES = 8192
 
         const val MAX_PARALLEL_ROUTES = 4
+        const val ROAD_CACHE_MAX_ENTRIES = 128
 
         const val HTTP_OK_MIN = 200
         const val HTTP_OK_MAX = 299

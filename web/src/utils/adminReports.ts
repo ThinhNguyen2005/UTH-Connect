@@ -1,5 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { escapeCsvCell, type AttendanceRecord, type AttendanceRegistration } from "./attendanceCsv";
+import {
+  buildAttendanceCsv,
+  escapeCsvCell,
+  type AttendanceRecord,
+  type AttendanceRegistration,
+} from "./attendanceCsv";
 import type { BookListingItem } from "@/types/books";
 import type { HousingModerationItem } from "@/types/housing";
 import { fetchAllRows } from "./supabasePaged";
@@ -79,34 +84,19 @@ export async function buildAttendanceReport(client: ReportClient, selectedEventI
   const regs = registrationResult.data;
   const atts = attendanceResult.data;
 
-  const attMap = new Map((atts || []).map((a) => [a.user_id, a]));
   const nowStr = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
-
-  const rows: (string | number | null | undefined)[][] = [
-    ["Sự kiện", eventTitle],
-    ["Thời gian xuất báo cáo", `${nowStr} Asia/Ho_Chi_Minh`],
-    [],
-    ["MSSV", "Họ và tên", "Email", "Trạng thái điểm danh", "Thời gian điểm danh", "Người điểm danh"],
-  ];
-
-  (regs || []).forEach((reg) => {
-    const att = attMap.get(reg.user_id);
-    const isCheckedIn = Boolean(att);
-    const checkedInTime = att?.checked_in_at
-      ? new Date(att.checked_in_at).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
-      : "";
-
-    rows.push([
-      reg.student_id || "",
-      reg.display_name || "",
-      reg.email || "",
-      isCheckedIn ? "Đã điểm danh" : "Chưa điểm danh",
-      checkedInTime,
-      att?.checked_in_by || "",
-    ]);
+  const csv = buildAttendanceCsv({
+    eventTitle,
+    exportedAt: `${nowStr} Asia/Ho_Chi_Minh`,
+    registrations: regs || [],
+    attendance: atts || [],
   });
 
-  return { filename: `attendance-${selectedEventId}.csv`, csv: serializeCsv(rows), message: `Đã xuất thành công ${regs?.length || 0} sinh viên trong danh sách điểm danh!` };
+  return {
+    filename: `attendance-${selectedEventId}.csv`,
+    csv,
+    message: `Đã xuất thành công ${regs?.length || 0} sinh viên trong danh sách điểm danh!`,
+  };
 }
 
 // 2. Xuất toàn bộ sự kiện

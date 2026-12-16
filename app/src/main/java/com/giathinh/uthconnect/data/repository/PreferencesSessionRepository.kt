@@ -41,7 +41,6 @@ class PreferencesSessionRepository @Inject constructor(
     private val auth: AuthRepository,
     private val client: SupabaseRestClient,
     private val supabaseAuth: SupabaseAuthRepository,
-    private val secureStore: SecureSessionStore,
     private val fcmTokenRegistrar: FcmTokenRegistrar,
     private val pushNotificationCoordinator: PushNotificationCoordinator,
     private val analytics: AnalyticsTracker,
@@ -55,7 +54,6 @@ class PreferencesSessionRepository @Inject constructor(
     private val invalidationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {
-        client.attachSecureStore(secureStore)
         client.attachTerminalRefreshRejectionHandler { rejected ->
             invalidationScope.launch {
                 try {

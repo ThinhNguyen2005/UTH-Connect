@@ -1,10 +1,7 @@
 package com.giathinh.uthconnect.presentation.tickets
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,47 +18,31 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.progressSemantics
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -72,7 +53,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandTopBar
@@ -88,10 +68,6 @@ import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.Ticket
 import com.giathinh.uthconnect.domain.model.TicketStatus
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.common.BitMatrix
-import com.google.zxing.qrcode.QRCodeWriter
 
 /**
  * Tab Vé: thanh nhận diện rút gọn kiểu Trang chủ, bộ lọc hai nhóm và danh sách vé dạng
@@ -408,7 +384,7 @@ private fun TicketCard(
                 TicketFooter(ticket)
             }
             TicketPerforation(modifier = Modifier.fillMaxHeight())
-            TicketStub(ticket = ticket, onOpenTicket = onOpenTicket, modifier = Modifier.fillMaxHeight())
+            TicketStub(onOpenTicket = onOpenTicket, modifier = Modifier.fillMaxHeight())
         }
     }
 }
@@ -533,7 +509,6 @@ private fun TicketPerforation(modifier: Modifier = Modifier) {
 /** Cuống vé: mã QR chỉ xuất hiện sau khi nhận token hợp lệ từ server. */
 @Composable
 private fun TicketStub(
-    ticket: Ticket,
     onOpenTicket: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -554,15 +529,11 @@ private fun TicketStub(
             textAlign = TextAlign.Center,
             maxLines = 2,
         )
-        if (BuildConfig.USE_SUPABASE) {
-            Box(
-                modifier = Modifier.size(UthDimens.Size.TicketStubQr),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("QR", style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
-            }
-        } else {
-            TicketQrPreview(payload = ticket.id, modifier = Modifier.size(UthDimens.Size.TicketStubQr))
+        Box(
+            modifier = Modifier.size(UthDimens.Size.TicketStubQr),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("QR", style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
         }
         Box(
             modifier = Modifier
@@ -582,43 +553,6 @@ private fun TicketStub(
     }
 }
 
-/** QR mini có dữ liệu vé thật; mở chi tiết để quét ở kích thước đủ lớn. */
-@Composable
-private fun TicketQrPreview(payload: String, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val light = UthTheme.extendedColors.isLight
-    val paper = if (light) colors.surface else colors.onSurface
-    val ink = if (light) colors.onSurface else colors.surface
-    val matrix = remember(payload) { encodeTicketQr(payload) }
-    Box(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.extraSmall)
-            .background(paper)
-            .border(UthDimens.Size.Stroke, colors.outlineVariant, MaterialTheme.shapes.extraSmall)
-            .padding(UthDimens.Spacing.Xxs),
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawQrMatrix(matrix, ink, paper)
-        }
-    }
-}
-
-internal fun encodeTicketQr(payload: String): BitMatrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 0, 0)
-
-private fun DrawScope.drawQrMatrix(matrix: BitMatrix, ink: Color, paper: Color) {
-    drawRect(paper)
-    val cell = size.minDimension / matrix.width
-    val left = (size.width - matrix.width * cell) / 2f
-    val top = (size.height - matrix.height * cell) / 2f
-    for (row in 0 until matrix.height) {
-        for (column in 0 until matrix.width) {
-            if (matrix[column, row]) {
-                drawRect(ink, Offset(left + column * cell, top + row * cell), Size(cell, cell))
-            }
-        }
-    }
-}
-
 /** Màu dải nhận diện: Navy khi vé còn dùng được, xám khi đã qua, đỏ khi bị hủy. */
 @Composable
 private fun ticketStripeColor(status: TicketStatus): Color = when (status) {
@@ -628,14 +562,14 @@ private fun ticketStripeColor(status: TicketStatus): Color = when (status) {
 }
 
 @Composable
-private fun ticketStatusLabel(status: TicketStatus): String = when (status) {
+internal fun ticketStatusLabel(status: TicketStatus): String = when (status) {
     TicketStatus.VALID -> stringResource(R.string.tickets_status_valid)
     TicketStatus.CHECKED_IN -> stringResource(R.string.tickets_status_checked_in)
     TicketStatus.CANCELLED -> stringResource(R.string.tickets_status_cancelled)
     TicketStatus.EXPIRED -> stringResource(R.string.tickets_status_expired)
 }
 
-private fun ticketStatusTone(status: TicketStatus): BadgeTone = when (status) {
+internal fun ticketStatusTone(status: TicketStatus): BadgeTone = when (status) {
     TicketStatus.VALID -> BadgeTone.Success
     TicketStatus.CHECKED_IN -> BadgeTone.Info
     TicketStatus.CANCELLED -> BadgeTone.Danger
@@ -657,511 +591,7 @@ private object TicketsKey {
     const val FilterEmpty = "tickets-filter-empty"
 }
 
-/**
- * Màn chi tiết vé dạng boarding pass: nửa trên là thông tin sự kiện + sinh viên, đường xé có
- * khuyết tròn, nửa dưới là khung QR lớn kèm mã vé sao chép được.
- *
- * Screen **stateless**: chỉ render [Ticket] đang mở trong state, không tự gọi repository.
- * Bản Supabase chỉ hiển thị QR ký bởi server; backend demo giữ QR minh họa.
- */
-@Composable
-fun TicketQrScreen(
-    ticket: Ticket?,
-    studentName: String?,
-    secondsRemaining: Int,
-    onBack: () -> Unit,
-    onCopy: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    qrToken: String? = null,
-    qrError: String? = null,
-    onOpenEventDetail: ((String) -> Unit)? = null,
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-    ) {
-        UthBrandTopBar(
-            title = stringResource(R.string.tickets_qr_title),
-            onNavigateBack = onBack,
-        )
-
-        if (ticket == null) {
-            TicketMissing(onBack = onBack)
-            return@Column
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = UthDimens.Spacing.Xl, vertical = UthDimens.Spacing.Lg),
-        ) {
-            TicketPassCard(
-                ticket = ticket,
-                studentName = studentName,
-                secondsRemaining = secondsRemaining,
-                onCopy = onCopy,
-                qrToken = qrToken,
-                qrError = qrError,
-            )
-            if (onOpenEventDetail != null && ticket.eventId.isNotBlank()) {
-                Spacer(Modifier.height(UthDimens.Spacing.Md))
-                OutlinedButton(
-                    onClick = { onOpenEventDetail(ticket.eventId) },
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = UthDimens.Size.ButtonHeight),
-                ) {
-                    Text(
-                        text = stringResource(R.string.event_details),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    Spacer(Modifier.width(UthDimens.Spacing.Xs))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        modifier = Modifier.size(UthDimens.Size.IconInline),
-                    )
-                }
-            }
-            Spacer(Modifier.height(UthDimens.Spacing.Xl))
-        }
-    }
-}
-
-/** Vé không còn trong state (mở lại route sau khi state bị dọn) — vẫn phải có lối thoát. */
-@Composable
-private fun TicketMissing(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(UthDimens.Spacing.Xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.tickets_qr_missing),
-            style = MaterialTheme.typography.bodyMedium,
-            color = UthTheme.extendedColors.textSecondary,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(UthDimens.Spacing.Xl))
-        UthPrimaryButton(text = stringResource(R.string.common_back), onClick = onBack)
-    }
-}
-
-/**
- * Thẻ vé hoàn chỉnh: khối thông tin ở trên, đường xé ở giữa, khối QR ở dưới — cùng một `UthCard`
- * nên hai nửa không thể lệch viền.
- */
-@Composable
-private fun TicketPassCard(
-    ticket: Ticket,
-    studentName: String?,
-    secondsRemaining: Int,
-    onCopy: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    qrToken: String? = null,
-    qrError: String? = null,
-) {
-    val copyLabel = stringResource(R.string.tickets_detail_copy)
-
-    UthCard(modifier = modifier.fillMaxWidth(), contentPadding = false) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(UthDimens.Spacing.Xl),
-                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg),
-            ) {
-                TicketDetailHeadline(ticket)
-                TicketDetailGrid(ticket = ticket, studentName = studentName)
-            }
-            TicketNotchDivider()
-            Column(
-                modifier = Modifier.padding(
-                    start = UthDimens.Spacing.Xl,
-                    end = UthDimens.Spacing.Xl,
-                    top = UthDimens.Spacing.Xs,
-                    bottom = UthDimens.Spacing.Xl,
-                ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
-            ) {
-                if (BuildConfig.USE_SUPABASE) {
-                    if (!qrToken.isNullOrBlank()) {
-                        LiveTicketQrPanel(qrToken)
-                    } else {
-                        Box(
-                            Modifier.size(UthDimens.Size.QrMin)
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = qrError ?: stringResource(R.string.tickets_qr_issuing),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
-                    Text(stringResource(R.string.tickets_qr_stable_notice), style = MaterialTheme.typography.bodySmall)
-                } else {
-                    TicketSecurityRibbon(secondsRemaining = secondsRemaining)
-                    TicketQrPanel(payload = ticket.id)
-                    ticket.fallbackCode.takeIf(String::isNotBlank)?.let { code ->
-                        TicketCodeRow(
-                            code = code,
-                            copyLabel = copyLabel,
-                            onCopy = { onCopy(code) },
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.tickets_qr_notice),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = UthTheme.extendedColors.textSecondary,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** Scannable ZXing matrix rendered once to an [ImageBitmap] so scrolling stays 60fps. */
-@Composable
-private fun LiveTicketQrPanel(token: String, modifier: Modifier = Modifier) {
-    val qrBitmap = remember(token) { createLiveQrBitmap(token) }
-    Image(
-        bitmap = qrBitmap,
-        contentDescription = "Mã QR điểm danh, tự cập nhật sau 60 giây",
-        contentScale = ContentScale.Fit,
-        filterQuality = FilterQuality.None,
-        modifier = modifier.size(UthDimens.Size.QrMin),
-    )
-}
-
-private fun createLiveQrBitmap(token: String): ImageBitmap {
-    val qr = QRCodeWriter().encode(
-        token,
-        BarcodeFormat.QR_CODE,
-        0,
-        0,
-        mapOf(EncodeHintType.MARGIN to 2),
-    )
-    val width = qr.width
-    val height = qr.height
-    val pixels = IntArray(width * height) { index ->
-        val x = index % width
-        val y = index / width
-        if (qr.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE
-    }
-    return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
-}
-
-/** Badge trạng thái, tên sự kiện và đơn vị tổ chức (dấu tick = đơn vị đã xác thực). */
-@Composable
-private fun TicketDetailHeadline(ticket: Ticket, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
-        UthStatusBadge(text = ticketStatusLabel(ticket.status), tone = ticketStatusTone(ticket.status))
-        Text(
-            text = ticket.eventTitle,
-            style = MaterialTheme.typography.headlineSmall,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        ticket.organizerName?.let { organizer ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.CheckCircle,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(UthDimens.Size.IconBadge),
-                )
-                Text(
-                    text = organizer,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-/**
- * Lưới thông tin 2 cột: thời gian · chỗ ngồi, rồi địa điểm và sinh viên chiếm trọn hàng —
- * đúng thứ tự người soát vé đọc trên vé giấy.
- */
-@Composable
-private fun TicketDetailGrid(
-    ticket: Ticket,
-    studentName: String?,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
-            .background(UthTheme.extendedColors.surfaceSubtle)
-            .padding(UthDimens.Spacing.Lg),
-        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md)) {
-            TicketDetailCell(
-                icon = Icons.Filled.DateRange,
-                label = stringResource(R.string.tickets_detail_time),
-                value = ticket.eventStartsAt,
-                modifier = Modifier.weight(1f),
-            )
-            ticket.seatLabel?.takeIf(String::isNotBlank)?.let { seatLabel ->
-                TicketDetailCell(
-                    icon = Icons.Filled.Place,
-                    label = stringResource(R.string.tickets_detail_seat),
-                    value = seatLabel,
-                    emphasize = true,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        TicketDetailCell(
-            icon = Icons.Filled.LocationOn,
-            label = stringResource(R.string.tickets_detail_location),
-            value = ticket.eventLocation,
-        )
-        HorizontalDivider(color = colors.outlineVariant)
-        TicketDetailCell(
-            icon = Icons.Filled.Person,
-            label = stringResource(R.string.tickets_detail_student),
-            value = studentName,
-            trailing = ticket.studentId.takeIf(String::isNotBlank)?.let {
-                stringResource(R.string.tickets_detail_student_id, it)
-            },
-        )
-    }
-}
-
-/** Một ô thông tin: nhãn nhỏ có icon, giá trị đậm và chip phụ tuỳ chọn bên phải. */
-@Composable
-private fun TicketDetailCell(
-    icon: ImageVector,
-    label: String,
-    value: String?,
-    modifier: Modifier = Modifier,
-    emphasize: Boolean = false,
-    trailing: String? = null,
-) {
-    val colors = MaterialTheme.colorScheme
-
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs)) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = colors.onSurfaceVariant,
-                modifier = Modifier.size(UthDimens.Size.IconBadge),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (value != null || trailing != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (value != null) {
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (emphasize) colors.primary else colors.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
-                if (trailing != null) {
-                    Spacer(Modifier.width(UthDimens.Spacing.Sm))
-                    Text(
-                        text = trailing,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onPrimaryContainer,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .clip(MaterialTheme.shapes.extraSmall)
-                            .background(colors.primaryContainer)
-                            .padding(horizontal = UthDimens.Spacing.Sm, vertical = UthDimens.Spacing.Xxs),
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Đường xé giữa hai nửa vé: hai khuyết tròn khoét đúng màu nền màn hình và một nét đứt ở giữa —
- * vẽ bằng [Canvas] nên không cần shape riêng cho khuyết.
- */
-@Composable
-private fun TicketNotchDivider(modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(UthDimens.Size.TicketNotchHeight),
-    ) {
-        val notch = UthDimens.Size.TicketNotchWidth.toPx()
-        val middle = size.height / 2f
-        drawCircle(color = colors.background, radius = notch, center = Offset(0f, middle))
-        drawCircle(color = colors.background, radius = notch, center = Offset(size.width, middle))
-        val gap = notch + UthDimens.Spacing.Sm.toPx()
-        drawLine(
-            color = colors.outlineVariant,
-            start = Offset(gap, middle),
-            end = Offset(size.width - gap, middle),
-            strokeWidth = UthDimens.Size.Stroke.toPx(),
-            pathEffect = PathEffect.dashPathEffect(
-                intervals = floatArrayOf(UthDimens.Spacing.Sm.toPx(), UthDimens.Spacing.Sm.toPx()),
-            ),
-        )
-    }
-}
-
-/** Nhắc thời hạn của mã: chấm xanh + câu đếm ngược, thay cho đồng hồ "bảo mật" của bản mockup. */
-@Composable
-private fun TicketSecurityRibbon(secondsRemaining: Int, modifier: Modifier = Modifier) {
-    val extended = UthTheme.extendedColors
-
-    Row(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.extraSmall)
-            .background(extended.surfaceSubtle)
-            .padding(horizontal = UthDimens.Spacing.Md, vertical = UthDimens.Spacing.Xs),
-        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(UthDimens.Size.IndicatorDot)
-                .clip(MaterialTheme.shapes.extraSmall)
-                .background(extended.success),
-        )
-        Text(
-            text = stringResource(R.string.tickets_countdown, secondsRemaining),
-            style = MaterialTheme.typography.labelSmall,
-            color = extended.textSecondary,
-            maxLines = 1,
-        )
-    }
-}
-
-/** Khung QR cỡ máy quét với quiet zone; không che ô mã ở giữa. */
-@Composable
-private fun TicketQrPanel(payload: String, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val light = UthTheme.extendedColors.isLight
-    val paper = if (light) colors.surface else colors.onSurface
-    val ink = if (light) colors.onSurface else colors.surface
-    val matrix = remember(payload) { encodeTicketQr(payload) }
-
-    Box(
-        modifier = modifier
-            .size(UthDimens.Size.QrMin)
-            .clip(MaterialTheme.shapes.medium)
-            .background(paper)
-            .border(UthDimens.Size.Stroke, colors.outlineVariant, MaterialTheme.shapes.medium),
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawQrDesignators(
-                color = colors.primary,
-                inset = UthDimens.Spacing.Sm.toPx(),
-                arm = UthDimens.Size.QrDesignator.toPx(),
-                stroke = UthDimens.Size.StrokeFocused.toPx(),
-            )
-        }
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(UthDimens.Spacing.Xl),
-        ) {
-            drawQrMatrix(matrix, ink, paper)
-        }
-    }
-}
-
-/** Mã vé dạng monospace + nút sao chép cùng kích thước vùng chạm tối thiểu. */
-@Composable
-private fun TicketCodeRow(
-    code: String,
-    copyLabel: String,
-    onCopy: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val extended = UthTheme.extendedColors
-
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = code,
-            style = MaterialTheme.typography.titleMedium,
-            fontFamily = FontFamily.Monospace,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            modifier = Modifier
-                .clip(MaterialTheme.shapes.small)
-                .background(extended.surfaceSubtle)
-                .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Md),
-        )
-        Box(
-            modifier = Modifier
-                .size(UthDimens.Size.MinTouchTarget)
-                .clip(MaterialTheme.shapes.small)
-                .background(extended.surfaceSubtle)
-                .clickable(role = Role.Button, onClick = onCopy),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_ticket_copy),
-                contentDescription = copyLabel,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(UthDimens.Size.Icon),
-            )
-        }
-    }
-}
-
-/** Bốn góc ngắm của khung QR — chỉ để mắt bám khung, không mang thông tin nên không có mô tả. */
-private fun DrawScope.drawQrDesignators(color: Color, inset: Float, arm: Float, stroke: Float) {
-    val corners = listOf(
-        Triple(Offset(inset, inset), 1f, 1f),
-        Triple(Offset(size.width - inset, inset), -1f, 1f),
-        Triple(Offset(inset, size.height - inset), 1f, -1f),
-        Triple(Offset(size.width - inset, size.height - inset), -1f, -1f),
-    )
-    corners.forEach { (origin, stepX, stepY) ->
-        drawLine(color, origin, Offset(origin.x + stepX * arm, origin.y), strokeWidth = stroke)
-        drawLine(color, origin, Offset(origin.x, origin.y + stepY * arm), strokeWidth = stroke)
-    }
-}
-
-private val PreviewTicket = Ticket(
+internal val PreviewTicket = Ticket(
     id = "preview",
     studentId = "2023040123",
     eventId = "event",
@@ -1189,7 +619,7 @@ private val PreviewPastTicket = Ticket(
 private val PreviewTickets = listOf(PreviewTicket, PreviewPastTicket)
 
 /** Tên sinh viên mẫu cho mọi `@Preview` vé — giữ một chỗ để các preview đồng nhất. */
-private const val PREVIEW_STUDENT_NAME = "Nguyễn Minh Anh"
+internal const val PREVIEW_STUDENT_NAME = "Nguyễn Minh Anh"
 
 @Preview(name = "Tickets upcoming light", showBackground = true)
 @Composable
@@ -1208,13 +638,6 @@ private fun TicketsPastPreview() = TicketsStatePreview(
     TicketsUiState(isLoading = false, tickets = PreviewTickets, filter = TicketFilter.Past),
 )
 
-@Preview(name = "Tickets past dark", showBackground = true)
-@Composable
-private fun TicketsPastDarkPreview() = TicketsStatePreview(
-    TicketsUiState(isLoading = false, tickets = PreviewTickets, filter = TicketFilter.Past),
-    darkTheme = true,
-)
-
 @Preview(name = "Tickets font scale 1.3", showBackground = true, fontScale = 1.3f)
 @Composable
 private fun TicketsFontScalePreview() = UthPreview {
@@ -1225,93 +648,15 @@ private fun TicketsFontScalePreview() = UthPreview {
 @Composable
 private fun TicketsLoadingPreview() = TicketsStatePreview(TicketsUiState())
 
-@Preview(name = "Tickets loading dark", showBackground = true)
-@Composable
-private fun TicketsLoadingDarkPreview() = TicketsStatePreview(TicketsUiState(), darkTheme = true)
-
 @Preview(name = "Tickets error light", showBackground = true)
 @Composable
 private fun TicketsErrorPreview() = TicketsStatePreview(
     TicketsUiState(isLoading = false, failure = TicketsFailure.LoadFailed),
 )
 
-@Preview(name = "Tickets error dark", showBackground = true)
-@Composable
-private fun TicketsErrorDarkPreview() = TicketsStatePreview(
-    TicketsUiState(isLoading = false, failure = TicketsFailure.LoadFailed),
-    darkTheme = true,
-)
-
 @Preview(name = "Tickets empty light", showBackground = true)
 @Composable
 private fun TicketsEmptyPreview() = TicketsStatePreview(TicketsUiState(isLoading = false))
 
-@Preview(name = "Tickets empty dark", showBackground = true)
-@Composable
-private fun TicketsEmptyDarkPreview() = TicketsStatePreview(
-    TicketsUiState(isLoading = false),
-    darkTheme = true,
-)
-
-@Preview(name = "QR light", showBackground = true)
-@Composable
-private fun TicketQrPreview() = TicketQrStatePreview(PreviewTicket, 60)
-
-@Preview(name = "QR dark", showBackground = true)
-@Composable
-private fun TicketQrDarkPreview() = TicketQrStatePreview(PreviewTicket, 60, darkTheme = true)
-
-@Preview(name = "QR checked-in light", showBackground = true)
-@Composable
-private fun TicketQrCheckedInPreview() = TicketQrStatePreview(
-    PreviewTicket.copy(status = TicketStatus.CHECKED_IN),
-    60,
-)
-
-@Preview(name = "QR checked-in dark", showBackground = true)
-@Composable
-private fun TicketQrCheckedInDarkPreview() = TicketQrStatePreview(
-    PreviewTicket.copy(status = TicketStatus.CHECKED_IN),
-    60,
-    darkTheme = true,
-)
-
-@Preview(name = "QR expired light", showBackground = true)
-@Composable
-private fun TicketQrExpiredPreview() = TicketQrStatePreview(PreviewTicket, 0)
-
-@Preview(name = "QR expired dark", showBackground = true)
-@Composable
-private fun TicketQrExpiredDarkPreview() = TicketQrStatePreview(PreviewTicket, 0, darkTheme = true)
-
-@Preview(name = "QR font scale 1.3", showBackground = true, fontScale = 1.3f)
-@Composable
-private fun TicketQrFontScalePreview() = UthPreview {
-    TicketQrScreen(PreviewTicket, PREVIEW_STUDENT_NAME, 60, onBack = {}, onCopy = {})
-}
-
-@Preview(name = "QR missing light", showBackground = true)
-@Composable
-private fun TicketQrMissingPreview() = TicketQrStatePreview(null, 0)
-
-@Preview(name = "QR missing dark", showBackground = true)
-@Composable
-private fun TicketQrMissingDarkPreview() = TicketQrStatePreview(null, 0, darkTheme = true)
-
 @Composable
 private fun TicketsStatePreview(state: TicketsUiState, darkTheme: Boolean = false) = UthPreview(darkTheme = darkTheme) { TicketsScreen(state, onAction = {}) }
-
-@Composable
-private fun TicketQrStatePreview(
-    ticket: Ticket?,
-    seconds: Int,
-    darkTheme: Boolean = false,
-) = UthPreview(darkTheme = darkTheme) {
-    TicketQrScreen(
-        ticket = ticket,
-        studentName = PREVIEW_STUDENT_NAME,
-        secondsRemaining = seconds,
-        onBack = {},
-        onCopy = {},
-    )
-}

@@ -25,7 +25,7 @@ enum class AnnouncementCategory {
 /**
  * Một thông báo hiển thị trên bảng tin trang chủ.
  *
- * `title`, `summary`, `publisher` là **dữ liệu** (nguồn thật sẽ là Firestore), không phải
+ * `title`, `summary`, `publisher` là **dữ liệu** (nguồn thật từ Supabase), không phải
  * chuỗi giao diện — nên chúng không nằm trong `strings.xml`. Chuỗi khung màn hình
  * ("Bảng tin", "Mới", "Tất cả"…) vẫn bắt buộc đi qua `stringResource`.
  *

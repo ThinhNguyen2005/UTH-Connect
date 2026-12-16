@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.emptyFlow
  * Interface ở `domain`, implementation ở `data/`; chỉ UseCase được gọi interface này,
  * Composable không được chạm vào (`docs/CODING_STANDARDS.md` mục 3.1).
  *
- * `suspend` + `Result` ngay từ đầu vì nguồn thật là Firestore: bất đồng bộ và có lỗi.
+ * `suspend` + `Result` vì nguồn thật từ Supabase: bất đồng bộ và có thể lỗi mạng.
  */
 interface AnnouncementRepository {
     val campusAnnouncementChanges: Flow<Unit> get() = emptyFlow()

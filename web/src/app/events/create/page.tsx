@@ -81,9 +81,16 @@ export default function CreateEventPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [createdEventId, setCreatedEventId] = useState<string | null>(null);
 
-  const bannerPreview = useMemo(() => {
-    if (bannerFile) return URL.createObjectURL(bannerFile);
-    return bannerUrl;
+  const [bannerPreview, setBannerPreview] = useState("");
+
+  useEffect(() => {
+    if (!bannerFile) {
+      setBannerPreview(bannerUrl);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(bannerFile);
+    setBannerPreview(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
   }, [bannerFile, bannerUrl]);
 
   const role = normalizeRole(user?.role);

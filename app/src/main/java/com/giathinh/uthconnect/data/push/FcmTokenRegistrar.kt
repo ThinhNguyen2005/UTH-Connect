@@ -67,7 +67,6 @@ class FcmTokenRegistrar internal constructor(
     @Volatile private var installationId: String? = null
 
     init {
-        client.attachSecureStore(secureSessionStore)
         registerNetworkCallback()
     }
 

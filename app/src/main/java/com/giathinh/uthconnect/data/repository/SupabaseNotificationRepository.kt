@@ -1,29 +1,11 @@
 package com.giathinh.uthconnect.data.repository
 
 import com.giathinh.uthconnect.core.util.parseSupabaseTimestamp
-import com.giathinh.uthconnect.domain.model.Announcement
-import com.giathinh.uthconnect.domain.model.AnnouncementAttachment
-import com.giathinh.uthconnect.domain.model.AnnouncementBlock
-import com.giathinh.uthconnect.domain.model.AnnouncementCategory
-import com.giathinh.uthconnect.domain.model.AnnouncementCursor
-import com.giathinh.uthconnect.domain.model.AnnouncementDetail
-import com.giathinh.uthconnect.domain.model.AnnouncementPage
-import com.giathinh.uthconnect.domain.model.CourseSchedule
-import com.giathinh.uthconnect.domain.model.HomeBanner
-import com.giathinh.uthconnect.domain.model.HomeFeed
 import com.giathinh.uthconnect.domain.model.NotificationCategory
 import com.giathinh.uthconnect.domain.model.PostNotification
-import com.giathinh.uthconnect.domain.model.SemesterGpa
-import com.giathinh.uthconnect.domain.model.StudentGrade
-import com.giathinh.uthconnect.domain.model.User
-import com.giathinh.uthconnect.domain.repository.AnnouncementRepository
 import com.giathinh.uthconnect.domain.repository.InboxReadSnapshot
 import com.giathinh.uthconnect.domain.repository.InboxSyncStatus
 import com.giathinh.uthconnect.domain.repository.NotificationRepository
-import com.giathinh.uthconnect.domain.repository.ScheduleRepository
-import com.giathinh.uthconnect.domain.repository.SessionRepository
-import com.giathinh.uthconnect.domain.repository.StudentGradeRepository
-import com.giathinh.uthconnect.domain.repository.UserRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,21 +30,18 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.IOException
 import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val universityZone = ZoneId.of("Asia/Ho_Chi_Minh")
 private const val NOTIFICATION_INBOX_PAGE_SIZE = 500
 private const val NOTIFICATION_SOURCE_PAGE_SIZE = 500
+private const val NOTIFICATION_ID_FILTER_BATCH_SIZE = 50
 private const val NOTIFICATION_SOURCE_CACHE_LIMIT = 1_000
 private const val NOTIFICATION_DISMISSAL_PAGE_SIZE = 500
 private const val READ_MUTATION_RETRY_DELAY_MS = 1_000L
@@ -76,97 +55,6 @@ private fun Throwable.isRetryableReadMutationFailure(): Boolean = when (this) {
     is IOException -> true
     is SupabaseHttpException -> status == HTTP_TOO_MANY_REQUESTS || status >= HTTP_SERVER_ERROR_MIN_STATUS
     else -> false
-}
-
-private fun JsonObject.decimal(key: String): Float? = get(key)?.jsonPrimitive?.floatOrNull
-
-/** An explicit authenticated user filter complements (never replaces) backend RLS. */
-private fun SupabaseRestClient.ownRowsPath(table: String): String = "$table?select=*&user_id=eq.${urlEncode(uuid(userId))}"
-
-@Singleton
-class SupabaseStudentGradeRepository @Inject constructor(
-    private val client: SupabaseRestClient,
-) : StudentGradeRepository {
-    private suspend fun loadGrades(): List<StudentGrade> = client.table(client.ownRowsPath("grades"))
-        .jsonArray.map { element ->
-            val row = element.jsonObject
-            StudentGrade(
-                id = requireNotNull(row.string("id")),
-                courseCode = row.string("course_code").orEmpty(),
-                courseName = row.string("course_name").orEmpty(),
-                credits = row.int("credits"),
-                semester = row.string("semester").orEmpty(),
-                attendanceScore = row.decimal("attendance_score"),
-                midtermScore = row.decimal("midterm_score"),
-                finalScore = row.decimal("final_score"),
-                totalScore10 = row.decimal("total_score_10") ?: 0f,
-                totalScore4 = row.decimal("total_score_4") ?: 0f,
-                letterGrade = row.string("letter_grade").orEmpty(),
-            )
-        }
-
-    override fun getGrades(semester: String?): Flow<List<StudentGrade>> = flow {
-        emit(loadGrades().filter { semester == null || it.semester == semester })
-    }
-
-    override fun getSemesterGpaList(): Flow<List<SemesterGpa>> = flow {
-        val records = loadGrades().filter { it.credits > 0 && it.letterGrade.isNotBlank() }
-        emit(
-            records.groupBy { it.semester }.map { (semester, grades) ->
-                val credits = grades.sumOf { it.credits }
-                SemesterGpa(
-                    semester = semester,
-                    gpa10 = grades.sumOf { it.totalScore10.toDouble() * it.credits }.div(credits).toFloat(),
-                    gpa4 = grades.sumOf { it.totalScore4.toDouble() * it.credits }.div(credits).toFloat(),
-                    totalCredits = credits,
-                )
-            }.sortedBy { it.semester },
-        )
-    }
-
-    override fun getCumulativeGpa(): Flow<Float> = flow {
-        val grades = loadGrades().filter { it.credits > 0 && it.letterGrade.isNotBlank() }
-        val totalCredits = grades.sumOf { it.credits }
-        emit(if (totalCredits == 0) 0f else grades.sumOf { it.totalScore4.toDouble() * it.credits }.div(totalCredits).toFloat())
-    }
-}
-
-@Singleton
-class SupabaseScheduleRepository @Inject constructor(
-    private val client: SupabaseRestClient,
-) : ScheduleRepository {
-    private suspend fun load(): List<CourseSchedule> = client.table(client.ownRowsPath("schedules"))
-        .jsonArray.map { element ->
-            val row = element.jsonObject
-            CourseSchedule(
-                id = requireNotNull(row.string("id")),
-                courseCode = row.string("course_code").orEmpty(),
-                courseName = row.string("course_name").orEmpty(),
-                lecturerName = row.string("lecturer_name").orEmpty(),
-                room = row.string("room").orEmpty(),
-                campus = row.string("campus").orEmpty(),
-                dayOfWeek = row.int("day_of_week"),
-                startPeriod = row.int("start_period"),
-                endPeriod = row.int("end_period"),
-                startTime = row.string("start_time").orEmpty(),
-                endTime = row.string("end_time").orEmpty(),
-                // Schema has weekday and semester, but no actual calendar date.
-                date = "",
-                credits = row.int("credits"),
-            )
-        }
-
-    override fun getSemesterSchedule(): Flow<List<CourseSchedule>> = flow { emit(load()) }
-
-    override fun getScheduleByDayOfWeek(dayOfWeek: Int): Flow<List<CourseSchedule>> = flow {
-        emit(load().filter { it.dayOfWeek == dayOfWeek })
-    }
-
-    override fun getScheduleByDate(date: String): Flow<List<CourseSchedule>> = flow {
-        LocalDate.parse(date) // Validate the caller's date.
-        // Without an academic calendar, a weekday cannot prove the class meets on this date.
-        emit(emptyList())
-    }
 }
 
 @Suppress("CyclomaticComplexMethod")
@@ -444,7 +332,7 @@ class SupabaseNotificationRepository @Inject constructor(
         userId: String,
         notificationIds: Set<String>,
     ): List<PostNotification> = buildList {
-        notificationIds.toList().chunked(NOTIFICATION_SOURCE_PAGE_SIZE).forEach { batch ->
+        notificationIds.toList().chunked(NOTIFICATION_ID_FILTER_BATCH_SIZE).forEach { batch ->
             addAll(loadNotificationsByIdBatch(userId, batch))
         }
     }
@@ -462,16 +350,20 @@ class SupabaseNotificationRepository @Inject constructor(
 
     private suspend fun loadCampusReadAt(userId: String, notificationIds: Set<String>): Map<String, Long> {
         if (notificationIds.isEmpty()) return emptyMap()
-        val ids = notificationIds.joinToString(",")
-        return client.table(
-            "notification_read_states?select=notification_id,read_at&user_id=eq.$userId" +
-                "&notification_id=in.($ids)",
-        ).jsonArray.mapNotNull { element ->
-            val row = element.jsonObject
-            val id = row.string("notification_id") ?: return@mapNotNull null
-            val readAt = row.string("read_at") ?: return@mapNotNull null
-            id to parseSupabaseTimestamp(readAt).toEpochMilli()
-        }.toMap()
+        val result = mutableMapOf<String, Long>()
+        notificationIds.toList().chunked(NOTIFICATION_ID_FILTER_BATCH_SIZE).forEach { batch ->
+            val ids = batch.joinToString(",") { uuid(it) }
+            client.table(
+                "notification_read_states?select=notification_id,read_at&user_id=eq.$userId" +
+                    "&notification_id=in.($ids)",
+            ).jsonArray.forEach { element ->
+                val row = element.jsonObject
+                val id = row.string("notification_id") ?: return@forEach
+                val readAt = row.string("read_at") ?: return@forEach
+                result[id] = parseSupabaseTimestamp(readAt).toEpochMilli()
+            }
+        }
+        return result
     }
 
     private suspend fun loadDismissedNotificationKeys(userId: String): Set<String> = buildSet {
@@ -743,140 +635,5 @@ class SupabaseNotificationRepository @Inject constructor(
             localCache.confirmRead(userId, setOf(item.id))
             publishReadSnapshot(userId)
         }
-    }
-}
-
-internal fun PostNotification.asAnnouncement() = Announcement(
-    id = id,
-    category = when (category) {
-        NotificationCategory.ACADEMIC, NotificationCategory.EXAMINATION -> AnnouncementCategory.TRAINING
-        NotificationCategory.TUITION -> AnnouncementCategory.TUITION
-        NotificationCategory.ACTIVITIES -> AnnouncementCategory.YOUTH_UNION
-        else -> AnnouncementCategory.STUDENT_AFFAIRS
-    },
-    title = title,
-    summary = summary.ifBlank { null },
-    publisher = author,
-    publishedAt = Instant.ofEpochMilli(publishedAt).atZone(universityZone).toLocalDateTime(),
-    imageUrl = imageUrl,
-    isPinned = isPinned,
-)
-
-internal fun PostNotification.toAnnouncementDetail(): AnnouncementDetail {
-    val announcement = asAnnouncement()
-    val body = content.takeIf(String::isNotBlank)
-    // Android publishing derives the summary from the opening of the body.
-    val lead = summary.trim().takeIf { it.isNotEmpty() && body?.trimStart()?.startsWith(it) != true }
-    return AnnouncementDetail(
-        id = announcement.id,
-        category = announcement.category,
-        title = announcement.title,
-        publisher = announcement.publisher,
-        publishedAt = announcement.publishedAt,
-        lead = lead,
-        blocks = body?.let { listOf(AnnouncementBlock.Paragraph(it)) }.orEmpty(),
-        imageUrl = imageUrl,
-        attachmentUrl = attachmentUrl,
-        isPinned = isPinned,
-        isCampusWide = isCampusWide,
-        attachments = attachmentUrl?.let { url ->
-            listOf(AnnouncementAttachment(url.substringAfterLast('/'), "", url = url))
-        }.orEmpty(),
-    )
-}
-
-@Singleton
-class SupabaseAnnouncementRepository @Inject constructor(
-    private val client: SupabaseRestClient,
-    badgeChanges: SupabaseNotificationBadgeChanges,
-) : AnnouncementRepository {
-    override val campusAnnouncementChanges = badgeChanges.campusAnnouncementChanges
-
-    override suspend fun homeFeed(): Result<HomeFeed> = suspendResult {
-        val notices = client.table(
-            "notifications?select=*&user_id=is.null&recipient_id=is.null&" +
-                "order=is_pinned.desc,published_at.desc&limit=50",
-        )
-            .jsonArray.map { it.jsonObject.toUniversityNotification() }
-        HomeFeed(
-            banners = notices.filter { it.isPinned }.take(5).map { HomeBanner(it.asAnnouncement()) },
-            latest = notices.map { it.asAnnouncement() },
-        )
-    }
-
-    override suspend fun campusAnnouncements(
-        query: String,
-        after: AnnouncementCursor?,
-    ): Result<AnnouncementPage> = suspendResult {
-        val rows = client.table(campusAnnouncementPath(query, after)).jsonArray
-        val page = rows.take(CAMPUS_ANNOUNCEMENT_PAGE_SIZE)
-        val next = if (rows.size > CAMPUS_ANNOUNCEMENT_PAGE_SIZE) {
-            val last = page.last().jsonObject
-            AnnouncementCursor(
-                publishedAt = parseSupabaseTimestamp(requireNotNull(last.string("published_at"))),
-                id = requireNotNull(last.string("id")),
-            )
-        } else {
-            null
-        }
-        AnnouncementPage(page.map { it.jsonObject.toUniversityNotification().asAnnouncement() }, next)
-    }
-
-    override suspend fun detail(id: String): Result<AnnouncementDetail?> = suspendResult {
-        val notice = client.table("notifications?select=*&id=eq.${urlEncode(uuid(id))}&limit=1")
-            .jsonArray.singleOrNull()?.jsonObject?.toUniversityNotification() ?: return@suspendResult null
-        notice.toAnnouncementDetail()
-    }
-
-    override suspend fun setPinned(id: String, pinned: Boolean): Result<Unit> = suspendResult {
-        val expectedUserId = client.userId
-        val rows = client.patchTable(
-            "notifications?id=eq.${urlEncode(uuid(id))}&user_id=is.null&recipient_id=is.null&select=id",
-            buildJsonObject { put("is_pinned", pinned) },
-            expectedUserId = expectedUserId,
-        ).jsonArray
-        check(rows.size == 1) { "Announcement pin was not updated" }
-    }
-}
-
-@Singleton
-class SupabaseUserRepository @Inject constructor(
-    private val client: SupabaseRestClient,
-    private val session: SessionRepository,
-) : UserRepository {
-    private suspend fun currentProfile(): User? = client.table(
-        "profiles?select=*&id=eq.${urlEncode(uuid(client.userId))}&limit=1",
-    ).jsonArray.singleOrNull()?.jsonObject?.let { row ->
-        User(
-            uid = client.userId,
-            studentId = row.string("student_id").orEmpty(),
-            email = row.string("email").orEmpty(),
-            displayName = row.string("display_name").orEmpty(),
-            className = row.string("class_name").orEmpty(),
-            major = row.string("major").orEmpty(),
-            faculty = row.string("faculty").orEmpty(),
-            avatarUrl = row.string("avatar_url"),
-            phoneNumber = row.string("phone_number"),
-            role = row.string("role") ?: "student",
-        )
-    }
-
-    override fun getUserProfile(uid: String): Flow<User?> = flow {
-        emit(if (uid == client.userId) currentProfile() else null)
-    }
-
-    override fun getCurrentUser(): Flow<User?> = session.session.map { value ->
-        if (value.profile == null) null else currentProfile()
-    }
-
-    override suspend fun updateProfile(user: User): Result<Unit> = suspendResult {
-        check(user.uid == client.userId) { "Cannot update another user's profile" }
-        val body = buildJsonObject {
-            put("display_name", user.displayName)
-            put("phone_number", user.phoneNumber ?: "")
-            user.avatarUrl?.let { put("avatar_url", it) }
-        }
-        client.patchTable("profiles?id=eq.${urlEncode(uuid(client.userId))}", body)
-        Unit
     }
 }

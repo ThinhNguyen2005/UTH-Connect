@@ -65,7 +65,7 @@ class SupabaseLostFoundRepository @Inject constructor(
         }.onFailure { error ->
             uploadedBucketPath?.let { path ->
                 withContext(NonCancellable) {
-                    runCatching { client.deleteStorage(LOST_FOUND_BUCKET, path) }
+                    deleteStorageBestEffort(path)
                 }
             }
             if (error is CancellationException) throw error
@@ -97,7 +97,7 @@ class SupabaseLostFoundRepository @Inject constructor(
             if (uploadedBucketPath != null || removeExistingImage) {
                 val oldPath = extractStoragePath(previousImageUrl)
                 if (oldPath != null && oldPath != uploadedBucketPath) {
-                    runCatching { client.deleteStorage(LOST_FOUND_BUCKET, oldPath) }
+                    deleteStorageBestEffort(oldPath)
                 }
             }
 
@@ -105,7 +105,7 @@ class SupabaseLostFoundRepository @Inject constructor(
         }.onFailure { error ->
             uploadedBucketPath?.let { path ->
                 withContext(NonCancellable) {
-                    runCatching { client.deleteStorage(LOST_FOUND_BUCKET, path) }
+                    deleteStorageBestEffort(path)
                 }
             }
             if (error is CancellationException) throw error
@@ -150,7 +150,7 @@ class SupabaseLostFoundRepository @Inject constructor(
         val rowId = runCatching { uuid(id) }.getOrNull() ?: id
         client.deleteTable("lost_found_items?id=eq.${urlEncode(rowId)}")
         extractStoragePath(imageUrl)?.let { path ->
-            runCatching { client.deleteStorage(LOST_FOUND_BUCKET, path) }
+            deleteStorageBestEffort(path)
         }
         Unit
     }.onFailure { if (it is CancellationException) throw it }
@@ -183,20 +183,33 @@ class SupabaseLostFoundRepository @Inject constructor(
         imageMimeType: String?,
     ): Pair<String, String>? {
         if (imageBytes == null || imageBytes.isEmpty()) return null
-        val (extension, resolvedMime) = when {
-            imageMimeType?.contains("png", ignoreCase = true) == true -> "png" to "image/png"
-            imageMimeType?.contains("webp", ignoreCase = true) == true -> "webp" to "image/webp"
-            else -> "jpg" to "image/jpeg"
+        val (validatedBytes, detectedMime) = SupabaseBookListingRepository.validateImageBytes(imageBytes)
+        val resolvedMime = detectedMime.ifBlank { imageMimeType ?: "image/jpeg" }
+        val extension = when (resolvedMime) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            else -> "jpg"
         }
         val userId = client.userId
         val bucketPath = "items/$userId/${UUID.randomUUID()}.$extension"
-        val publicUrl = client.uploadStorage(
+        val publicUrl = client.uploadStorageObject(
             bucket = LOST_FOUND_BUCKET,
             path = bucketPath,
-            bytes = imageBytes,
-            mimeType = resolvedMime,
+            bytes = validatedBytes,
+            contentType = resolvedMime,
+            upsert = true,
         )
         return bucketPath to publicUrl
+    }
+
+    private suspend fun deleteStorageBestEffort(path: String) {
+        try {
+            client.deleteStorageObject(LOST_FOUND_BUCKET, path, ignoreNotFound = true)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Best-effort storage cleanup after row mutation.
+        }
     }
 
     private fun extractStoragePath(imageUrl: String?): String? {
