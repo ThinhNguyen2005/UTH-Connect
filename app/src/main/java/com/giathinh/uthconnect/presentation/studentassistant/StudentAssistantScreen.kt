@@ -634,6 +634,7 @@ private fun AssistantComposerBar(
     onSubmit: () -> Unit,
 ) {
     val trimmedLength = question.trim().length
+    val canSubmit = !isSubmitting && trimmedLength in 1..MAX_QUESTION_LENGTH
     val showInvalidError = trimmedLength > MAX_QUESTION_LENGTH || isInvalidQuestion
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -700,12 +701,12 @@ private fun AssistantComposerBar(
                             imeAction = ImeAction.Search,
                         ),
                         keyboardActions = KeyboardActions(onSearch = {
-                            if (question.isNotBlank() && !isSubmitting) onSubmit()
+                            if (canSubmit) onSubmit()
                         }),
                     )
                     FilledIconButton(
                         onClick = onSubmit,
-                        enabled = !isSubmitting && question.isNotBlank(),
+                        enabled = canSubmit,
                         shape = UthDimens.Radius.ChatComposerInputShape,
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.primary,

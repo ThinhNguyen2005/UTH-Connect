@@ -29,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
@@ -57,6 +58,7 @@ import com.giathinh.uthconnect.domain.model.StudentAssistantStatus
 import com.giathinh.uthconnect.domain.model.StudentAssistantTopic
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -324,6 +326,7 @@ class StudentAssistantScreenUiTest {
 
     @Test
     fun oversizedFollowUpDisplaysComposerLimitErrorWhilePreservingPreviousAnswer() {
+        var attemptedSubmit = false
         val event = qaEvent()
         val initial = responseState(StudentAssistantStatus.EXACT_MATCH, items = listOf(event))
         val state = mutableStateOf(
@@ -338,7 +341,7 @@ class StudentAssistantScreenUiTest {
             UTHConnectTheme {
                 AssistantQaScreen(
                     state = state.value,
-                    onAction = {},
+                    onAction = { if (it == StudentAssistantAction.Submit) attemptedSubmit = true },
                     onBack = {},
                     onOpenItem = { _, _ -> },
                 )
@@ -348,6 +351,9 @@ class StudentAssistantScreenUiTest {
         val invalidLabel = composeRule.activity.getString(R.string.student_assistant_failure_invalid)
         composeRule.onNodeWithText(invalidLabel).assertIsDisplayed()
         composeRule.onNodeWithText("${MAX_QUESTION_LENGTH + 1}/$MAX_QUESTION_LENGTH").assertIsDisplayed()
+        composeRule.onNodeWithTag("student_assistant_search_button").assertIsNotEnabled()
+        composeRule.onNode(hasSetTextAction()).performClick().performImeAction()
+        composeRule.runOnIdle { assertFalse(attemptedSubmit) }
         composeRule.onNodeWithText(event.title).performScrollTo().assertIsDisplayed()
     }
 
