@@ -18,6 +18,7 @@ export interface HousingPostListItem {
   available_slots?: number | null;
   utilities_included?: boolean | null;
   address_label?: string | null;
+  road_distance_m?: number | null;
   images?: unknown;
 }
 
@@ -44,6 +45,11 @@ const types: Record<string, string> = {
 function getCampusLabel(campus: string | null | undefined): string {
   if (!campus) return "";
   return CAMPUS_LABELS[campus] || "";
+}
+
+function formatRoadDistance(meters: number | null | undefined): string | null {
+  if (meters == null || meters <= 0) return null;
+  return meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${meters} m`;
 }
 
 function HousingCoverImage({ src, alt }: { src: string | null; alt: string }) {
@@ -155,6 +161,7 @@ export default function HousingListings({ initialPosts, initialError, initialUse
             const coverImage = safeImages[0] ?? null;
             const imageCount = safeImages.length;
             const campusLabel = getCampusLabel(post.campus);
+            const roadDistanceText = formatRoadDistance(post.road_distance_m);
             const typeLabel = types[post.type] || post.type;
 
             return (
@@ -179,6 +186,7 @@ export default function HousingListings({ initialPosts, initialError, initialUse
                   <p className="text-xs font-medium text-slate-500">
                     {typeLabel}
                     {campusLabel ? ` · ${campusLabel}` : ""}
+                    {roadDistanceText ? ` · ${roadDistanceText}` : ""}
                   </p>
                   <h2 className="text-base font-bold tracking-tight text-slate-900 mt-1.5 line-clamp-2 break-words">
                     {post.title}

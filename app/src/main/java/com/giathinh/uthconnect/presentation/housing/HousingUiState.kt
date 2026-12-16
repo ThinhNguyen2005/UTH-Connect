@@ -84,9 +84,9 @@ data class HousingUiState(
             return when (sort) {
                 HousingSort.NEWEST -> kept
 
-                // Sắp theo bán kính đường chim bay; tin chưa gắn vị trí (distance == 0) xuống cuối.
+                // Ưu tiên quãng đường đi xe thực tế; tin chưa gắn vị trí (== 0) xuống cuối.
                 HousingSort.NEAREST_CAMPUS -> kept.sortedBy {
-                    if (it.distanceToCampusM == 0) Int.MAX_VALUE else it.distanceToCampusM
+                    if (it.effectiveDistanceToCampusM == 0) Int.MAX_VALUE else it.effectiveDistanceToCampusM
                 }
 
                 HousingSort.CHEAPEST -> kept.sortedBy { it.monthlyRentVnd }
@@ -127,14 +127,17 @@ data class HousingUiState(
 
 /**
  * Nhận cả [HousingUiState] để gom bộ lọc về một tham số (tránh LongParameterList);
- * lọc khoảng cách dùng bán kính đường chim bay (`distanceToCampusM`).
+ * lọc khoảng cách ưu tiên quãng đường đi xe thực tế (`effectiveDistanceToCampusM`).
  */
 private fun HousingListing.matches(state: HousingUiState): Boolean = isPublishable &&
     (state.selectedType == null || type == state.selectedType) &&
     (state.selectedCampus == null || campus == state.selectedCampus) &&
     (state.priceRange == HousingPriceRange.ALL || state.priceRange.matches(monthlyRentVnd)) &&
     (state.maxRentVnd == null || monthlyRentVnd <= state.maxRentVnd) &&
-    (state.maxDistanceM == null || (distanceToCampusM > 0 && distanceToCampusM <= state.maxDistanceM)) &&
+    (
+        state.maxDistanceM == null ||
+            (effectiveDistanceToCampusM > 0 && effectiveDistanceToCampusM <= state.maxDistanceM)
+        ) &&
     compatibleWith(genderPreference, state.genderPreference)
 
 /** Tìm nhanh không phân biệt hoa thường trên tiêu đề và địa chỉ — khớp ô search của feed. */

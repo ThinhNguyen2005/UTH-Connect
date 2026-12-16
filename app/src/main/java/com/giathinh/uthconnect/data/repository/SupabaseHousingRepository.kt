@@ -69,14 +69,15 @@ import kotlin.math.roundToInt
  * ảnh cần dọn vào hàng đợi [HousingImageCleanupStore] rồi trả kết quả ngay;
  * worker nền dọn ảnh (không chặn thao tác lẫn feed, chỉ dọn ảnh đúng chủ).
  *
- * `distanceToCampusM` luôn là bán kính đường chim bay (haversine qua
- * [CampusReference]) để danh sách (`getListingsPage`, `getMyListings`), sắp xếp
- * và bộ lọc bán kính phản hồi nhanh mà không gọi OSRM. Riêng màn chi tiết
- * (`getListingById`) gọi thêm OSRM (cache theo tọa độ) để điền
- * `routedDistanceToCampusM` (quãng đường ước tính); OSRM lỗi/không có tuyến thì
- * giữ `routedDistanceToCampusM = null` để UI hiển thị rõ đang dùng đường chim bay.
- * Tin chưa gắn vị trí (kể cả tin đời cũ lưu điểm chuẩn cũ) trả khoảng cách 0,
- * `routedDistanceToCampusM = null` và tọa độ (0,0) để UI không bịa số km.
+ * Khi đăng/sửa tin có tọa độ thật, repository tính quãng đường đi xe thực tế
+ * qua OSRM một lần và lưu vào cột `road_distance_m` của `housing_posts`. Nhờ
+ * đó danh sách (`getListingsPage`, `getMyListings`), bộ lọc, sắp xếp và chi tiết
+ * (`getListingById`) dùng chung `routedDistanceToCampusM` ngay từ DB mà không
+ * phải gọi OSRM lúc tải danh sách. Tin cũ chưa có `road_distance_m` fallback
+ * đường chim bay (`distanceToCampusM` qua [CampusReference]) ở danh sách và
+ * thử định tuyến OSRM một lần khi mở chi tiết. Tin chưa gắn vị trí (kể cả tin
+ * đời cũ lưu điểm chuẩn cũ) trả khoảng cách 0, `routedDistanceToCampusM = null`
+ * và tọa độ (0,0) để UI không bịa số km.
  */
 @Singleton
 class SupabaseHousingRepository internal constructor(
@@ -162,8 +163,9 @@ class SupabaseHousingRepository internal constructor(
             withContext(NonCancellable) { deleteObjects(uploadedPaths) }
             throw error
         }
+        val roadDistanceM = resolveRoadDistanceForSave(listing)
         try {
-            val payload = listing.toPayload(images, includeAuthor = true)
+            val payload = listing.toPayload(images, includeAuthor = true, roadDistanceM = roadDistanceM)
             client.insertTable("housing_posts?select=*", payload).jsonArray.single().jsonObject.toHousingListing()
         } catch (rejected: SupabaseHttpException) {
             cleanupUploads(uploadedPaths, rejected.status, listingId = null)
@@ -190,9 +192,10 @@ class SupabaseHousingRepository internal constructor(
             withContext(NonCancellable) { deleteObjects(uploadedPaths) }
             throw error
         }
+        val roadDistanceM = resolveRoadDistanceForSave(listing)
         try {
             // status/report_count không gửi kèm: trigger backend chỉ cho đổi qua RPC.
-            val payload = listing.toPayload(images, includeAuthor = false)
+            val payload = listing.toPayload(images, includeAuthor = false, roadDistanceM = roadDistanceM)
             val updated = client.patchTable("housing_posts?$authorFilter&select=*", payload)
                 .jsonArray.singleOrNull()?.jsonObject?.toHousingListing()
                 ?: throw NoSuchElementException("Không tìm thấy tin để cập nhật: ${listing.id}")
@@ -249,16 +252,28 @@ class SupabaseHousingRepository internal constructor(
     }
 
     /**
-     * Nạp quãng đường đi ước tính (OSRM) cho màn chi tiết khi tin có tọa độ thật;
-     * cache theo tọa độ làm tròn ~11 m để lần mở lại không gọi lại. Không bao giờ
-     * ghi đè `distanceToCampusM` (bán kính đường chim bay). Hết ngân sách hoặc
-     * không có tuyến thì giữ `routedDistanceToCampusM = null` để UI hiển thị rõ
-     * khoảng cách đường chim bay.
+     * Nạp quãng đường đi xe ước tính (OSRM) cho màn chi tiết khi tin cũ chưa có
+     * `road_distance_m` trong DB; tin đã có sẵn `routedDistanceToCampusM` hoặc chưa
+     * có tọa độ thật trả về ngay không gọi OSRM. Hết ngân sách hoặc không có tuyến
+     * thì giữ `routedDistanceToCampusM = null` để UI hiển thị rõ đường chim bay.
      */
     private suspend fun withRoutedDistance(listing: HousingListing): HousingListing {
-        if (listing.distanceToCampusM <= 0) return listing
+        val alreadyRouted = (listing.routedDistanceToCampusM ?: 0) > 0
+        if (alreadyRouted || listing.distanceToCampusM <= 0) return listing
         val routedMeters = withTimeoutOrNull(ROAD_BUDGET_MS) { roadDistanceMeters(listing) }
         return listing.copy(routedDistanceToCampusM = routedMeters)
+    }
+
+    private suspend fun resolveRoadDistanceForSave(listing: HousingListing): Int? {
+        val straightLineM = if (hasRealLocation(listing.latitude, listing.longitude)) {
+            CampusReference.distanceMeters(listing.campus, listing.latitude, listing.longitude)
+        } else {
+            0
+        }
+        if (straightLineM <= 0) return null
+        val candidate = listing.copy(distanceToCampusM = straightLineM)
+        return withTimeoutOrNull(ROAD_BUDGET_MS) { roadDistanceMeters(candidate) }
+            ?.takeIf { it in 1..MAX_STORED_ROAD_DISTANCE_M }
     }
 
     private suspend fun roadDistanceMeters(listing: HousingListing): Int? {
@@ -538,9 +553,11 @@ class SupabaseHousingRepository internal constructor(
     private fun HousingListing.toPayload(
         images: List<String>,
         includeAuthor: Boolean,
+        roadDistanceM: Int?,
     ): JsonObject = toHousingPostPayload(
         images = images,
         authorId = if (includeAuthor) uuid(client.userId) else null,
+        roadDistanceM = roadDistanceM,
     )
 
     private fun JsonObject.toHousingListing(): HousingListing {
@@ -550,8 +567,8 @@ class SupabaseHousingRepository internal constructor(
         // Điểm chuẩn do repository tự điền (kể cả điểm cũ trước 11/11) không phải
         // vị trí thật của phòng — đưa về (0,0) để UI báo "chưa gắn vị trí" và
         // deep-link bản đồ tìm theo địa chỉ thay vì dẫn tới điểm placeholder.
-        val hasRealLocation = (latitude != 0.0 || longitude != 0.0) &&
-            !CampusReference.isReferencePoint(latitude, longitude)
+        val hasReal = hasRealLocation(latitude, longitude)
+        val persistedRoadM = (get("road_distance_m") as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
         return HousingListing(
             id = requireNotNull(string("id")),
             type = HousingListingType.valueOf(requireNotNull(string("type"))),
@@ -576,9 +593,10 @@ class SupabaseHousingRepository internal constructor(
             scheduleNote = string("schedule_note").orEmpty(),
             amenities = get("amenities")?.jsonArray?.map { RoomAmenity.valueOf(it.jsonPrimitive.content) }.orEmpty(),
             addressLabel = string("address_label").orEmpty(),
-            latitude = if (hasRealLocation) latitude else 0.0,
-            longitude = if (hasRealLocation) longitude else 0.0,
-            distanceToCampusM = if (hasRealLocation) CampusReference.distanceMeters(campus, latitude, longitude) else 0,
+            latitude = if (hasReal) latitude else 0.0,
+            longitude = if (hasReal) longitude else 0.0,
+            distanceToCampusM = if (hasReal) CampusReference.distanceMeters(campus, latitude, longitude) else 0,
+            routedDistanceToCampusM = if (hasReal) persistedRoadM else null,
             status = HousingListingStatus.valueOf(string("status") ?: "OPEN"),
             rejectionReason = string("rejection_reason"),
             verified = bool("verified"),
@@ -635,6 +653,12 @@ class SupabaseHousingRepository internal constructor(
 private const val NANOS_PER_MS = 1_000_000L
 private const val OSRM_BODY_CHUNK_CHARS = 4096
 private const val ROAD_CACHE_LOAD_FACTOR = 0.75f
+private const val MAX_STORED_ROAD_DISTANCE_M = 200_000
+
+private fun hasRealLocation(latitude: Double, longitude: Double): Boolean {
+    val hasCoords = latitude != 0.0 || longitude != 0.0
+    return hasCoords && !CampusReference.isReferencePoint(latitude, longitude)
+}
 
 private class BoundedRoadDistanceCache(
     private val maxEntries: Int,
@@ -671,6 +695,7 @@ internal fun sanitizeHousingSearchQuery(searchQuery: String?): String? = searchQ
 internal fun HousingListing.toHousingPostPayload(
     images: List<String>,
     authorId: String? = null,
+    roadDistanceM: Int? = null,
 ): JsonObject = buildJsonObject {
     if (authorId != null) {
         put("author_id", authorId)
@@ -702,6 +727,8 @@ internal fun HousingListing.toHousingPostPayload(
     val (lat, lng) = if (latitude == 0.0 && longitude == 0.0) CampusReference.of(campus) else latitude to longitude
     put("latitude", lat)
     put("longitude", lng)
+    val storedRoadDistanceM = roadDistanceM?.takeIf { it in 1..MAX_STORED_ROAD_DISTANCE_M }
+    put("road_distance_m", storedRoadDistanceM?.let { JsonPrimitive(it) } ?: JsonNull)
     put("area_m2", areaM2?.let { JsonPrimitive(it) } ?: JsonNull)
     put("verified", verified)
     put("verification_method", verificationMethod?.name?.let { JsonPrimitive(it) } ?: JsonNull)

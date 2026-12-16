@@ -139,15 +139,13 @@ data class HousingListing(
     val latitude: Double,
     val longitude: Double,
     /**
-     * Bán kính đường chim bay (mét, haversine qua [CampusReference]) tới `campus`;
-     * 0 = tin chưa gắn vị trí thật. Dùng đồng nhất cho danh sách, sắp xếp và bộ lọc
-     * bán kính, không bị ghi đè bởi kết quả định tuyến OSRM ở màn chi tiết.
+     * Khoảng cách đường chim bay (mét, haversine qua [CampusReference]) tới `campus`;
+     * 0 = tin chưa gắn vị trí thật. Dùng làm fallback khi tin cũ chưa có [routedDistanceToCampusM].
      */
     val distanceToCampusM: Int = 0,
     /**
-     * Quãng đường đi ước tính theo tuyến OSRM (mét) tới `campus`, chỉ nạp ở màn
-     * chi tiết; `null` khi ở danh sách, khi OSRM không trả về tuyến hợp lệ, hoặc
-     * tin chưa gắn tọa độ thật.
+     * Quãng đường đi xe thực tế ước tính (mét, từ OSRM) lưu sẵn trong cột `road_distance_m`
+     * lúc đăng/sửa tin; `null` khi tin chưa gắn tọa độ thật hoặc chưa định tuyến được.
      */
     val routedDistanceToCampusM: Int? = null,
     /**
@@ -166,4 +164,12 @@ data class HousingListing(
     /** Tin chỉ hiện trên feed khi còn phòng và chưa bị kiểm duyệt ẩn. */
     val isPublishable: Boolean
         get() = status == HousingListingStatus.OPEN && availableSlots > 0
+
+    /**
+     * Khoảng cách hiệu dụng (mét) dùng chung cho danh sách, bộ lọc và sắp xếp:
+     * ưu tiên quãng đường đi xe thực tế [routedDistanceToCampusM] đã lưu trong DB,
+     * chỉ fallback đường chim bay [distanceToCampusM] khi tin chưa có tuyến.
+     */
+    val effectiveDistanceToCampusM: Int
+        get() = routedDistanceToCampusM?.takeIf { it > 0 } ?: distanceToCampusM
 }

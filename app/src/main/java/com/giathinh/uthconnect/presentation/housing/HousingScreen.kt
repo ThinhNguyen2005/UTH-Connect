@@ -522,14 +522,21 @@ private fun HousingListingCard(
                 }
             }
             val campusText = stringResource(listing.campus.labelRes())
-            val proximityText = if (listing.distanceToCampusM > 0) {
-                stringResource(
+            val routedM = listing.routedDistanceToCampusM?.takeIf { it > 0 }
+            val proximityText = when {
+                routedM != null -> stringResource(
                     R.string.housing_card_distance,
+                    campusText,
+                    distanceText(routedM),
+                )
+
+                listing.distanceToCampusM > 0 -> stringResource(
+                    R.string.housing_card_distance_straight_line,
                     campusText,
                     distanceText(listing.distanceToCampusM),
                 )
-            } else {
-                campusText
+
+                else -> campusText
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,

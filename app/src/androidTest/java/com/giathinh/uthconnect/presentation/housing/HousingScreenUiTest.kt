@@ -42,6 +42,7 @@ class HousingScreenUiTest {
         latitude = 10.8313,
         longitude = 106.6553,
         distanceToCampusM = 300,
+        routedDistanceToCampusM = 300,
         verified = true,
         areaM2 = 22,
     )

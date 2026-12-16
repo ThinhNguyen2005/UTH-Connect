@@ -15,7 +15,7 @@ export default async function HousingPostsPage() {
 
   const { data, error } = await auth.client
     .from("housing_posts")
-    .select("id,title,type,campus,monthly_rent_vnd,area_m2,available_slots,utilities_included,address_label,images")
+    .select("id,title,type,campus,monthly_rent_vnd,area_m2,available_slots,utilities_included,address_label,road_distance_m,images")
     .eq("status", "OPEN")
     .order("created_at", { ascending: false })
     .returns<HousingPostListItem[]>();
