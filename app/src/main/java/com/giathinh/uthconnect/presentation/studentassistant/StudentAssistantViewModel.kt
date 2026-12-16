@@ -26,7 +26,7 @@ import javax.inject.Inject
 
 private const val MAX_CONTEXT_AGE_MS = 5 * 60 * 1000L
 private const val MAX_CONTEXT_LENGTH = 3_072
-private const val MAX_QUESTION_LENGTH = 400
+internal const val MAX_QUESTION_LENGTH = 400
 
 @HiltViewModel
 class StudentAssistantViewModel @Inject constructor(
@@ -73,8 +73,11 @@ class StudentAssistantViewModel @Inject constructor(
 
     fun onAction(action: StudentAssistantAction) {
         when (action) {
-            is StudentAssistantAction.QuestionChanged -> _uiState.update {
-                it.copy(draftQuestion = action.question)
+            is StudentAssistantAction.QuestionChanged -> _uiState.update { state ->
+                state.copy(
+                    draftQuestion = action.question,
+                    failure = state.failure.takeUnless { it == StudentAssistantFailure.InvalidRequest },
+                )
             }
 
             is StudentAssistantAction.GroqConsentChanged -> _uiState.update {

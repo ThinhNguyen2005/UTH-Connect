@@ -38,7 +38,7 @@ export function OperationsAccountAnalytics({
     ? accountVerification.verifiedStudents.value
     : null;
   const roleTotal = totalAccounts?.status === "available" ? totalAccounts.value : null;
-  const colors = ["#0f766e", "#6366f1", "#e59b19", "#be185d"];
+  const colors = ["#0f766e", "#0f5fc2", "#b45309", "#334155"];
   let cumulative = 0;
   const arcs = ROLE_ROWS.map(([, key], i) => {
     const result = roleDistribution?.[key];
@@ -54,7 +54,7 @@ export function OperationsAccountAnalytics({
     : null;
 
   return (
-    <section aria-labelledby="operations-account-analytics-heading" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-subtle sm:p-5">
+    <section aria-labelledby="operations-account-analytics-heading" className="rounded-xl border border-slate-200 bg-white p-4 shadow-subtle sm:p-5">
       <div>
         <h2 id="operations-account-analytics-heading" className="text-lg font-bold text-slate-900">Tài khoản và xác thực</h2>
       </div>

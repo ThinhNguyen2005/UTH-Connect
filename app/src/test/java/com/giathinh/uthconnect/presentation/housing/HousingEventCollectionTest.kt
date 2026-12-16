@@ -44,9 +44,15 @@ class HousingEventCollectionTest {
         assertEquals(listOf("0000000000"), calls)
         assertTrue(retryVisible)
 
-        events.send(HousingEvent.RefreshSucceeded)
+        events.send(HousingEvent.ReportAccepted)
         runCurrent()
         assertFalse(retryVisible)
-        assertEquals(listOf(HousingEvent.RefreshFailed, HousingEvent.RefreshSucceeded), feedback)
+
+        events.send(HousingEvent.RefreshSucceeded)
+        runCurrent()
+        assertEquals(
+            listOf(HousingEvent.RefreshFailed, HousingEvent.ReportAccepted, HousingEvent.RefreshSucceeded),
+            feedback,
+        )
     }
 }

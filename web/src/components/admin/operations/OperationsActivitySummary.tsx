@@ -39,7 +39,7 @@ function comparisonText(metric: OperationsPeriodMetric): string {
   return `${direction} ${Math.abs(difference).toLocaleString("vi-VN")}${percent} · kỳ trước ${metric.previous.value.toLocaleString("vi-VN")}`;
 }
 
-const tones = ["#0f766e", "#4f46e5", "#c2410c"];
+const tones = ["#0f766e", "#0f5fc2", "#b45309"];
 
 function line(values: number[], top: number) {
   return values.map((v, i) => `${1000 * i / Math.max(1, values.length - 1)},${200 - v / top * 200}`).join(" ");
@@ -127,7 +127,7 @@ function ActivityRow({ label, metric, loading, maximum }: { maximum: number; lab
   const value = metric?.current.status === "available" ? metric.current.value.toLocaleString("vi-VN") : null;
 
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 rounded-xl bg-slate-50 p-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 rounded-lg border border-slate-200/80 bg-slate-50/70 p-4 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div className="min-w-0">
         <h3 className="text-sm font-semibold text-slate-900">{label}</h3>
         <p className="mt-1 text-sm text-slate-600" aria-live="polite">
@@ -172,7 +172,7 @@ export function OperationsActivitySummary({ activity, loading, range, periodCont
   const period = `${formatDate(range.from)} – ${formatDate(range.to)}`;
 
   return (
-    <section aria-labelledby="operations-activity-heading" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-subtle sm:p-5">
+    <section aria-labelledby="operations-activity-heading" className="rounded-xl border border-slate-200 bg-white p-4 shadow-subtle sm:p-5">
       <div className="flex flex-col gap-3 border-b border-slate-200 pb-3 xl:flex-row xl:items-center xl:justify-between">
         <div>
           <h2 id="operations-activity-heading" className="text-lg font-bold text-slate-900">Hoạt động trong kỳ</h2>

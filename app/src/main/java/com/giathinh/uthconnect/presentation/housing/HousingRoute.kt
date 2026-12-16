@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
@@ -72,6 +73,7 @@ fun HousingRoute(
                     val result = snackbars.showSnackbar(
                         message = context.getString(R.string.housing_refresh_error),
                         actionLabel = context.getString(R.string.common_retry),
+                        duration = SnackbarDuration.Long,
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.onAction(HousingAction.PullToRefresh)
                 }

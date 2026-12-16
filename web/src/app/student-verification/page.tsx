@@ -194,7 +194,7 @@ export default function StudentVerificationPage({ searchParams }: {
               type="button"
               onClick={() => void refreshVerificationStatus()}
               disabled={isBusy || isCheckingStatus}
-              className="w-full rounded-lg bg-[#15BEC3] px-4 py-2.5 text-sm font-semibold text-[#062426] disabled:opacity-50"
+              className="min-h-11 w-full rounded-lg bg-[#15BEC3] px-4 py-2.5 text-sm font-semibold text-[#062426] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#086F73] disabled:opacity-50"
             >
               Kiểm tra lại trạng thái
             </button>
@@ -216,9 +216,9 @@ export default function StudentVerificationPage({ searchParams }: {
               maxLength={12}
               required
               placeholder="vd: 2351050001"
-              className="w-full rounded-lg bg-[#F1F5F9] px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#15BEC3]"
+              className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#086F73]"
             />
-            <button disabled={isBusy || isCheckingStatus} className="w-full rounded-lg bg-[#15BEC3] px-4 py-2.5 text-sm font-semibold text-[#062426] disabled:opacity-50">
+            <button disabled={isBusy || isCheckingStatus} className="min-h-11 w-full rounded-lg bg-[#15BEC3] px-4 py-2.5 text-sm font-semibold text-[#062426] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#086F73] disabled:opacity-50">
               Gửi yêu cầu duyệt MSSV
             </button>
           </form>

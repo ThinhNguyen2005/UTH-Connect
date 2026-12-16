@@ -220,6 +220,10 @@ class StudentAssistantViewModelTest {
         assertEquals(previousResponse, viewModel.uiState.value.response)
         assertEquals("first question", viewModel.uiState.value.submittedQuestion)
         assertEquals(1, repository.requests.size)
+
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("short follow-up"))
+        assertNull(viewModel.uiState.value.failure)
+        assertEquals(previousResponse, viewModel.uiState.value.response)
         collecting.cancel()
     }
 

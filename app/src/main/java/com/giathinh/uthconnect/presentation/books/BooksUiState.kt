@@ -71,4 +71,13 @@ data class BooksUiState(
                 BooksSort.PRICE_HIGH -> matches.sortedByDescending { it.priceVnd ?: Long.MIN_VALUE }
             }
         }
+
+    fun resolveInitialDetail(initialListingId: String): BookListing? = listings.firstOrNull {
+        it.id == initialListingId && it.status == BookListingStatus.AVAILABLE
+    }
+
+    fun reconcileOpenDetail(
+        openListingId: String,
+        visible: List<BookListing> = visibleListings,
+    ): BookListing? = visible.firstOrNull { it.id == openListingId }
 }

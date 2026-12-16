@@ -22,7 +22,7 @@ export function OperationsWorkQueue({ queues, oldestPendingAt, loadFailed }: Ope
   };
 
   return (
-    <section aria-labelledby="operations-queue-heading" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-subtle sm:p-5">
+    <section aria-labelledby="operations-queue-heading" className="rounded-xl border border-slate-200 bg-white p-4 shadow-subtle sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="operations-queue-heading" className="text-lg font-bold text-slate-900">Việc cần xử lý</h2>
         <span className="text-sm text-slate-600">Hiện tại</span>

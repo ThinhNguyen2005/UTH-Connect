@@ -263,6 +263,35 @@ class StudentAssistantScreenUiTest {
     }
 
     @Test
+    fun oversizedFollowUpDisplaysComposerLimitErrorWhilePreservingPreviousAnswer() {
+        val event = qaEvent()
+        val initial = responseState(StudentAssistantStatus.EXACT_MATCH, items = listOf(event))
+        val state = mutableStateOf(
+            initial.copy(
+                submittedQuestion = "Sự kiện sắp tới",
+                draftQuestion = "x".repeat(MAX_QUESTION_LENGTH + 1),
+                failure = StudentAssistantFailure.InvalidRequest,
+            ),
+        )
+
+        composeRule.setContent {
+            UTHConnectTheme {
+                AssistantQaScreen(
+                    state = state.value,
+                    onAction = {},
+                    onBack = {},
+                    onOpenItem = { _, _ -> },
+                )
+            }
+        }
+
+        val invalidLabel = composeRule.activity.getString(R.string.student_assistant_failure_invalid)
+        composeRule.onNodeWithText(invalidLabel).assertIsDisplayed()
+        composeRule.onNodeWithText("${MAX_QUESTION_LENGTH + 1}/$MAX_QUESTION_LENGTH").assertIsDisplayed()
+        composeRule.onNodeWithText(event.title).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun submittingDisablesSearchAndShowsLoadingState() {
         composeRule.setContent {
             UTHConnectTheme {

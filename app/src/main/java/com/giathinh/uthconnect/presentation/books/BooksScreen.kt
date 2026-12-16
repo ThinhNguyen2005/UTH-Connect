@@ -138,12 +138,11 @@ fun BooksScreen(
     val editingListing = remember(editingId, uiState.listings) {
         editingId?.let { id -> uiState.listings.firstOrNull { it.id == id } }
     }
+    val visibleListings = remember(uiState) { uiState.visibleListings }
 
-    LaunchedEffect(uiState.listings, details?.id) {
+    LaunchedEffect(visibleListings, details?.id) {
         val open = details ?: return@LaunchedEffect
-        details = uiState.listings.firstOrNull {
-            it.id == open.id && it.status == BookListingStatus.AVAILABLE
-        }
+        details = uiState.reconcileOpenDetail(open.id, visibleListings)
     }
 
     LaunchedEffect(initialListingId, uiState.isLoading, uiState.loadFailure, uiState.listings) {
@@ -152,9 +151,7 @@ fun BooksScreen(
         if (uiState.isLoading) return@LaunchedEffect
         if (uiState.loadFailure != null) return@LaunchedEffect
         initialDetailHandled = true
-        details = uiState.listings.firstOrNull {
-            it.id == initialListingId && it.status == BookListingStatus.AVAILABLE
-        }
+        details = uiState.resolveInitialDetail(initialListingId)
     }
 
     LaunchedEffect(uiState.isSaving, uiState.saveFailure, uiState.lastSavedId, savePending) {
@@ -226,7 +223,6 @@ fun BooksScreen(
             }
         },
     ) { innerPadding ->
-        val visibleListings = remember(uiState) { uiState.visibleListings }
         val activeFilterCount = uiState.activeFilterCount + if (uiState.filter != BooksFilter.ALL) 1 else 0
         Column(
             modifier = Modifier

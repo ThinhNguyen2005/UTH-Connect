@@ -80,7 +80,7 @@ export function OperationsEventCapacityList({ result }: OperationsEventCapacityL
     .sort((a, b) => (b.registered ?? 0) - (a.registered ?? 0));
   const peak = Math.max(1, ranked[0]?.registered ?? 0);
   return (
-    <section aria-labelledby="operations-capacity-heading" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-subtle sm:p-5">
+    <section aria-labelledby="operations-capacity-heading" className="rounded-xl border border-slate-200 bg-white p-4 shadow-subtle sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="operations-capacity-heading" className="text-lg font-bold text-slate-900">Sức chứa sự kiện</h2>
         <OperationsMetricInfo label="sức chứa sự kiện">
@@ -97,16 +97,16 @@ export function OperationsEventCapacityList({ result }: OperationsEventCapacityL
       ) : (
         <>
         {ranked.length > 0 && (
-          <div className="my-5 rounded-xl bg-slate-50 p-4">
-            <h3 className="mb-4 font-semibold">Lượt đăng ký · sự kiện sắp diễn ra</h3>
+          <div className="my-4 border-y border-slate-200 py-4">
+            <h3 className="mb-3 text-sm font-semibold text-slate-900">Lượt đăng ký · sự kiện sắp diễn ra</h3>
             {ranked.map((event, index) => (
-              <div key={index} className="my-3 grid items-center gap-2 text-sm sm:grid-cols-[minmax(0,2fr)_3fr]">
-                <span className="break-words">{index + 1}. {event.title || "Sự kiện chưa có tên"}</span>
+              <div key={index} className="my-2.5 grid items-center gap-2 text-sm sm:grid-cols-[minmax(0,2fr)_3fr]">
+                <span className="break-words text-slate-800">{index + 1}. {event.title || "Sự kiện chưa có tên"}</span>
                 <div className="flex items-center gap-3">
-                  <div className="flex-1 rounded-full bg-slate-200">
-                    <div className="h-4 rounded-full bg-gradient-to-r from-teal-700 to-teal-500" style={{ width: (event.registered ?? 0) / peak * 100 + "%" }} />
+                  <div className="flex-1 overflow-hidden rounded-sm bg-slate-100">
+                    <div className="h-2.5 bg-teal-700" style={{ width: (event.registered ?? 0) / peak * 100 + "%" }} />
                   </div>
-                  <strong className="min-w-8 text-right">{event.registered}</strong>
+                  <strong className="min-w-8 text-right tabular-nums text-slate-900">{formatCount(event.registered ?? 0)}</strong>
                 </div>
               </div>
             ))}
