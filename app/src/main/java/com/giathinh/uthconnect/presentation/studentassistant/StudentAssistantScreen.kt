@@ -83,6 +83,7 @@ import com.giathinh.uthconnect.core.designsystem.component.uthCardShadow
 import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
+import com.giathinh.uthconnect.core.designsystem.theme.tabular
 import com.giathinh.uthconnect.domain.model.StudentAssistantFailure
 import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
 import com.giathinh.uthconnect.domain.model.StudentAssistantTopic
@@ -98,7 +99,8 @@ fun StudentAssistantScreen(
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
-    val hasActiveConversation = state.submittedQuestion != null || state.response != null || state.failure != null
+    val hasConversationFailure = state.failure != null && state.failure != StudentAssistantFailure.InvalidRequest
+    val hasActiveConversation = state.submittedQuestion != null || state.response != null || hasConversationFailure
 
     Column(
         modifier = modifier
@@ -173,6 +175,7 @@ fun StudentAssistantScreen(
             question = state.draftQuestion,
             groqConsent = state.groqConsent,
             isSubmitting = state.isSubmitting,
+            isInvalidQuestion = state.failure == StudentAssistantFailure.InvalidRequest,
             onQuestionChange = { onAction(StudentAssistantAction.QuestionChanged(it)) },
             onGroqConsentChange = { onAction(StudentAssistantAction.GroqConsentChanged(it)) },
             onSubmit = {
@@ -317,7 +320,7 @@ private fun AssistantConversationContent(
     if (state.isSubmitting) {
         AssistantLoadingBubble()
     }
-    state.failure?.let { failure ->
+    state.failure?.takeUnless { it == StudentAssistantFailure.InvalidRequest }?.let { failure ->
         AssistantErrorBubble(
             failure = failure,
             onRetry = { onAction(StudentAssistantAction.Retry) },
@@ -624,10 +627,13 @@ private fun AssistantComposerBar(
     question: String,
     groqConsent: Boolean,
     isSubmitting: Boolean,
+    isInvalidQuestion: Boolean,
     onQuestionChange: (String) -> Unit,
     onGroqConsentChange: (Boolean) -> Unit,
     onSubmit: () -> Unit,
 ) {
+    val trimmedLength = question.trim().length
+    val showInvalidError = trimmedLength > MAX_QUESTION_LENGTH || isInvalidQuestion
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
@@ -676,6 +682,7 @@ private fun AssistantComposerBar(
                         value = question,
                         onValueChange = onQuestionChange,
                         modifier = Modifier.weight(1f),
+                        isError = showInvalidError,
                         shape = UthDimens.Radius.ChatComposerInputShape,
                         colors = uthInputFieldColors(),
                         placeholder = {
@@ -720,6 +727,29 @@ private fun AssistantComposerBar(
                                 imageVector = Icons.AutoMirrored.Filled.Send,
                                 contentDescription = stringResource(R.string.student_assistant_search),
                                 modifier = Modifier.size(UthDimens.Size.IconInline),
+                            )
+                        }
+                    }
+                }
+                if (showInvalidError) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.student_assistant_failure_invalid),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                        if (trimmedLength > 0) {
+                            Text(
+                                text = "$trimmedLength/$MAX_QUESTION_LENGTH",
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = MaterialTheme.colorScheme.error,
                             )
                         }
                     }

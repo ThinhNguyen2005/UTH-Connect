@@ -200,10 +200,10 @@ export default function PortalHomePage() {
         <div className="bg-white rounded-xl p-4 shadow-subtle mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${roleMeta.badgeClass}`}>
+              <span className={`px-2 py-0.5 rounded text-xs font-semibold ${roleMeta.badgeClass}`}>
                 {roleMeta.label}
               </span>
-              <span className="text-[11px] text-slate-400">Phạm vi quyền hạn hiện tại</span>
+              <span className="text-xs text-slate-500">Phạm vi quyền hạn hiện tại</span>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">{roleMeta.summary}</p>
           </div>
@@ -223,53 +223,53 @@ export default function PortalHomePage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <div className="bg-white rounded-xl p-5 shadow-subtle flex items-center justify-between">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="text-xs font-medium text-slate-600">
               Thông báo trường
             </div>
-            <div className="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums">
+            <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
               {loading ? (
                 <span className="inline-block h-7 w-10 rounded-md bg-[#F1F5F9] animate-pulse align-middle" />
               ) : (
                 stats.notificationsCount
               )}
             </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Mới cập nhật trong kỳ</div>
+            <div className="text-xs text-slate-500 mt-0.5">Mới cập nhật trong kỳ</div>
           </div>
-          <Bell className="w-5 h-5 stroke-[1.5] text-slate-400" />
+          <Bell className="w-5 h-5 stroke-[1.5] text-slate-500" aria-hidden="true" />
         </div>
 
         <div className="bg-white rounded-xl p-5 shadow-subtle flex items-center justify-between">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Sự kiện & Hoạt động
+            <div className="text-xs font-medium text-slate-600">
+              Sự kiện và hoạt động
             </div>
-            <div className="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums">
+            <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
               {loading ? (
                 <span className="inline-block h-7 w-10 rounded-md bg-[#F1F5F9] animate-pulse align-middle" />
               ) : (
                 stats.eventsCount
               )}
             </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Tích lũy Điểm rèn luyện</div>
+            <div className="text-xs text-slate-500 mt-0.5">Tích lũy điểm rèn luyện</div>
           </div>
-          <Calendar className="w-5 h-5 stroke-[1.5] text-slate-400" />
+          <Calendar className="w-5 h-5 stroke-[1.5] text-slate-500" aria-hidden="true" />
         </div>
 
         <div className="bg-white rounded-xl p-5 shadow-subtle flex items-center justify-between">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Phòng trọ & Ở ghép
+            <div className="text-xs font-medium text-slate-600">
+              Phòng trọ và ở ghép
             </div>
-            <div className="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums">
+            <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
               {loading ? (
                 <span className="inline-block h-7 w-10 rounded-md bg-[#F1F5F9] animate-pulse align-middle" />
               ) : (
                 stats.housingCount
               )}
             </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Sinh viên đang tìm bạn</div>
+            <div className="text-xs text-slate-500 mt-0.5">Sinh viên đang tìm bạn</div>
           </div>
-          <Home className="w-5 h-5 stroke-[1.5] text-slate-400" />
+          <Home className="w-5 h-5 stroke-[1.5] text-slate-500" aria-hidden="true" />
         </div>
       </div>
 
@@ -307,7 +307,7 @@ export default function PortalHomePage() {
                 <button type="button" className="text-sm font-medium text-[#086F73] underline"
                   onClick={() => void latestNotices.refetch()}>Không tải được thông báo. Thử lại</button>
               ) : notifications.length === 0 ? (
-                <div className="py-6 text-center text-xs text-slate-400">
+                <div className="py-6 text-center text-xs text-slate-500">
                   Chưa có thông báo nào.
                 </div>
               ) : (
@@ -368,7 +368,7 @@ export default function PortalHomePage() {
                   </div>
                 ))
               ) : events.length === 0 ? (
-                <div className="py-6 text-center text-xs text-slate-400">
+                <div className="py-6 text-center text-xs text-slate-500">
                   Chưa có sự kiện nào.
                 </div>
               ) : (
@@ -401,7 +401,7 @@ export default function PortalHomePage() {
                           +{e.points || 0} ĐRL
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 text-[11px] text-slate-400 min-w-0">
+                      <div className="flex items-center gap-2 text-xs text-slate-500 min-w-0">
                         <span suppressHydrationWarning className="shrink-0 tabular-nums">
                           {new Date(e.start_at).toLocaleDateString("vi-VN")}
                         </span>
@@ -453,7 +453,7 @@ export default function PortalHomePage() {
                   </div>
                 ))
               ) : housing.length === 0 ? (
-                <div className="py-6 text-center text-xs text-slate-400">
+                <div className="py-6 text-center text-xs text-slate-500">
                   Chưa có tin trọ nào.
                 </div>
               ) : (

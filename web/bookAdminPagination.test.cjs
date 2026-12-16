@@ -263,3 +263,36 @@ test("page 2 receiving 200 with count === 0 resets to page 1, and page 3 with co
   assert.equal(shrinkHarness.states[8], 1);
   assert.equal(shrinkHarness.states[2], null);
 });
+
+test("multi-page fixture exceeding one page fetches only current page slice and renders accurate total count", async () => {
+  const pageOneRows = Array.from({ length: 25 }, (_, index) => ({
+    id: `book-${index + 1}`,
+    title: `Giáo trình ${index + 1}`,
+    subject: "Cơ sở ngành",
+    condition: "GOOD",
+    deal_type: "SALE",
+    price_vnd: 45000,
+    status: "AVAILABLE",
+    is_hidden: false,
+    seller_name: "SV UTH",
+    contact: "0901234567",
+    created_at: "2026-12-12T00:00:00Z",
+    profiles: { display_name: "SV UTH", student_id: "2351050001" },
+  }));
+
+  const harness = createAdminBooksHarness(({ from, to }) => ({
+    data: from === 0 && to === 24 ? pageOneRows : [],
+    count: 60,
+    status: 200,
+    error: null,
+  }));
+
+  harness.render();
+  await harness.getLoadData()();
+  const html = renderToStaticMarkup(harness.render());
+
+  assert.deepEqual(harness.requestedRanges, [{ from: 0, to: 24 }]);
+  assert.match(html, /1–25 \/ 60 tin/);
+  assert.match(html, /Giáo trình 25/);
+  assert.doesNotMatch(html, /Giáo trình 26/);
+});

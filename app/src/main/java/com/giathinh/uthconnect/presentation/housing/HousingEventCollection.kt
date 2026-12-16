@@ -16,7 +16,7 @@ internal suspend fun Flow<HousingEvent>.collectHousingEvents(
             is HousingEvent.CallPhone -> onCall(event.phoneNumber)
 
             else -> {
-                // A Retry snackbar may remain open indefinitely; never wait for it in the event collector.
+                // Never block subsequent call or report feedback while a Retry snackbar is open.
                 feedbackJob?.cancel()
                 feedbackJob = launch { showFeedback(event) }
             }

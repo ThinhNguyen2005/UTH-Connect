@@ -5,6 +5,7 @@ import com.giathinh.uthconnect.domain.model.BookDealType
 import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BooksUiStateTest {
@@ -67,6 +68,40 @@ class BooksUiStateTest {
             includeSold = true,
         )
         assertEquals(4, filtered.activeFilterCount)
+    }
+
+    @Test
+    fun `reconcileOpenDetail keeps visible sold listing open and closes when hidden by filter or removal`() {
+        val availableBook = listing("Kotlin", BookDealType.SALE, BookListingStatus.AVAILABLE)
+        val soldBook = listing("Calculus", BookDealType.SALE, BookListingStatus.SOLD)
+
+        val showingSold = BooksUiState(
+            isLoading = false,
+            listings = listOf(availableBook, soldBook),
+            includeSold = true,
+        )
+        assertEquals(soldBook, showingSold.reconcileOpenDetail(soldBook.id))
+
+        val hidingSold = showingSold.copy(includeSold = false)
+        assertNull(hidingSold.reconcileOpenDetail(soldBook.id))
+
+        val removedFromFeed = showingSold.copy(listings = listOf(availableBook))
+        assertNull(removedFromFeed.reconcileOpenDetail(soldBook.id))
+    }
+
+    @Test
+    fun `resolveInitialDetail only opens AVAILABLE listings for UTH Buddy deep links`() {
+        val availableBook = listing("Kotlin", BookDealType.SALE, BookListingStatus.AVAILABLE)
+        val soldBook = listing("Calculus", BookDealType.SALE, BookListingStatus.SOLD)
+        val state = BooksUiState(
+            isLoading = false,
+            listings = listOf(availableBook, soldBook),
+            includeSold = true,
+        )
+
+        assertEquals(availableBook, state.resolveInitialDetail(availableBook.id))
+        assertNull(state.resolveInitialDetail(soldBook.id))
+        assertNull(state.resolveInitialDetail("missing-or-hidden-id"))
     }
 
     private fun listing(title: String, deal: BookDealType, status: BookListingStatus = BookListingStatus.AVAILABLE) = BookListing(

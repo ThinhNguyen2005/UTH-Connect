@@ -122,3 +122,20 @@ test("role donut requires a reconciled total, verification requires eligible stu
   assert.match(render(5), /conic-gradient/);
   assert.doesNotMatch(render(6), /conic-gradient/);
 });
+
+test("operations dashboard layout avoids decorative hero gradients, rainbow KPI bubbles, and modal-only card rounding", () => {
+  const adminPage = fs.readFileSync(path.join(__dirname, "src/app/admin/page.tsx"), "utf8");
+  const metricCardSrc = fs.readFileSync(
+    path.join(__dirname, "src/components/admin/operations/OperationsMetricCard.tsx"),
+    "utf8",
+  );
+  const capacitySrc = fs.readFileSync(
+    path.join(__dirname, "src/components/admin/operations/OperationsEventCapacityList.tsx"),
+    "utf8",
+  );
+
+  assert.match(adminPage, /className="admin-heading"/);
+  assert.doesNotMatch(adminPage, /bg-gradient-to-r|bg-indigo-100|bg-rose-100/);
+  assert.doesNotMatch(metricCardSrc, /rounded-2xl/);
+  assert.doesNotMatch(capacitySrc, /bg-gradient-to-r|rounded-2xl/);
+});

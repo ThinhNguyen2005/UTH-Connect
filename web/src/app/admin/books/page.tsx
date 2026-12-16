@@ -239,7 +239,7 @@ export default function AdminBookManagementPage() {
         {/* KPI Stats Cards: Tonal Layering, Tabular Numbers */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle">
-            <div className="text-xs font-semibold text-slate-400">
+            <div className="text-xs font-medium text-slate-600">
               Tổng số sách đăng
             </div>
             <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
@@ -249,7 +249,7 @@ export default function AdminBookManagementPage() {
           </div>
 
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle">
-            <div className="text-xs font-semibold text-slate-400">
+            <div className="text-xs font-medium text-slate-600">
               Đang rao trên chợ
             </div>
             <div className="text-2xl font-bold text-emerald-700 mt-1 tabular-nums">
@@ -259,20 +259,20 @@ export default function AdminBookManagementPage() {
           </div>
 
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle">
-            <div className="text-xs font-semibold text-slate-400">
+            <div className="text-xs font-medium text-slate-600">
               Đã giao dịch xong
             </div>
-            <div className="text-2xl font-bold text-slate-600 mt-1 tabular-nums">
+            <div className="text-2xl font-bold text-slate-700 mt-1 tabular-nums">
               {stats.sold}
             </div>
             <div className="text-xs text-slate-500 mt-0.5">Đã sang tay sinh viên</div>
           </div>
 
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle">
-            <div className="text-xs font-semibold text-slate-400">
-              Sách Trao đổi / Tặng
+            <div className="text-xs font-medium text-slate-600">
+              Sách trao đổi / tặng
             </div>
-            <div className="text-2xl font-bold text-purple-700 mt-1 tabular-nums">
+            <div className="text-2xl font-bold text-teal-800 mt-1 tabular-nums">
               {stats.exchange}
             </div>
             <div className="text-xs text-slate-500 mt-0.5">Không thu phí bằng tiền</div>
@@ -282,13 +282,14 @@ export default function AdminBookManagementPage() {
         {/* Filter Bar */}
         <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle flex flex-col md:flex-row gap-3 items-center justify-between">
           <div className="w-full md:w-80 relative">
-            <Search className="w-4 h-4 stroke-[1.5] text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 stroke-[1.5] text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
             <input
-              type="text"
+              type="search"
+              aria-label="Tìm theo tên sách, môn, người bán, SĐT"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Tìm theo tên sách, môn, người bán, SĐT..."
-              className="w-full pl-9 pr-3 py-2 bg-slate-100 rounded-lg text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900"
+              className="w-full pl-9 pr-3 py-2 bg-white rounded-lg border border-slate-300 text-sm text-slate-900 placeholder:text-slate-500"
             />
           </div>
 
@@ -300,7 +301,7 @@ export default function AdminBookManagementPage() {
                 const value = e.target.value;
                 if (value === "ALL" || value === "AVAILABLE" || value === "SOLD" || value === "HIDDEN") { setPage(0); setStatusFilter(value); }
               }}
-              className="w-full md:w-auto min-w-0 px-3 py-2 bg-slate-100 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-slate-900"
+              className="w-full md:w-auto min-w-0 px-3 py-2 bg-white rounded-lg border border-slate-300 text-sm text-slate-700 font-medium"
             >
               <option value="ALL">Mọi trạng thái</option>
               <option value="AVAILABLE">Còn sách (AVAILABLE)</option>
@@ -315,7 +316,7 @@ export default function AdminBookManagementPage() {
                 const value = e.target.value;
                 if (value === "ALL" || value === "SALE" || value === "EXCHANGE") { setPage(0); setDealFilter(value); }
               }}
-              className="w-full md:w-auto min-w-0 px-3 py-2 bg-slate-100 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-slate-900"
+              className="w-full md:w-auto min-w-0 px-3 py-2 bg-white rounded-lg border border-slate-300 text-sm text-slate-700 font-medium"
             >
               <option value="ALL">Mọi hình thức</option>
               <option value="SALE">Bán lại (SALE)</option>
@@ -326,21 +327,21 @@ export default function AdminBookManagementPage() {
 
         {/* Error message */}
         {error && (
-          <div role="alert" className="bg-red-50 text-red-800 rounded-xl p-4 text-xs font-medium">
+          <div role="alert" className="bg-red-50 text-red-800 rounded-xl p-4 text-sm font-medium">
             {error}
           </div>
         )}
 
         {loading ? (
-          <div role="status" className="bg-white rounded-xl border border-slate-200 shadow-subtle p-12 text-center text-slate-400 space-y-2">
-            <Loader2 className="w-6 h-6 animate-spin mx-auto text-slate-400 stroke-[1.5]" aria-hidden="true" />
-            <p className="text-xs">Đang tải dữ liệu chợ sách...</p>
+          <div role="status" className="bg-white rounded-xl border border-slate-200 shadow-subtle p-12 text-center text-slate-600 space-y-2">
+            <Loader2 className="w-6 h-6 animate-spin mx-auto text-slate-500 stroke-[1.5]" aria-hidden="true" />
+            <p className="text-sm">Đang tải dữ liệu chợ sách...</p>
           </div>
         ) : filteredListings.length === 0 ? (
-          <div className="bg-white rounded-xl border border-slate-200 shadow-subtle p-12 text-center text-slate-400 space-y-1">
-            <BookOpen className="w-8 h-8 stroke-[1.5] mx-auto text-slate-300" aria-hidden="true" />
-            <p className="text-xs font-semibold text-slate-700">Không có bài đăng nào</p>
-            <p className="text-xs">Thử điều chỉnh bộ lọc hoặc từ khóa tìm kiếm.</p>
+          <div className="bg-white rounded-xl border border-slate-200 shadow-subtle p-12 text-center text-slate-600 space-y-1">
+            <BookOpen className="w-8 h-8 stroke-[1.5] mx-auto text-slate-400" aria-hidden="true" />
+            <p className="text-sm font-semibold text-slate-800">Không có bài đăng nào</p>
+            <p className="text-sm">Thử điều chỉnh bộ lọc hoặc từ khóa tìm kiếm.</p>
           </div>
         ) : (
           <>
@@ -382,12 +383,12 @@ export default function AdminBookManagementPage() {
                           >
                             {isSold ? "Đã bán" : "Đang rao"}
                           </span>
-                          {item.is_hidden && <span className="rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">ĐÃ ẨN</span>}
+                          {item.is_hidden && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Đã ẩn</span>}
                           <span
                             className={`px-1.5 py-0.5 rounded text-xs font-semibold ${
                               item.deal_type === "SALE"
                                 ? "bg-amber-50 text-amber-800"
-                                : "bg-purple-50 text-purple-700"
+                                : "bg-teal-50 text-teal-800"
                             }`}
                           >
                             {item.deal_type === "SALE" ? "Bán lại" : "Trao đổi"}
@@ -400,15 +401,15 @@ export default function AdminBookManagementPage() {
                         >
                           {item.title}
                         </Link>
-                        <div className="text-xs text-slate-500 truncate">{item.subject}</div>
-                        {!item.image_path && <div className="text-[11px] font-medium text-amber-700">Thiếu ảnh bìa</div>}
-                        {needsContactReview(item.contact) && <div className="text-[11px] font-medium text-amber-700">Kiểm tra thông tin liên hệ</div>}
+                        <div className="text-xs text-slate-600 truncate">{item.subject}</div>
+                        {!item.image_path && <div className="text-xs font-medium text-amber-700">Thiếu ảnh bìa</div>}
+                        {needsContactReview(item.contact) && <div className="text-xs font-medium text-amber-700">Kiểm tra thông tin liên hệ</div>}
                       </div>
                     </div>
 
                     <div className="bg-slate-50 rounded-lg p-3 grid grid-cols-2 gap-2.5 text-xs">
                       <div className="min-w-0">
-                        <div className="text-xs text-slate-400 uppercase font-semibold">Giá bán</div>
+                        <div className="text-xs text-slate-500 font-medium">Giá bán</div>
                         <div className="mt-0.5 font-bold text-slate-900 tabular-nums">
                           {item.deal_type === "SALE" && item.price_vnd
                             ? `${new Intl.NumberFormat("vi-VN").format(item.price_vnd)} đ`
@@ -417,24 +418,24 @@ export default function AdminBookManagementPage() {
                       </div>
 
                       <div className="min-w-0">
-                        <div className="text-xs text-slate-400 uppercase font-semibold">Tình trạng</div>
+                        <div className="text-xs text-slate-500 font-medium">Tình trạng</div>
                         <div className="mt-0.5 text-slate-700">
                           {CONDITION_LABEL[item.condition] || item.condition}
                         </div>
                       </div>
 
                       <div className="min-w-0">
-                        <div className="text-xs text-slate-400 uppercase font-semibold">Người đăng</div>
+                        <div className="text-xs text-slate-500 font-medium">Người đăng</div>
                         <div className="mt-0.5 font-medium text-slate-900 break-words">
                           {item.seller_name}
                         </div>
-                        <div className="text-xs text-slate-500 font-mono tabular-nums break-all">
+                        <div className="text-xs text-slate-600 font-mono tabular-nums break-all">
                           {item.contact}
                         </div>
                       </div>
 
                       <div className="min-w-0">
-                        <div className="text-xs text-slate-400 uppercase font-semibold">Ngày đăng</div>
+                        <div className="text-xs text-slate-500 font-medium">Ngày đăng</div>
                         <div className="mt-0.5 text-slate-600 tabular-nums">
                           {new Date(item.created_at).toLocaleDateString("vi-VN")}
                         </div>
@@ -499,14 +500,14 @@ export default function AdminBookManagementPage() {
             {/* Data-Dense Table (Pure White Card, No heavy borders, Subtle Rows) */}
             <div className="hidden lg:block bg-white rounded-xl border border-slate-200 shadow-subtle overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
+                <table className="w-full text-left text-sm border-collapse">
                   <thead>
-                    <tr className="bg-slate-50 text-slate-600 font-semibold text-xs">
+                    <tr className="bg-slate-50 text-slate-700 font-semibold text-xs">
                       <th className="py-3 px-4">Ảnh</th>
                       <th className="py-3 px-4">Tên sách và môn học</th>
                       <th className="py-3 px-4">Người đăng</th>
                       <th className="py-3 px-4">Hình thức và tình trạng</th>
-                      <th className="py-3 px-4">Giá bán</th>
+                      <th className="py-3 px-4 text-right">Giá bán</th>
                       <th className="py-3 px-4">Trạng thái</th>
                       <th className="py-3 px-4">Ngày đăng</th>
                       <th className="sticky right-0 z-10 bg-[#F8FAFC] py-3 px-4 text-right shadow-[-4px_0_8px_-6px_rgba(15,23,42,0.35)]">Thao tác</th>
@@ -551,9 +552,9 @@ export default function AdminBookManagementPage() {
                             >
                               {item.title}
                             </Link>
-                            <div className="text-[11px] text-slate-500 truncate mt-0.5">{item.subject}</div>
-                            {!item.image_path && <div className="text-[11px] font-medium text-amber-700">Thiếu ảnh bìa</div>}
-                            {needsContactReview(item.contact) && <div className="text-[11px] font-medium text-amber-700">Kiểm tra thông tin liên hệ</div>}
+                            <div className="text-xs text-slate-600 truncate mt-0.5">{item.subject}</div>
+                            {!item.image_path && <div className="text-xs font-medium text-amber-700">Thiếu ảnh bìa</div>}
+                            {needsContactReview(item.contact) && <div className="text-xs font-medium text-amber-700">Kiểm tra thông tin liên hệ</div>}
                           </td>
 
                           {/* Người đăng */}
@@ -578,7 +579,7 @@ export default function AdminBookManagementPage() {
                                 className={`px-1.5 py-0.5 rounded text-xs font-semibold ${
                                   item.deal_type === "SALE"
                                     ? "bg-amber-50 text-amber-800"
-                                    : "bg-purple-50 text-purple-700"
+                                    : "bg-teal-50 text-teal-800"
                                 }`}
                               >
                                 {item.deal_type === "SALE" ? "Bán lại" : "Trao đổi"}
@@ -590,13 +591,13 @@ export default function AdminBookManagementPage() {
                           </td>
 
                           {/* Giá bán */}
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-4 text-right">
                             {item.deal_type === "SALE" && item.price_vnd ? (
                               <span className="font-bold text-slate-900 tabular-nums whitespace-nowrap">
                                 {new Intl.NumberFormat("vi-VN").format(item.price_vnd)} đ
                               </span>
                             ) : (
-                              <span className="text-purple-700 font-medium text-xs">
+                              <span className="text-teal-800 font-medium text-xs">
                                 Trao đổi
                               </span>
                             )}
@@ -604,20 +605,20 @@ export default function AdminBookManagementPage() {
 
                           {/* Trạng thái */}
                           <td className="py-3 px-4">
-                            {item.is_hidden && <span className="block mb-1 text-[10px] font-bold text-amber-800">ĐÃ ẨN</span>}
+                            {item.is_hidden && <span className="block mb-1 text-xs font-semibold text-amber-800">Đã ẩn</span>}
                             {isSold ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-600 uppercase">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-slate-100 text-slate-700">
                                 Đã bán
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold bg-emerald-50 text-emerald-800 uppercase">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-emerald-50 text-emerald-800">
                                 Đang rao
                               </span>
                             )}
                           </td>
 
                           {/* Ngày đăng */}
-                          <td className="py-3 px-4 text-slate-400 tabular-nums text-xs">
+                          <td className="py-3 px-4 text-slate-600 tabular-nums text-xs">
                             {new Date(item.created_at).toLocaleDateString("vi-VN")}
                           </td>
 
@@ -662,7 +663,7 @@ export default function AdminBookManagementPage() {
                                 disabled={busyId === item.id}
                                 aria-label={`Xóa bài đăng ${item.title}`}
                                 title="Xóa bài đăng vi phạm"
-                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
+                                className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition"
                               >
                                 <Trash2 className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
                               </button>
@@ -675,11 +676,11 @@ export default function AdminBookManagementPage() {
                 </table>
               </div>
             </div>
-            <div className="flex items-center justify-between bg-white rounded-xl px-4 py-3 text-xs text-slate-600 shadow-subtle">
+            <div className="flex items-center justify-between bg-white rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-700 shadow-subtle tabular-nums">
               <span>{totalCount === 0 ? "0 tin" : `${page * PAGE_SIZE + 1}–${Math.min((page + 1) * PAGE_SIZE, totalCount)} / ${totalCount} tin`}</span>
               <div className="flex items-center gap-2">
-                <button type="button" onClick={() => setPage((current) => Math.max(0, current - 1))} disabled={page === 0 || loading} className="rounded-md px-3 py-1.5 disabled:opacity-40">Trước</button>
-                <button type="button" onClick={() => setPage((current) => current + 1)} disabled={(page + 1) * PAGE_SIZE >= totalCount || loading} className="rounded-md px-3 py-1.5 disabled:opacity-40">Sau</button>
+                <button type="button" onClick={() => setPage((current) => Math.max(0, current - 1))} disabled={page === 0 || loading} className="min-h-10 rounded-lg border border-slate-300 px-3 py-1.5 font-medium hover:bg-slate-50 disabled:opacity-40">Trước</button>
+                <button type="button" onClick={() => setPage((current) => current + 1)} disabled={(page + 1) * PAGE_SIZE >= totalCount || loading} className="min-h-10 rounded-lg border border-slate-300 px-3 py-1.5 font-medium hover:bg-slate-50 disabled:opacity-40">Sau</button>
               </div>
             </div>
           </>
