@@ -48,6 +48,8 @@ private const val HTTP_OK_MAX = 299
 private const val HTTP_BAD_REQUEST = 400
 private const val HTTP_UNAUTHORIZED = 401
 private const val HTTP_NOT_FOUND = 404
+private const val HTTP_REQUEST_TIMEOUT = 408
+private const val HTTP_CLIENT_ERROR_MAX = 499
 private const val TOKEN_REFRESH_LEAD_MS = 30_000L
 private const val DEFAULT_TOKEN_EXPIRES_IN_SECONDS = 3600L
 private const val MILLIS_PER_SECOND = 1000L
@@ -861,3 +863,8 @@ class SupabaseHttpException(
     override val errorCode: String? = null,
 ) : IllegalStateException(message),
     HttpStatusError
+
+internal fun SupabaseHttpException.isConfirmedClientRejection(): Boolean {
+    val isClientError = status in HTTP_BAD_REQUEST..HTTP_CLIENT_ERROR_MAX
+    return isClientError && status != HTTP_REQUEST_TIMEOUT
+}

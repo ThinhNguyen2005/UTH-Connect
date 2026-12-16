@@ -2,8 +2,8 @@ package com.giathinh.uthconnect.data.repository
 
 import android.content.Context
 import android.net.Uri
-import android.util.Log
 import com.giathinh.uthconnect.BuildConfig
+import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.core.util.parseSupabaseTimestamp
 import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
 import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
@@ -13,32 +13,48 @@ import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
 import com.giathinh.uthconnect.domain.repository.BookListingRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
+import java.net.HttpURLConnection
 import java.time.Instant
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class SupabaseBookListingRepository @Inject constructor(
-    @param:ApplicationContext private val context: Context,
+class SupabaseBookListingRepository internal constructor(
     private val client: SupabaseRestClient,
     private val analytics: AnalyticsTracker,
+    private val imageReader: suspend (String) -> Pair<ByteArray, String>,
 ) : BookListingRepository {
+
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        client: SupabaseRestClient,
+        analytics: AnalyticsTracker,
+    ) : this(
+        client = client,
+        analytics = analytics,
+        imageReader = { uri -> readAndValidateImage(context, uri) },
+    )
 
     private val revision = MutableStateFlow(0L)
 
@@ -47,16 +63,13 @@ class SupabaseBookListingRepository @Inject constructor(
     override fun observeUserIds(): Flow<String?> = client.userIds
 
     override fun observeListings(): Flow<List<BookListing>> = revision.map {
-        fetchListings()
+        client.table("book_listings?select=*&order=created_at.desc")
+            .jsonArray
+            .map { it.jsonObject.toBookListing() }
     }
 
     override fun refresh() {
         revision.value++
-    }
-
-    private suspend fun fetchListings(): List<BookListing> {
-        val rows = client.table("book_listings?select=*&order=created_at.desc").jsonArray
-        return rows.map { it.jsonObject.toBookListing() }
     }
 
     override suspend fun saveListing(listing: BookListing): Result<Unit> = withContext(Dispatchers.IO) {
@@ -74,47 +87,70 @@ class SupabaseBookListingRepository @Inject constructor(
             }
 
             val oldImagePath = existing?.string("image_path")
-            var newlyUploadedPath: String? = null
-
-            try {
-                if (listing.photoUri != null) {
-                    val (imageBytes, mimeType) = readAndValidateImage(context, listing.photoUri)
-                    val extension = when (mimeType) {
-                        "image/png" -> "png"
-                        "image/webp" -> "webp"
-                        else -> "jpg"
-                    }
-                    val objectPath = "$uid/$listingId/${UUID.randomUUID()}.$extension"
-                    client.uploadStorageObject(BUCKET_NAME, objectPath, imageBytes, mimeType)
-                    newlyUploadedPath = objectPath
-                }
-
-                val finalImagePath = newlyUploadedPath ?: listing.imagePath ?: oldImagePath
-
-                val payload = buildListingPayload(listing, listingId, uid, finalImagePath, existing == null)
-
-                if (existing != null) {
-                    client.patchTable("book_listings?id=eq.${urlEncode(listingId)}", payload)
-                } else {
-                    client.insertTable("book_listings", payload)
-                    analytics.track(AnalyticsEvent.BOOK_LISTING_CREATED)
-                }
-
-                // Cleanup old image if replaced
-                if (newlyUploadedPath != null && !oldImagePath.isNullOrBlank() && oldImagePath != newlyUploadedPath) {
-                    deleteStorageBestEffort(oldImagePath)
-                }
-
-                refresh()
-            } catch (error: Exception) {
-                // Compensating cleanup for newly uploaded photo when DB save fails or is cancelled
-                if (newlyUploadedPath != null) {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                        deleteStorageBestEffort(newlyUploadedPath)
-                    }
-                }
-                throw error
+            val newlyUploadedPath = listing.photoUri?.let { uri ->
+                uploadListingPhoto(uid = uid, listingId = listingId, photoUri = uri)
             }
+            val finalImagePath = newlyUploadedPath ?: listing.imagePath ?: oldImagePath
+            val payload = buildListingPayload(listing, listingId, uid, finalImagePath, existing == null)
+
+            persistListing(
+                isUpdate = existing != null,
+                listingId = listingId,
+                payload = payload,
+                newlyUploadedPath = newlyUploadedPath,
+            )
+
+            if (existing == null) {
+                analytics.track(AnalyticsEvent.BOOK_LISTING_CREATED)
+            }
+
+            // Old-image cleanup runs after DB commit so cancellation here never rolls back the live image.
+            if (newlyUploadedPath != null && !oldImagePath.isNullOrBlank() && oldImagePath != newlyUploadedPath) {
+                deleteStorageBestEffort(oldImagePath)
+            }
+
+            refresh()
+        }
+    }
+
+    private suspend fun uploadListingPhoto(uid: String, listingId: String, photoUri: String): String {
+        val (imageBytes, mimeType) = imageReader(photoUri)
+        val extension = when (mimeType) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            else -> "jpg"
+        }
+        val objectPath = "$uid/$listingId/${UUID.randomUUID()}.$extension"
+        client.uploadStorageObject(BUCKET_NAME, objectPath, imageBytes, mimeType)
+        return objectPath
+    }
+
+    private suspend fun persistListing(
+        isUpdate: Boolean,
+        listingId: String,
+        payload: JsonObject,
+        newlyUploadedPath: String?,
+    ) {
+        try {
+            if (isUpdate) {
+                val response = client.patchTable("book_listings?id=eq.${urlEncode(listingId)}", payload)
+                if (response is JsonArray && response.isEmpty()) {
+                    throw SupabaseHttpException(
+                        status = HttpURLConnection.HTTP_FORBIDDEN,
+                        message = "No permission to update this listing",
+                    )
+                }
+            } else {
+                client.insertTable("book_listings", payload)
+            }
+        } catch (rejected: SupabaseHttpException) {
+            // Roll back only on confirmed 4xx rejection; keep the upload when DB outcome is uncertain.
+            if (newlyUploadedPath != null && rejected.isConfirmedClientRejection()) {
+                withContext(NonCancellable) {
+                    deleteStorageBestEffort(newlyUploadedPath)
+                }
+            }
+            throw rejected
         }
     }
 
@@ -155,38 +191,15 @@ class SupabaseBookListingRepository @Inject constructor(
     private suspend fun deleteStorageBestEffort(path: String) {
         try {
             client.deleteStorageObject(BUCKET_NAME, path, ignoreNotFound = true)
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (cleanupFailure: Exception) {
-            Log.w("SupabaseBookListing", "Storage cleanup failed for $path", cleanupFailure)
+        } catch (cleanupFailure: SupabaseHttpException) {
+            AppErrorReporter.warn("SupabaseBookListing", "Storage cleanup failed for $path", cleanupFailure)
+        } catch (cleanupFailure: IOException) {
+            AppErrorReporter.warn("SupabaseBookListing", "Storage cleanup failed for $path", cleanupFailure)
+        } catch (cleanupFailure: IllegalStateException) {
+            AppErrorReporter.warn("SupabaseBookListing", "Storage cleanup failed for $path", cleanupFailure)
         }
-    }
-
-    private fun JsonObject.toBookListing(): BookListing {
-        val imagePath = string("image_path")
-        val photoUrl = imagePath?.takeIf { it.isNotBlank() }?.let {
-            "${BuildConfig.SUPABASE_URL}/storage/v1/object/public/$BUCKET_NAME/$it"
-        }
-        val createdAtMillis = runCatching {
-            parseSupabaseTimestamp(requireNotNull(string("created_at"))).toEpochMilli()
-        }.getOrDefault(System.currentTimeMillis())
-
-        return BookListing(
-            id = requireNotNull(string("id")),
-            title = string("title").orEmpty(),
-            subject = string("subject").orEmpty(),
-            condition = runCatching { BookCondition.valueOf(string("condition").orEmpty()) }.getOrDefault(BookCondition.GOOD),
-            dealType = runCatching { BookDealType.valueOf(string("deal_type").orEmpty()) }.getOrDefault(BookDealType.SALE),
-            priceVnd = (get("price_vnd") as? kotlinx.serialization.json.JsonPrimitive)?.longOrNull,
-            description = string("description").orEmpty(),
-            sellerName = string("seller_name").orEmpty(),
-            contact = string("contact").orEmpty(),
-            ownerUid = string("owner_user_id").orEmpty(),
-            photoUrl = photoUrl,
-            status = runCatching { BookListingStatus.valueOf(string("status").orEmpty()) }.getOrDefault(BookListingStatus.AVAILABLE),
-            createdAt = createdAtMillis,
-            imagePath = imagePath,
-        )
     }
 
     companion object {
@@ -266,4 +279,37 @@ class SupabaseBookListingRepository @Inject constructor(
             stream.use { readAndValidateStream(it) }
         }
     }
+}
+
+private fun JsonObject.toBookListing(): BookListing {
+    val imagePath = string("image_path")
+    val photoUrl = imagePath?.takeIf { it.isNotBlank() }?.let {
+        "${BuildConfig.SUPABASE_URL}/storage/v1/object/public/${SupabaseBookListingRepository.BUCKET_NAME}/$it"
+    }
+    val createdAtMillis = runCatching {
+        parseSupabaseTimestamp(requireNotNull(string("created_at"))).toEpochMilli()
+    }.getOrDefault(System.currentTimeMillis())
+
+    return BookListing(
+        id = requireNotNull(string("id")),
+        title = string("title").orEmpty(),
+        subject = string("subject").orEmpty(),
+        condition = runCatching {
+            BookCondition.valueOf(string("condition").orEmpty())
+        }.getOrDefault(BookCondition.GOOD),
+        dealType = runCatching {
+            BookDealType.valueOf(string("deal_type").orEmpty())
+        }.getOrDefault(BookDealType.SALE),
+        priceVnd = (get("price_vnd") as? JsonPrimitive)?.longOrNull,
+        description = string("description").orEmpty(),
+        sellerName = string("seller_name").orEmpty(),
+        contact = string("contact").orEmpty(),
+        ownerUid = string("owner_user_id").orEmpty(),
+        photoUrl = photoUrl,
+        status = runCatching {
+            BookListingStatus.valueOf(string("status").orEmpty())
+        }.getOrDefault(BookListingStatus.AVAILABLE),
+        createdAt = createdAtMillis,
+        imagePath = imagePath,
+    )
 }
