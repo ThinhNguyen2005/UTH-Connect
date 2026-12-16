@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -37,6 +39,7 @@ import androidx.navigation.toRoute
 import androidx.test.platform.app.InstrumentationRegistry
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.theme.UTHConnectTheme
+import com.giathinh.uthconnect.data.repository.parseStudentAssistantResponse
 import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilter
 import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilterField
 import com.giathinh.uthconnect.domain.model.StudentAssistantCampus
@@ -52,6 +55,7 @@ import com.giathinh.uthconnect.domain.model.StudentAssistantPart
 import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
 import com.giathinh.uthconnect.domain.model.StudentAssistantStatus
 import com.giathinh.uthconnect.domain.model.StudentAssistantTopic
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -81,6 +85,62 @@ class StudentAssistantScreenUiTest {
         composeRule.onNodeWithTag("student_assistant_search_button").assertHasClickAction().performClick()
         composeRule.onNodeWithText("Tìm phòng gần CS2").assertIsDisplayed()
         composeRule.runOnIdle { assertEquals(StudentAssistantAction.Submit, action) }
+    }
+
+    @Test
+    fun documentAnswerDisplaysTheExactExcerptAndOpensTheApprovedSource() {
+        val requestId = "123e4567-e89b-42d3-a456-426614174000"
+        val title = "Tài liệu UTH giả lập"
+        val excerpt = "Đăng ký tại cổng sinh viên minh họa."
+        val sourceUrl = "https://daotao.ut.edu.vn/fixture/"
+        val fixture = Json.parseToJsonElement(
+            """
+            {
+                "version": 1,
+                "requestId": "$requestId",
+                "topic": "UTH_REGULATION",
+                "status": "EXACT_MATCH",
+                "messageCode": "REGULATION_SOURCE_MATCH",
+                "items": [],
+                "citations": [{
+                    "id": "fixture-only",
+                    "title": "$title",
+                    "url": "$sourceUrl",
+                    "section": "Thủ tục đăng ký",
+                    "excerpt": "$excerpt",
+                    "verifiedAt": "2026-12-16T04:00:00Z"
+                }],
+                "incomplete": false,
+                "degraded": false
+            }
+            """.trimIndent(),
+        )
+        val response = parseStudentAssistantResponse(fixture, requestId)
+        var openedUrl: String? = null
+        val testUriHandler = object : UriHandler {
+            override fun openUri(uri: String) {
+                openedUrl = uri
+            }
+        }
+        composeRule.setContent {
+            UTHConnectTheme {
+                CompositionLocalProvider(LocalUriHandler provides testUriHandler) {
+                    AssistantQaScreen(
+                        state = StudentAssistantUiState(
+                            submittedQuestion = "Xin giấy xác nhận sinh viên ở đâu?",
+                            response = response,
+                        ),
+                        onAction = {},
+                        onBack = {},
+                        onOpenItem = { _, _ -> },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText(excerpt).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(title).performScrollTo().assertHasClickAction().performClick()
+        composeRule.runOnIdle { assertEquals(sourceUrl, openedUrl) }
     }
 
     @Test

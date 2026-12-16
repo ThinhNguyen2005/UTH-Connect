@@ -580,7 +580,8 @@ private fun AssistantResponseSection(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            if (response.degraded) {
+            response.citations.forEach { citation -> AssistantCitationContent(citation) }
+            if (response.degraded && response.topic != StudentAssistantTopic.UTH_REGULATION) {
                 Text(
                     text = stringResource(R.string.student_assistant_degraded),
                     style = MaterialTheme.typography.bodySmall,

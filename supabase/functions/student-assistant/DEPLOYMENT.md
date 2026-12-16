@@ -15,8 +15,12 @@ student status certificate. It returns a reviewed excerpt as the answer and
 one citation in the existing top-level `citations` array. It uses the normal
 Student Assistant authentication and rate limit. A caller must be in the
 configured allowlist, the operator must set `ASSISTANT_DOCUMENT_QA_ENABLED=true`,
-and the request must include `documentCitations: true`. The current Android
-client has no citation UI and does not send this capability.
+and the client must accept citations. Android sends `?documentCitations=1`
+to keep the request body compatible with earlier Edge releases. HTTP callers
+can also send `documentCitations: true` in the request body. An explicit
+`documentCitations: false` overrides the query parameter. Android displays the
+verbatim excerpt, review date, effective date when present, and a link on the
+approved UTH host.
 
 The Edge handler uses a checked-in, read-only manifest for this single
 procedure. There are no published entries in this MVP. The candidate pages at

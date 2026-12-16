@@ -349,7 +349,9 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     if (!contextIntent) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "CONTEXT_EXPIRED", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
   }
 
-  if (body.documentCitations === true && options.documents && !SPLIT.test(question)
+  const acceptsDocumentCitations = body.documentCitations
+    ?? (new URL(request.url).searchParams.get("documentCitations") === "1");
+  if (acceptsDocumentCitations && options.documents && !SPLIT.test(question)
     && !CRITICAL_BLOCK.test(question) && !BLOCKED.test(question) && !OUT_OF_SCOPE.test(question)
     && detectTopics(question).length === 0 && isStudentCertificateQuestion(question)) {
     const answer = await answerStudentCertificateQuestion(question, options.documents, options.now ?? Date.now, signal);

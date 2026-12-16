@@ -115,8 +115,10 @@ function makeRequest(
   groqConsent?: unknown,
   documentCitations?: boolean,
 ) {
-  const body = { question, locale: "vi", requestId, groqConsent, documentCitations };
-  return new Request(`${projectUrl}/functions/v1/student-assistant`, {
+  const body = { question, locale: "vi", requestId, groqConsent };
+  const url = new URL(`${projectUrl}/functions/v1/student-assistant`);
+  if (documentCitations !== undefined) url.searchParams.set("documentCitations", documentCitations ? "1" : "0");
+  return new Request(url, {
     method: "POST",
     headers: {
       "content-type": "application/json",

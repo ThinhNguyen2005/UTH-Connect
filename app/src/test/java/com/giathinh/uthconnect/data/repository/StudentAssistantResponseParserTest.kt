@@ -11,7 +11,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
+import java.time.LocalDate
 
 class StudentAssistantResponseParserTest {
     private val requestId = "123e4567-e89b-42d3-a456-426614174000"
@@ -160,6 +162,68 @@ class StudentAssistantResponseParserTest {
         )
     }
 
+    @Test
+    fun `parses the approved extract and its official citation`() {
+        val result = documentResponse(listOf(citation()))
+        val source = result.citations.single()
+
+        assertEquals("fixture-only", source.id)
+        assertEquals("Đăng ký tại cổng sinh viên minh họa.", source.excerpt)
+        assertEquals("https://daotao.ut.edu.vn/fixture/", source.url)
+        assertEquals(LocalDate.of(2026, 12, 16), source.verifiedOn)
+        assertEquals(LocalDate.of(2026, 12, 17), source.effectiveFrom)
+    }
+
+    @Test
+    fun `rejects citation links outside the exact approved origin`() {
+        listOf(
+            "http://daotao.ut.edu.vn/fixture/",
+            "https://daotao.ut.edu.vn.example.org/fixture/",
+            "https://daotao.ut.edu.vn:8443/fixture/",
+            "https://daotao.ut.edu.vn/fixture/?redirect=external",
+        ).forEach { url ->
+            assertThrows(IllegalArgumentException::class.java) {
+                documentResponse(listOf(citation(url)))
+            }
+        }
+    }
+
+    @Test
+    fun `requires exactly one citation only on a successful document answer`() {
+        assertThrows(IllegalArgumentException::class.java) { documentResponse(emptyList()) }
+        assertThrows(IllegalArgumentException::class.java) { documentResponse(listOf(citation(), citation())) }
+        assertThrows(IllegalArgumentException::class.java) { parse(citations = listOf(citation())) }
+    }
+
+    @Test
+    fun `accepts a document answer with insufficient evidence and no citations`() {
+        val result = parse(
+            topic = "UTH_REGULATION",
+            status = "INSUFFICIENT_EVIDENCE",
+            messageCode = "REGULATION_INSUFFICIENT_EVIDENCE",
+        )
+        assertEquals(emptyList<Any>(), result.citations)
+    }
+
+    private fun documentResponse(citations: List<String>) = parse(
+        topic = "UTH_REGULATION",
+        messageCode = "REGULATION_SOURCE_MATCH",
+        citations = citations,
+    )
+
+    private fun citation(url: String = "https://daotao.ut.edu.vn/fixture/") = """
+        {
+            "id": "fixture-only",
+            "title": "Tài liệu giả lập",
+            "url": "$url",
+            "section": "Thủ tục",
+            "excerpt": "Đăng ký tại cổng sinh viên minh họa.",
+            "verifiedAt": "2026-12-16T01:00:00Z",
+            "effectiveFrom": "2026-12-17",
+            "version": "fixture-1"
+        }
+    """.trimIndent()
+
     private fun parse(
         requestId: String = this.requestId,
         status: String = "EXACT_MATCH",
@@ -169,6 +233,7 @@ class StudentAssistantResponseParserTest {
         parts: List<String> = emptyList(),
         appliedFilters: List<String> = emptyList(),
         usedGroq: Boolean? = null,
+        citations: List<String> = emptyList(),
     ): StudentAssistantResponse {
         val payload = buildJsonObject {
             put("version", 1)
@@ -179,7 +244,7 @@ class StudentAssistantResponseParserTest {
             put("items", items.toJsonArray())
             put("parts", parts.toJsonArray())
             put("appliedFilters", appliedFilters.toJsonArray())
-            put("citations", JsonArray(emptyList()))
+            put("citations", citations.toJsonArray())
             put("actions", JsonArray(emptyList()))
             put("incomplete", false)
             put("degraded", false)

@@ -25,12 +25,12 @@ const fixture = {
   sourceSha256: "0".repeat(64),
 };
 
-async function send({ text = question, body = {}, documents, options, caller = claims } = {}) {
+async function send({ text = question, body = {}, query = "", documents, options, caller = claims } = {}) {
   const tables = [];
   const handler = createStudentAssistantHandler({
     enabled: true, now: () => time, consumeRequest: () => "allowed", documents, ...options,
   });
-  const req = new Request("https://local.test/functions/v1/student-assistant", {
+  const req = new Request(`https://local.test/functions/v1/student-assistant${query}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ question: text, locale: "vi", requestId, documentCitations: true, ...body }),
@@ -60,6 +60,15 @@ test("returns the exact extracted passage and canonical citation through the HTT
   assert.equal(payload.usedGroq, false);
   assert.equal(payload.degraded, false);
   assert.equal(JSON.stringify(payload).includes(question), false);
+});
+
+test("honors Android's URL capability and lets an explicit body opt-out override it", async () => {
+  const documents = { load: () => [fixture] };
+  const query = "?documentCitations=1";
+  const accepted = await send({ documents, query, body: { documentCitations: undefined } });
+  assert.equal(accepted.payload.citations[0]?.id, fixture.id);
+  const declined = await send({ documents, query, body: { documentCitations: false } });
+  assert.deepEqual(declined.payload.citations, []);
 });
 
 test("handles English questions with the original Vietnamese source text", async () => {

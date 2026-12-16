@@ -56,6 +56,9 @@
     <string name="student_assistant_status_denied">Bạn chưa được phép dùng chức năng này.</string>
     <string name="student_assistant_status_rate">Bạn đã tìm kiếm quá nhanh. Vui lòng thử lại sau.</string>
     <string name="student_assistant_status_source">Hiện chưa có tài liệu UTH được duyệt cho nội dung này. Hãy thử lại sau.</string>
+    <string name="student_assistant_document_answer">Trích từ tài liệu đã duyệt của UTH</string>
+    <string name="student_assistant_document_verified_on">Xác minh ngày %1$s</string>
+    <string name="student_assistant_document_effective_from">Có hiệu lực từ %1$s</string>
     <string name="student_assistant_status_evidence">Chưa đủ thông tin để đưa ra kết quả đáng tin cậy.</string>
     <string name="student_assistant_status_partial">Kết quả chỉ có một phần.</string>
     <string name="student_assistant_status_error">Đã xảy ra lỗi. Vui lòng thử lại.</string>

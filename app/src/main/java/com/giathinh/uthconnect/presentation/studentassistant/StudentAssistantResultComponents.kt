@@ -10,16 +10,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +36,7 @@ import com.giathinh.uthconnect.domain.model.StudentAssistantAmenity
 import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilter
 import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilterField
 import com.giathinh.uthconnect.domain.model.StudentAssistantCampus
+import com.giathinh.uthconnect.domain.model.StudentAssistantCitation
 import com.giathinh.uthconnect.domain.model.StudentAssistantCondition
 import com.giathinh.uthconnect.domain.model.StudentAssistantDealType
 import com.giathinh.uthconnect.domain.model.StudentAssistantFilterPreference
@@ -45,6 +49,39 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.UUID
+
+@Composable
+internal fun AssistantCitationContent(citation: StudentAssistantCitation) {
+    val uriHandler = LocalUriHandler.current
+    Text(
+        text = citation.excerpt,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Text(
+        text = citation.section,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(
+        text = stringResource(R.string.student_assistant_document_verified_on, citation.verifiedOn.toString()),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    citation.effectiveFrom?.let { effectiveFrom ->
+        Text(
+            text = stringResource(R.string.student_assistant_document_effective_from, effectiveFrom.toString()),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    TextButton(
+        onClick = { runCatching { uriHandler.openUri(citation.url) } },
+        modifier = Modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
+    ) {
+        Text(citation.title)
+    }
+}
 
 @Composable
 internal fun AssistantResultCard(

@@ -56,6 +56,9 @@
     <string name="student_assistant_status_denied">You are not allowed to use this feature.</string>
     <string name="student_assistant_status_rate">You searched too frequently. Please try again later.</string>
     <string name="student_assistant_status_source">No approved UTH documents are available for this topic right now. Please try again later.</string>
+    <string name="student_assistant_document_answer">Excerpt from a reviewed UTH document</string>
+    <string name="student_assistant_document_verified_on">Verified on %1$s</string>
+    <string name="student_assistant_document_effective_from">Effective from %1$s</string>
     <string name="student_assistant_status_evidence">There is not enough information for a reliable result.</string>
     <string name="student_assistant_status_partial">Only part of the results is available.</string>
     <string name="student_assistant_status_error">An error occurred. Please try again.</string>
