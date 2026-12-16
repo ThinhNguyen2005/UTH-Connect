@@ -3,20 +3,26 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const ts = require("typescript");
+const React = require("react");
 
-function loadTsModule(relativePath) {
+function loadTsModule(relativePath, mocks = {}) {
   const filePath = path.join(__dirname, relativePath);
   const source = fs.readFileSync(filePath, "utf8");
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2020,
+      jsx: ts.JsxEmit.React,
       esModuleInterop: true,
     },
   });
   const mod = { exports: {} };
+  function mockRequire(id) {
+    if (Object.hasOwn(mocks, id)) return mocks[id];
+    return require(id);
+  }
   const fn = new Function("require", "module", "exports", outputText);
-  fn(require, mod, mod.exports);
+  fn(mockRequire, mod, mod.exports);
   return mod.exports;
 }
 
@@ -147,5 +153,236 @@ test("Android IncidentImage and Books surfaces use ContentScale.Fit (never Conte
       true,
       `${rel} should use ContentScale.Fit`
     );
+  }
+});
+
+test("BookDetailPage renders book detail immediately while related book queries are still pending and ignores stale IDs", async () => {
+  const states = [];
+  const refs = [];
+  let stateCursor = 0;
+  let refCursor = 0;
+  let effectCallbacks = [];
+
+  const mockReact = {
+    ...React,
+    useState(init) {
+      const i = stateCursor++;
+      if (!(i in states)) states[i] = typeof init === "function" ? init() : init;
+      return [
+        states[i],
+        (val) => {
+          states[i] = typeof val === "function" ? val(states[i]) : val;
+        },
+      ];
+    },
+    useRef(init) {
+      const i = refCursor++;
+      return refs[i] ?? (refs[i] = { current: init });
+    },
+    useCallback(fn) {
+      return fn;
+    },
+    useEffect(fn) {
+      effectCallbacks.push(fn);
+    },
+  };
+  mockReact.default = mockReact;
+
+  const bookA = makeBook({ id: "book-a", title: "Kiến trúc máy tính", subject: "CNTT", contact: "0912345678" });
+  const bookB = makeBook({ id: "book-b", title: "Kinh tế lượng", subject: "Kinh tế", contact: "0988777666" });
+  const staleRelatedForA = [makeBook({ id: "rel-a", title: "Kỹ thuật lập trình", subject: "CNTT" })];
+
+  const pendingRelatedResolvers = [];
+
+  const mockSupabase = {
+    from() {
+      const state = { isDetail: false, eqId: null };
+      const builder = {
+        select() { return builder; },
+        eq(col, val) {
+          if (col === "id") {
+            state.isDetail = true;
+            state.eqId = val;
+          }
+          return builder;
+        },
+        neq() { return builder; },
+        order() { return builder; },
+        limit() {
+          return new Promise((resolve) => {
+            pendingRelatedResolvers.push(resolve);
+          });
+        },
+        maybeSingle: async () => ({
+          data: state.eqId === "book-a" ? bookA : bookB,
+          error: null,
+        }),
+      };
+      return builder;
+    },
+  };
+
+  const Page = loadTsModule("src/app/books/[id]/page.tsx", {
+    react: mockReact,
+    "next/link": ({ children, ...props }) => React.createElement("a", props, children),
+    "next/navigation": { useRouter: () => ({ push: () => {}, refresh: () => {} }) },
+    "@refinedev/core": { useGetIdentity: () => ({ data: { id: "visitor-1" } }) },
+    "@/components/layout/PortalLayout": { PortalLayout: ({ children }) => children },
+    "@/components/ui/FullImageFrame": { FullImageFrame: () => null },
+    "@/components/books/BookListingCard": { BookListingCard: ({ item }) => React.createElement("article", null, item.title) },
+    "@/utils/supabase-client": { supabaseBrowserClient: mockSupabase },
+    "@/utils/bookImages": { getBookImageUrl: () => null, deleteUnreferencedBookImage: async () => true },
+    "@/utils/relatedBooks": { selectRelatedBooks },
+    "@/utils/zaloUrl": { extractPhoneForTel: () => null, resolveBookZaloUrl: () => null },
+    "@/utils/errorMessage": { getErrorMessage: (e, fb) => (e && e.message) || fb },
+    "lucide-react": new Proxy({}, { get: () => () => null }),
+  }).default;
+
+  const renderWithId = (id) => {
+    stateCursor = 0;
+    refCursor = 0;
+    effectCallbacks = [];
+    return Page({ params: { id } });
+  };
+
+  // Load book A
+  renderWithId("book-a");
+  effectCallbacks[0]();
+  await new Promise((r) => setImmediate(r));
+
+  // states[0] = book, states[1] = relatedBooks, states[2] = loading
+  assert.equal(states[0]?.id, "book-a");
+  assert.equal(states[2], false, "loading must be false immediately after main book loads even while related queries are pending");
+  assert.equal(pendingRelatedResolvers.length, 2, "both related queries should still be pending");
+
+  // Switch to book B before book A's related queries resolve
+  renderWithId("book-b");
+  effectCallbacks[0]();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(states[0]?.id, "book-b");
+  assert.equal(states[2], false);
+
+  // Now resolve stale book A related queries
+  pendingRelatedResolvers[0]({ data: staleRelatedForA, error: null });
+  pendingRelatedResolvers[1]({ data: staleRelatedForA, error: null });
+  await new Promise((r) => setImmediate(r));
+
+  assert.deepEqual(states[1], [], "stale related books from previous book ID must be discarded");
+});
+
+test("FullImageFrame zoom dialog moves focus into modal, traps Tab/Shift+Tab, and restores focus on Escape (W3C APG)", () => {
+  const modalFocus = loadTsModule("src/utils/modalFocus.ts");
+  const states = [];
+  const refs = [];
+  let stateCursor = 0;
+  let refCursor = 0;
+  let effectCleanup = null;
+  let lastEffect = null;
+
+  const mockReact = {
+    ...React,
+    useState(init) {
+      const i = stateCursor++;
+      if (!(i in states)) states[i] = typeof init === "function" ? init() : init;
+      return [
+        states[i],
+        (val) => {
+          states[i] = typeof val === "function" ? val(states[i]) : val;
+        },
+      ];
+    },
+    useRef(init) {
+      const i = refCursor++;
+      return refs[i] ?? (refs[i] = { current: init });
+    },
+    useCallback(fn) {
+      return fn;
+    },
+    useEffect(fn) {
+      lastEffect = fn;
+    },
+  };
+  mockReact.default = mockReact;
+
+  const { FullImageFrame } = loadTsModule("src/components/ui/FullImageFrame.tsx", {
+    react: mockReact,
+    "lucide-react": new Proxy({}, { get: () => () => null }),
+    "@/utils/modalFocus": modalFocus,
+  });
+
+  const focusLog = [];
+  const triggerEl = { id: "trigger", focus: () => focusLog.push("trigger") };
+  const closeEl = { id: "close", focus: () => focusLog.push("close") };
+  const dialogEl = {
+    open: false,
+    showModal() { this.open = true; },
+    close() { this.open = false; },
+    querySelectorAll: () => [closeEl],
+  };
+
+  const prevDoc = globalThis.document;
+  globalThis.document = { activeElement: triggerEl };
+
+  try {
+    const render = () => {
+      stateCursor = 0;
+      refCursor = 0;
+      lastEffect = null;
+      return FullImageFrame({ src: "https://example.com/book.jpg", alt: "Sách mẫu", zoomable: true });
+    };
+
+    const findByType = (node, type) => {
+      if (!node || typeof node !== "object") return null;
+      if (node.type === type) return node;
+      const children = React.Children.toArray(node.props?.children);
+      for (const child of children) {
+        const found = findByType(child, type);
+        if (found) return found;
+      }
+      return null;
+    };
+
+    // Initial render -> click zoom trigger (same as Enter/Click on button)
+    let tree = render();
+    refs[0].current = triggerEl;
+    const triggerBtn = findByType(tree, "button");
+    assert.ok(triggerBtn, "zoom trigger button should exist");
+    triggerBtn.props.onClick();
+
+    // Re-render with zoomOpen = true
+    tree = render();
+    refs[1].current = dialogEl;
+    refs[2].current = closeEl;
+    effectCleanup = lastEffect();
+
+    assert.equal(dialogEl.open, true, "dialog.showModal() should open the modal");
+    assert.equal(focusLog[focusLog.length - 1], "close", "initial focus should move to close button");
+
+    // Simulate Tab & Shift+Tab while focus is on close button
+    globalThis.document.activeElement = closeEl;
+    const dialogNode = findByType(tree, "dialog");
+    assert.ok(dialogNode, "zoom modal should use native <dialog>");
+
+    let tabPrevented = false;
+    dialogNode.props.onKeyDown({ key: "Tab", shiftKey: false, preventDefault: () => { tabPrevented = true; } });
+    assert.equal(tabPrevented, true, "Tab must stay trapped inside modal");
+    assert.equal(focusLog[focusLog.length - 1], "close");
+
+    let shiftTabPrevented = false;
+    dialogNode.props.onKeyDown({ key: "Tab", shiftKey: true, preventDefault: () => { shiftTabPrevented = true; } });
+    assert.equal(shiftTabPrevented, true, "Shift+Tab must stay trapped inside modal");
+    assert.equal(focusLog[focusLog.length - 1], "close");
+
+    // Simulate Escape -> closes modal and restores focus to trigger button
+    let escPrevented = false;
+    dialogNode.props.onKeyDown({ key: "Escape", preventDefault: () => { escPrevented = true; } });
+    assert.equal(escPrevented, true, "Escape should be handled by modal focus trap");
+    assert.equal(states[1], false, "zoomOpen should become false on Escape");
+
+    if (typeof effectCleanup === "function") effectCleanup();
+    assert.equal(dialogEl.open, false, "dialog.close() should close the modal");
+    assert.equal(focusLog[focusLog.length - 1], "trigger", "focus must be restored to trigger button");
+  } finally {
+    globalThis.document = prevDoc;
   }
 });

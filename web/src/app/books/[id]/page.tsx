@@ -79,37 +79,8 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
   const [editError, setEditError] = useState<string | null>(null);
   const [editSaving, setEditSaving] = useState(false);
 
-  const loadBook = useCallback(async () => {
-    const seq = ++loadSeq.current;
-    setLoading(true);
-    setError(null);
-    setRelatedBooks([]);
+  const loadRelatedBooks = useCallback(async (item: BookListingItem, seq: number) => {
     try {
-      const { data, error: err } = await supabaseBrowserClient
-        .from("book_listings")
-        .select("*, profiles:owner_user_id(display_name, email, student_id)")
-        .eq("id", params.id)
-        .maybeSingle();
-
-      if (seq !== loadSeq.current) return;
-      if (err) throw err;
-      if (!data) {
-        setError("Không tìm thấy sách giáo trình hoặc tin đã bị xóa.");
-        return;
-      }
-
-      const item = data as BookListingItem;
-      setBook(item);
-      // Init edit fields
-      setEditTitle(item.title);
-      setEditSubject(item.subject);
-      setEditCondition(item.condition);
-      setEditDealType(item.deal_type);
-      setEditPriceVnd(item.price_vnd ? String(item.price_vnd) : "");
-      setEditDescription(item.description || "");
-      setEditContact(item.contact);
-
-      // Load related book recommendations (same subject + newest available, non-blocking)
       const summaryColumns =
         "id,owner_user_id,title,subject,condition,deal_type,price_vnd,description,seller_name,image_path,status,created_at";
       const [sameSubjectRes, recentRes] = await Promise.all([
@@ -139,13 +110,54 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
         }
       }
       setRelatedBooks(selectRelatedBooks(item, Array.from(mergedMap.values()), 4));
+    } catch {
+      // Related books are supplemental; keep main book detail visible on failure.
+    }
+  }, []);
+
+  const loadBook = useCallback(async () => {
+    const seq = ++loadSeq.current;
+    setLoading(true);
+    setError(null);
+    setBook(null);
+    setRelatedBooks([]);
+    let loadedItem: BookListingItem | null = null;
+    try {
+      const { data, error: err } = await supabaseBrowserClient
+        .from("book_listings")
+        .select("*, profiles:owner_user_id(display_name, email, student_id)")
+        .eq("id", params.id)
+        .maybeSingle();
+
+      if (seq !== loadSeq.current) return;
+      if (err) throw err;
+      if (!data) {
+        setError("Không tìm thấy sách giáo trình hoặc tin đã bị xóa.");
+        return;
+      }
+
+      const item = data as BookListingItem;
+      loadedItem = item;
+      setBook(item);
+      // Init edit fields
+      setEditTitle(item.title);
+      setEditSubject(item.subject);
+      setEditCondition(item.condition);
+      setEditDealType(item.deal_type);
+      setEditPriceVnd(item.price_vnd ? String(item.price_vnd) : "");
+      setEditDescription(item.description || "");
+      setEditContact(item.contact);
     } catch (err: unknown) {
       if (seq !== loadSeq.current) return;
       setError(getErrorMessage(err, "Lỗi khi tải thông tin sách giáo trình."));
     } finally {
       if (seq === loadSeq.current) setLoading(false);
     }
-  }, [params.id]);
+
+    if (loadedItem && seq === loadSeq.current) {
+      void loadRelatedBooks(loadedItem, seq);
+    }
+  }, [params.id, loadRelatedBooks]);
 
   useEffect(() => {
     loadBook();
