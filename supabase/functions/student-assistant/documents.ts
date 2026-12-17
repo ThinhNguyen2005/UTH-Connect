@@ -147,6 +147,7 @@ export interface DocumentAnswer {
   contextSeed?: {
     procedure: DocumentProcedureOrTopic;
     cohortScope: CohortScope;
+    usedAnchorFallback?: boolean;
   };
 }
 
@@ -160,6 +161,19 @@ function normalize(text: string): string {
     .replace(/[^a-z0-9_]+/g, " ")
     .replace(/_/g, " ")
     .replace(/\b([abcdf])\s+plus\s+grade\b/g, "$1+")
+    .replace(/\bstudent\s+status\s+certificate\b/g, "giay xac nhan sinh vien")
+    .replace(/\bproof\s+of\s+enrollment\b/g, "giay xac nhan sinh vien")
+    .replace(/\btheory\s+lectures?\b/g, "tiet ly thuyet")
+    .replace(/\bunpaid\s+tuition\b/g, "chua hoan thanh hoc phi")
+    .replace(/\bcourse\s+registration\b/g, "dang ky hoc phan")
+    .replace(/\bmain\s+semester\b/g, "hoc ky chinh")
+    .replace(/\bmaximum\s+credits?\b/g, "toi da tin chi")
+    .replace(/\bcredits?\b/g, "tin chi")
+    .replace(/\bretaken?\b/g, "hoc lai")
+    .replace(/\bimprove\s+(?:a\s+)?grade\b/g, "hoc cai thien")
+    .replace(/\bpass\s+(?:a\s+)?course\b/g, "xep loai dat diem hoc phan")
+    .replace(/\bfinal\s+exam\b/g, "thi ket thuc hoc phan")
+    .replace(/\bgraduation\s+thesis\b/g, "khoa luan do an tot nghiep")
     .replace(/\bgxnsv\b/g, "giay xac nhan sinh vien")
     .replace(/\bdkhp\b/g, "dang ky hoc phan")
     .replace(/\bdrl\b/g, "diem ren luyen")
@@ -442,6 +456,27 @@ function splitRegulationClauses(question: string): string[] {
   return allIndependentQuestions ? segments : [];
 }
 
+const FOLLOW_UP_META_WORDS = new Set([
+  "the", "con", "vay", "thi", "sao", "nhu", "nao", "la", "gi", "co", "khong", "ko",
+  "dc", "duoc", "neu", "voi", "cho", "em", "minh", "toi", "hoi", "xin", "nhe", "nha",
+  "khoa", "nam", "tan", "sinh", "vien", "tuyen", "nhap", "hoc", "truong", "uth",
+  "bao", "nhieu", "tien", "phi", "lau", "ngay", "han", "ho", "so", "giay", "to", "can", "nop",
+  "thong", "tu", "tt", "what", "about", "how", "for", "cohort", "intake", "and", "or",
+]);
+
+function extractNovelFollowUpTokens(normalizedQuestion: string): string[] {
+  return normalizedQuestion
+    .split(" ")
+    .filter(
+      (tok) =>
+        tok.length >= 2 &&
+        !FOLLOW_UP_META_WORDS.has(tok) &&
+        !/^k?20\d{2}$/.test(tok) &&
+        !/^k\d{2}$/.test(tok) &&
+        !/^\d+$/.test(tok),
+    );
+}
+
 async function answerSingleRegulationQuestion(
   question: string,
   documents: DocumentAnswers,
@@ -464,6 +499,7 @@ async function answerSingleRegulationQuestion(
   }
 
   let candidates: ReviewedDocumentPassage[];
+  let usedAnchorFallback = false;
   try {
     const timestamp = now();
     const combinedQuery = followUpContext ? `${followUpContext.anchorQuery} ${question}`.trim() : question;
@@ -473,20 +509,34 @@ async function answerSingleRegulationQuestion(
       loaded = await documents.query(question, signal);
       if (loaded.length === 0 && followUpContext) {
         loaded = await documents.query(combinedQuery, signal);
+        usedAnchorFallback = loaded.length > 0;
       }
       if (loaded.length === 0 && documents.load) {
         loaded = filterByStaticQuestionRelevance(documents.load(), normalized, isCertificate);
         if (loaded.length === 0 && followUpContext) {
           loaded = filterByStaticQuestionRelevance(documents.load(), combinedNormalized, isCertificate);
+          usedAnchorFallback = loaded.length > 0;
         }
       }
     } else if (documents.load) {
       loaded = filterByStaticQuestionRelevance(documents.load(), normalized, isCertificate);
       if (loaded.length === 0 && followUpContext) {
         loaded = filterByStaticQuestionRelevance(documents.load(), combinedNormalized, isCertificate);
+        usedAnchorFallback = loaded.length > 0;
       }
     } else {
       return unavailable();
+    }
+    if (usedAnchorFallback && loaded.length > 0) {
+      const novelTokens = extractNovelFollowUpTokens(normalized);
+      if (novelTokens.length > 0) {
+        const matchedNovel = loaded.filter((row) => {
+          const hayWords = new Set(normalize(`${row.title} ${row.section} ${row.excerpt}`).split(" ").filter(Boolean));
+          return novelTokens.some((tok) => hayWords.has(tok));
+        });
+        if (matchedNovel.length === 0) return insufficient();
+        loaded = matchedNovel;
+      }
     }
     const domainScoped = loaded.filter((row) =>
       isCertificate ? row.procedure === "STUDENT_CERTIFICATE_REGISTRATION" : row.procedure !== "STUDENT_CERTIFICATE_REGISTRATION"
@@ -626,6 +676,7 @@ async function answerSingleRegulationQuestion(
     contextSeed: {
       procedure: primary.procedure,
       cohortScope: effectiveCohort(primary),
+      usedAnchorFallback,
     },
   };
 }

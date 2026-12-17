@@ -62,9 +62,10 @@ class StudentAssistantViewModelTest {
     }
 
     @Test
-    fun `AI mode defaults on follows Remote Config updates and survives Clear`() = runTest {
+    fun `AI mode defaults on follows live AiModeState updates and survives Clear`() = runTest {
         val repository = FakeAssistantRepository { successResponse(it.requestId) }
-        val viewModel = viewModel(repository)
+        val aiModeState = StudentAssistantAiModeState()
+        val viewModel = viewModel(repository, aiModeState = aiModeState)
         val collecting = collectUiState(viewModel)
         assertTrue(viewModel.uiState.value.groqConsent)
 
@@ -73,7 +74,10 @@ class StudentAssistantViewModelTest {
         advanceUntilIdle()
         assertTrue(repository.requests.last().groqConsent)
 
-        viewModel.onAction(StudentAssistantAction.RemoteAiEnabledChanged(false))
+        // Live Firebase Remote Config stream flips false while screen is already open (no Route recomposition needed).
+        aiModeState.update(false)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.groqConsent)
         viewModel.onAction(StudentAssistantAction.QuestionChanged("find a book"))
         viewModel.onAction(StudentAssistantAction.Submit)
         advanceUntilIdle()
@@ -511,7 +515,13 @@ class StudentAssistantViewModelTest {
         repository: FakeAssistantRepository,
         sessions: FakeSessionRepository = FakeSessionRepository(StudentSession(isRestoring = false, profile = profile)),
         settings: FakeSettingsRepository = FakeSettingsRepository(),
-    ) = StudentAssistantViewModel(SearchStudentAssistantUseCase(repository), sessions, GetSettingsUseCase(settings))
+        aiModeState: StudentAssistantAiModeState = StudentAssistantAiModeState(),
+    ) = StudentAssistantViewModel(
+        SearchStudentAssistantUseCase(repository),
+        sessions,
+        GetSettingsUseCase(settings),
+        aiModeState,
+    )
 
     private class FakeAssistantRepository(
         var reply: suspend (StudentAssistantRequest) -> Result<StudentAssistantResponse>,

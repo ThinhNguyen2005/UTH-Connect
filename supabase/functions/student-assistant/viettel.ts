@@ -91,11 +91,14 @@ export function formatPgVectorLiteral(values: readonly number[]): string | null 
     return null;
   }
   const parts: string[] = [];
+  let hasNonZero = false;
   for (const v of values) {
     if (typeof v !== "number" || !Number.isFinite(v)) return null;
-    parts.push(String(Number(v.toFixed(8))));
+    const rounded = Number(v.toFixed(8));
+    if (rounded !== 0) hasNonZero = true;
+    parts.push(String(rounded));
   }
-  return `[${parts.join(",")}]`;
+  return hasNonZero ? `[${parts.join(",")}]` : null;
 }
 
 async function readBoundedJson(response: Response, signal: AbortSignal): Promise<unknown> {

@@ -108,7 +108,6 @@ import com.giathinh.uthconnect.presentation.utilities.UtilitiesRoute
 fun UthApp(
     analyticsTracker: AnalyticsTracker,
     studentAssistantEnabled: Boolean = false,
-    studentAssistantAiEnabled: Boolean = true,
     pushNotificationId: String? = null,
     onPushNavigationHandled: (String) -> Unit = {},
 ) {
@@ -131,7 +130,6 @@ fun UthApp(
             SignedInUthApp(
                 screenReporter = screenReporter,
                 studentAssistantEnabled = studentAssistantEnabled,
-                studentAssistantAiEnabled = studentAssistantAiEnabled,
                 pushNotificationId = pushNotificationId,
                 onPushNavigationHandled = onPushNavigationHandled,
             )
@@ -155,7 +153,6 @@ fun UthApp(
 private fun SignedInUthApp(
     screenReporter: AnalyticsScreenReporter,
     studentAssistantEnabled: Boolean = false,
-    studentAssistantAiEnabled: Boolean = true,
     navController: NavHostController = rememberNavController(),
     pushNotificationId: String? = null,
     onPushNavigationHandled: (String) -> Unit = {},
@@ -321,7 +318,6 @@ private fun SignedInUthApp(
                         onHomeResumed = badgeViewModel::refresh,
                         onNavigateToTab = navigateToTab,
                         studentAssistantEnabled = studentAssistantEnabled,
-                        studentAssistantAiEnabled = studentAssistantAiEnabled,
                         modifier = Modifier.padding(innerPadding),
                     )
                     if (showAssistantBubble) {
@@ -374,7 +370,6 @@ private fun SignedInUthApp(
                         onHomeResumed = badgeViewModel::refresh,
                         onNavigateToTab = navigateToTab,
                         studentAssistantEnabled = studentAssistantEnabled,
-                        studentAssistantAiEnabled = studentAssistantAiEnabled,
                         modifier = contentModifier,
                     )
                 }
@@ -427,7 +422,6 @@ private fun UthNavHost(
     onHomeResumed: () -> Unit,
     onNavigateToTab: (UthDestination) -> Unit,
     studentAssistantEnabled: Boolean,
-    studentAssistantAiEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     NavHost(
@@ -530,7 +524,7 @@ private fun UthNavHost(
                 },
             )
         }
-        studentAssistantScreen(navController, studentAssistantEnabled, studentAssistantAiEnabled)
+        studentAssistantScreen(navController, studentAssistantEnabled)
         composable<SettingsDestination> {
             SettingsRoute(onBack = { navController.popBackStack() })
         }

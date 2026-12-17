@@ -114,6 +114,10 @@ declare
     when p_query_embedding is not null then extensions.vector_dims(p_query_embedding)
     else null
   end;
+  v_query_norm real := case
+    when p_query_embedding is not null then extensions.vector_norm(p_query_embedding)::real
+    else 0::real
+  end;
   v_stop text[] := array[
     'da', 'cho', 'em', 'minh', 'toi', 'ban', 'hoi', 'xin', 'voi', 'a', 'nhe', 'nha',
     'vay', 'the', 'nao', 'nhu', 'la', 'gi', 'co', 'khong', 'ko', 'dc', 'duoc', 'thi',
@@ -191,9 +195,11 @@ begin
       extensions.word_similarity(v_clean_query, p.norm_text)::real as trgm_rank,
       case
         when v_query_dims is not null
+          and v_query_norm > 0::real
           and p.embedding is not null
           and (p_embedding_model is null or p.embedding_model = p_embedding_model)
           and extensions.vector_dims(p.embedding) = v_query_dims
+          and extensions.vector_norm(p.embedding) > 0::real
           then greatest(
             0::real,
             (1.0 - (p.embedding operator(extensions.<=>) p_query_embedding))::real

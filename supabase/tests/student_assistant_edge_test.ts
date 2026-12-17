@@ -114,10 +114,12 @@ function makeRequest(
   requestId = requestIds[0],
   groqConsent?: unknown,
   documentCitations?: boolean,
+  aiAnswer?: boolean,
 ) {
   const body = { question, locale: "vi", requestId, groqConsent };
   const url = new URL(`${projectUrl}/functions/v1/student-assistant`);
   if (documentCitations !== undefined) url.searchParams.set("documentCitations", documentCitations ? "1" : "0");
+  if (aiAnswer !== undefined) url.searchParams.set("aiAnswer", aiAnswer ? "1" : "0");
   return new Request(url, {
     method: "POST",
     headers: {
@@ -170,8 +172,28 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     if (request.url === "https://api.groq.com/openai/v1/chat/completions") {
       if (groqMode === "error500") return new Response("TC289_PRIVATE_CANARY_PROVIDER_BODY", { status: 500 });
       if (groqMode === "error429") return new Response("{}", { status: 429 });
+      if (body.includes('"grounded_answer_synthesis"')) {
+        return Response.json({
+          choices: [{
+            finish_reason: "stop",
+            message: {
+              content: JSON.stringify({
+                decision: "ANSWER",
+                answerSummary: "1 tín chỉ tương đương 15 tiết lý thuyết (áp dụng K2021–K2025).",
+                citedIds: ["uth-aca-002"],
+                followUps: ["Điểm F+ có bắt buộc học lại không?"],
+              }),
+            },
+          }],
+        });
+      }
       return Response.json({
         choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ keywords: ["trí tuệ nhân tạo"] }) } }],
+      });
+    }
+    if (request.url === "https://viettelai.vn/model-as-a-service/v1/embeddings") {
+      return Response.json({
+        data: [{ embedding: Array.from({ length: 128 }, (_, i) => (i === 0 ? 0.8 : 0.01)) }],
       });
     }
     if (url.origin !== projectUrl) throw new Error(`Unexpected network target: ${request.url}`);
@@ -194,6 +216,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
       return Response.json({ reservation_id: aiReservation, used_after_reserve: aiUsed });
     }
     if (url.pathname.endsWith("/rpc/finish_student_assistant_ai_quota")) return new Response(null, { status: 204 });
+    if (url.pathname.endsWith("/rpc/consume_student_assistant_embedding_quota")) return Response.json(true);
     if (url.pathname.endsWith("/rpc/search_uth_regulation_passages")) return Response.json(ragRows);
     if (url.pathname.endsWith("/housing_posts")) return Response.json([room]);
     if (url.pathname.endsWith("/events")) return Response.json([event]);
@@ -565,6 +588,43 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     assert(enabledPilot.status === 200 && enabledPilotPayload.items[0]?.id === event.id, "verified free pilot config can use deterministic database results");
     assert(enabledPilotPayload.usedGroq === true, "validated supplemental terms used by search report Groq use");
     assert(requests.filter((item) => item.url.includes("groq.com")).length === beforePilotProvider + 1, "verified free pilot config may issue one approved Groq request");
+
+    // Standing production config + Viettel VAI Embedding 1B + 1-pass Groq synthesis via ?aiAnswer=1
+    Deno.env.set("VIETTEL_AI_API_KEY", "vai-test-secret-key");
+    const standingEntry = createStudentAssistantEntry({
+      allowedUserIds: [actorId, secondActorId],
+      pilot: true,
+      publicAuthenticatedSearch: true,
+      publicDocumentQa: true,
+      freeGroq: {
+        standingAttestation: true,
+        quotaCap: 1000,
+        provider: "groq",
+        model: "openai/gpt-oss-20b",
+        freeOnly: true,
+        maxPaidCost: 0,
+        autoFailover: false,
+        freeOnlyAttested: true,
+        noOverageAttested: true,
+        privacyApproved: true,
+      },
+    });
+    const beforeStanding = requests.length;
+    const standingRes = await standingEntry.fetch(
+      makeRequest(thirdUserToken, "1 tín chỉ bằng mấy tiết lý thuyết?", requestIds[24], true, true, true),
+    );
+    const standingPayload = await standingRes.json();
+    const standingCalls = requests.slice(beforeStanding);
+    assert(standingRes.status === 200 && standingPayload.status === "EXACT_MATCH", "standing hybrid RAG entry answers regulation query");
+    assert(typeof standingPayload.aiSummary === "string" && standingPayload.usedGroq === true, "standing entry emits grounded aiSummary with ?aiAnswer=1");
+    assert(Array.isArray(standingPayload.followUps) && standingPayload.followUps.length >= 1, "standing entry emits followUps with ?aiAnswer=1");
+    assert(standingCalls.some((item) => item.url.includes("consume_student_assistant_embedding_quota")), "Viettel embedding reserves daily embedding quota via admin RPC");
+    assert(standingCalls.some((item) => item.url === "https://viettelai.vn/model-as-a-service/v1/embeddings"), "Viettel embedding endpoint is called once");
+    const hybridRpcCall = standingCalls.find((item) => item.url.includes("search_uth_regulation_passages"));
+    assert(hybridRpcCall && hybridRpcCall.body.includes("p_query_embedding"), "4-arg hybrid vector RPC parameters are sent");
+    const standingReserveCall = standingCalls.find((item) => item.url.includes("reserve_student_assistant_ai_quota"));
+    assert(standingReserveCall && JSON.parse(standingReserveCall.body).p_cap === 1000, "standing entry uses quotaCap=1000");
+    Deno.env.delete("VIETTEL_AI_API_KEY");
 
     Deno.env.set("AI_ENABLED", "false");
     const beforePilotKillProvider = requests.filter((item) => item.url.includes("groq.com")).length;

@@ -140,7 +140,8 @@ test("createViettelQueryEmbedder enforces child timeout without aborting parent 
   assert.equal(embedded.dimensions, 128);
   assert.ok(embedded.vectorLiteral.startsWith("[-0.25,0.01,"));
 
-  // Invalid dimensions (< 128) or NaN -> rejected
+  // Invalid dimensions (< 128), NaN, or zero-norm vector -> rejected
   assert.equal(formatPgVectorLiteral([0.1, 0.2, 0.3]), null);
   assert.equal(formatPgVectorLiteral([Number.NaN, ...makeVector(128)]), null);
+  assert.equal(formatPgVectorLiteral(Array(128).fill(0)), null);
 });

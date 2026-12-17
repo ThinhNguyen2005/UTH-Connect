@@ -15,7 +15,6 @@ data object StudentAssistantDestination
 fun NavGraphBuilder.studentAssistantScreen(
     navController: NavHostController,
     enabled: Boolean,
-    aiEnabled: Boolean = true,
 ) {
     composable<StudentAssistantDestination> {
         if (!enabled) {
@@ -24,7 +23,6 @@ fun NavGraphBuilder.studentAssistantScreen(
             StudentAssistantRoute(
                 onBack = { navController.popBackStack() },
                 onOpenItem = { topic, id -> navController.navigateToStudentAssistantItem(topic, id) },
-                aiEnabled = aiEnabled,
             )
         }
     }

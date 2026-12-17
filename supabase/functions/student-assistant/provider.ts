@@ -621,8 +621,10 @@ export type GroundedAnswerSynthesizer = (
 const UNSAFE_SYNTHESIS_TEXT =
   /[<>\p{Cc}\p{Cf}]|https?:\/\/|www\.|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?<!\d)(?:\+?84|0)(?:[ .()-]*\d){8,10}(?!\d)|\b\d{8,12}\b/iu;
 
-const K2026_CLAIM = /\b(?:k20(?:2[6-9]|3\d)|k(?:2[6-9]|3\d)|khoa\s+20(?:2[6-9]|3\d)|tu\s+khoa\s+k?2026)\b/i;
-const K2021_K2025_CLAIM = /\b(?:k202[1-5]\s*[-–]\s*k?2025|k21\s*[-–]\s*k?25)\b/i;
+const K2026_CLAIM =
+  /\b(?:k20(?:2[6-9]|3\d)|k(?:2[6-9]|3\d)|(?:khoa|tuyen sinh|nhap hoc|nam)\s+20(?:2[6-9]|3\d)|tu\s+khoa\s+k?2026|thong tu 56|tt\s*56)\b/i;
+const K2021_K2025_CLAIM =
+  /\b(?:k202[1-5]|k2[1-5]|(?:khoa|tuyen sinh|nhap hoc)\s+202[1-5])\b/i;
 
 const SYNTHESIS_KEYS = ["answerSummary", "citedIds", "decision", "followUps"] as const;
 
@@ -679,13 +681,13 @@ export function validateGroundedSynthesis(
   }
 
   const citedEvidence = evidence.filter((e) => citedIds.includes(e.id));
-  const allK21To25 = citedEvidence.every((e) => e.cohortScope === "K2021_K2025");
-  const allK26Plus = citedEvidence.every((e) => e.cohortScope === "K2026_PLUS");
+  const hasK21To25 = citedEvidence.some((e) => e.cohortScope === "K2021_K2025");
+  const hasK26Plus = citedEvidence.some((e) => e.cohortScope === "K2026_PLUS");
   const foldedSummary = normalize(summary);
-  if (allK21To25 && K2026_CLAIM.test(foldedSummary)) {
+  if (hasK21To25 && !hasK26Plus && K2026_CLAIM.test(foldedSummary)) {
     return { aiSummary: null, followUps };
   }
-  if (allK26Plus && K2021_K2025_CLAIM.test(summary)) {
+  if (hasK26Plus && !hasK21To25 && K2021_K2025_CLAIM.test(foldedSummary)) {
     return { aiSummary: null, followUps };
   }
 
@@ -706,22 +708,22 @@ export function buildDeterministicFollowUps(params: {
     if (params.procedure === "STUDENT_CERTIFICATE_REGISTRATION" || [...cited].some((id) => id.startsWith("uth-doc-"))) {
       return isEn
         ? [
-            "How many credits equal one theory lecture?",
-            "Does unpaid tuition block next-semester course registration?",
+            "What is the theory lecture equivalent of one credit?",
+            "Does unpaid tuition block course registration?",
           ]
         : [
             "Một tín chỉ quy đổi bao nhiêu tiết lý thuyết?",
-            "Nợ học phí có được đăng ký học phần kỳ sau không?",
+            "Chưa hoàn thành học phí có được đăng ký học phần không?",
           ];
     }
     if (cited.has("uth-aca-011") || cited.has("uth-aca-011-b")) {
       return isEn
         ? [
-            "How many maximum credits can I register in a main semester?",
-            "When is a failed course required to be retaken?",
+            "Maximum credits registered in a main semester?",
+            "When must a failed course be retaken?",
           ]
         : [
-            "Một học kỳ chính được đăng ký tối đa bao nhiêu tín chỉ?",
+            "Một học kỳ chính đăng ký tối đa bao nhiêu tín chỉ?",
             "Khi nào bị điểm F+ phải đăng ký học lại?",
           ];
     }
@@ -729,7 +731,7 @@ export function buildDeterministicFollowUps(params: {
       return isEn
         ? [
             "What minimum weight does the final exam carry?",
-            "What are the requirements for graduation thesis assignment?",
+            "Requirements for graduation thesis assignment?",
           ]
         : [
             "Điểm thi kết thúc học phần chiếm tối thiểu bao nhiêu phần trăm?",
@@ -739,35 +741,35 @@ export function buildDeterministicFollowUps(params: {
     return isEn
       ? [
           "What score is required to pass a course?",
-          "Does unpaid tuition affect next-semester course registration?",
-          "When must a student retake a course versus improve a grade?",
+          "Does unpaid tuition block course registration?",
+          "When to retake a course or improve a grade?",
         ]
       : [
           "Điểm học phần bao nhiêu thì được xếp loại đạt?",
-          "Chưa hoàn thành học phí có được đăng ký học phần kỳ sau không?",
+          "Chưa hoàn thành học phí có được đăng ký học phần không?",
           "Khi nào phải học lại và khi nào được học cải thiện?",
         ];
   }
   if (params.topic === "HOUSING_SEARCH") {
     return isEn
       ? [
-          params.hasPriceFilter ? "Rooms with air conditioning near CS2" : "Find rooms under 2.5 million VND",
-          params.hasCampusFilter ? "Shared rooms under 1.5 million VND" : "Find rooms near CS3 Tô Ký",
+          params.hasPriceFilter ? "Find rooms with air conditioning near CS2" : "Find rooms under 2.5 million VND",
+          params.hasCampusFilter ? "Find roommate rooms under 1.5 million VND" : "Find rooms near CS3 To Ky",
         ]
       : [
-          params.hasPriceFilter ? "Phòng có máy lạnh gần CS2" : "Tìm phòng trọ dưới 2,5 triệu",
+          params.hasPriceFilter ? "Tìm phòng trọ có máy lạnh gần CS2" : "Tìm phòng trọ dưới 2,5 triệu",
           params.hasCampusFilter ? "Tìm phòng ở ghép dưới 1,5 triệu" : "Tìm phòng trọ gần CS3 Tô Ký",
         ];
   }
   if (params.topic === "EVENT_SEARCH") {
     return isEn
-      ? ["Workshops open for registration this month", "Upcoming student club events"]
-      : ["Workshop còn mở đăng ký trong tháng này", "Sự kiện câu lạc bộ sắp diễn ra"];
+      ? ["Workshop with open registration this month", "Events this month"]
+      : ["Workshop đăng ký được trong tháng này", "Sự kiện câu lạc bộ trong tháng này"];
   }
   if (params.topic === "BOOK_SEARCH") {
     return isEn
-      ? ["Books available for free exchange", "Good-condition textbooks under 100k VND"]
-      : ["Sách giáo trình đang nhận trao đổi", "Giáo trình tình trạng tốt dưới 100 nghìn"];
+      ? ["Find books for exchange", "Good condition books under 100k VND"]
+      : ["Tìm sách trao đổi", "Tìm sách còn tốt dưới 100 nghìn"];
   }
   return [];
 }

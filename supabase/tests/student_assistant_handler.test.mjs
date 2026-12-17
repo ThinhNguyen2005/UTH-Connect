@@ -1125,6 +1125,72 @@ test("aiAnswer=1 returns 1-pass Groq aiSummary, followUps, and v2 context, and r
   assert.equal(turn3.payload.status, "INSUFFICIENT_EVIDENCE");
   assert.equal("aiSummary" in turn3.payload, false);
   assert.equal(synthCalls, 2, "must never call Groq synthesis when Cohort Guard rejects evidence");
+
+  // Turn 4: Follow-up introducing an unseeded new regulation topic ("thi lại cuối kỳ") when documents.query returns [] must NOT replay Turn 1's passage via combinedQuery!
+  const queryBackedOptions = {
+    documents: {
+      query: async (q) => (q.includes("tín chỉ") ? [regPassages[0]] : []),
+    },
+    synthesizeAnswer: handlerOptions.synthesizeAnswer,
+  };
+  const qTurn1 = await call(
+    "1 tín chỉ quy đổi mấy tiết lý thuyết?",
+    {},
+    queryBackedOptions,
+    claims,
+    { documentCitations: true, smartClarify: true, aiAnswer: true, groqConsent: true },
+  );
+  assert.equal(qTurn1.payload.status, "EXACT_MATCH");
+  const countAfterQTurn1 = synthCalls;
+
+  const unrelatedFollowUp = await call(
+    "Thế còn thi lại cuối kỳ thì sao?",
+    {},
+    queryBackedOptions,
+    claims,
+    {
+      documentCitations: true,
+      smartClarify: true,
+      aiAnswer: true,
+      groqConsent: true,
+      context: qTurn1.payload.context,
+    },
+  );
+  assert.equal(unrelatedFollowUp.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(unrelatedFollowUp.payload.citations, []);
+  assert.equal(synthCalls, countAfterQTurn1);
+
+  // 3-turn elliptical chain: Turn 1 ("1 tín chỉ...") -> Turn 2 ("Còn khóa K2025 thì sao?") -> Turn 3 ("Còn khóa K2026 thì sao?") preserves original anchorQuery
+  const chainTurn2 = await call(
+    "Còn khóa K2025 thì sao?",
+    {},
+    queryBackedOptions,
+    claims,
+    {
+      documentCitations: true,
+      smartClarify: true,
+      aiAnswer: true,
+      groqConsent: true,
+      context: qTurn1.payload.context,
+    },
+  );
+  assert.equal(chainTurn2.payload.status, "EXACT_MATCH");
+  assert.equal(chainTurn2.payload.citations[0]?.id, "uth-aca-002");
+
+  const chainTurn3 = await call(
+    "Còn khóa K2026 thì sao?",
+    {},
+    queryBackedOptions,
+    claims,
+    {
+      documentCitations: true,
+      smartClarify: true,
+      aiAnswer: true,
+      groqConsent: true,
+      context: chainTurn2.payload.context,
+    },
+  );
+  assert.equal(chainTurn3.payload.status, "INSUFFICIENT_EVIDENCE");
 });
 
 test("aiAnswer=1 degrades cleanly to deterministic followUps on poor network or groqConsent=false and keeps TC285 on housing search", async () => {

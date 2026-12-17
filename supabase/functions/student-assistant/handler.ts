@@ -508,11 +508,14 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     };
     if (acceptsAiAnswer && answer.status === "EXACT_MATCH" && answer.citations.length > 0) {
       if (contextSeed) {
+        const nextAnchor = contextSeed.usedAnchorFallback && regulationContext?.anchorQuery
+          ? regulationContext.anchorQuery
+          : rawQuestion.slice(0, 160);
         const regToken = await issueRegulationContext(
           {
             procedure: contextSeed.procedure,
             cohortScope: contextSeed.cohortScope,
-            anchorQuery: rawQuestion.slice(0, 160),
+            anchorQuery: nextAnchor,
             citationIds: answer.citations.map((c) => c.id),
           },
           claims.sub,
@@ -526,9 +529,10 @@ async function handle(request: Request, context: HandlerContext, options: Handle
       let followUps: string[] = [];
       if (consentAllowsGroq && options.synthesizeAnswer) {
         const evidence: SynthesisEvidenceItem[] = answer.citations.map((c) => {
-          const inferredCohort: CohortScope = /K2021[–-]K2025/i.test(`${c.version} ${c.section}`)
+          const cohortText = `${c.title} ${c.version} ${c.section}`;
+          const inferredCohort: CohortScope = /K2021[–-]K2025/i.test(cohortText)
             ? "K2021_K2025"
-            : /K2026\+/i.test(`${c.version} ${c.section}`)
+            : /K2026\+/i.test(cohortText)
               ? "K2026_PLUS"
               : (contextSeed?.cohortScope ?? "ALL_ACTIVE");
           return {

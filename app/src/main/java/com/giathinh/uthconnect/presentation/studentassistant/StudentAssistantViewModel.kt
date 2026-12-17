@@ -34,6 +34,7 @@ class StudentAssistantViewModel @Inject constructor(
     private val searchAssistant: SearchStudentAssistantUseCase,
     private val sessions: SessionRepository,
     getSettings: GetSettingsUseCase,
+    aiModeState: StudentAssistantAiModeState,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(StudentAssistantUiState())
     val uiState: StateFlow<StudentAssistantUiState> = _uiState.stateIn(
@@ -60,6 +61,12 @@ class StudentAssistantViewModel @Inject constructor(
                     observedProfile = profile
                     observedSession = !session.isRestoring
                 }
+            }
+        }
+        viewModelScope.launch {
+            aiModeState.enabled.collect { isEnabled ->
+                remoteAiEnabled = isEnabled
+                _uiState.update { it.copy(groqConsent = isEnabled) }
             }
         }
         viewModelScope.launch {

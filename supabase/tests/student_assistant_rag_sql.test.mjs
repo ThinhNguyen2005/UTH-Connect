@@ -444,6 +444,16 @@ test("hybrid vector RRF retrieves colloquial query with zero keyword overlap whi
     return res.rows;
   });
   assert.deepEqual(orthogonalMiss, []);
+
+  // Zero-norm query vector must NOT produce NaN >= 0.58 true bypass in pgvector
+  const zeroVectorMiss = await asStudent(async () => {
+    const res = await db.query(
+      "select * from public.search_uth_regulation_passages($1, 5, $2::extensions.vector, $3)",
+      ["mình lỡ bị dưới 4 chấm kỳ trước giờ tính sao", "[0,0,0,0]", "VAI-Embedding-1B"],
+    );
+    return res.rows;
+  });
+  assert.deepEqual(zeroVectorMiss, []);
 });
 
 test("hybrid vector RRF respects RLS on DRAFT/WITHDRAWN/STAFF rows and falls back safely on dimension mismatch", async () => {
