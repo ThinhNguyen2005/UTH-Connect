@@ -110,7 +110,9 @@ class StudentAssistantScreenUiTest {
                     "url": "$sourceUrl",
                     "section": "Thủ tục đăng ký",
                     "excerpt": "$excerpt",
-                    "verifiedAt": "2026-12-16T04:00:00Z"
+                    "verifiedAt": "2026-12-16T04:00:00Z",
+                    "effectiveFrom": "2026-12-16",
+                    "version": "2026.1"
                 }],
                 "incomplete": false,
                 "degraded": false
@@ -141,6 +143,9 @@ class StudentAssistantScreenUiTest {
         }
 
         composeRule.onNodeWithText(excerpt).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(
+            composeRule.activity.getString(R.string.student_assistant_document_version, "2026.1"),
+        ).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(title).performScrollTo().assertHasClickAction().performClick()
         composeRule.runOnIdle { assertEquals(sourceUrl, openedUrl) }
     }

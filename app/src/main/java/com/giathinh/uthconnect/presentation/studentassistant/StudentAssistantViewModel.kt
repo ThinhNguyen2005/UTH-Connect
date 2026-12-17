@@ -113,9 +113,9 @@ class StudentAssistantViewModel @Inject constructor(
                         StudentAssistantFailure.InvalidRequest
                     }
                     _uiState.update { state ->
-                        val keepsRetry = failure == StudentAssistantFailure.InvalidRequest &&
-                            state.failure?.isRetryable == true
-                        if (keepsRetry) state else state.copy(failure = failure)
+                        val keepsConversationFailure = failure == StudentAssistantFailure.InvalidRequest &&
+                            state.failure != null && state.failure != StudentAssistantFailure.InvalidRequest
+                        if (keepsConversationFailure) state else state.copy(failure = failure)
                     }
                 }
 

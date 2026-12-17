@@ -6,25 +6,33 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.giathinh.uthconnect.R
@@ -51,35 +59,103 @@ import java.util.Locale
 import java.util.UUID
 
 @Composable
-internal fun AssistantCitationContent(citation: StudentAssistantCitation) {
-    val uriHandler = LocalUriHandler.current
-    Text(
-        text = citation.excerpt,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
-    Text(
-        text = citation.section,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Text(
-        text = stringResource(R.string.student_assistant_document_verified_on, citation.verifiedOn.toString()),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    citation.effectiveFrom?.let { effectiveFrom ->
-        Text(
-            text = stringResource(R.string.student_assistant_document_effective_from, effectiveFrom.toString()),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+internal fun AssistantCitationContent(
+    citation: StudentAssistantCitation,
+    locale: Locale,
+    onOpenSource: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val openSourceLabel = stringResource(R.string.student_assistant_document_open_source)
+    val dateFormatter = remember(locale) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
     }
-    TextButton(
-        onClick = { runCatching { uriHandler.openUri(citation.url) } },
-        modifier = Modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Text(citation.title)
+        Column(
+            modifier = Modifier.padding(UthDimens.Spacing.Md),
+            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(UthDimens.Size.TimelineStripe)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.primary, UthDimens.Radius.SmShape),
+                )
+                Text(
+                    text = citation.excerpt,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Text(
+                text = citation.section,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
+                verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                citation.version?.let { version ->
+                    UthStatusBadge(
+                        text = stringResource(R.string.student_assistant_document_version, version),
+                        tone = BadgeTone.Neutral,
+                        icon = null,
+                    )
+                }
+                Text(
+                    text = stringResource(
+                        R.string.student_assistant_document_verified_on,
+                        dateFormatter.format(citation.verifiedOn),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                citation.effectiveFrom?.let { effectiveFrom ->
+                    Text(
+                        text = stringResource(
+                            R.string.student_assistant_document_effective_from,
+                            dateFormatter.format(effectiveFrom),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            TextButton(
+                onClick = { onOpenSource(citation.url) },
+                contentPadding = PaddingValues(vertical = UthDimens.Spacing.Sm),
+                modifier = Modifier
+                    .heightIn(min = UthDimens.Size.MinTouchTarget)
+                    .semantics { onClick(label = openSourceLabel, action = null) },
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+                ) {
+                    Text(
+                        text = citation.title,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        modifier = Modifier.size(UthDimens.Size.IconInline),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -322,8 +398,9 @@ private fun ItemDetails(item: StudentAssistantItem, locale: Locale) {
         item.priceVnd?.let {
             add(java.text.NumberFormat.getNumberInstance(locale).format(it) + " ₫")
         }
-        item.campus?.let { add(stringResource(campusLabel(it))) }
-        item.location?.let { add(it) }
+        val campusText = item.campus?.let { stringResource(campusLabel(it)) }
+        campusText?.let(::add)
+        item.location?.takeUnless { locationDuplicatesCampus(it, item.campus, campusText) }?.let(::add)
         item.subject?.let { add(it) }
         item.category?.let { add(it) }
         item.dealType?.let { dealType ->
@@ -362,6 +439,21 @@ private fun formatDate(value: String, locale: Locale): String = runCatching {
         .withZone(ZoneId.of("Asia/Ho_Chi_Minh"))
         .format(Instant.parse(value))
 }.getOrElse { value }
+
+private fun locationDuplicatesCampus(
+    location: String,
+    campus: StudentAssistantCampus?,
+    localizedCampus: String?,
+): Boolean {
+    if (localizedCampus != null && location.equals(localizedCampus, ignoreCase = true)) return true
+    val canonicalLabel = when (campus) {
+        StudentAssistantCampus.CS1_QUANG_TRUNG -> "CS1 · Võ Oanh"
+        StudentAssistantCampus.CS2_THU_DUC -> "CS2 · Thủ Đức"
+        StudentAssistantCampus.CS3_TO_KY -> "CS3 · Tô Ký"
+        null -> null
+    }
+    return canonicalLabel != null && location.equals(canonicalLabel, ignoreCase = true)
+}
 
 private fun String.isValidUuid(): Boolean = runCatching {
     UUID.fromString(this).toString() == lowercase(Locale.ROOT)

@@ -59,6 +59,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -96,9 +97,12 @@ fun StudentAssistantScreen(
     onBack: () -> Unit,
     onOpenItem: (StudentAssistantTopic, String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSource: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
+    val uriHandler = LocalUriHandler.current
+    val openSource: (String) -> Unit = onOpenSource ?: { url -> runCatching { uriHandler.openUri(url) } }
     val hasConversationFailure = state.failure != null && state.failure != StudentAssistantFailure.InvalidRequest
     val hasActiveConversation = state.submittedQuestion != null || state.response != null || hasConversationFailure
 
@@ -166,6 +170,7 @@ fun StudentAssistantScreen(
                     locale = context.resources.configuration.locales[0],
                     onAction = onAction,
                     onOpenItem = onOpenItem,
+                    onOpenSource = openSource,
                 )
             }
             Spacer(Modifier.height(UthDimens.Spacing.Sm))
@@ -315,6 +320,7 @@ private fun AssistantConversationContent(
     locale: Locale,
     onAction: (StudentAssistantAction) -> Unit,
     onOpenItem: (StudentAssistantTopic, String) -> Unit,
+    onOpenSource: (String) -> Unit,
 ) {
     state.submittedQuestion?.let { UserMessageBubble(question = it) }
     if (state.isSubmitting) {
@@ -332,6 +338,7 @@ private fun AssistantConversationContent(
             locale = locale,
             onClear = { onAction(StudentAssistantAction.Clear) },
             onOpenItem = onOpenItem,
+            onOpenSource = onOpenSource,
         )
     }
 }
@@ -531,6 +538,7 @@ private fun AssistantResponseSection(
     locale: Locale,
     onClear: () -> Unit,
     onOpenItem: (StudentAssistantTopic, String) -> Unit,
+    onOpenSource: (String) -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -580,7 +588,13 @@ private fun AssistantResponseSection(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            response.citations.forEach { citation -> AssistantCitationContent(citation) }
+            response.citations.forEach { citation ->
+                AssistantCitationContent(
+                    citation = citation,
+                    locale = locale,
+                    onOpenSource = onOpenSource,
+                )
+            }
             if (response.degraded && response.topic != StudentAssistantTopic.UTH_REGULATION) {
                 Text(
                     text = stringResource(R.string.student_assistant_degraded),

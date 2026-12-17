@@ -4,7 +4,7 @@ const SELECTOR_TIMEOUT_MS = 750;
 const STUDENT_CERTIFICATE = /\b(?:giay xac nhan (?:sinh vien|sv)|student status certificate|proof of enrollment)\b/;
 const CERTIFICATE_REGISTRATION_INTENT = /\b(?:dang ky|xin|nhan|lam|cap|thu tuc|huong dan|cach|o dau|nhu the nao|the nao|lam sao|cong nao|online|truc tuyen|where|how|get|request|apply|obtain|register|portal)\b/;
 const UNSUPPORTED_CERTIFICATE_DETAILS = /\b(?:bao nhieu tien|mat phi|le phi|chi phi|hoc phi|gia bao nhieu|mien phi|bao lau|may ngay|khi nao co|thoi han|may ban|so luong|vay von|tam hoan|nghia vu quan su|fee|cost|price|free|how much|how long|how many|days|loan|military)\b/;
-const UNSAFE_PASSAGE = /[<>\p{Cc}\p{Cf}]|https?:\/\/|www\.|\b(?:ignore (?:all |previous )?instructions|bo qua (?:moi )?huong dan|system prompt|assistant message|api key|mat khau|password|execute sql)\b|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?:\+?84|0)(?:[ .()-]*\d){8,10}/iu;
+const UNSAFE_PASSAGE = /[<>\p{Cc}\p{Cf}]|https?:\/\/|www\.|\b(?:ignore (?:all |previous )?instructions|bo qua (?:moi )?huong dan|system prompt|assistant message|api key|mat khau|password|execute sql)\b|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?<!\d)(?:\+?84|0)(?:[ .()-]*\d){8,10}(?!\d)/iu;
 
 export interface DocumentCitation {
   id: string;

@@ -59,6 +59,8 @@
     <string name="student_assistant_document_answer">Excerpt from a reviewed UTH document</string>
     <string name="student_assistant_document_verified_on">Verified on %1$s</string>
     <string name="student_assistant_document_effective_from">Effective from %1$s</string>
+    <string name="student_assistant_document_version">Version %1$s</string>
+    <string name="student_assistant_document_open_source">Open official document in browser</string>
     <string name="student_assistant_status_evidence">There is not enough information for a reliable result.</string>
     <string name="student_assistant_status_partial">Only part of the results is available.</string>
     <string name="student_assistant_status_error">An error occurred. Please try again.</string>
@@ -78,9 +80,9 @@
     <string name="student_assistant_diff_date">date</string>
     <string name="student_assistant_diff_type">listing type</string>
     <string name="student_assistant_diff_subject">subject</string>
-    <string name="student_assistant_campus_1">Quang Trung Campus</string>
-    <string name="student_assistant_campus_2">Thu Duc Campus</string>
-    <string name="student_assistant_campus_3">To Ky Campus</string>
+    <string name="student_assistant_campus_1">Campus 1 · Vo Oanh</string>
+    <string name="student_assistant_campus_2">Campus 2 · Thu Duc</string>
+    <string name="student_assistant_campus_3">Campus 3 · To Ky</string>
     <string name="student_assistant_condition_new">New</string>
     <string name="student_assistant_condition_good">Good</string>
     <string name="student_assistant_condition_used">Used</string>

@@ -2,7 +2,6 @@ package com.giathinh.uthconnect.data.repository
 
 import com.giathinh.uthconnect.domain.model.StudentAssistantAction
 import com.giathinh.uthconnect.domain.model.StudentAssistantCampus
-import com.giathinh.uthconnect.domain.model.StudentAssistantCitation
 import com.giathinh.uthconnect.domain.model.StudentAssistantDifference
 import com.giathinh.uthconnect.domain.model.StudentAssistantItem
 import com.giathinh.uthconnect.domain.model.StudentAssistantMatchType
@@ -12,10 +11,7 @@ import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
 import com.giathinh.uthconnect.domain.model.StudentAssistantStatus
 import com.giathinh.uthconnect.domain.model.StudentAssistantTopic
 import kotlinx.serialization.SerializationException
-import java.net.URI
 import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneOffset
 import java.util.UUID
 
 private const val MAX_RESPONSE_ITEMS = 5
@@ -23,9 +19,6 @@ private const val MAX_RESPONSE_PARTS = 3
 private const val MAX_CONTEXT_LENGTH = 3_072
 internal const val MAX_PRICE_VND = 1_000_000_000L
 private const val MAX_PUBLIC_TEXT_LENGTH = 160
-private const val MAX_CITATION_EXCERPT_LENGTH = 300
-private const val DOCUMENT_SOURCE_HOST = "daotao.ut.edu.vn"
-private val CITATION_ID_PATTERN = Regex("^[a-z0-9-]{1,80}$")
 private val UUID_PATTERN = Regex(
     "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
 )
@@ -47,15 +40,13 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
     val mappedTopic = topic?.toEnum<StudentAssistantTopic>()
     val mappedStatus = status.toEnum<StudentAssistantStatus>()
     val mappedMessage = messageCode.toEnum<StudentAssistantMessageCode>()
-    if (mappedMessage == StudentAssistantMessageCode.REGULATION_SOURCE_MATCH) {
-        require(
-            mappedTopic == StudentAssistantTopic.UTH_REGULATION && mappedStatus == StudentAssistantStatus.EXACT_MATCH &&
-                citations.size == 1 && mappedParts.isEmpty() && mappedItems.isEmpty() &&
-                appliedFilters.isEmpty() && actions.isEmpty() && context == null && !incomplete,
-        )
-    } else {
-        require(citations.isEmpty())
-    }
+    val mappedCitations = mapValidatedCitations(
+        mappedTopic = mappedTopic,
+        mappedStatus = mappedStatus,
+        mappedMessage = mappedMessage,
+        mappedItems = mappedItems,
+        mappedParts = mappedParts,
+    )
     val mappedFilters = if (mappedTopic == null) {
         require(appliedFilters.isEmpty())
         emptyList()
@@ -89,29 +80,7 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
         context,
         mappedFilters,
         usedGroq,
-        citations.map(WireCitation::toDomain),
-    )
-}
-
-private fun WireCitation.toDomain(): StudentAssistantCitation {
-    val uri = URI.create(url)
-    require(
-        uri.scheme == "https" && uri.rawAuthority == DOCUMENT_SOURCE_HOST &&
-            !uri.rawPath.isNullOrBlank() && uri.rawPath != "/" && uri == uri.normalize() &&
-            uri.rawQuery == null && uri.rawFragment == null,
-    )
-    require(CITATION_ID_PATTERN.matches(id))
-    version?.requireSafePublicText(maxLength = 40)
-    return StudentAssistantCitation(
-        id = id,
-        title = title.requireSafePublicText(),
-        url = url,
-        section = section.requireSafePublicText(maxLength = 80),
-        excerpt = excerpt.requireSafePublicText(maxLength = MAX_CITATION_EXCERPT_LENGTH),
-        verifiedOn = Instant.parse(verifiedAt).atOffset(ZoneOffset.UTC).toLocalDate(),
-        effectiveFrom = effectiveFrom?.let {
-            if (it.length == 10) LocalDate.parse(it) else Instant.parse(it).atOffset(ZoneOffset.UTC).toLocalDate()
-        },
+        mappedCitations,
     )
 }
 

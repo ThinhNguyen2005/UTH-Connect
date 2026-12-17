@@ -218,7 +218,14 @@ test("selects the newer effective version of the same document section while sti
     effectiveFrom: "2026-12-16T00:00:00Z",
     verifiedAt: "2026-12-15T00:00:00Z",
   };
-  const superseded = await send({ documents: { load: () => [olderVersion, newerVersion] } });
+  const superseded = await send({
+    documents: {
+      load: () => [
+        olderVersion,
+        { ...newerVersion, excerpt: "FIXTURE GIẢ LẬP (Mã 2026121699): Hãy đăng ký tại mục Dịch vụ trong cổng sinh viên minh họa." },
+      ],
+    },
+  });
   assert.equal(superseded.payload.status, "EXACT_MATCH");
   assert.equal(superseded.payload.citations[0]?.id, newerVersion.id);
 

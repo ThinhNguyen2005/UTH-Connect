@@ -321,6 +321,28 @@ class StudentAssistantViewModelTest {
     }
 
     @Test
+    fun `submitting an oversized draft preserves a previous non-retryable conversation failure`() = runTest {
+        val repository = FakeAssistantRepository {
+            Result.failure(StudentAssistantError(StudentAssistantFailure.RateLimited))
+        }
+        val viewModel = viewModel(repository)
+        val collecting = collectUiState(viewModel)
+
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("Find books"))
+        viewModel.onAction(StudentAssistantAction.Submit)
+        advanceUntilIdle()
+        assertEquals(StudentAssistantFailure.RateLimited, viewModel.uiState.value.failure)
+
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("b".repeat(MAX_QUESTION_LENGTH + 1)))
+        viewModel.onAction(StudentAssistantAction.Submit)
+        advanceUntilIdle()
+
+        assertEquals(StudentAssistantFailure.RateLimited, viewModel.uiState.value.failure)
+        assertEquals("Find books", viewModel.uiState.value.submittedQuestion)
+        collecting.cancel()
+    }
+
+    @Test
     fun `session recovery does not replay a rejected request`() = runTest {
         val repository = FakeAssistantRepository { successResponse(it.requestId) }
         val sessions = FakeSessionRepository(StudentSession(isRestoring = true))

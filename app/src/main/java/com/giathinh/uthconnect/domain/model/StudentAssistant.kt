@@ -34,6 +34,7 @@ data class StudentAssistantCitation(
     val excerpt: String,
     val verifiedOn: LocalDate,
     val effectiveFrom: LocalDate?,
+    val version: String? = null,
 )
 
 data class StudentAssistantPart(

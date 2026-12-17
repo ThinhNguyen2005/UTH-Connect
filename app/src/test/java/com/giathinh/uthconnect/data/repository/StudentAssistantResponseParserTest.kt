@@ -170,8 +170,41 @@ class StudentAssistantResponseParserTest {
         assertEquals("fixture-only", source.id)
         assertEquals("Đăng ký tại cổng sinh viên minh họa.", source.excerpt)
         assertEquals("https://daotao.ut.edu.vn/fixture/", source.url)
+        assertEquals("fixture-1", source.version)
         assertEquals(LocalDate.of(2026, 12, 16), source.verifiedOn)
         assertEquals(LocalDate.of(2026, 12, 17), source.effectiveFrom)
+    }
+
+    @Test
+    fun `resolves citation dates in Vietnam timezone and allows official numeric document codes`() {
+        val citationJson = """
+            {
+                "id": "decision-20261216",
+                "title": "Quyết định 20261216 về giấy xác nhận",
+                "url": "https://daotao.ut.edu.vn/quyet-dinh-20261216/",
+                "section": "Điều 12456789",
+                "excerpt": "Theo mã văn bản 2026121699, sinh viên đăng ký trực tuyến trên cổng học vụ.",
+                "verifiedAt": "2026-12-16T01:00:00+07:00",
+                "effectiveFrom": "2026-12-15T18:30:00Z",
+                "version": "20261216"
+            }
+        """.trimIndent()
+
+        val source = documentResponse(listOf(citationJson)).citations.single()
+
+        assertEquals("20261216", source.version)
+        assertEquals(LocalDate.of(2026, 12, 16), source.verifiedOn)
+        assertEquals(LocalDate.of(2026, 12, 16), source.effectiveFrom)
+
+        listOf(
+            "Liên hệ 0912345678 để nhận giấy.",
+            "Gửi hồ sơ qua student@ut.edu.vn.",
+            "Mở https://daotao.ut.edu.vn/khac để tải.",
+        ).forEach { unsafeExcerpt ->
+            assertThrows(IllegalArgumentException::class.java) {
+                documentResponse(listOf(citation(excerpt = unsafeExcerpt)))
+            }
+        }
     }
 
     @Test
@@ -189,9 +222,25 @@ class StudentAssistantResponseParserTest {
     }
 
     @Test
-    fun `requires exactly one citation only on a successful document answer`() {
+    fun `accepts one to three citations on a successful document answer and rejects out-of-range counts`() {
         assertThrows(IllegalArgumentException::class.java) { documentResponse(emptyList()) }
-        assertThrows(IllegalArgumentException::class.java) { documentResponse(listOf(citation(), citation())) }
+        assertEquals(2, documentResponse(listOf(citation(), citation(id = "fixture-two"))).citations.size)
+        assertEquals(
+            3,
+            documentResponse(
+                listOf(citation(), citation(id = "fixture-two"), citation(id = "fixture-three")),
+            ).citations.size,
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            documentResponse(
+                listOf(
+                    citation(),
+                    citation(id = "fixture-two"),
+                    citation(id = "fixture-three"),
+                    citation(id = "fixture-four"),
+                ),
+            )
+        }
         assertThrows(IllegalArgumentException::class.java) { parse(citations = listOf(citation())) }
     }
 
@@ -211,13 +260,17 @@ class StudentAssistantResponseParserTest {
         citations = citations,
     )
 
-    private fun citation(url: String = "https://daotao.ut.edu.vn/fixture/") = """
+    private fun citation(
+        url: String = "https://daotao.ut.edu.vn/fixture/",
+        id: String = "fixture-only",
+        excerpt: String = "Đăng ký tại cổng sinh viên minh họa.",
+    ) = """
         {
-            "id": "fixture-only",
+            "id": "$id",
             "title": "Tài liệu giả lập",
             "url": "$url",
             "section": "Thủ tục",
-            "excerpt": "Đăng ký tại cổng sinh viên minh họa.",
+            "excerpt": "$excerpt",
             "verifiedAt": "2026-12-16T01:00:00Z",
             "effectiveFrom": "2026-12-17",
             "version": "fixture-1"

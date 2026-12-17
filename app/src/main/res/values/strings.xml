@@ -59,6 +59,8 @@
     <string name="student_assistant_document_answer">Trích từ tài liệu đã duyệt của UTH</string>
     <string name="student_assistant_document_verified_on">Xác minh ngày %1$s</string>
     <string name="student_assistant_document_effective_from">Có hiệu lực từ %1$s</string>
+    <string name="student_assistant_document_version">Phiên bản %1$s</string>
+    <string name="student_assistant_document_open_source">Mở tài liệu gốc trên trình duyệt</string>
     <string name="student_assistant_status_evidence">Chưa đủ thông tin để đưa ra kết quả đáng tin cậy.</string>
     <string name="student_assistant_status_partial">Kết quả chỉ có một phần.</string>
     <string name="student_assistant_status_error">Đã xảy ra lỗi. Vui lòng thử lại.</string>
@@ -78,9 +80,9 @@
     <string name="student_assistant_diff_date">ngày</string>
     <string name="student_assistant_diff_type">loại tin</string>
     <string name="student_assistant_diff_subject">môn học</string>
-    <string name="student_assistant_campus_1">Cơ sở Quang Trung</string>
-    <string name="student_assistant_campus_2">Cơ sở Thủ Đức</string>
-    <string name="student_assistant_campus_3">Cơ sở Tô Ký</string>
+    <string name="student_assistant_campus_1">CS1 · Võ Oanh</string>
+    <string name="student_assistant_campus_2">CS2 · Thủ Đức</string>
+    <string name="student_assistant_campus_3">CS3 · Tô Ký</string>
     <string name="student_assistant_condition_new">Mới</string>
     <string name="student_assistant_condition_good">Tốt</string>
     <string name="student_assistant_condition_used">Đã qua sử dụng</string>
