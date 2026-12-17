@@ -10,12 +10,13 @@ if (!process.env.PGLITE_ROOT) {
   throw new Error("Set PGLITE_ROOT to the extracted @electric-sql/pglite package directory");
 }
 
-const [{ PGlite }, { pg_trgm }] = await Promise.all([
+const [{ PGlite }, { pg_trgm }, { vector }] = await Promise.all([
   import(pathToFileURL(resolve(process.env.PGLITE_ROOT, "dist/index.js")).href),
   import(pathToFileURL(resolve(process.env.PGLITE_ROOT, "dist/contrib/pg_trgm.js")).href),
+  import(pathToFileURL(resolve(process.env.PGLITE_ROOT, "dist/vector/index.js")).href),
 ]);
 
-const db = new PGlite({ extensions: { pg_trgm } });
+const db = new PGlite({ extensions: { pg_trgm, vector } });
 const actorId = "10000000-0000-4000-8000-000000000099";
 
 await db.exec(`
@@ -38,6 +39,11 @@ const migration = await readFile(
   "utf8",
 );
 await db.exec(migration);
+const hybridVectorMigration = await readFile(
+  "supabase/migrations/20261218020000_student_assistant_hybrid_vector_rag.sql",
+  "utf8",
+);
+await db.exec(hybridVectorMigration);
 
 async function asStudent(fn, { anonymous = false, sub = actorId } = {}) {
   const claims = JSON.stringify({
@@ -58,6 +64,7 @@ async function asStudent(fn, { anonymous = false, sub = actorId } = {}) {
 
 test.beforeEach(async () => {
   await db.exec(`
+    delete from public.student_assistant_embedding_daily_usage;
     delete from public.uth_document_passages;
     delete from public.uth_approved_documents;
   `);
@@ -400,4 +407,97 @@ test("end-to-end Edge handler + PGlite RPC enforces caller RLS, Facet Guard, Coh
   const cohortBlocked = await ask("Tân sinh viên khóa 2026 một tín chỉ quy đổi mấy tiết lý thuyết?");
   assert.equal(cohortBlocked.status, "INSUFFICIENT_EVIDENCE");
   assert.deepEqual(cohortBlocked.citations, []);
+});
+
+test("hybrid vector RRF retrieves colloquial query with zero keyword overlap while rejecting orthogonal vectors", async () => {
+  await seedCorpus();
+  await db.query(
+    `update public.uth_document_passages
+        set embedding = '[1,0,0,0]'::extensions.vector,
+            embedding_model = 'VAI-Embedding-1B',
+            embedded_at = now()
+      where id = 'uth-aca-007a'`,
+  );
+  await db.query(
+    `update public.uth_document_passages
+        set embedding = '[0,1,0,0]'::extensions.vector,
+            embedding_model = 'VAI-Embedding-1B',
+            embedded_at = now()
+      where id = 'uth-aca-002'`,
+  );
+
+  const semanticHit = await asStudent(async () => {
+    const res = await db.query(
+      "select * from public.search_uth_regulation_passages($1, 5, $2::extensions.vector, $3)",
+      ["mình lỡ bị dưới 4 chấm kỳ trước giờ tính sao", "[0.98,0.19,0,0]", "VAI-Embedding-1B"],
+    );
+    return res.rows;
+  });
+  assert.ok(semanticHit.length >= 1);
+  assert.equal(semanticHit[0].id, "uth-aca-007a");
+
+  const orthogonalMiss = await asStudent(async () => {
+    const res = await db.query(
+      "select * from public.search_uth_regulation_passages($1, 5, $2::extensions.vector, $3)",
+      ["mình lỡ bị dưới 4 chấm kỳ trước giờ tính sao", "[0,0,1,0]", "VAI-Embedding-1B"],
+    );
+    return res.rows;
+  });
+  assert.deepEqual(orthogonalMiss, []);
+});
+
+test("hybrid vector RRF respects RLS on DRAFT/WITHDRAWN/STAFF rows and falls back safely on dimension mismatch", async () => {
+  await seedCorpus();
+  await db.query(
+    `update public.uth_document_passages
+        set embedding = '[1,0,0,0]'::extensions.vector,
+            embedding_model = 'VAI-Embedding-1B',
+            embedded_at = now()
+      where id in ('uth-staff-p1', 'uth-expired-p1', 'uth-draft-p1')`,
+  );
+  await db.query(
+    `update public.uth_document_passages
+        set embedding = '[0,1,0,0]'::extensions.vector,
+            embedding_model = 'VAI-Embedding-1B',
+            embedded_at = now()
+      where id = 'uth-aca-002'`,
+  );
+
+  const rlsProtected = await asStudent(async () => {
+    const res = await db.query(
+      "select id from public.search_uth_regulation_passages($1, 5, $2::extensions.vector, $3)",
+      ["câu hỏi bất kỳ không khớp từ khóa", "[1,0,0,0]", "VAI-Embedding-1B"],
+    );
+    return res.rows.map((r) => r.id);
+  });
+  assert.deepEqual(rlsProtected, []);
+
+  const dimMismatchLexicalFallback = await asStudent(async () => {
+    const res = await db.query(
+      "select id from public.search_uth_regulation_passages($1, 5, $2::extensions.vector, $3)",
+      ["1 tin chi quy doi bao nhieu tiet ly thuyet", "[1,0,0]", "VAI-Embedding-1B"],
+    );
+    return res.rows.map((r) => r.id);
+  });
+  assert.equal(dimMismatchLexicalFallback[0], "uth-aca-002");
+});
+
+test("consume_student_assistant_embedding_quota enforces daily cap atomically and denies authenticated role", async () => {
+  await asStudent(async () => {
+    await assert.rejects(() =>
+      db.query("select public.consume_student_assistant_embedding_quota(2)"),
+    );
+  });
+
+  await db.exec("set role service_role");
+  try {
+    const r1 = await db.query("select public.consume_student_assistant_embedding_quota(2) as allowed");
+    const r2 = await db.query("select public.consume_student_assistant_embedding_quota(2) as allowed");
+    const r3 = await db.query("select public.consume_student_assistant_embedding_quota(2) as allowed");
+    assert.equal(r1.rows[0].allowed, true);
+    assert.equal(r2.rows[0].allowed, true);
+    assert.equal(r3.rows[0].allowed, false);
+  } finally {
+    await db.exec("reset role");
+  }
 });
