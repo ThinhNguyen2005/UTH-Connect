@@ -2,6 +2,7 @@ package com.giathinh.uthconnect.presentation.studentassistant
 
 import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilter
 import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilterField
+import com.giathinh.uthconnect.domain.model.StudentAssistantCampus
 import com.giathinh.uthconnect.domain.model.StudentAssistantFilterPreference
 import com.giathinh.uthconnect.domain.model.StudentAssistantItem
 import com.giathinh.uthconnect.domain.model.StudentAssistantMatchType
@@ -82,8 +83,16 @@ class StudentAssistantResultSummaryTest {
         val specs = housingNoMatch.refinementSpecs()
         assertEquals(
             listOf(
-                AssistantRefinementSpec.RelaxMaxPrice(StudentAssistantTopic.HOUSING_SEARCH, 2_500_000L),
-                AssistantRefinementSpec.BroadenAllCampuses(StudentAssistantTopic.HOUSING_SEARCH),
+                AssistantRefinementSpec.RelaxMaxPrice(
+                    topic = StudentAssistantTopic.HOUSING_SEARCH,
+                    newMaxVnd = 2_500_000L,
+                    campus = StudentAssistantCampus.CS2_THU_DUC,
+                ),
+                AssistantRefinementSpec.BroadenAllCampuses(
+                    topic = StudentAssistantTopic.HOUSING_SEARCH,
+                    maxPriceVnd = 2_000_000L,
+                    maxPriceInclusive = false,
+                ),
             ),
             specs,
         )
@@ -101,7 +110,10 @@ class StudentAssistantResultSummaryTest {
             ),
             missingTopic.refinementSpecs(),
         )
+    }
 
+    @Test
+    fun `prefers server supplied followUps over deterministic fallback chips`() {
         val regWithFollowUps = response.copy(
             topic = StudentAssistantTopic.UTH_REGULATION,
             status = StudentAssistantStatus.EXACT_MATCH,

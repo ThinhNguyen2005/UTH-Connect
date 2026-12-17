@@ -51,7 +51,7 @@ function queryClient(data) {
 }
 
 test("soft campus match beyond the broad 150-row window is pushed down without dropping alternatives", async () => {
-  const intent = parseIntent("Tìm phòng trọ gần CS2", now);
+  const intent = parseIntent("Tìm phòng trọ ưu tiên gần CS2", now);
   assert.ok(intent);
   assert.deepEqual(intent.hard, []);
   assert.ok(intent.soft.includes("campus"));
@@ -80,7 +80,7 @@ test("hard campus filter stays hard and does not run a broader fallback", async 
 });
 
 test("exhausted preference pages report incomplete even when no broad page budget remains", async () => {
-  const intent = parseIntent("Tìm phòng gần CS2 bắt buộc có máy lạnh", now);
+  const intent = parseIntent("Tìm phòng ưu tiên gần CS2 bắt buộc có máy lạnh", now);
   assert.ok(intent);
   const preferredButInvalid = Array.from({ length: 101 }, (_, i) => room(i + 1, "CS2_THU_DUC"));
   const nonpreferredValid = room(102, "CS1_QUANG_TRUNG");
@@ -91,4 +91,23 @@ test("exhausted preference pages report incomplete even when no broad page budge
   assert.equal(result.rows.length, 101, "the preferred scan returns only its selected campus cohort");
   assert.deepEqual(search(intent, result.rows, now), [], "hard amenity requirements are still applied after candidate retrieval");
   assert.equal(result.incomplete, true, "the omitted broader cohort remains explicitly undiscovered");
+});
+
+test("default near-campus housing search pushes hard campus and max rent to PostgreSQL without broad fallback", async () => {
+  const intent = parseIntent("Tìm phòng gần CS2 dưới 2 triệu", now);
+  assert.ok(intent);
+  assert.ok(intent.hard.includes("campus"));
+  assert.ok(intent.hard.includes("maxRentVnd"));
+  const { client, calls } = queryClient({
+    housing_posts: [
+      room(1, "CS1_QUANG_TRUNG"),
+      room(2, "CS3_TO_KY"),
+      { ...room(3, "CS2_THU_DUC"), monthly_rent_vnd: 2_100_000 },
+    ],
+  });
+  const result = await searchRows(client, intent, now, new AbortController().signal);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].filters.some(([op, col, val]) => op === "eq" && col === "campus" && val === "CS2_THU_DUC"));
+  assert.ok(calls[0].filters.some(([op, col, val]) => op === "lt" && col === "monthly_rent_vnd" && val === 2_000_000));
+  assert.deepEqual(result.rows, []);
 });
