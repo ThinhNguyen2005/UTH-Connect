@@ -44,7 +44,9 @@ begin
   v := pg_catalog.regexp_replace(v, '_', ' ', 'g');
   v := pg_catalog.regexp_replace(v, '\y([abcdf])\s+plus\s+grade\y', '\1+', 'g');
 
-  -- Expand official UTH student/academic abbreviations.
+  -- Expand official UTH student/academic abbreviations and bilingual certificate aliases.
+  v := pg_catalog.regexp_replace(v, '\ystudent\s+status\s+certificate\y', 'giay xac nhan sinh vien', 'g');
+  v := pg_catalog.regexp_replace(v, '\yproof\s+of\s+enrollment\y', 'giay xac nhan sinh vien', 'g');
   v := pg_catalog.regexp_replace(v, '\ygxnsv\y', 'giay xac nhan sinh vien', 'g');
   v := pg_catalog.regexp_replace(v, '\ydkhp\y', 'dang ky hoc phan', 'g');
   v := pg_catalog.regexp_replace(v, '\ydrl\y', 'diem ren luyen', 'g');

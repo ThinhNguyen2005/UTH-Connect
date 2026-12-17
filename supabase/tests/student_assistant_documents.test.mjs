@@ -236,3 +236,94 @@ test("selects the newer effective version of the same document section while sti
   assert.equal(mixedNews.payload.status, "PARTIAL");
   assert.deepEqual(mixedNews.payload.parts?.map((p) => p.topic), ["UTH_REGULATION", "OUT_OF_SCOPE"]);
 });
+
+test("routes Phase 2 academic regulation topics and enforces Facet Guard (TC212) and Cohort Guard (TC211)", async () => {
+  const creditK21 = {
+    ...fixture,
+    id: "uth-aca-002",
+    procedure: "ACADEMIC_REGULATION_PHASE2",
+    title: "Quyết định 750/QĐ-ĐHGTVT ban hành Quy định đào tạo trình độ đại học",
+    url: "https://daotao.ut.edu.vn/wp-content/uploads/2022/08/750.-QD-dao-tao-trinh-do-dai-hoc.pdf",
+    section: "Điều 4, khoản 1",
+    excerpt: "Một tín chỉ được tính tương đương 15 tiết học lý thuyết và 35 giờ tự học có hướng dẫn.",
+    version: "750/QĐ-ĐHGTVT (2021)",
+    cohortScope: "K2021_K2025",
+    coveredFacets: ["GRADING_CREDITS", "GENERAL"],
+  };
+  const retakePartA = {
+    ...creditK21,
+    id: "uth-aca-007a",
+    section: "Điều 10, khoản 1 - Học lại",
+    excerpt: "Sinh viên có học phần bắt buộc bị điểm F+ hoặc F phải đăng ký học lại học phần đó.",
+    coveredFacets: ["GRADING_CREDITS", "ELIGIBILITY"],
+  };
+  const retakePartB = {
+    ...creditK21,
+    id: "uth-aca-007b",
+    section: "Điều 10, khoản 3 - Học cải thiện",
+    excerpt: "Sinh viên đạt điểm C+, C, D+, D được phép đăng ký học cải thiện để lấy kết quả cao nhất.",
+    coveredFacets: ["GRADING_CREDITS", "ELIGIBILITY"],
+  };
+
+  // QA-024: Academic credit question without word 'quy chế' routes to UTH_REGULATION when documentQaEnabled.
+  const creditMatch = await send({
+    text: "1 tín chỉ bằng mấy tiết lý thuyết vậy ạ?",
+    documents: { query: async () => [creditK21] },
+  });
+  assert.equal(creditMatch.payload.topic, "UTH_REGULATION");
+  assert.equal(creditMatch.payload.status, "EXACT_MATCH");
+  assert.equal(creditMatch.payload.citations[0]?.id, "uth-aca-002");
+
+  // Flag-off compatibility: without documents enabled, academic credit question stays NEEDS_CLARIFICATION.
+  const flagOffCredit = await send({
+    text: "1 tín chỉ bằng mấy tiết lý thuyết vậy ạ?",
+  });
+  assert.equal(flagOffCredit.payload.status, "NEEDS_CLARIFICATION");
+
+  // QA-007: Complementary distinct sections of the same regulation return up to 3 verbatim citations.
+  const multiSection = await send({
+    text: "Khi nào phải học lại và khi nào được học cải thiện điểm học phần?",
+    documents: { query: async () => [retakePartA, retakePartB] },
+  });
+  assert.equal(multiSection.payload.status, "EXACT_MATCH");
+  assert.deepEqual(multiSection.payload.citations.map((c) => c.id), ["uth-aca-007a", "uth-aca-007b"]);
+
+  // TC212 Facet Guard: fee or duration question against non-FEE/non-DEADLINE passage returns INSUFFICIENT_EVIDENCE.
+  const wrongFacet = await send({
+    text: "1 tín chỉ đóng bao nhiêu tiền lệ phí?",
+    documents: { query: async () => [creditK21] },
+  });
+  assert.equal(wrongFacet.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(wrongFacet.payload.citations, []);
+
+  // TC211 Cohort Guard (Điều 27 TT 56/2026/TT-BGDĐT): K2026 question must NOT receive K2021_K2025-only regulation.
+  const k2026Mismatch = await send({
+    text: "Tân sinh viên khóa 2026 một tín chỉ quy đổi bao nhiêu tiết lý thuyết?",
+    documents: { query: async () => [creditK21] },
+  });
+  assert.equal(k2026Mismatch.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(k2026Mismatch.payload.citations, []);
+
+  // K2024 student asking the same question matches K2021_K2025 regulation cleanly.
+  const k2024Match = await send({
+    text: "Sinh viên K2024 một tín chỉ quy đổi bao nhiêu tiết lý thuyết?",
+    documents: { query: async () => [creditK21] },
+  });
+  assert.equal(k2024Match.payload.status, "EXACT_MATCH");
+  assert.equal(k2024Match.payload.citations[0]?.id, "uth-aca-002");
+
+  // Unspecified cohort when K2021_K2025 and K2026_PLUS conflict in excerpt returns INSUFFICIENT_EVIDENCE.
+  const creditK26 = {
+    ...creditK21,
+    id: "uth-aca-002-k26",
+    url: "https://daotao.ut.edu.vn/quy-che-dao-tao-khoa-2026/",
+    cohortScope: "K2026_PLUS",
+    excerpt: "Đối với khóa tuyển sinh từ năm 2026, một tín chỉ tương ứng 50 giờ học tập định mức của người học.",
+  };
+  const cohortConflict = await send({
+    text: "1 tín chỉ quy đổi bao nhiêu tiết lý thuyết?",
+    documents: { query: async () => [creditK21, creditK26] },
+  });
+  assert.equal(cohortConflict.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(cohortConflict.payload.citations, []);
+});

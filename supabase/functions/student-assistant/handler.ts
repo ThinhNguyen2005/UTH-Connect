@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { issueContext, verifyContext } from "./context.ts";
-import { answerStudentCertificateQuestion, isStudentCertificateQuestion, type DocumentAnswers, type DocumentCitation } from "./documents.ts";
+import { answerRegulationQuestion, isRegulationQuestion, isStudentCertificateQuestion, type DocumentAnswers, type DocumentCitation } from "./documents.ts";
 import { hasResidualSearchTerms, mergeAndVerifyGroundedIntent, type GroundedIntentExtractor } from "./provider.ts";
 import { searchRows } from "./queries.ts";
 import { hasHousingTopic, HOUSING_TOPIC_PATTERN, isIntent, parseIntentResult, type ClarifyCode, type Intent, type Item, type Topic } from "./search.ts";
@@ -158,12 +158,12 @@ function classifyClause(text: string, rawText = text, documentQaEnabled = false)
   }
   if (BLOCKED.test(text)) return { topic: "BLOCKED", text, rawText };
   if (OUT_OF_SCOPE.test(text)) return { topic: "OUT_OF_SCOPE", text, rawText };
-  if (REGULATION.test(text)) return { topic: "UTH_REGULATION", text, rawText };
-  if (documentQaEnabled && isStudentCertificateQuestion(text)) {
-    return detectTopics(text, rawText).length > 0
+  if (documentQaEnabled && (REGULATION.test(text) || isRegulationQuestion(text))) {
+    return !REGULATION.test(text) && detectTopics(text, rawText).length > 0
       ? { topic: "NEEDS_CLARIFICATION", text, rawText }
       : { topic: "UTH_REGULATION", text, rawText };
   }
+  if (REGULATION.test(text)) return { topic: "UTH_REGULATION", text, rawText };
   if (HELP.test(text)) return { topic: "ASSISTANT_HELP", text, rawText };
   const topics = detectTopics(text, rawText);
   if (topics.length > 1) return { topic: "NEEDS_CLARIFICATION", text, rawText };
@@ -428,8 +428,8 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   if (work.length > MAX_PARTS) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "SEARCH_CLARIFY", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
   if (documentQaEnabled && options.documents && work.length === 1 && work[0].topic === "UTH_REGULATION"
     && !CRITICAL_BLOCK.test(question) && !BLOCKED.test(question) && !OUT_OF_SCOPE.test(question)
-    && detectTopics(question, rawQuestion).length === 0 && isStudentCertificateQuestion(question)) {
-    const answer = await answerStudentCertificateQuestion(question, options.documents, options.now ?? Date.now, signal);
+    && detectTopics(question, rawQuestion).length === 0 && isRegulationQuestion(question)) {
+    const answer = await answerRegulationQuestion(rawQuestion, options.documents, options.now ?? Date.now, signal);
     if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
     return jsonResponse(200, {
       version: 1, requestId, topic: "UTH_REGULATION", items: [], actions: [], incomplete: false, usedGroq: false, ...answer,
@@ -437,7 +437,8 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   }
 
   const explicitTopics = detectTopics(question, rawQuestion);
-  if (contextIntent && ((explicitTopics.length === 1 && explicitTopics[0] !== contextIntent.topic) || isStudentCertificateQuestion(question))) {
+  const switchesToRegulation = documentQaEnabled ? isRegulationQuestion(question) : isStudentCertificateQuestion(question);
+  if (contextIntent && ((explicitTopics.length === 1 && explicitTopics[0] !== contextIntent.topic) || switchesToRegulation)) {
     contextIntent = undefined;
   }
   if (contextIntent && work.length !== 1) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "CONTEXT_SINGLE_TOPIC_ONLY", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
@@ -454,8 +455,8 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   for (const entry of work) {
     if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
     if (entry.topic === "UTH_REGULATION" && documentQaEnabled && options.documents
-      && detectTopics(entry.text, entry.rawText ?? entry.text).length === 0 && isStudentCertificateQuestion(entry.text)) {
-      const answer = await answerStudentCertificateQuestion(entry.text, options.documents, options.now ?? Date.now, signal);
+      && detectTopics(entry.text, entry.rawText ?? entry.text).length === 0 && isRegulationQuestion(entry.rawText ?? entry.text)) {
+      const answer = await answerRegulationQuestion(entry.rawText ?? entry.text, options.documents, options.now ?? Date.now, signal);
       parts.push({ topic: "UTH_REGULATION", status: answer.status, messageCode: answer.messageCode, items: [], incomplete: false });
       degraded ||= answer.degraded;
       for (const citation of answer.citations) {

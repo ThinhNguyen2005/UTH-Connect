@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
+import { mapRpcRowToReviewedPassage } from "../functions/student-assistant/documents.ts";
+import { createStudentAssistantHandler } from "../functions/student-assistant/handler.ts";
 
 if (!process.env.PGLITE_ROOT) {
   throw new Error("Set PGLITE_ROOT to the extracted @electric-sql/pglite package directory");
@@ -320,4 +322,58 @@ test("SECURITY INVOKER RPC search_uth_regulation_passages ranks Vietnamese FTS +
   });
   assert.ok(fPlusRetake.length >= 1);
   assert.equal(fPlusRetake[0].id, "uth-aca-007a");
+});
+
+test("end-to-end Edge handler + PGlite RPC enforces caller RLS, Facet Guard, Cohort Guard, and zero LLM calls", async () => {
+  await seedCorpus();
+  const handler = createStudentAssistantHandler({
+    enabled: true,
+    now: () => Date.now(),
+    consumeRequest: () => "allowed",
+    documents: {
+      query: async (q) =>
+        asStudent(async () => {
+          const res = await db.query("select * from public.search_uth_regulation_passages($1, 5)", [q]);
+          return res.rows.map(mapRpcRowToReviewedPassage);
+        }),
+    },
+  });
+
+  const ask = async (question) => {
+    const req = new Request("https://local.test/functions/v1/student-assistant?documentCitations=1&smartClarify=1", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        question,
+        locale: "vi",
+        requestId: "00000000-0000-4000-8000-000000000777",
+      }),
+    });
+    const res = await handler(req, {
+      jwtClaims: { sub: actorId, role: "authenticated", aud: "authenticated", is_anonymous: false },
+      supabase: {
+        from() {
+          throw new Error("business search tables must not be queried for regulation questions");
+        },
+      },
+    });
+    return res.json();
+  };
+
+  const matchCert = await ask("Where can I request a student status certificate?");
+  assert.equal(matchCert.status, "EXACT_MATCH");
+  assert.equal(matchCert.citations[0]?.id, "uth-doc-001");
+  assert.equal(matchCert.usedGroq, false);
+
+  const matchCredit = await ask("1 tín chỉ bằng mấy tiết lý thuyết vậy ạ?");
+  assert.equal(matchCredit.status, "EXACT_MATCH");
+  assert.equal(matchCredit.citations[0]?.id, "uth-aca-002");
+
+  const facetBlocked = await ask("Xin giấy xác nhận sinh viên mất bao nhiêu tiền?");
+  assert.equal(facetBlocked.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(facetBlocked.citations, []);
+
+  const cohortBlocked = await ask("Tân sinh viên khóa 2026 một tín chỉ quy đổi mấy tiết lý thuyết?");
+  assert.equal(cohortBlocked.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(cohortBlocked.citations, []);
 });

@@ -8,25 +8,43 @@ Groq remains off unless its existing server checks pass. Configure `AI_ENABLED=t
 
 Keep `GROQ_API_KEY` and Supabase key material in Edge secrets. Roll back provider use with `AI_ENABLED=false`; disable the endpoint with `ASSISTANT_ENABLED=false`. No client-side flag can override these server checks.
 
-## Document Q&A pilot
+## Document Q&A & PostgreSQL Restricted RAG (Phase 2)
 
-This backend slice covers one procedure: where or how a student requests a
-student status certificate. It returns a reviewed excerpt as the answer and
-up to three citations in the existing top-level `citations` array. It uses the normal
-Student Assistant authentication and rate limit. A caller must be in the
-configured allowlist, the operator must set `ASSISTANT_DOCUMENT_QA_ENABLED=true`,
-and the client must accept citations. Android sends `?documentCitations=1`
-to keep the request body compatible with earlier Edge releases. HTTP callers
-can also send `documentCitations: true` in the request body. An explicit
-`documentCitations: false` overrides the query parameter. Android displays the
-verbatim excerpt, section, published version when present, review date,
-effective date when present, and a link on the approved UTH host.
+This backend slice serves human-reviewed UTH student procedures and academic
+regulations (`STUDENT_CERTIFICATE_REGISTRATION`, `ACADEMIC_REGULATION_PHASE2`,
+`TUITION_AND_SCHOLARSHIP`, `STUDENT_POLICY`) through PostgreSQL Restricted RAG
+(`public.uth_approved_documents`, `public.uth_document_passages`, and the
+`SECURITY INVOKER` RPC `public.search_uth_regulation_passages`). It returns up to
+three verbatim excerpts and canonical citations in the top-level `citations`
+array, with **zero LLM calls** on document text (`TC287`).
 
-The Edge handler uses a checked-in, read-only manifest for this single
-procedure. There are no published entries in this MVP. The candidate pages at
-[the UTH Department of Academic Affairs](https://daotao.ut.edu.vn/huong-dan-dang-ky-nhan-cac-giay-to-sinh-vien/)
-were indexed but returned HTTP 403 when retrieved directly in the development
-environment. Test records are explicitly synthetic and live in the test file.
+It uses the normal Student Assistant authentication and rate limit. Set
+`ASSISTANT_DOCUMENT_QA_ENABLED=true` to enable retrieval for the configured
+allowlist; additionally set `ASSISTANT_PUBLIC_DOCUMENT_QA=true` (alongside
+`ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH=true`) when rolling out approved
+regulation Q&A to all active authenticated students. Clients must opt in via
+`?documentCitations=1` (used by Android alongside `&smartClarify=1`) or
+`documentCitations: true` in the request body (`documentCitations: false`
+explicitly opts out).
+
+PostgreSQL RLS and the Edge validator both enforce `review_status = 'APPROVED'`,
+`audience = 'PUBLIC_STUDENTS'`, `superseded_by IS NULL`, `verified_at` within 90
+days, active `effective_from..effective_until`, canonical HTTPS URLs on
+`daotao.ut.edu.vn`, and 64-hex `source_sha256`. Flipping a row to `WITHDRAWN`
+revokes it immediately (`TC315`) without redeploying the Edge Function. The
+migration ships with zero seeded rows so unverified topics fail closed with
+`REGULATION_SOURCE_UNAVAILABLE` until human-verified verbatim excerpts are
+imported from `RAG_Manifest_Export`.
+
+Before publishing citations, the Edge handler enforces:
+- **Facet Guard (`TC212`):** fee, processing-time/deadline, or loan/military
+  dossier questions return `REGULATION_INSUFFICIENT_EVIDENCE` unless matching
+  passages explicitly declare `FEE`, `DEADLINE_DURATION`, or `REQUIRED_DOCS` in
+  `covered_facets`.
+- **Cohort Guard (`TC211`, Điều 27 Thông tư 56/2026/TT-BGDĐT):** `K2026+`
+  questions never receive `K2021_K2025`-only passages, and cohort-ambiguous
+  queries with conflicting `K2021_K2025` vs `K2026_PLUS` excerpts return
+  `REGULATION_INSUFFICIENT_EVIDENCE`.
 
 For staging intake, fetch the official public page from the allowlisted
 `daotao.ut.edu.vn` host in a review session. Record its canonical HTTPS URL,

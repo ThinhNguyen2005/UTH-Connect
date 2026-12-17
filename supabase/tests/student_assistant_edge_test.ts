@@ -151,6 +151,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
   let aiReserveMode: "allow" | "deny" | "error" = "allow";
   let aiUsed = 1;
   let groqMode: "success" | "error500" | "error429" = "success";
+  let ragRows: Array<Record<string, unknown>> = [];
   const inactiveUserIds = new Set<string>();
   const authFailureIds = new Set<string>();
   const originalFetch = globalThis.fetch;
@@ -193,6 +194,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
       return Response.json({ reservation_id: aiReservation, used_after_reserve: aiUsed });
     }
     if (url.pathname.endsWith("/rpc/finish_student_assistant_ai_quota")) return new Response(null, { status: 204 });
+    if (url.pathname.endsWith("/rpc/search_uth_regulation_passages")) return Response.json(ragRows);
     if (url.pathname.endsWith("/housing_posts")) return Response.json([room]);
     if (url.pathname.endsWith("/events")) return Response.json([event]);
     throw new Error(`Unexpected Supabase request: ${request.url}`);
@@ -346,9 +348,38 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     assert.equal((await oldClient.json()).status, "NEEDS_CLARIFICATION", "legacy clients keep the old response contract");
     const publicClient = await publicPilotEntry.fetch(makeRequest(thirdUserToken, documentQuestion, requestIds[24], true, true));
     assert.equal((await publicClient.json()).status, "NEEDS_CLARIFICATION", "public search does not enable the private document pilot");
-    assert(requests.slice(beforeDocuments).every(({ url }) =>
-      new URL(url).origin === projectUrl && /\/(?:auth\/v1\/user|rpc\/consume_student_assistant_request)$/.test(new URL(url).pathname)),
-      "document questions only use the existing auth and request quota, with no database search or provider transport");
+    const documentCalls = requests.slice(beforeDocuments);
+    assert(documentCalls.every(({ url }) =>
+      new URL(url).origin === projectUrl && /\/(?:auth\/v1\/user|rpc\/consume_student_assistant_request|rpc\/search_uth_regulation_passages)$/.test(new URL(url).pathname)),
+      "document questions only use auth, request quota, and caller-scoped regulation RPC with zero provider transport");
+    const ragRpcCalls = documentCalls.filter(({ url }) => url.includes("/rpc/search_uth_regulation_passages"));
+    assert.equal(ragRpcCalls.length, 1, "only the opted-in authorized caller invokes the regulation RPC");
+    assert.equal(ragRpcCalls[0].headers.get("apikey"), publishableKey, "regulation RPC uses publishable API key for RLS");
+    assert.equal(ragRpcCalls[0].headers.get("authorization"), `Bearer ${token}`, "regulation RPC forwards caller JWT for SECURITY INVOKER RLS");
+
+    ragRows = [{
+      id: "uth-aca-002",
+      procedure_or_topic: "ACADEMIC_REGULATION_PHASE2",
+      title: "Quyết định 750/QĐ-ĐHGTVT ban hành Quy định đào tạo trình độ đại học",
+      url: "https://daotao.ut.edu.vn/wp-content/uploads/2022/08/750.-QD-dao-tao-trinh-do-dai-hoc.pdf",
+      section: "Điều 4, khoản 1",
+      excerpt: "Một tín chỉ được tính tương đương 15 tiết học lý thuyết và 35 giờ tự học có hướng dẫn.",
+      version: "750/QĐ-ĐHGTVT (2021)",
+      verified_at: new Date(Date.now() - 60_000).toISOString(),
+      effective_from: "2021-10-01T00:00:00Z",
+      review_status: "APPROVED",
+      audience: "PUBLIC_STUDENTS",
+      source_sha256: "b".repeat(64),
+      cohort_scope: "K2021_K2025",
+      covered_facets: ["GRADING_CREDITS", "GENERAL"],
+    }];
+    const approvedRag = await entry.fetch(makeRequest(token, "1 tín chỉ bằng mấy tiết lý thuyết?", requestIds[24], true, true));
+    const approvedRagPayload = await approvedRag.json();
+    assert.equal(approvedRag.status, 200);
+    assert.equal(approvedRagPayload.status, "EXACT_MATCH");
+    assert.equal(approvedRagPayload.citations[0]?.id, "uth-aca-002");
+    assert.equal(approvedRagPayload.usedGroq, false);
+    ragRows = [];
     Deno.env.delete("ASSISTANT_DOCUMENT_QA_ENABLED");
 
     const secondToken = await signer.token({ sub: secondActorId });
