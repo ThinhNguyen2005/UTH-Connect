@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.presentation.studentassistant
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -18,6 +19,9 @@ fun StudentAssistantRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
+    LaunchedEffect(aiEnabled) {
+        viewModel.onAction(StudentAssistantAction.RemoteAiEnabledChanged(aiEnabled))
+    }
     StudentAssistantScreen(
         state = state,
         onAction = viewModel::onAction,

@@ -198,12 +198,42 @@ class StudentAssistantScreenUiTest {
     }
 
     @Test
-    fun groqConsentIsAnExplicitToggle() {
+    fun composerOmitsGroqCheckboxAndRendersAiSummaryWithFollowUpChips() {
         var action: StudentAssistantAction? = null
+        val citation = com.giathinh.uthconnect.domain.model.StudentAssistantCitation(
+            id = "uth-aca-002",
+            title = "Quyết định 750/QĐ-ĐHGTVT",
+            url = "https://daotao.ut.edu.vn/qd-750/",
+            section = "Điều 4, khoản 1 • Áp dụng khóa K2021–K2025",
+            excerpt = "Một tín chỉ được tính tương đương 15 tiết học lý thuyết.",
+            verifiedOn = java.time.LocalDate.of(2026, 12, 17),
+            effectiveFrom = java.time.LocalDate.of(2021, 10, 1),
+            version = "750/QĐ-ĐHGTVT • K2021–K2025",
+        )
+        val response = StudentAssistantResponse(
+            requestId = "00000000-0000-4000-8000-000000000001",
+            status = StudentAssistantStatus.EXACT_MATCH,
+            topic = StudentAssistantTopic.UTH_REGULATION,
+            messageCode = StudentAssistantMessageCode.REGULATION_SOURCE_MATCH,
+            items = emptyList(),
+            parts = emptyList(),
+            actions = emptyList(),
+            incomplete = false,
+            degraded = false,
+            context = "v2.1797530000000.payload.sig",
+            usedGroq = true,
+            citations = listOf(citation),
+            aiSummary = "1 tín chỉ tương đương 15 tiết lý thuyết (áp dụng K2021–K2025).",
+            followUps = listOf("Điểm F+ có bắt buộc học lại không?"),
+        )
         composeRule.setContent {
             UTHConnectTheme {
                 AssistantQaScreen(
-                    state = StudentAssistantUiState(),
+                    state = StudentAssistantUiState(
+                        submittedQuestion = "1 tín chỉ bằng mấy tiết?",
+                        response = response,
+                        hasActiveContext = true,
+                    ),
                     onAction = { action = it },
                     onBack = {},
                     onOpenItem = { _, _ -> },
@@ -211,12 +241,20 @@ class StudentAssistantScreenUiTest {
             }
         }
 
-        composeRule.onNodeWithText(composeRule.activity.getString(R.string.student_assistant_question_label))
+        composeRule.onNodeWithTag("student_assistant_groq_consent").assertDoesNotExist()
+        composeRule.onNodeWithTag("student_assistant_ai_summary")
+            .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNodeWithTag("student_assistant_groq_consent")
+        composeRule.onNodeWithText("Điểm F+ có bắt buộc học lại không?")
+            .performScrollTo()
             .assertHasClickAction()
             .performClick()
-        composeRule.runOnIdle { assertEquals(StudentAssistantAction.GroqConsentChanged(true), action) }
+        composeRule.runOnIdle {
+            assertEquals(
+                StudentAssistantAction.SelectFollowUp("Điểm F+ có bắt buộc học lại không?", clearContext = false),
+                action,
+            )
+        }
     }
 
     @Test

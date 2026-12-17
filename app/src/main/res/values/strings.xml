@@ -21,7 +21,7 @@
     <string name="student_assistant_title">UTH Buddy</string>
     <string name="student_assistant_utility_subtitle">Tìm trọ, sự kiện và sách</string>
     <string name="student_assistant_scope">Tìm trọ, sự kiện và sách</string>
-    <string name="student_assistant_privacy">Không nhập thông tin cá nhân hoặc liên hệ. Trợ lý không lưu lịch sử.</string>
+    <string name="student_assistant_privacy">Không nhập thông tin cá nhân hoặc liên hệ. Câu hỏi hợp lệ được tự động ẩn thông tin định danh trước khi xử lý qua Viettel AI &amp; Groq (lưu tối đa 30 ngày).</string>
     <string name="student_assistant_suggestions_title">Tìm thử</string>
     <string name="student_assistant_suggestion_housing">Tìm phòng gần CS2 dưới 2 triệu</string>
     <string name="student_assistant_suggestion_event">Sự kiện sắp tới còn đăng ký được</string>

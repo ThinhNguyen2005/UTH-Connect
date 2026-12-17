@@ -181,7 +181,7 @@ class RemoteConfigGateCoordinatorTest {
     }
 
     @Test
-    fun `studentAssistantAiEnabled defaults to true and persists false across realtime update and offline fallback`() = runTest {
+    fun `studentAssistantAiEnabled defaults true and persists false offline`() = runTest {
         val backend = FakeBackend().apply {
             onFetchAndActivate = { RemoteGateValues(studentAssistantProductionEnabled = true) }
             onActivateOnly = {

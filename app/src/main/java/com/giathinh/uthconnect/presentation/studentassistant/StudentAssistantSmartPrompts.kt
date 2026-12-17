@@ -53,9 +53,15 @@ internal sealed interface AssistantRefinementSpec {
     data class StarterTopic(
         val topic: StudentAssistantTopic,
     ) : AssistantRefinementSpec
+
+    data class SuggestedFollowUp(
+        val question: String,
+    ) : AssistantRefinementSpec
 }
 
 internal fun StudentAssistantResponse.refinementSpecs(): List<AssistantRefinementSpec> = when {
+    followUps.isNotEmpty() -> followUps.map(AssistantRefinementSpec::SuggestedFollowUp)
+
     isMissingTopicClarification() -> listOf(
         AssistantRefinementSpec.StarterTopic(StudentAssistantTopic.HOUSING_SEARCH),
         AssistantRefinementSpec.StarterTopic(StudentAssistantTopic.EVENT_SEARCH),
@@ -223,6 +229,12 @@ private fun resolveChipAction(
             true,
         )
     }
+
+    is AssistantRefinementSpec.SuggestedFollowUp -> Triple(
+        spec.question,
+        spec.question,
+        false,
+    )
 }
 
 @Composable

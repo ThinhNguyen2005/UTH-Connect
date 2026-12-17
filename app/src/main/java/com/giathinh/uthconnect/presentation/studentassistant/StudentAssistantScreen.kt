@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,7 +36,6 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -64,7 +62,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -186,11 +183,9 @@ fun StudentAssistantScreen(
 
         AssistantComposerBar(
             question = state.draftQuestion,
-            groqConsent = state.groqConsent,
             isSubmitting = state.isSubmitting,
             isInvalidQuestion = state.failure == StudentAssistantFailure.InvalidRequest,
             onQuestionChange = { onAction(StudentAssistantAction.QuestionChanged(it)) },
-            onGroqConsentChange = { onAction(StudentAssistantAction.GroqConsentChanged(it)) },
             onSubmit = {
                 focusManager.clearFocus()
                 onAction(StudentAssistantAction.Submit)
@@ -624,6 +619,26 @@ private fun AssistantResponseSection(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
+            response.aiSummary?.let { summaryText ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("student_assistant_ai_summary"),
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(
+                        width = UthDimens.Size.Stroke,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                ) {
+                    Text(
+                        text = summaryText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(UthDimens.Spacing.Md),
+                    )
+                }
+            }
             val topCitations = response.citations.takeIf { response.parts.isEmpty() }.orEmpty()
             topCitations.forEach { citation ->
                 AssistantCitationContent(
@@ -695,11 +710,9 @@ private fun AssistantResponseSection(
 @Composable
 private fun AssistantComposerBar(
     question: String,
-    groqConsent: Boolean,
     isSubmitting: Boolean,
     isInvalidQuestion: Boolean,
     onQuestionChange: (String) -> Unit,
-    onGroqConsentChange: (Boolean) -> Unit,
     onSubmit: () -> Unit,
 ) {
     val trimmedLength = question.trim().length
@@ -722,28 +735,6 @@ private fun AssistantComposerBar(
                     ),
                 verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = UthDimens.Size.MinTouchTarget)
-                        .toggleable(
-                            value = groqConsent,
-                            role = Role.Checkbox,
-                            enabled = !isSubmitting,
-                            onValueChange = onGroqConsentChange,
-                        )
-                        .testTag("student_assistant_groq_consent"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-                ) {
-                    Checkbox(checked = groqConsent, onCheckedChange = null)
-                    Text(
-                        text = stringResource(R.string.student_assistant_groq_consent),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),

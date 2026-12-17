@@ -46,6 +46,7 @@ class StudentAssistantViewModel @Inject constructor(
     private var observedSession = false
     private var activeRequestId: String? = null
     private var locale = StudentAssistantLocale.Vietnamese
+    private var remoteAiEnabled = true
     private var contextToken: String? = null
     private var contextExpiresAtMillis = 0L
     private var searchJob: Job? = null
@@ -81,8 +82,9 @@ class StudentAssistantViewModel @Inject constructor(
                 )
             }
 
-            is StudentAssistantAction.GroqConsentChanged -> _uiState.update {
-                it.copy(groqConsent = action.isEnabled)
+            is StudentAssistantAction.RemoteAiEnabledChanged -> {
+                remoteAiEnabled = action.isEnabled
+                _uiState.update { it.copy(groqConsent = action.isEnabled) }
             }
 
             is StudentAssistantAction.SelectFollowUp -> if (!_uiState.value.isSubmitting) {
@@ -227,7 +229,7 @@ class StudentAssistantViewModel @Inject constructor(
         searchJob = null
         contextToken = null
         contextExpiresAtMillis = 0L
-        _uiState.value = StudentAssistantUiState()
+        _uiState.value = StudentAssistantUiState(groqConsent = remoteAiEnabled)
     }
 }
 
@@ -235,7 +237,8 @@ private fun isValidContext(token: String): Boolean {
     if (token.length > MAX_CONTEXT_LENGTH) return false
     val expiry = contextExpiry(token)
     val now = System.currentTimeMillis()
-    return token.startsWith("v1.") && expiry in (now + 1)..(now + MAX_CONTEXT_AGE_MS)
+    val validVersion = token.startsWith("v1.") || token.startsWith("v2.")
+    return validVersion && expiry in (now + 1)..(now + MAX_CONTEXT_AGE_MS)
 }
 
 private fun contextExpiry(token: String): Long = token.split('.', limit = 3).getOrNull(1)?.toLongOrNull() ?: 0L
