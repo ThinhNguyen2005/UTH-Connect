@@ -21,11 +21,13 @@ array, with **zero LLM calls** on document text (`TC287`).
 It uses the normal Student Assistant authentication and rate limit. Set
 `ASSISTANT_DOCUMENT_QA_ENABLED=true` to enable retrieval for the configured
 allowlist; additionally set `ASSISTANT_PUBLIC_DOCUMENT_QA=true` (alongside
-`ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH=true`) when rolling out approved
-regulation Q&A to all active authenticated students. Clients must opt in via
-`?documentCitations=1` (used by Android alongside `&smartClarify=1`) or
-`documentCitations: true` in the request body (`documentCitations: false`
-explicitly opts out).
+`ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH=true`, or pass `publicDocumentQa: true`
+with `publicAuthenticatedSearch: true` in `PilotRuntimeConfig`, which keeps
+`ASSISTANT_DOCUMENT_QA_ENABLED=false` and `ASSISTANT_PUBLIC_DOCUMENT_QA=false`
+as emergency kill switches) when rolling out approved regulation Q&A to all
+active authenticated students. Clients must opt in via `?documentCitations=1`
+(used by Android alongside `&smartClarify=1`) or `documentCitations: true` in
+the request body (`documentCitations: false` explicitly opts out).
 
 PostgreSQL RLS and the Edge validator both enforce `review_status = 'APPROVED'`,
 `audience = 'PUBLIC_STUDENTS'`, `superseded_by IS NULL`, `verified_at` within 90

@@ -22,6 +22,7 @@ export interface PilotRuntimeConfig {
   readonly allowedUserIds: readonly [string, string];
   readonly pilot: true;
   readonly publicAuthenticatedSearch?: true;
+  readonly publicDocumentQa?: true;
   readonly freeGroq?: {
     readonly verifiedAt: string;
     readonly expiresAt: string;
@@ -145,12 +146,18 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
         if (error) throw new Error("AI_QUOTA_FINISH_FAILED");
       },
     };
+    const documentQaEnabled = pilot?.publicDocumentQa === true
+      ? Deno.env.get("ASSISTANT_DOCUMENT_QA_ENABLED") !== "false"
+      : Deno.env.get("ASSISTANT_DOCUMENT_QA_ENABLED") === "true";
+    const publicDocumentQaEnabled = pilot?.publicDocumentQa === true
+      ? Deno.env.get("ASSISTANT_PUBLIC_DOCUMENT_QA") !== "false"
+      : Deno.env.get("ASSISTANT_PUBLIC_DOCUMENT_QA") === "true";
     const documentQaAllowed = (approvedUser && !privateAllowlistInvalid)
-      || (publicSearchEnabled && Deno.env.get("ASSISTANT_PUBLIC_DOCUMENT_QA") === "true");
+      || (publicSearchEnabled && publicDocumentQaEnabled);
     const handleAssistant = createStudentAssistantHandler({
       enabled: pilot ? Deno.env.get("ASSISTANT_ENABLED") !== "false" : Deno.env.get("ASSISTANT_ENABLED") === "true",
       contextSecret: Deno.env.get("ASSISTANT_CONTEXT_SECRET"),
-      ...(documentQaAllowed && Deno.env.get("ASSISTANT_DOCUMENT_QA_ENABLED") === "true"
+      ...(documentQaAllowed && documentQaEnabled
         ? {
           documents: {
             load: () => REVIEWED_DOCUMENT_PASSAGES,

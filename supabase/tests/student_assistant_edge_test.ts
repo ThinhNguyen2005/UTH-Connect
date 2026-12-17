@@ -379,8 +379,28 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     assert.equal(approvedRagPayload.status, "EXACT_MATCH");
     assert.equal(approvedRagPayload.citations[0]?.id, "uth-aca-002");
     assert.equal(approvedRagPayload.usedGroq, false);
-    ragRows = [];
+
     Deno.env.delete("ASSISTANT_DOCUMENT_QA_ENABLED");
+    Deno.env.delete("ASSISTANT_PUBLIC_DOCUMENT_QA");
+    const publicDocPilotEntry = createStudentAssistantEntry({
+      allowedUserIds: [actorId, secondActorId],
+      pilot: true,
+      publicAuthenticatedSearch: true,
+      publicDocumentQa: true,
+      freeGroq: freeGroqConfig,
+    });
+    const publicRagRes = await publicDocPilotEntry.fetch(makeRequest(thirdUserToken, "1 tín chỉ bằng mấy tiết lý thuyết?", requestIds[24], true, true));
+    const publicRagPayload = await publicRagRes.json();
+    assert.equal(publicRagRes.status, 200);
+    assert.equal(publicRagPayload.status, "EXACT_MATCH", "publicDocumentQa enables verified regulation Q&A for authenticated public users");
+    assert.equal(publicRagPayload.citations[0]?.id, "uth-aca-002");
+
+    Deno.env.set("ASSISTANT_PUBLIC_DOCUMENT_QA", "false");
+    const killedPublicRag = await publicDocPilotEntry.fetch(makeRequest(thirdUserToken, "1 tín chỉ bằng mấy tiết lý thuyết?", requestIds[24], true, true));
+    assert.equal((await killedPublicRag.json()).status, "NEEDS_CLARIFICATION", "ASSISTANT_PUBLIC_DOCUMENT_QA=false kill-switches public document rollout");
+    Deno.env.delete("ASSISTANT_PUBLIC_DOCUMENT_QA");
+
+    ragRows = [];
 
     const secondToken = await signer.token({ sub: secondActorId });
     const beforeSecondAccount = requests.length;
