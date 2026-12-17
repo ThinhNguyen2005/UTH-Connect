@@ -16,6 +16,22 @@ const FACET_REQUIRED_DOCS = /\b(?:ho so can|giay to can|(?:can|nop|chuan bi)(?:\
 const FACET_CERT_ELIGIBILITY = /\b(?:tam hoan|nghia vu quan su|vay von|military|loan|student loan)\b/;
 const RELATIVE_RANK_CUTOFF = 0.72;
 
+const COHORT_DISCLOSURE: Record<
+  Exclude<CohortScope, "ALL_ACTIVE">,
+  { readonly badge: string; readonly note: string; readonly marker: RegExp }
+> = {
+  K2021_K2025: {
+    badge: "K2021–K2025",
+    note: "Áp dụng khóa K2021–K2025",
+    marker: /\b(?:k2021\s*[-–]\s*k?2025|k21\s*[-–]\s*k?25)\b/i,
+  },
+  K2026_PLUS: {
+    badge: "K2026+",
+    note: "Áp dụng từ khóa K2026+",
+    marker: /\b(?:k2026\+|từ\s+khóa\s+k?2026|tu\s+khoa\s+k?2026)\b/i,
+  },
+};
+
 // Sub-topic anchor guards (TC212): if a regulation query targets a distinct academic/policy domain,
 // at least one candidate passage must explicitly mention that domain rather than matching only generic words.
 const TOPIC_ANCHOR_GUARDS: ReadonlyArray<readonly [RegExp, RegExp]> = [
@@ -328,7 +344,36 @@ function filterByStaticQuestionRelevance(
 }
 
 function projectCitation(row: ReviewedDocumentPassage): DocumentCitation {
-  const { id, title, url, section, excerpt, verifiedAt, version, effectiveFrom } = row;
+  const { id, url, excerpt, verifiedAt, effectiveFrom } = row;
+  let { title, section, version } = row;
+  const scope = effectiveCohort(row);
+  if (scope !== "ALL_ACTIVE") {
+    const disclosure = COHORT_DISCLOSURE[scope];
+    if (!disclosure.marker.test(version)) {
+      const candidateVersion = `${version} • ${disclosure.badge}`;
+      if (isPublicText(candidateVersion, 40)) {
+        version = candidateVersion;
+      }
+    }
+    if (!disclosure.marker.test(section)) {
+      const fullSection = `${section} • ${disclosure.note}`;
+      const compactSection = `${section} (${disclosure.badge})`;
+      if (isPublicText(fullSection, 80)) {
+        section = fullSection;
+      } else if (isPublicText(compactSection, 80)) {
+        section = compactSection;
+      }
+    }
+    if (!disclosure.marker.test(`${version} ${section} ${title}`)) {
+      const candidateTitle = `${title} (${disclosure.badge})`;
+      if (isPublicText(candidateTitle, 160)) {
+        title = candidateTitle;
+      } else {
+        const maxPrefix = 40 - disclosure.badge.length - 3;
+        version = `${version.slice(0, Math.max(1, maxPrefix)).trimEnd()} • ${disclosure.badge}`;
+      }
+    }
+  }
   return { id, title, url, section, excerpt, verifiedAt, version, effectiveFrom };
 }
 
@@ -453,13 +498,18 @@ export async function answerRegulationQuestion(
     });
     if (cohortMatched.length === 0) return insufficient();
   } else {
-    const k21 = facetMatched.filter((row) => effectiveCohort(row) === "K2021_K2025");
-    const k26 = facetMatched.filter((row) => effectiveCohort(row) === "K2026_PLUS");
-    if (k21.length > 0 && k26.length > 0) {
-      const k21Excerpts = new Set(k21.map((r) => r.excerpt));
-      if (k26.some((r) => !k21Excerpts.has(r.excerpt))) return insufficient();
+    const allRows = facetMatched.filter((row) => effectiveCohort(row) === "ALL_ACTIVE");
+    if (allRows.length > 0) {
+      cohortMatched = allRows;
+    } else {
+      const k21 = facetMatched.filter((row) => effectiveCohort(row) === "K2021_K2025");
+      const k26 = facetMatched.filter((row) => effectiveCohort(row) === "K2026_PLUS");
+      if (k21.length > 0 && k26.length > 0) {
+        const k21Excerpts = new Set(k21.map((r) => r.excerpt));
+        if (k26.some((r) => !k21Excerpts.has(r.excerpt))) return insufficient();
+      }
+      cohortMatched = facetMatched;
     }
-    cohortMatched = facetMatched;
   }
 
   // Apply relative rank drop-off cutoff per cohort only AFTER Facet Guard and Cohort Guard
@@ -498,12 +548,16 @@ export async function answerRegulationQuestion(
     : false;
   const verifyNow = now();
   if (!selected.every((row) => isCurrentApprovedPassage(row, verifyNow))) return unavailable(degraded);
+  const projectedCitations = selected.map(projectCitation);
+  if (!projectedCitations.every((c) => isPublicText(c.title, 160) && isPublicText(c.section, 80) && isPublicText(c.version, 40))) {
+    return unavailable(degraded);
+  }
 
   // Publish the approved extracts verbatim. Selector output is never displayed.
   return {
     status: "EXACT_MATCH",
     messageCode: "REGULATION_SOURCE_MATCH",
-    citations: selected.map(projectCitation),
+    citations: projectedCitations,
     degraded,
   };
 }

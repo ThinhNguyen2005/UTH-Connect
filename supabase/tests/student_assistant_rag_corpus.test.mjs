@@ -264,6 +264,22 @@ test("regression guards: unseeded regulation sub-topics fail closed, mã số ri
   const courseCode = await ask("Mỗi học phần có mã số riêng gồm mấy chữ số?");
   assert.equal(courseCode.status, "EXACT_MATCH");
   assert.equal(courseCode.citations[0]?.id, "uth-aca-003");
+  assert.match(courseCode.citations[0]?.version ?? "", /K2021–K2025/);
+  assert.match(courseCode.citations[0]?.section ?? "", /K2021–K2025/);
+
+  // 2b. Cohort matrix on "Mã học phần có bao nhiêu chữ số?": unspecified cohort discloses K2021–K2025, K2025 matches, K2026 refuses.
+  const codeNoCohort = await ask("Mã học phần có bao nhiêu chữ số?");
+  assert.equal(codeNoCohort.status, "EXACT_MATCH");
+  assert.equal(codeNoCohort.citations[0]?.id, "uth-aca-003");
+  assert.match(codeNoCohort.citations[0]?.section ?? "", /Áp dụng khóa K2021–K2025/);
+
+  const codeK2025 = await ask("Mã học phần K2025 có bao nhiêu chữ số?");
+  assert.equal(codeK2025.status, "EXACT_MATCH");
+  assert.equal(codeK2025.citations[0]?.id, "uth-aca-003");
+
+  const codeK2026 = await ask("Mã học phần K2026 có bao nhiêu chữ số?");
+  assert.equal(codeK2026.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(codeK2026.citations, []);
 
   const creditDebt = await ask("Sinh viên còn nợ bao nhiêu tín chỉ thì bị cảnh báo học tập?");
   assert.notEqual(creditDebt.status, "BLOCKED");

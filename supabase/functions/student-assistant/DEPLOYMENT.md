@@ -77,9 +77,11 @@ Before publishing citations, the Edge handler enforces:
   tuition waivers, loans, English proficiency, graduation recognition) also
   require matching domain anchors in candidate text.
 - **Cohort Guard (`TC211`, Điều 27 Thông tư 56/2026/TT-BGDĐT):** `K2026+`
-  questions never receive `K2021_K2025`-only passages, and cohort-ambiguous
-  queries with conflicting `K2021_K2025` vs `K2026_PLUS` excerpts return
-  `REGULATION_INSUFFICIENT_EVIDENCE`.
+  questions never receive `K2021_K2025`-only passages; cohort-unspecified
+  queries prefer `ALL_ACTIVE` sources first, reject conflicting `K2021_K2025` vs
+  `K2026_PLUS` excerpts with `REGULATION_INSUFFICIENT_EVIDENCE`, and explicitly
+  stamp cohort applicability (`K2021–K2025` or `K2026+`) onto `section` and
+  `version` whenever returning cohort-restricted citations.
 
 For staging intake, fetch the official public page from the allowlisted
 `daotao.ut.edu.vn` host in a review session. Record its canonical HTTPS URL,

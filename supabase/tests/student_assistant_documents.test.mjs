@@ -484,4 +484,54 @@ test("routes Phase 2 academic regulation topics and enforces Facet Guard (TC212)
   });
   assert.equal(mappedRow.verifiedAt, "2026-12-16T17:00:00.000Z");
   assert.equal(mappedRow.rankScore, 2.5);
+
+  // P2 Cohort applicability disclosure & ALL_ACTIVE preference when question omits cohort:
+  // 1) Three-case matrix ("Mã học phần có bao nhiêu chữ số?" without cohort, K2025, K2026) on K2021_K2025-only source.
+  const courseCodeK21 = {
+    ...creditK21,
+    id: "uth-aca-003",
+    section: "Điều 4, khoản 2; tr. 4",
+    excerpt: "Mỗi học phần có một mã số riêng gồm 6 chữ số được thể hiện trong chương trình đào tạo.",
+    coveredFacets: ["GENERAL"],
+  };
+  const noCohortRes = await send({
+    text: "Mã học phần có bao nhiêu chữ số?",
+    documents: { query: async () => [courseCodeK21] },
+  });
+  assert.equal(noCohortRes.payload.status, "EXACT_MATCH");
+  assert.equal(noCohortRes.payload.citations[0]?.id, "uth-aca-003");
+  assert.match(noCohortRes.payload.citations[0]?.version ?? "", /K2021–K2025/);
+  assert.match(noCohortRes.payload.citations[0]?.section ?? "", /Áp dụng khóa K2021–K2025/);
+  assert.equal(noCohortRes.payload.citations[0]?.excerpt, courseCodeK21.excerpt);
+
+  const k2025Res = await send({
+    text: "Mã học phần K2025 có bao nhiêu chữ số?",
+    documents: { query: async () => [courseCodeK21] },
+  });
+  assert.equal(k2025Res.payload.status, "EXACT_MATCH");
+  assert.equal(k2025Res.payload.citations[0]?.id, "uth-aca-003");
+  assert.match(k2025Res.payload.citations[0]?.version ?? "", /K2021–K2025/);
+
+  const k2026Res = await send({
+    text: "Mã học phần K2026 có bao nhiêu chữ số?",
+    documents: { query: async () => [courseCodeK21] },
+  });
+  assert.equal(k2026Res.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(k2026Res.payload.citations, []);
+
+  // 2) When cohort is omitted and both ALL_ACTIVE and cohort-restricted sources match, prefer ALL_ACTIVE.
+  const courseCodeUniversal = {
+    ...courseCodeK21,
+    id: "uth-aca-003-all",
+    url: "https://daotao.ut.edu.vn/quy-che-chung/",
+    version: "UTH-CHUNG (2026)",
+    cohortScope: "ALL_ACTIVE",
+  };
+  const preferAllActiveRes = await send({
+    text: "Mã học phần có bao nhiêu chữ số?",
+    documents: { query: async () => [courseCodeK21, courseCodeUniversal] },
+  });
+  assert.equal(preferAllActiveRes.payload.status, "EXACT_MATCH");
+  assert.deepEqual(preferAllActiveRes.payload.citations.map((c) => c.id), ["uth-aca-003-all"]);
+  assert.equal(preferAllActiveRes.payload.citations[0]?.version, "UTH-CHUNG (2026)");
 });

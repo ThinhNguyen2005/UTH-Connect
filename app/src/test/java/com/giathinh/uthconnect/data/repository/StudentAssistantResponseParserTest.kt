@@ -264,10 +264,10 @@ class StudentAssistantResponseParserTest {
                 "id": "uth-aca-008-b",
                 "title": "Quyết định 750/QĐ-ĐHGTVT • Quy định đào tạo trình độ đại học chính quy",
                 "url": "$qd750Url",
-                "section": "Điều 13, khoản 2, điểm a; tr. 11",
+                "section": "Điều 13, khoản 2, điểm a; tr. 11 • Áp dụng khóa K2021–K2025",
                 "excerpt": "a) Loại đạt (được tính vào điểm trung bình chung tích lũy): A (8,5 – 10) : Giỏi;",
                 "verifiedAt": "2026-12-17T00:00:00+07:00",
-                "version": "750/QĐ-ĐHGTVT (2021)"
+                "version": "750/QĐ-ĐHGTVT (2021) • K2021–K2025"
             }
         """.trimIndent()
         val certCitation = """
