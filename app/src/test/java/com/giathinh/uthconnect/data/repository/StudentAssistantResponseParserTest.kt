@@ -256,6 +256,45 @@ class StudentAssistantResponseParserTest {
     }
 
     @Test
+    fun `parses production corpus citations with percent-encoded UTH URLs null effectiveFrom and bare portal domain`() {
+        val qd750Url = "https://daotao.ut.edu.vn/userfiles/files/Quy%20che/Quy%20dinh%20cua%20Truong/" +
+            "2021-Quyet%20dinh%20ban%20hanh%20Quy%20che%20dao%20tao%20tin%20chi%20theo%20thong%20thu%2008.pdf"
+        val qd750Citation = """
+            {
+                "id": "uth-aca-008-b",
+                "title": "Quyết định 750/QĐ-ĐHGTVT • Quy định đào tạo trình độ đại học chính quy",
+                "url": "$qd750Url",
+                "section": "Điều 13, khoản 2, điểm a; tr. 11",
+                "excerpt": "a) Loại đạt (được tính vào điểm trung bình chung tích lũy): A (8,5 – 10) : Giỏi;",
+                "verifiedAt": "2026-12-17T00:00:00+07:00",
+                "version": "750/QĐ-ĐHGTVT (2021)"
+            }
+        """.trimIndent()
+        val certCitation = """
+            {
+                "id": "uth-doc-001",
+                "title": "Hướng dẫn đăng ký nhận các giấy tờ sinh viên",
+                "url": "https://daotao.ut.edu.vn/huong-dan-dang-ky-nhan-cac-giay-to-sinh-vien/",
+                "section": "Mục 1 - Cổng đăng ký trực tuyến",
+                "excerpt": "Sinh viên đăng ký các loại giấy tờ tại trang portal.ut.edu.vn, menu Hỗ trợ trực tuyến…",
+                "verifiedAt": "2026-12-16T17:00:00.000Z",
+                "effectiveFrom": "2023-04-14T00:00:00+07:00",
+                "version": "UTH • bài 5464"
+            }
+        """.trimIndent()
+
+        val parsed = documentResponse(listOf(qd750Citation, certCitation)).citations
+
+        assertEquals(2, parsed.size)
+        assertNull(parsed[0].effectiveFrom)
+        assertEquals(LocalDate.of(2026, 12, 17), parsed[0].verifiedOn)
+        assertEquals(LocalDate.of(2023, 4, 14), parsed[1].effectiveFrom)
+        assertThrows(IllegalArgumentException::class.java) {
+            documentResponse(listOf(citation(excerpt = "Dòng 1\\nDòng 2")))
+        }
+    }
+
+    @Test
     fun `parses slot-specific clarification codes and multi-part regulation citations`() {
         listOf(
             "CLARIFY_MISSING_TOPIC" to StudentAssistantMessageCode.CLARIFY_MISSING_TOPIC,

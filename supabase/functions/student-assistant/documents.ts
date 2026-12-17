@@ -3,16 +3,35 @@ const MAX_REVIEW_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 const SELECTOR_TIMEOUT_MS = 750;
 const MAX_DOCUMENT_CITATIONS = 3;
 
-const STUDENT_CERTIFICATE = /\b(?:giay xac nhan (?:sinh vien|sv)|gxnsv|student status certificate|proof of enrollment)\b/;
-const CERTIFICATE_REGISTRATION_INTENT = /\b(?:dang ky|xin|nhan|lam|cap|thu tuc|huong dan|cach|o dau|nhu the nao|the nao|lam sao|cong nao|online|truc tuyen|where|how|get|request|apply|obtain|register|portal)\b/;
-const UNSUPPORTED_CERTIFICATE_DETAILS = /\b(?:bao nhieu tien|mat phi|le phi|chi phi|hoc phi|gia bao nhieu|mien phi|bao lau|may ngay|khi nao co|thoi han|may ban|so luong|vay von|tam hoan|nghia vu quan su|fee|cost|price|free|how much|how long|how many|days|loan|military)\b/;
+const STUDENT_CERTIFICATE = /\b(?:giay (?:xac|chung) nhan (?:sinh vien|sv)(?!\s*5\s*tot)|gxnsv|giay to sinh vien|giay chua (?:co|duoc cap nhat)(?:\s+tren cong)?|(?:phi\s+)?(?:xin|cap|nhan|giao)\s+giay\s+xac\s+nhan|cam ket\s+cap\s+giay(?:\s+xac nhan|\s+to)?\s+trong\s+\d+\s*(?:phut|gio|tieng|ngay)|student status certificate|proof of enrollment)\b/;
+const CERTIFICATE_REGISTRATION_INTENT = /\b(?:dang ky|xin|nhan|lam|cap|thu tuc|huong dan|cach|o dau|nhu the nao|the nao|lam sao|cong nao|online|truc tuyen|hoi ai|lien he|lien lac|ho tro|chua co tren cong|chua duoc cap nhat|where|how|get|request|apply|obtain|register|portal)\b/;
+const UNSUPPORTED_CERTIFICATE_DETAILS = /\b(?:bao nhieu tien|mat phi|le phi|chi phi|hoc phi|gia bao nhieu|mien phi|bao lau|may ngay|(?:trong|cam ket(?:\s+\w+){0,3})\s+\d+\s*(?:phut|gio|tieng|ngay|tuan)|may\s*(?:phut|gio|tieng|tuan)|lay\s*(?:lien|ngay)|trong\s+ngay|khi nao co|thoi han|may ban|so luong|vay von|tam hoan|nghia vu quan su|fee|cost|price|free|how much|how long|how many|days|minutes?|hours?|loan|military)\b/;
 
-const ACADEMIC_REGULATION = /\b(?:quy che|quy dinh|hoc phi|hoc bong|regulation|tuition|scholarship|tin chi|tiet ly thuyet|gio tu hoc|ma hoc phan|chuong trinh dao tao|ctdt|tien quyet|hoc truoc|song hanh|dang ky hoc phan|dkhp|canh bao hoc tap|hoc lai|hoc cai thien|rot mon|qua mon|diem hoc phan|diem tong ket|thang diem|diem chu|xep loai dat|diem trung binh chung|dtbctl|thi ket thuc hoc phan|trong so diem|khoa luan|kltn|do an tot nghiep|datn|xet tot nghiep|diem ren luyen|ket qua ren luyen|drl|giao duc the chat|gdtc|hoc ky doanh nghiep|hkdn|thong tu 56|quyet dinh 750|qd 750|quyet dinh 382|qd 382)\b/;
-const ACADEMIC_GRADE_PLUS = /\b(?:(?:diem|bi|bi diem)\s+[abcdf]\+|[abcdf]\+)(?=$|\s)/;
+const ACADEMIC_REGULATION = /\b(?:quy che|quy dinh|hoc phi|hoc bong|regulation|tuition|scholarship|tin chi|tiet ly thuyet|gio tu hoc|ma hoc phan|ma so rieng|ma so hoc phan|chuong trinh dao tao|ctdt|tien quyet|hoc truoc|song hanh|dang ky hoc phan|dkhp|canh bao hoc tap|hoc lai|hoc cai thien|rot mon|qua mon|diem hoc phan|diem tong ket|thang diem|diem chu|xep loai dat|diem trung binh chung|dtbctl|thi ket thuc hoc phan|trong so diem|khoa luan|kltn|do an tot nghiep|datn|bao ve do an|bao ve khoa luan|danh gia truc tuyen|thi truc tuyen|thi online|hoc phan bat buoc|hoc phan tu chon|hoc phan cot loi|khoi luong hoc tap|a2(?:\s*2)?|tieng anh tong quat|chuan(?: trinh do)? tieng anh|hoc phan chuyen (?:nganh|mon)|dang ky chuyen (?:nganh|mon)|xet(?:\s+cong nhan)? tot nghiep|cong nhan tot nghiep|xep loai tot nghiep|bao luu|nghi hoc tam thoi|thoi hoc|diem ren luyen|ket qua ren luyen|drl|giao duc the chat|gdtc|hoc ky doanh nghiep|hkdn|thong tu 56|quyet dinh 750|qd 750|quyet dinh 382|qd 382)\b/;
+const ACADEMIC_GRADE_PLUS = /\b(?:(?:diem|bi|bi diem)\s+[abcdf]\+|[abcdf]\+)(?=$|\s)|\b\d+\s+\d+\s+(?:ra|la|duoc)\s+(?:diem\s+)?[abcdf]\+?(?=$|\s)/;
 
-const FACET_FEE = /\b(?:bao nhieu tien|muc thu|muc dong|bieu phi|le phi|mat phi|chi phi|mien phi|gia bao nhieu|dong bao nhieu|(?:ton|mat|dong|nop)\s+(?:bao nhieu\s+)?(?:tien|phi)|fee|cost|price|how much|free)\b/;
-const FACET_DEADLINE_DURATION = /\b(?:bao lau|may ngay|khi nao co|mat bao lau|thoi gian giai quyet|thoi han|han chot|han nop|han dong|how long|how many (?:\w+ )?days|days|processing time|deadline)\b/;
-const FACET_REQUIRED_DOCS = /\b(?:tam hoan|nghia vu quan su|vay von|ho so can|giay to can|(?:can|nop|chuan bi)(?:\s+\w+){0,3}\s+(?:ho so|giay to)|mang theo gi|may ban|so luong|how many (?:\w+ )?copies|how many|military|loan|student loan)\b/;
+const FACET_FEE = /\b(?:bao nhieu tien|muc thu|muc dong|bieu phi|le phi|mat phi|chi phi|mien phi|gia bao nhieu|dong bao nhieu|phi\s+(?:giao|cap|xin|lam)|(?:ton|mat|dong|nop)\s+(?:bao nhieu\s+)?(?:tien|phi)|fee|cost|price|how much|free)\b/;
+const FACET_DEADLINE_DURATION = /\b(?:bao lau|may ngay|(?:trong|cam ket(?:\s+\w+){0,3})\s+\d+\s*(?:phut|gio|tieng|ngay|tuan)|may\s*(?:phut|gio|tieng|tuan)|lay\s*(?:lien|ngay)|trong\s+ngay|khi nao co|mat bao lau|thoi gian giai quyet|thoi han|han chot|han nop|han dong|how long|how many (?:\w+ )?days|days|minutes?|hours?|processing time|deadline)\b/;
+const FACET_REQUIRED_DOCS = /\b(?:ho so can|giay to can|(?:can|nop|chuan bi)(?:\s+\w+){0,3}\s+(?:ho so|giay to)|mang theo gi|may ban|so luong|how many (?:\w+ )?copies|how many)\b/;
+const FACET_CERT_ELIGIBILITY = /\b(?:tam hoan|nghia vu quan su|vay von|military|loan|student loan)\b/;
+const RELATIVE_RANK_CUTOFF = 0.72;
+
+// Sub-topic anchor guards (TC212): if a regulation query targets a distinct academic/policy domain,
+// at least one candidate passage must explicitly mention that domain rather than matching only generic words.
+const TOPIC_ANCHOR_GUARDS: ReadonlyArray<readonly [RegExp, RegExp]> = [
+  [/\b(?:tieng anh|ngoai ngu|a2(?:\s*2)?|b1|b2|toeic|ielts|vstep)\b/, /\b(?:tieng anh|ngoai ngu|a2|b1|b2|toeic|ielts|vstep)\b/],
+  [/\b(?:hoc bong|scholarships?)\b/, /\b(?:hoc bong|scholarships?)\b/],
+  [/\b(?:diem ren luyen|ket qua ren luyen)\b/, /\b(?:diem ren luyen|ket qua ren luyen|ren luyen)\b/],
+  [/\b(?:giao duc the chat|giao duc quoc phong)\b/, /\b(?:giao duc the chat|giao duc quoc phong)\b/],
+  [/\b(?:hoc ky doanh nghiep)\b/, /\b(?:hoc ky doanh nghiep)\b/],
+  [/\b(?:bao luu|nghi hoc tam thoi|buoc thoi hoc|xin thoi hoc|thoi hoc)\b/, /\b(?:bao luu|nghi hoc tam thoi|thoi hoc)\b/],
+  [/\b(?:mien hoc phi|giam hoc phi|mien giam hoc phi)\b/, /\b(?:mien hoc phi|giam hoc phi|mien giam hoc phi)\b/],
+  [/\b(?:tam hoan|nghia vu quan su|vay von|military|loan|student loan)\b/, /\b(?:tam hoan|nghia vu quan su|vay von|military|loan|student loan)\b/],
+  [/\b(?:xet(?:\s+cong nhan)? tot nghiep|cong nhan tot nghiep|xep loai tot nghiep|bang tot nghiep|tot nghiep som)\b/, /\b(?:xet(?:\s+cong nhan)? tot nghiep|cong nhan tot nghiep|xep loai tot nghiep|bang tot nghiep|tot nghiep som)\b/],
+  [/\b(?:chuyen truong|doi nganh hoc)\b/, /\b(?:chuyen truong|doi nganh hoc)\b/],
+  [/\b(?:cung luc hai chuong trinh|song nganh)\b/, /\b(?:cung luc hai chuong trinh|song nganh)\b/],
+  [/\b(?:phuc khao|hoan thi)\b/, /\b(?:phuc khao|hoan thi)\b/],
+];
 
 const COHORT_K2026_PLUS = /\b(?:k20(?:2[6-9]|3\d)|k(?:2[6-9]|3\d)|khoa\s+(?:tuyen sinh\s+)?(?:tu\s+)?(?:nam\s+)?(?:20(?:2[6-9]|3\d)|2[6-9]|3\d)|(?:tan sinh vien|sinh vien nam nhat|nhap hoc|trung tuyen|tuyen sinh)(?:\s+(?:tu|khoa|nam))*\s+20(?:2[6-9]|3\d)|thong tu 56|tt\s*56)\b/;
 const COHORT_K2021_K2025 = /\b(?:k202[1-5]|k2[1-5]|khoa\s+(?:tuyen sinh\s+)?(?:tu\s+)?(?:nam\s+)?(?:202[1-5]|2[1-5])|(?:sinh vien|nhap hoc|trung tuyen|tuyen sinh)(?:\s+(?:tu|khoa|nam))*\s+202[1-5])\b/;
@@ -72,6 +91,7 @@ export interface ReviewedDocumentPassage extends DocumentCitation {
   effectiveUntil?: string;
   cohortScope?: CohortScope;
   coveredFacets?: readonly DocumentFacet[];
+  rankScore?: number;
 }
 
 interface CitationChoice {
@@ -118,6 +138,11 @@ function normalize(text: string): string {
     .replace(/\bdatn\b/g, "do an tot nghiep")
     .replace(/\bgdtc\b/g, "giao duc the chat")
     .replace(/\bhkdn\b/g, "hoc ky doanh nghiep")
+    .replace(/\bhoc\s+ct\b/g, "hoc cai thien")
+    .replace(/\b(no|dong|mien|giam|thu|muc|nop)\s+hp\b/g, "$1 hoc phi")
+    .replace(/\bma\s+hp\b/g, "ma hoc phan")
+    .replace(/\bhk\b/g, "hoc ky")
+    .replace(/\bdk\s+(hoc phan|mon|tin chi|chuyen nganh|chuyen mon|giay|truc tuyen|online)\b/g, "dang ky $1")
     .replace(/\bsv\b/g, "sinh vien")
     .replace(/\s+/g, " ")
     .trim();
@@ -135,8 +160,14 @@ export function isRegulationQuestion(question: string): boolean {
 
 function toIsoTimestamp(value: unknown): string | undefined {
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString();
-  if (typeof value === "string" && value.trim()) return value.trim();
-  return undefined;
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed) || /(?:Z|[+-]\d{2}:\d{2})$/.test(trimmed)) {
+    return trimmed.includes(" ") ? trimmed.replace(" ", "T") : trimmed;
+  }
+  const parsed = Date.parse(trimmed);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : trimmed;
 }
 
 export function mapRpcRowToReviewedPassage(raw: unknown): ReviewedDocumentPassage {
@@ -174,6 +205,9 @@ export function mapRpcRowToReviewedPassage(raw: unknown): ReviewedDocumentPassag
       : {}),
     ...(Array.isArray(row.covered_facets ?? row.coveredFacets)
       ? { coveredFacets: (row.covered_facets ?? row.coveredFacets) as DocumentFacet[] }
+      : {}),
+    ...(typeof (row.rank_score ?? row.rankScore) === "number" && Number.isFinite((row.rank_score ?? row.rankScore) as number)
+      ? { rankScore: (row.rank_score ?? row.rankScore) as number }
       : {}),
   };
 }
@@ -251,11 +285,12 @@ function hasSameSectionConflict(rows: readonly ReviewedDocumentPassage[]): boole
   return false;
 }
 
-function detectRequestedStrictFacets(normalized: string): DocumentFacet[] {
+function detectRequestedStrictFacets(normalized: string, isCertificate = false): DocumentFacet[] {
   const facets: DocumentFacet[] = [];
   if (FACET_FEE.test(normalized)) facets.push("FEE");
   if (FACET_DEADLINE_DURATION.test(normalized)) facets.push("DEADLINE_DURATION");
   if (FACET_REQUIRED_DOCS.test(normalized)) facets.push("REQUIRED_DOCS");
+  if (isCertificate && FACET_CERT_ELIGIBILITY.test(normalized)) facets.push("ELIGIBILITY");
   return facets;
 }
 
@@ -362,8 +397,11 @@ export async function answerRegulationQuestion(
     } else {
       return unavailable();
     }
+    const domainScoped = loaded.filter((row) =>
+      isCertificate ? row.procedure === "STUDENT_CERTIFICATE_REGISTRATION" : row.procedure !== "STUDENT_CERTIFICATE_REGISTRATION"
+    );
     const valid = selectActiveSectionVersions(
-      loaded.filter((row) => isCurrentApprovedPassage(row, timestamp)),
+      domainScoped.filter((row) => isCurrentApprovedPassage(row, timestamp)),
     );
     candidates = documents.query
       ? valid
@@ -373,10 +411,18 @@ export async function answerRegulationQuestion(
   }
 
   if (candidates.length === 0) return unavailable();
+  for (const [queryPattern, anchorPattern] of TOPIC_ANCHOR_GUARDS) {
+    if (queryPattern.test(normalized)) {
+      candidates = candidates.filter((row) =>
+        anchorPattern.test(normalize(`${row.title} ${row.section} ${row.excerpt}`))
+      );
+      if (candidates.length === 0) return insufficient();
+    }
+  }
   if (hasSameSectionConflict(candidates)) return insufficient();
 
   // Facet Guard (TC212): reject questions asking for specific financial/deadline/dossier details absent from coveredFacets.
-  const strictFacets = detectRequestedStrictFacets(normalized);
+  const strictFacets = detectRequestedStrictFacets(normalized, isCertificate);
   if (isCertificate && strictFacets.length === 0 && !CERTIFICATE_REGISTRATION_INTENT.test(normalized)) {
     return insufficient();
   }
@@ -416,9 +462,27 @@ export async function answerRegulationQuestion(
     cohortMatched = facetMatched;
   }
 
+  // Apply relative rank drop-off cutoff per cohort only AFTER Facet Guard and Cohort Guard
+  // have inspected all eligible candidates for facet coverage and cross-cohort conflicts.
+  const rankedPool = (() => {
+    if (!documents.query) return cohortMatched;
+    const topByCohort = new Map<CohortScope, number>();
+    for (const row of cohortMatched) {
+      if (typeof row.rankScore === "number" && row.rankScore > 0) {
+        const scope = effectiveCohort(row);
+        const prev = topByCohort.get(scope);
+        if (prev === undefined || row.rankScore > prev) topByCohort.set(scope, row.rankScore);
+      }
+    }
+    return cohortMatched.filter((row) => {
+      const top = topByCohort.get(effectiveCohort(row));
+      return top === undefined || typeof row.rankScore !== "number" || row.rankScore >= top * RELATIVE_RANK_CUTOFF;
+    });
+  })();
+
   const selected: ReviewedDocumentPassage[] = [];
   const seenIds = new Set<string>();
-  for (const row of cohortMatched) {
+  for (const row of rankedPool) {
     if (!seenIds.has(row.id)) {
       seenIds.add(row.id);
       selected.push(row);
