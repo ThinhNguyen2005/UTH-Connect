@@ -152,7 +152,15 @@ test("a recognized housing query with no eligible data returns no match, while a
   assert.deepEqual(payload.items, []);
   assert.equal(calls.length, 1);
 
-  for (const question of ["Tìm trọ dưới 1 triệu 90", "Tìm trọ dưới 1tr90", "Tìm trợ giảng dưới 2 triệu", "Tìm trò"]) {
+  for (const question of [
+    "Tìm trọ dưới 1 triệu 90",
+    "Tìm trọ dưới 1tr90",
+    "Tìm trợ giảng dưới 2 triệu",
+    "Tìm trợ ở CS2",
+    "Tìm trò",
+    "Tìm trò online",
+    "Tìm trò cờ vua",
+  ]) {
     const ambiguous = await call(question, { housing_posts: [room(31)] });
     assert.equal(ambiguous.payload.status, "NEEDS_CLARIFICATION", question);
     assert.deepEqual(ambiguous.payload.items, [], question);

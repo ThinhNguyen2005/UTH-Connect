@@ -376,15 +376,35 @@ test("colloquial Tìm trọ phrases resolve to HOUSING_SEARCH without misclassif
     "Tìm trọ có máy lạnh",
     "Tìm trọ còn 2 chỗ",
     "Tìm trọ giá dưới 2 triệu",
+    "Cần hỗ trợ tìm trọ CS2",
+    "Trợ giúp tìm phòng ở ghép dưới 2 triệu",
     "tim tro cs2",
     "tim tro o thu duc",
     "tim tro co may lanh",
     "tim tro con 2 cho",
+    "tim tro 1tr900",
   ]) {
     assert.equal(parsed(question)?.topic, "HOUSING_SEARCH", question);
   }
 
-  for (const nonHousing of ["Tìm trợ giảng dưới 2 triệu", "Tìm trò", "tim tro"]) {
+  for (const nonHousing of [
+    "Tìm trợ giảng dưới 2 triệu",
+    "Tìm trợ công tác sinh viên",
+    "Tìm trợ ở CS2",
+    "Trợ cố vấn học tập",
+    "Trợ tư vấn học vụ",
+    "Tìm trò",
+    "Tìm trò online",
+    "Tìm trò cờ vua",
+    "Tìm trò ô ăn quan",
+    "Tìm trò cổ điển",
+    "tim tro",
+    "tim tro online",
+    "tim tro co vua",
+    "tim tro o an quan",
+    "tim tro co van",
+    "tim tro tu van",
+  ]) {
     assert.equal(parsed(nonHousing), null, nonHousing);
   }
 });

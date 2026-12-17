@@ -11,12 +11,20 @@ export type DealType = "SALE" | "EXCHANGE";
 export type BookCondition = "NEW" | "GOOD" | "USED";
 export type PriceMode = "MAX" | "MIN" | "RANGE" | "TARGET";
 
-// "Tro" without Vietnamese tone marks can also mean "trợ" or "trò"; accented "trọ" is unambiguous.
+// "Tro" without Vietnamese tone marks can also mean "trợ" or "trò"; accented "trọ" is unambiguous,
+// while explicit non-"trọ" diacritics ("trợ", "trò", etc.) prove the token is not boarding-house "trọ".
 const ACCENTED_HOUSING_PATTERN = /(?:^|[^\p{L}\p{N}])(?:(?:tìm|thuê|kiếm|cần|xem|ở|phòng|nhà|tiền|giá|chỗ)\s+trọ)(?=$|[^\p{L}\p{N}])|^\s*trọ(?=$|[^\p{L}\p{N}])/iu;
-export const HOUSING_TOPIC_PATTERN = /\b(?:phong tro|nha tro|o ghep|tim phong|cho thue phong|rooms?|roommate|(?:tim tro|thue tro|^tro)(?=\s+(?:duoi|nho hon|toi da|khong qua|khong vuot qua|tren|hon|tu|khoang|tam|quanh|gan|o|tai|khu|ve|cs\s*[1-3]|co so|campus|vo oanh|thu duc|to ky|co|bat buoc|uu tien|chi|con|sinh vien|sv|gia\b|\d+\s*(?:trieu|tr|cu|k|ngan|nghin|cho|nguoi))))\b/;
+const NON_HOUSING_ACCENTED_TRO = /(?<=^|[^\p{L}\p{N}])tr[òóỏõôồốổỗộơờớởỡợ](?=$|[^\p{L}\p{N}])/iu;
+const NON_HOUSING_ACCENTED_TRO_GLOBAL = /(?<=^|[^\p{L}\p{N}])tr[òóỏõôồốổỗộơờớởỡợ](?=$|[^\p{L}\p{N}])/giu;
+export const HOUSING_TOPIC_PATTERN = /\b(?:phong tro|nha tro|o ghep|tim phong|cho thue phong|rooms?|roommate|(?:tim tro|thue tro|^tro)(?=\s+(?:duoi|nho hon|toi da|khong qua|khong vuot qua|tren|hon|tu\s+(?:\d|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)|khoang|tam|quanh|gan|(?:o|tai|khu)\s+(?:cs\s*[1-3]|co so|campus|vo oanh|thu duc|to ky|binh thanh|go vap|quan|phuong|gan|quanh|khu|do)|cs\s*[1-3]|co so|campus|vo oanh|thu duc|to ky|co\s+(?:so\s*[1-3]|may lanh|dieu hoa|ban cong|may giat|giu xe|bai xe|nau an|bep|wifi|internet|nuoc nong|the tu|khoa tu|gac|gio tu do|dien nuoc)|bat buoc|uu tien|chi\s+(?:o|tai|cs\s*[1-3]|co so|duoi|tren|tu|co)|con\s+(?:\d+\s*cho|cho|phong|slot)|sinh vien|sv|gia|\d+\s*(?:trieu|tr(?:\d+)?|cu|k|ngan|nghin|cho|nguoi))\b))\b/;
 
-export function hasHousingTopic(rawText: string, normalizedText = normalize(rawText)): boolean {
-  return ACCENTED_HOUSING_PATTERN.test(rawText.normalize("NFC")) || HOUSING_TOPIC_PATTERN.test(normalizedText);
+export function hasHousingTopic(rawText: string, normalizedText?: string): boolean {
+  const nfc = rawText.normalize("NFC").toLocaleLowerCase("vi-VN");
+  if (ACCENTED_HOUSING_PATTERN.test(nfc)) return true;
+  const candidate = NON_HOUSING_ACCENTED_TRO.test(nfc)
+    ? normalize(nfc.replace(NON_HOUSING_ACCENTED_TRO_GLOBAL, " "))
+    : (normalizedText ?? normalize(nfc));
+  return HOUSING_TOPIC_PATTERN.test(candidate);
 }
 
 export interface Intent {
