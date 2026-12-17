@@ -1,5 +1,8 @@
 package com.giathinh.uthconnect.presentation.studentassistant
 
+import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilter
+import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilterField
+import com.giathinh.uthconnect.domain.model.StudentAssistantFilterPreference
 import com.giathinh.uthconnect.domain.model.StudentAssistantItem
 import com.giathinh.uthconnect.domain.model.StudentAssistantMatchType
 import com.giathinh.uthconnect.domain.model.StudentAssistantMessageCode
@@ -54,6 +57,50 @@ class StudentAssistantResultSummaryTest {
 
         assertEquals(0, response.displayedEventCount())
         assertEquals(0, response.copy(items = listOf(book)).displayedEventCount())
+    }
+
+    @Test
+    fun `builds deterministic refinement specs for no match budgets campus and missing topic`() {
+        val housingNoMatch = response.copy(
+            topic = StudentAssistantTopic.HOUSING_SEARCH,
+            status = StudentAssistantStatus.NO_MATCH,
+            messageCode = StudentAssistantMessageCode.SEARCH_NO_MATCH,
+            appliedFilters = listOf(
+                StudentAssistantAppliedFilter(
+                    field = StudentAssistantAppliedFilterField.MAX_PRICE_VND,
+                    value = "2000000",
+                    inclusive = false,
+                    preference = StudentAssistantFilterPreference.REQUIRED,
+                ),
+                StudentAssistantAppliedFilter(
+                    field = StudentAssistantAppliedFilterField.CAMPUS,
+                    value = "CS2_THU_DUC",
+                    preference = StudentAssistantFilterPreference.REQUIRED,
+                ),
+            ),
+        )
+        val specs = housingNoMatch.refinementSpecs()
+        assertEquals(
+            listOf(
+                AssistantRefinementSpec.RelaxMaxPrice(StudentAssistantTopic.HOUSING_SEARCH, 2_500_000L),
+                AssistantRefinementSpec.BroadenAllCampuses(StudentAssistantTopic.HOUSING_SEARCH),
+            ),
+            specs,
+        )
+
+        val missingTopic = response.copy(
+            topic = StudentAssistantTopic.NEEDS_CLARIFICATION,
+            status = StudentAssistantStatus.NEEDS_CLARIFICATION,
+            messageCode = StudentAssistantMessageCode.CLARIFY_MISSING_TOPIC,
+        )
+        assertEquals(
+            listOf(
+                AssistantRefinementSpec.StarterTopic(StudentAssistantTopic.HOUSING_SEARCH),
+                AssistantRefinementSpec.StarterTopic(StudentAssistantTopic.EVENT_SEARCH),
+                AssistantRefinementSpec.StarterTopic(StudentAssistantTopic.BOOK_SEARCH),
+            ),
+            missingTopic.refinementSpecs(),
+        )
     }
 
     private val response = StudentAssistantResponse(

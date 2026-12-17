@@ -16,8 +16,6 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -121,24 +119,18 @@ class StudentAssistantScreenUiTest {
         )
         val response = parseStudentAssistantResponse(fixture, requestId)
         var openedUrl: String? = null
-        val testUriHandler = object : UriHandler {
-            override fun openUri(uri: String) {
-                openedUrl = uri
-            }
-        }
         composeRule.setContent {
             UTHConnectTheme {
-                CompositionLocalProvider(LocalUriHandler provides testUriHandler) {
-                    AssistantQaScreen(
-                        state = StudentAssistantUiState(
-                            submittedQuestion = "Xin giấy xác nhận sinh viên ở đâu?",
-                            response = response,
-                        ),
-                        onAction = {},
-                        onBack = {},
-                        onOpenItem = { _, _ -> },
-                    )
-                }
+                AssistantQaScreen(
+                    state = StudentAssistantUiState(
+                        submittedQuestion = "Xin giấy xác nhận sinh viên ở đâu?",
+                        response = response,
+                    ),
+                    onAction = {},
+                    onBack = {},
+                    onOpenItem = { _, _ -> },
+                    onOpenSource = { openedUrl = it },
+                )
             }
         }
 
@@ -704,9 +696,16 @@ class StudentAssistantScreenUiTest {
         onAction: (StudentAssistantAction) -> Unit,
         onBack: () -> Unit,
         onOpenItem: (StudentAssistantTopic, String) -> Unit,
+        onOpenSource: (String) -> Unit = {},
     ) {
         Surface(color = MaterialTheme.colorScheme.background) {
-            StudentAssistantScreen(state, onAction, onBack, onOpenItem)
+            StudentAssistantScreen(
+                state = state,
+                onAction = onAction,
+                onBack = onBack,
+                onOpenItem = onOpenItem,
+                onOpenSource = onOpenSource,
+            )
         }
     }
 }

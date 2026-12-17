@@ -35,19 +35,61 @@ internal fun WireResponse.mapValidatedCitations(
     mappedItems: List<StudentAssistantItem>,
     mappedParts: List<StudentAssistantPart>,
 ): List<StudentAssistantCitation> {
-    if (mappedMessage != StudentAssistantMessageCode.REGULATION_SOURCE_MATCH) {
+    val isSingleRegulationMatch = isSingleTopicRegulationMatch(
+        mappedTopic = mappedTopic,
+        mappedStatus = mappedStatus,
+        mappedMessage = mappedMessage,
+        mappedItems = mappedItems,
+        mappedParts = mappedParts,
+    )
+    val isMixedRegulationMatch = isMultiPartRegulationMatch(
+        mappedTopic = mappedTopic,
+        mappedMessage = mappedMessage,
+        mappedItems = mappedItems,
+        mappedParts = mappedParts,
+    )
+    if (!isSingleRegulationMatch && !isMixedRegulationMatch) {
         require(citations.isEmpty())
         return emptyList()
     }
-    val isRegulationMatch = mappedTopic == StudentAssistantTopic.UTH_REGULATION &&
-        mappedStatus == StudentAssistantStatus.EXACT_MATCH &&
-        citations.size in 1..MAX_RESPONSE_CITATIONS
-    val hasNoSearchPayload = mappedParts.isEmpty() && mappedItems.isEmpty() &&
-        appliedFilters.isEmpty() && actions.isEmpty() && context == null && !incomplete
-    require(isRegulationMatch && hasNoSearchPayload)
+    require(citations.size in 1..MAX_RESPONSE_CITATIONS)
     val mapped = citations.map(WireCitation::toDomain)
     require(mapped.distinctBy(StudentAssistantCitation::id).size == mapped.size)
     return mapped
+}
+
+private fun WireResponse.isSingleTopicRegulationMatch(
+    mappedTopic: StudentAssistantTopic?,
+    mappedStatus: StudentAssistantStatus,
+    mappedMessage: StudentAssistantMessageCode,
+    mappedItems: List<StudentAssistantItem>,
+    mappedParts: List<StudentAssistantPart>,
+): Boolean {
+    val matchesEnvelope = mappedMessage == StudentAssistantMessageCode.REGULATION_SOURCE_MATCH &&
+        mappedTopic == StudentAssistantTopic.UTH_REGULATION &&
+        mappedStatus == StudentAssistantStatus.EXACT_MATCH
+    val hasNoSearchPayload = mappedParts.isEmpty() && mappedItems.isEmpty() &&
+        appliedFilters.isEmpty() && actions.isEmpty() && context == null && !incomplete
+    return matchesEnvelope && hasNoSearchPayload
+}
+
+private fun WireResponse.isMultiPartRegulationMatch(
+    mappedTopic: StudentAssistantTopic?,
+    mappedMessage: StudentAssistantMessageCode,
+    mappedItems: List<StudentAssistantItem>,
+    mappedParts: List<StudentAssistantPart>,
+): Boolean {
+    val isMixedEnvelope = mappedMessage == StudentAssistantMessageCode.SEARCH_MIXED_RESULTS &&
+        mappedTopic == null && mappedItems.isEmpty()
+    val hasNoTopLevelContext = appliedFilters.isEmpty() && context == null
+    return isMixedEnvelope && hasNoTopLevelContext && mappedParts.any(StudentAssistantPart::isRegulationSourceMatch)
+}
+
+private fun StudentAssistantPart.isRegulationSourceMatch(): Boolean {
+    val isRegulationMatch = topic == StudentAssistantTopic.UTH_REGULATION &&
+        status == StudentAssistantStatus.EXACT_MATCH &&
+        messageCode == StudentAssistantMessageCode.REGULATION_SOURCE_MATCH
+    return isRegulationMatch && items.isEmpty() && appliedFilters.isEmpty()
 }
 
 private fun WireCitation.toDomain(): StudentAssistantCitation {

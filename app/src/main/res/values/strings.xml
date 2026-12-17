@@ -119,6 +119,25 @@
     <string name="student_assistant_topic_housing">Trọ</string>
     <string name="student_assistant_topic_event">Sự kiện</string>
     <string name="student_assistant_topic_book">Sách</string>
+    <string name="student_assistant_status_clarify_topic">Hãy cho biết bạn đang tìm trọ, sự kiện, sách hay quy định học vụ UTH, kèm tiêu chí cụ thể.</string>
+    <string name="student_assistant_status_clarify_price_unit">Mức giá chưa rõ đơn vị. Hãy ghi rõ đơn vị tiền, ví dụ dưới 2 triệu hoặc dưới 150 nghìn.</string>
+    <string name="student_assistant_status_clarify_price_range">Khoảng giá đang bị ngược (giá tối thiểu lớn hơn giá tối đa). Hãy nhập từ mức thấp đến mức cao.</string>
+    <string name="student_assistant_status_clarify_campus">Tiêu chí cơ sở hoặc tiện ích bắt buộc đang xung đột hoặc chưa hỗ trợ. Hãy chọn CS1, CS2 hoặc CS3.</string>
+    <string name="student_assistant_status_clarify_reference">Chưa có ngữ cảnh từ câu trước cho cụm “ở đó” hoặc “môn đó”. Hãy nêu rõ tên cơ sở hoặc môn học.</string>
+    <string name="student_assistant_summary_exact_count">Tìm thấy %1$d kết quả %2$s khớp đầy đủ tiêu chí.</string>
+    <string name="student_assistant_summary_alternatives_count">Gợi ý %1$d kết quả %2$s giữ điều kiện bắt buộc nhưng khác một số ưu tiên.</string>
+    <string name="student_assistant_active_context_banner">Đang giữ bộ lọc từ lượt tìm trước</string>
+    <string name="student_assistant_clear_context">Bỏ ngữ cảnh</string>
+    <string name="student_assistant_refine_relax_price">Nới lên dưới %1$s ₫</string>
+    <string name="student_assistant_refine_relax_price_query">%1$s dưới %2$d đồng</string>
+    <string name="student_assistant_refine_all_campuses">Xem mọi cơ sở</string>
+    <string name="student_assistant_refine_all_campuses_housing_query">Tìm phòng trọ</string>
+    <string name="student_assistant_refine_all_campuses_event_query">Tìm sự kiện sắp tới</string>
+    <string name="student_assistant_refine_next_week_events">Sự kiện tuần sau</string>
+    <string name="student_assistant_refine_next_week_events_query">Tìm sự kiện tuần sau</string>
+    <string name="student_assistant_refine_topic_housing">Tìm phòng trọ</string>
+    <string name="student_assistant_refine_topic_event">Sự kiện sắp tới</string>
+    <string name="student_assistant_refine_topic_book">Sách giáo trình</string>
 
 
     <!--

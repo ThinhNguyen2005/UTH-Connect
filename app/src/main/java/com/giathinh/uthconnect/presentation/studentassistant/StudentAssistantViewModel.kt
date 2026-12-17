@@ -26,6 +26,7 @@ import javax.inject.Inject
 
 private const val MAX_CONTEXT_AGE_MS = 5 * 60 * 1000L
 private const val MAX_CONTEXT_LENGTH = 3_072
+private const val MAX_HISTORY_TURNS = 4
 internal const val MAX_QUESTION_LENGTH = 400
 
 @HiltViewModel
@@ -84,6 +85,13 @@ class StudentAssistantViewModel @Inject constructor(
                 it.copy(groqConsent = action.isEnabled)
             }
 
+            is StudentAssistantAction.SelectFollowUp -> {
+                if (action.clearContext) dismissActiveContext()
+                submit(action.question.trim(), clearDraft = false)
+            }
+
+            StudentAssistantAction.DismissContext -> dismissActiveContext()
+
             StudentAssistantAction.Submit -> submit(_uiState.value.draftQuestion.trim(), clearDraft = true)
 
             StudentAssistantAction.Retry -> retry()
@@ -125,22 +133,35 @@ class StudentAssistantViewModel @Inject constructor(
     }
 
     private fun submitValidQuestion(question: String, clearDraft: Boolean, profile: StudentProfile) {
+        val validContext = activeContext()
+        if (validContext == null) {
+            contextToken = null
+            contextExpiresAtMillis = 0L
+        }
         val requestId = UUID.randomUUID().toString()
         val request = StudentAssistantRequest(
             question = question,
             locale = locale,
             requestId = requestId,
-            context = activeContext(),
+            context = validContext,
             groqConsent = _uiState.value.groqConsent,
         )
         activeRequestId = requestId
-        _uiState.update {
-            it.copy(
-                draftQuestion = if (clearDraft) "" else it.draftQuestion,
+        _uiState.update { state ->
+            val archivedHistory = if (state.submittedQuestion != null && state.response != null) {
+                (state.history + StudentAssistantTurn(state.submittedQuestion, state.response))
+                    .takeLast(MAX_HISTORY_TURNS)
+            } else {
+                state.history
+            }
+            state.copy(
+                draftQuestion = if (clearDraft) "" else state.draftQuestion,
                 submittedQuestion = question,
                 isSubmitting = true,
                 response = null,
                 failure = null,
+                history = archivedHistory,
+                hasActiveContext = validContext != null,
             )
         }
         runSearch(request, profile)
@@ -156,7 +177,14 @@ class StudentAssistantViewModel @Inject constructor(
                         if (!isCurrentRequest(requestId, profile)) return@fold
                         contextToken = response.context?.takeIf(::isValidContext)
                         contextExpiresAtMillis = contextToken?.let(::contextExpiry) ?: 0L
-                        _uiState.update { it.copy(isSubmitting = false, response = response, failure = null) }
+                        _uiState.update {
+                            it.copy(
+                                isSubmitting = false,
+                                response = response,
+                                failure = null,
+                                hasActiveContext = contextToken != null,
+                            )
+                        }
                     },
                     onFailure = { error ->
                         if (!isCurrentRequest(requestId, profile)) return@fold
@@ -182,18 +210,15 @@ class StudentAssistantViewModel @Inject constructor(
 
     private fun activeContext(): String? = contextToken?.takeIf { contextExpiresAtMillis > System.currentTimeMillis() }
 
-    private fun isValidContext(token: String): Boolean {
-        if (token.length > MAX_CONTEXT_LENGTH) return false
-        val expiry = contextExpiry(token)
-        val now = System.currentTimeMillis()
-        return token.startsWith("v1.") && expiry in (now + 1)..(now + MAX_CONTEXT_AGE_MS)
-    }
-
-    private fun contextExpiry(token: String): Long = token.split('.', limit = 3).getOrNull(1)?.toLongOrNull() ?: 0L
-
     private fun isCurrentRequest(requestId: String, profile: StudentProfile): Boolean {
         val session = sessions.session.value
         return activeRequestId == requestId && !session.isRestoring && session.profile == profile
+    }
+
+    private fun dismissActiveContext() {
+        contextToken = null
+        contextExpiresAtMillis = 0L
+        _uiState.update { it.copy(hasActiveContext = false) }
     }
 
     private fun clear() {
@@ -205,3 +230,12 @@ class StudentAssistantViewModel @Inject constructor(
         _uiState.value = StudentAssistantUiState()
     }
 }
+
+private fun isValidContext(token: String): Boolean {
+    if (token.length > MAX_CONTEXT_LENGTH) return false
+    val expiry = contextExpiry(token)
+    val now = System.currentTimeMillis()
+    return token.startsWith("v1.") && expiry in (now + 1)..(now + MAX_CONTEXT_AGE_MS)
+}
+
+private fun contextExpiry(token: String): Long = token.split('.', limit = 3).getOrNull(1)?.toLongOrNull() ?: 0L

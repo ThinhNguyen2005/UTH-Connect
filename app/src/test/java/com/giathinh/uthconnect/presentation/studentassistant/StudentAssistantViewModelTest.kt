@@ -448,6 +448,38 @@ class StudentAssistantViewModelTest {
         reattachedCollector.cancel()
     }
 
+    @Test
+    fun `retains up to four completed history turns in RAM alongside current turn and clears on Clear`() = runTest {
+        val context = "v1.${System.currentTimeMillis() + 120_000}.opaque.signature"
+        val repository = FakeAssistantRepository { request -> successResponse(request.requestId, context) }
+        val viewModel = viewModel(repository)
+        val collecting = collectUiState(viewModel)
+
+        repeat(6) { idx ->
+            viewModel.onAction(StudentAssistantAction.QuestionChanged("query-${idx + 1}"))
+            viewModel.onAction(StudentAssistantAction.Submit)
+            advanceUntilIdle()
+        }
+
+        val state = viewModel.uiState.value
+        assertEquals("query-6", state.submittedQuestion)
+        assertEquals(listOf("query-2", "query-3", "query-4", "query-5"), state.history.map { it.question })
+        assertTrue(state.hasActiveContext)
+
+        viewModel.onAction(StudentAssistantAction.DismissContext)
+        assertFalse(viewModel.uiState.value.hasActiveContext)
+        assertEquals("query-6", viewModel.uiState.value.submittedQuestion)
+
+        viewModel.onAction(StudentAssistantAction.SelectFollowUp("follow-up without context"))
+        advanceUntilIdle()
+        assertNull(repository.requests.last().context)
+        assertEquals("follow-up without context", viewModel.uiState.value.submittedQuestion)
+
+        viewModel.onAction(StudentAssistantAction.Clear)
+        assertEquals(StudentAssistantUiState(), viewModel.uiState.value)
+        collecting.cancel()
+    }
+
     private fun viewModel(
         repository: FakeAssistantRepository,
         sessions: FakeSessionRepository = FakeSessionRepository(StudentSession(isRestoring = false, profile = profile)),
