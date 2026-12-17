@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { issueContext, issueRegulationContext, verifyAssistantContext, type RegulationContextState } from "./context.ts";
 import { answerRegulationQuestion, isRegulationQuestion, isStudentCertificateQuestion, type CohortScope, type DocumentAnswers, type DocumentCitation } from "./documents.ts";
+import { sanitizeRegulationKnowledgeGap, type SanitizedKnowledgeGap } from "./gaps.ts";
 import {
   buildDeterministicFollowUps,
   hasResidualSearchTerms,
@@ -53,6 +54,7 @@ export interface HandlerOptions {
   synthesizeAnswer?: GroundedAnswerSynthesizer;
   allowLegacySupplement?: (actorId: string) => boolean;
   consumeRequest?: (actorId: string, signal: AbortSignal) => Promise<"allowed" | "limited" | "unavailable">;
+  recordKnowledgeGap?: (gap: SanitizedKnowledgeGap, signal: AbortSignal) => Promise<void> | void;
 }
 
 interface Part {
@@ -496,6 +498,19 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     && (REGULATION.test(question) || isRegulationQuestion(rawQuestion) || Boolean(regulationContext))) {
     const { contextSeed, ...answer } = await answerRegulationQuestion(rawQuestion, options.documents, options.now ?? Date.now, signal, regulationContext);
     if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
+    if (options.recordKnowledgeGap && (answer.status === "INSUFFICIENT_EVIDENCE" || answer.status === "SOURCE_UNAVAILABLE")) {
+      const candidateText = regulationContext?.anchorQuery
+        ? `${regulationContext.anchorQuery} — ${rawQuestion}`
+        : rawQuestion;
+      const sanitizedGap = sanitizeRegulationKnowledgeGap(candidateText, answer.status);
+      if (sanitizedGap) {
+        try {
+          await options.recordKnowledgeGap(sanitizedGap, signal);
+        } catch {
+          // Knowledge gap telemetry is best-effort and must never fail student responses.
+        }
+      }
+    }
     const regPayload: Record<string, unknown> = {
       version: 1,
       requestId,
@@ -596,7 +611,18 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
     if (entry.topic === "UTH_REGULATION" && documentQaEnabled && options.documents
       && (REGULATION.test(entry.text) || isRegulationQuestion(entry.rawText ?? entry.text))) {
-      const answer = await answerRegulationQuestion(entry.rawText ?? entry.text, options.documents, options.now ?? Date.now, signal);
+      const regText = entry.rawText ?? entry.text;
+      const answer = await answerRegulationQuestion(regText, options.documents, options.now ?? Date.now, signal);
+      if (options.recordKnowledgeGap && (answer.status === "INSUFFICIENT_EVIDENCE" || answer.status === "SOURCE_UNAVAILABLE")) {
+        const sanitizedGap = sanitizeRegulationKnowledgeGap(regText, answer.status);
+        if (sanitizedGap) {
+          try {
+            await options.recordKnowledgeGap(sanitizedGap, signal);
+          } catch {
+            // Best-effort telemetry only.
+          }
+        }
+      }
       parts.push({ topic: "UTH_REGULATION", status: answer.status, messageCode: answer.messageCode, items: [], incomplete: false });
       degraded ||= answer.degraded;
       for (const citation of answer.citations) {

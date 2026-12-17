@@ -101,6 +101,8 @@ test("canAccessAdminRoute và protectedAuthRedirect đồng bộ hoàn toàn cho
     "/admin/books",
     "/admin/incidents",
     "/admin/reports",
+    "/admin/knowledge",
+    "/admin/knowledge/",
   ];
   for (const role of ["student", "organizer", "lecturer", "admin"]) {
     for (const route of routes) {

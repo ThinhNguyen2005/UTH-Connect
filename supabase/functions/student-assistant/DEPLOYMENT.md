@@ -115,5 +115,11 @@ Run the synthetic HTTP and PGlite corpus checks locally:
 
 ```sh
 node --test supabase/tests/student_assistant_documents.test.mjs
-PGLITE_ROOT=<path-to-pglite> node --test supabase/tests/student_assistant_rag_sql.test.mjs supabase/tests/student_assistant_rag_corpus.test.mjs
+PGLITE_ROOT=<path-to-pglite> node --test supabase/tests/student_assistant_rag_sql.test.mjs supabase/tests/student_assistant_rag_corpus.test.mjs supabase/tests/student_assistant_knowledge_hitl_sql.test.mjs
 ```
+
+## Human-in-the-Loop AI Knowledge Pipeline (Phase 3 — `20261218040000_uth_buddy_hitl_knowledge_pipeline.sql`)
+
+- **Anonymized Knowledge Gap Logging (`gaps.ts` + `public.student_assistant_knowledge_gaps`):** When `UTH_REGULATION` returns `INSUFFICIENT_EVIDENCE` or `SOURCE_UNAVAILABLE`, `student-assistant` strips conversational framing, blocks PII (phone numbers, emails, 8–12 digit student IDs, URLs, HTML, tokens, and prompt-injection strings), and invokes the `service_role`-only `record_student_assistant_knowledge_gap` RPC without storing `actor_id`. Student chat messages never write into `uth_approved_documents` or `uth_document_passages`.
+- **Admin AI Drafter & Vectorizer (`supabase/functions/student-assistant-drafter/`):** Uses `@supabase/server@1` (`auth: "user"`, `verify_jwt = true`) and verifies `public.is_admin()` before contacting Groq or Viettel AI. On `action: "draft"`, Groq `openai/gpt-oss-20b` extracts up to 5 clauses that must match contiguous normalized spans of the Admin's pasted official document text (falling back to deterministic `Điều / Khoản` slicing when offline), computes SHA-256, optionally pre-embeds via Viettel `VAI-Embedding-1B`, and persists strictly with `review_status = 'DRAFT'` via `admin_save_uth_knowledge_draft`.
+- **1-Tap Web Admin Review (`/admin/knowledge`):** Admins inspect `OPEN` knowledge gaps, review/edit `DRAFT` passages against official `https://daotao.ut.edu.vn/...` URLs, and approve (`APPROVED`) or revoke (`WITHDRAWN`) in one click via `admin_review_uth_knowledge_passage` (auto-embedding via Viettel AI when configured and resolving linked gaps atomically). Student RLS remains strictly `review_status = 'APPROVED'`.
