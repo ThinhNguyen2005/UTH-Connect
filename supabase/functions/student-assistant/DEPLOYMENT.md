@@ -31,20 +31,57 @@ PostgreSQL RLS and the Edge validator both enforce `review_status = 'APPROVED'`,
 `audience = 'PUBLIC_STUDENTS'`, `superseded_by IS NULL`, `verified_at` within 90
 days, active `effective_from..effective_until`, canonical HTTPS URLs on
 `daotao.ut.edu.vn`, and 64-hex `source_sha256`. Flipping a row to `WITHDRAWN`
-revokes it immediately (`TC315`) without redeploying the Edge Function. The
-migration ships with zero seeded rows so unverified topics fail closed with
-`REGULATION_SOURCE_UNAVAILABLE` until human-verified verbatim excerpts are
-imported from `RAG_Manifest_Export`.
+revokes it immediately (`TC315`) without redeploying the Edge Function.
+
+### Seeded Production Corpus (`20261217213000_student_assistant_rag_corpus_seed.sql`)
+
+- **`src-001-qd750` (`APPROVED`, `K2021_K2025`):** 28 verbatim passages from Quyết
+  định 750/QĐ-ĐHGTVT (2021), SHA-256 verified against the 31-page PDF, plus 4
+  superseded historical rows stored as `WITHDRAWN` (`uth-aca-005-old`,
+  `uth-aca-005-old-b`, `uth-aca-009-old`, `uth-aca-009-old-b`).
+- **`src-002-qd382` (`APPROVED`, `K2021_K2025`, `effective_from = 2023-04-14`):**
+  8 verbatim passages from Quyết định 382/QĐ-ĐHGTVT (2023), SHA-256 verified
+  against the 7-page signed PDF, plus 2 `DRAFT` English-progression rows
+  (`uth-aca-005-d`, `uth-aca-005-e`) awaiting `SRC-011` (29/08/2024) PDF capture.
+- **`src-019-cert-5464` (`DRAFT`, `ALL_ACTIVE`):** 3 pre-validated passages
+  (`uth-doc-001..003`) for article 5464 (*Hướng dẫn đăng ký nhận các giấy tờ sinh
+  viên*). Once the full-page HTML is archived and its 64-hex SHA-256 is computed,
+  promote it without redeploying the Edge Function:
+
+```sql
+begin;
+update public.uth_approved_documents
+   set source_sha256 = '<64-hex-sha256-of-UTH_5464_original.html>',
+       verified_at = now(),
+       review_status = 'APPROVED',
+       updated_at = now()
+ where id = 'src-019-cert-5464';
+
+update public.uth_document_passages
+   set review_status = 'APPROVED',
+       updated_at = now()
+ where document_id = 'src-019-cert-5464';
+commit;
+```
+
+Re-verify active documents within every 90-day window (`TC213`) by re-checking the
+official `daotao.ut.edu.vn` source hash and updating `verified_at = now()`.
 
 Before publishing citations, the Edge handler enforces:
-- **Facet Guard (`TC212`):** fee, processing-time/deadline, or loan/military
-  dossier questions return `REGULATION_INSUFFICIENT_EVIDENCE` unless matching
-  passages explicitly declare `FEE`, `DEADLINE_DURATION`, or `REQUIRED_DOCS` in
-  `covered_facets`.
+- **Facet & Sub-Topic Anchor Guards (`TC212`):** fee, processing-time/deadline,
+  dossier/copy-count, or certificate-purpose (loan/military status) questions
+  return `REGULATION_INSUFFICIENT_EVIDENCE` unless matching passages explicitly
+  declare `FEE`, `DEADLINE_DURATION`, `REQUIRED_DOCS`, or `ELIGIBILITY` in
+  `covered_facets`; queries targeting distinct regulation domains (scholarships,
+  training scores, physical education, enterprise semester, academic leave,
+  tuition waivers, loans, English proficiency, graduation recognition) also
+  require matching domain anchors in candidate text.
 - **Cohort Guard (`TC211`, Điều 27 Thông tư 56/2026/TT-BGDĐT):** `K2026+`
-  questions never receive `K2021_K2025`-only passages, and cohort-ambiguous
-  queries with conflicting `K2021_K2025` vs `K2026_PLUS` excerpts return
-  `REGULATION_INSUFFICIENT_EVIDENCE`.
+  questions never receive `K2021_K2025`-only passages; cohort-unspecified
+  queries prefer `ALL_ACTIVE` sources first, reject conflicting `K2021_K2025` vs
+  `K2026_PLUS` excerpts with `REGULATION_INSUFFICIENT_EVIDENCE`, and explicitly
+  stamp cohort applicability (`K2021–K2025` or `K2026+`) onto `section` and
+  `version` whenever returning cohort-restricted citations.
 
 For staging intake, fetch the official public page from the allowlisted
 `daotao.ut.edu.vn` host in a review session. Record its canonical HTTPS URL,
@@ -68,8 +105,9 @@ integration must use the existing consent, privacy, quota and circuit gates
 before any provider request. Source intake and outbound web access are outside
 the request path.
 
-Run the synthetic HTTP checks locally:
+Run the synthetic HTTP and PGlite corpus checks locally:
 
 ```sh
 node --test supabase/tests/student_assistant_documents.test.mjs
+PGLITE_ROOT=<path-to-pglite> node --test supabase/tests/student_assistant_rag_sql.test.mjs supabase/tests/student_assistant_rag_corpus.test.mjs
 ```

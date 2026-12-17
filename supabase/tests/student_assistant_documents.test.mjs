@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createStudentAssistantHandler } from "../functions/student-assistant/handler.ts";
-import { DOCUMENT_SELECTION_SCHEMA } from "../functions/student-assistant/documents.ts";
+import { DOCUMENT_SELECTION_SCHEMA, mapRpcRowToReviewedPassage } from "../functions/student-assistant/documents.ts";
 
 const requestId = "00000000-0000-4000-8000-000000000091";
 const actorId = "00000000-0000-4000-8000-000000000092";
@@ -297,13 +297,13 @@ test("routes Phase 2 academic regulation topics and enforces Facet Guard (TC212)
   assert.equal(multiSectionQueries, 1, "single regulation question with 'và' must not split into duplicate RPC calls");
   assert.deepEqual(multiSection.payload.citations.map((c) => c.id), ["uth-aca-007a", "uth-aca-007b"]);
 
-  // Important-1: F+ standalone grade questions match regulation routing cleanly.
+  // Important-1: F+ standalone grade questions and DRL regulation questions route to UTH_REGULATION cleanly
+  // while sub-topic anchor guard rejects cross-domain mismatches.
   for (const fPlusQuery of [
     "Bị F+ có sao không?",
     "Điểm F+ là bao nhiêu điểm hệ 10?",
     "Rớt môn học bắt buộc bị điểm F+ có phải học lại không?",
     "Quy định học lại môn học bị điểm F+ như thế nào?",
-    "Quy chế cộng điểm rèn luyện khi tham gia hoạt động sinh viên CLB?",
   ]) {
     const res = await send({
       text: fPlusQuery,
@@ -312,6 +312,25 @@ test("routes Phase 2 academic regulation topics and enforces Facet Guard (TC212)
     assert.equal(res.payload.topic, "UTH_REGULATION", fPlusQuery);
     assert.equal(res.payload.status, "EXACT_MATCH", fPlusQuery);
   }
+  const drlQuery = "Quy chế cộng điểm rèn luyện khi tham gia hoạt động sinh viên CLB?";
+  const drlFixture = {
+    ...creditK21,
+    id: "uth-drl-001",
+    section: "Điều 5 - Điểm rèn luyện",
+    excerpt: "Sinh viên tham gia hoạt động học thuật, CLB được xét cộng điểm rèn luyện theo khung đánh giá.",
+  };
+  const drlMatched = await send({
+    text: drlQuery,
+    documents: { query: async () => [drlFixture] },
+  });
+  assert.equal(drlMatched.payload.topic, "UTH_REGULATION", drlQuery);
+  assert.equal(drlMatched.payload.status, "EXACT_MATCH", drlQuery);
+  const drlWrongPassage = await send({
+    text: drlQuery,
+    documents: { query: async () => [retakePartA] },
+  });
+  assert.equal(drlWrongPassage.payload.topic, "UTH_REGULATION", drlQuery);
+  assert.equal(drlWrongPassage.payload.status, "INSUFFICIENT_EVIDENCE", drlQuery);
 
   // Critical-1: Search queries containing academic subject names must stay in their search domain.
   for (const [searchQuery, expectedTable, expectedTopic] of [
@@ -319,6 +338,11 @@ test("routes Phase 2 academic regulation topics and enforces Facet Guard (TC212)
     ["Pass giáo trình GDTC giá rẻ", "book_listings", "BOOK_SEARCH"],
     ["Tìm sách cho người học lại Giải tích 1", "book_listings", "BOOK_SEARCH"],
     ["Tìm sự kiện có cộng điểm rèn luyện tuần này", "events", "EVENT_SEARCH"],
+    ["Sự kiện có cấp giấy chứng nhận tuần này", "events", "EVENT_SEARCH"],
+    ["Tìm sự kiện có cấp giấy chứng nhận tuần này", "events", "EVENT_SEARCH"],
+    ["Workshop cấp giấy chứng nhận tham gia", "events", "EVENT_SEARCH"],
+    ["Hoạt động CLB cấp giấy chứng nhận sinh viên tốt", "events", "EVENT_SEARCH"],
+    ["Tìm sách giao giấy tận nhà", "book_listings", "BOOK_SEARCH"],
     ["Tìm phòng trọ gần CS2 cho sinh viên thực tập học kỳ doanh nghiệp", "housing_posts", "HOUSING_SEARCH"],
   ]) {
     const tablesHit = [];
@@ -426,4 +450,88 @@ test("routes Phase 2 academic regulation topics and enforces Facet Guard (TC212)
   });
   assert.equal(cohortConflict.payload.status, "INSUFFICIENT_EVIDENCE");
   assert.deepEqual(cohortConflict.payload.citations, []);
+
+  // English-proficiency query must not leak unrelated credit-limit passages when English rules are not approved.
+  const englishLeakBlocked = await send({
+    text: "K24 phải đạt A2.2 mới đk chuyên ngành à?",
+    documents: { query: async () => [creditK21] },
+  });
+  assert.equal(englishLeakBlocked.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(englishLeakBlocked.payload.citations, []);
+
+  // Minute/hour SLA questions are caught by DEADLINE_DURATION Facet Guard.
+  const minuteSlaBlocked = await send({
+    text: "Có cam kết cấp giấy trong 15 phút không?",
+    documents: { query: async () => [fixture] },
+  });
+  assert.equal(minuteSlaBlocked.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(minuteSlaBlocked.payload.citations, []);
+
+  // mapRpcRowToReviewedPassage normalizes Postgres +00 / space timestamps to strict RFC-3339 ISO strings.
+  const mappedRow = mapRpcRowToReviewedPassage({
+    id: "uth-aca-001",
+    procedure_or_topic: "ACADEMIC_REGULATION_PHASE2",
+    title: "Quyết định 750",
+    url: "https://daotao.ut.edu.vn/quy-che/",
+    section: "Điều 1",
+    excerpt: "Quy định áp dụng cho sinh viên đại học chính quy.",
+    version: "750/QĐ-ĐHGTVT (2021)",
+    verified_at: "2026-12-16 17:00:00+00",
+    review_status: "APPROVED",
+    audience: "PUBLIC_STUDENTS",
+    source_sha256: "a".repeat(64),
+    rank_score: 2.5,
+  });
+  assert.equal(mappedRow.verifiedAt, "2026-12-16T17:00:00.000Z");
+  assert.equal(mappedRow.rankScore, 2.5);
+
+  // P2 Cohort applicability disclosure & ALL_ACTIVE preference when question omits cohort:
+  // 1) Three-case matrix ("Mã học phần có bao nhiêu chữ số?" without cohort, K2025, K2026) on K2021_K2025-only source.
+  const courseCodeK21 = {
+    ...creditK21,
+    id: "uth-aca-003",
+    section: "Điều 4, khoản 2; tr. 4",
+    excerpt: "Mỗi học phần có một mã số riêng gồm 6 chữ số được thể hiện trong chương trình đào tạo.",
+    coveredFacets: ["GENERAL"],
+  };
+  const noCohortRes = await send({
+    text: "Mã học phần có bao nhiêu chữ số?",
+    documents: { query: async () => [courseCodeK21] },
+  });
+  assert.equal(noCohortRes.payload.status, "EXACT_MATCH");
+  assert.equal(noCohortRes.payload.citations[0]?.id, "uth-aca-003");
+  assert.match(noCohortRes.payload.citations[0]?.version ?? "", /K2021–K2025/);
+  assert.match(noCohortRes.payload.citations[0]?.section ?? "", /Áp dụng khóa K2021–K2025/);
+  assert.equal(noCohortRes.payload.citations[0]?.excerpt, courseCodeK21.excerpt);
+
+  const k2025Res = await send({
+    text: "Mã học phần K2025 có bao nhiêu chữ số?",
+    documents: { query: async () => [courseCodeK21] },
+  });
+  assert.equal(k2025Res.payload.status, "EXACT_MATCH");
+  assert.equal(k2025Res.payload.citations[0]?.id, "uth-aca-003");
+  assert.match(k2025Res.payload.citations[0]?.version ?? "", /K2021–K2025/);
+
+  const k2026Res = await send({
+    text: "Mã học phần K2026 có bao nhiêu chữ số?",
+    documents: { query: async () => [courseCodeK21] },
+  });
+  assert.equal(k2026Res.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(k2026Res.payload.citations, []);
+
+  // 2) When cohort is omitted and both ALL_ACTIVE and cohort-restricted sources match, prefer ALL_ACTIVE.
+  const courseCodeUniversal = {
+    ...courseCodeK21,
+    id: "uth-aca-003-all",
+    url: "https://daotao.ut.edu.vn/quy-che-chung/",
+    version: "UTH-CHUNG (2026)",
+    cohortScope: "ALL_ACTIVE",
+  };
+  const preferAllActiveRes = await send({
+    text: "Mã học phần có bao nhiêu chữ số?",
+    documents: { query: async () => [courseCodeK21, courseCodeUniversal] },
+  });
+  assert.equal(preferAllActiveRes.payload.status, "EXACT_MATCH");
+  assert.deepEqual(preferAllActiveRes.payload.citations.map((c) => c.id), ["uth-aca-003-all"]);
+  assert.equal(preferAllActiveRes.payload.citations[0]?.version, "UTH-CHUNG (2026)");
 });
