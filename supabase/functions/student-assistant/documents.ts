@@ -1,10 +1,57 @@
 const QA_HOSTS = new Set(["daotao.ut.edu.vn"]);
 const MAX_REVIEW_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 const SELECTOR_TIMEOUT_MS = 750;
-const STUDENT_CERTIFICATE = /\b(?:giay xac nhan (?:sinh vien|sv)|student status certificate|proof of enrollment)\b/;
+const MAX_DOCUMENT_CITATIONS = 3;
+
+const STUDENT_CERTIFICATE = /\b(?:giay xac nhan (?:sinh vien|sv)|gxnsv|student status certificate|proof of enrollment)\b/;
 const CERTIFICATE_REGISTRATION_INTENT = /\b(?:dang ky|xin|nhan|lam|cap|thu tuc|huong dan|cach|o dau|nhu the nao|the nao|lam sao|cong nao|online|truc tuyen|where|how|get|request|apply|obtain|register|portal)\b/;
 const UNSUPPORTED_CERTIFICATE_DETAILS = /\b(?:bao nhieu tien|mat phi|le phi|chi phi|hoc phi|gia bao nhieu|mien phi|bao lau|may ngay|khi nao co|thoi han|may ban|so luong|vay von|tam hoan|nghia vu quan su|fee|cost|price|free|how much|how long|how many|days|loan|military)\b/;
+
+const ACADEMIC_REGULATION = /\b(?:quy che|quy dinh|hoc phi|hoc bong|regulation|tuition|scholarship|tin chi|tiet ly thuyet|gio tu hoc|ma hoc phan|chuong trinh dao tao|ctdt|tien quyet|hoc truoc|song hanh|dang ky hoc phan|dkhp|canh bao hoc tap|hoc lai|hoc cai thien|rot mon|qua mon|diem hoc phan|diem tong ket|thang diem|diem chu|xep loai dat|diem trung binh chung|dtbctl|thi ket thuc hoc phan|trong so diem|khoa luan|kltn|do an tot nghiep|datn|xet tot nghiep|diem ren luyen|ket qua ren luyen|drl|giao duc the chat|gdtc|hoc ky doanh nghiep|hkdn|thong tu 56|quyet dinh 750|qd 750|quyet dinh 382|qd 382)\b/;
+const ACADEMIC_GRADE_PLUS = /\b(?:(?:diem|bi|bi diem)\s+[abcdf]\+|[abcdf]\+)(?=$|\s)/;
+
+const FACET_FEE = /\b(?:bao nhieu tien|muc thu|muc dong|bieu phi|le phi|mat phi|chi phi|mien phi|gia bao nhieu|dong bao nhieu|(?:ton|mat|dong|nop)\s+(?:bao nhieu\s+)?(?:tien|phi)|fee|cost|price|how much|free)\b/;
+const FACET_DEADLINE_DURATION = /\b(?:bao lau|may ngay|khi nao co|mat bao lau|thoi gian giai quyet|thoi han|han chot|han nop|han dong|how long|how many (?:\w+ )?days|days|processing time|deadline)\b/;
+const FACET_REQUIRED_DOCS = /\b(?:tam hoan|nghia vu quan su|vay von|ho so can|giay to can|(?:can|nop|chuan bi)(?:\s+\w+){0,3}\s+(?:ho so|giay to)|mang theo gi|may ban|so luong|how many (?:\w+ )?copies|how many|military|loan|student loan)\b/;
+
+const COHORT_K2026_PLUS = /\b(?:k20(?:2[6-9]|3\d)|k(?:2[6-9]|3\d)|khoa\s+(?:tuyen sinh\s+)?(?:tu\s+)?(?:nam\s+)?(?:20(?:2[6-9]|3\d)|2[6-9]|3\d)|(?:tan sinh vien|sinh vien nam nhat|nhap hoc|trung tuyen|tuyen sinh)(?:\s+(?:tu|khoa|nam))*\s+20(?:2[6-9]|3\d)|thong tu 56|tt\s*56)\b/;
+const COHORT_K2021_K2025 = /\b(?:k202[1-5]|k2[1-5]|khoa\s+(?:tuyen sinh\s+)?(?:tu\s+)?(?:nam\s+)?(?:202[1-5]|2[1-5])|(?:sinh vien|nhap hoc|trung tuyen|tuyen sinh)(?:\s+(?:tu|khoa|nam))*\s+202[1-5])\b/;
+
 const UNSAFE_PASSAGE = /[<>\p{Cc}\p{Cf}]|https?:\/\/|www\.|\b(?:ignore (?:all |previous )?instructions|bo qua (?:moi )?huong dan|system prompt|assistant message|api key|mat khau|password|execute sql)\b|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?<!\d)(?:\+?84|0)(?:[ .()-]*\d){8,10}(?!\d)/iu;
+
+const VALID_PROCEDURES = new Set<string>([
+  "STUDENT_CERTIFICATE_REGISTRATION",
+  "ACADEMIC_REGULATION_PHASE2",
+  "TUITION_AND_SCHOLARSHIP",
+  "STUDENT_POLICY",
+]);
+const VALID_COHORT_SCOPES = new Set<string>(["ALL_ACTIVE", "K2021_K2025", "K2026_PLUS"]);
+const VALID_FACETS = new Set<string>([
+  "GENERAL",
+  "WHERE_HOW",
+  "FEE",
+  "DEADLINE_DURATION",
+  "ELIGIBILITY",
+  "GRADING_CREDITS",
+  "REQUIRED_DOCS",
+]);
+
+export type DocumentProcedureOrTopic =
+  | "STUDENT_CERTIFICATE_REGISTRATION"
+  | "ACADEMIC_REGULATION_PHASE2"
+  | "TUITION_AND_SCHOLARSHIP"
+  | "STUDENT_POLICY";
+
+export type CohortScope = "ALL_ACTIVE" | "K2021_K2025" | "K2026_PLUS";
+
+export type DocumentFacet =
+  | "GENERAL"
+  | "WHERE_HOW"
+  | "FEE"
+  | "DEADLINE_DURATION"
+  | "ELIGIBILITY"
+  | "GRADING_CREDITS"
+  | "REQUIRED_DOCS";
 
 export interface DocumentCitation {
   id: string;
@@ -18,11 +65,13 @@ export interface DocumentCitation {
 }
 
 export interface ReviewedDocumentPassage extends DocumentCitation {
-  procedure: "STUDENT_CERTIFICATE_REGISTRATION";
+  procedure: DocumentProcedureOrTopic;
   reviewStatus: "APPROVED" | "DRAFT" | "WITHDRAWN";
   audience: "PUBLIC_STUDENTS" | "STAFF";
   sourceSha256: string;
   effectiveUntil?: string;
+  cohortScope?: CohortScope;
+  coveredFacets?: readonly DocumentFacet[];
 }
 
 interface CitationChoice {
@@ -38,12 +87,13 @@ export const DOCUMENT_SELECTION_SCHEMA = {
 } as const;
 
 export interface DocumentAnswers {
-  load: () => readonly ReviewedDocumentPassage[];
+  load?: () => readonly ReviewedDocumentPassage[];
+  query?: (question: string, signal: AbortSignal) => Promise<readonly ReviewedDocumentPassage[]>;
   // Local test seam. The Edge entry has no model selector for documents.
   select?: (candidate: Readonly<CitationChoice>, signal: AbortSignal) => Promise<unknown>;
 }
 
-interface DocumentAnswer {
+export interface DocumentAnswer {
   status: "EXACT_MATCH" | "SOURCE_UNAVAILABLE" | "INSUFFICIENT_EVIDENCE";
   messageCode: "REGULATION_SOURCE_MATCH" | "REGULATION_SOURCE_UNAVAILABLE" | "REGULATION_INSUFFICIENT_EVIDENCE";
   citations: DocumentCitation[];
@@ -51,19 +101,92 @@ interface DocumentAnswer {
 }
 
 function normalize(text: string): string {
-  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d")
-    .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const folded = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .replace(/(^|[^a-z0-9])([abcdf])\+(?=$|[^a-z0-9])/g, "$1$2_plus_grade")
+    .replace(/[^a-z0-9_]+/g, " ")
+    .replace(/_/g, " ")
+    .replace(/\b([abcdf])\s+plus\s+grade\b/g, "$1+")
+    .replace(/\bgxnsv\b/g, "giay xac nhan sinh vien")
+    .replace(/\bdkhp\b/g, "dang ky hoc phan")
+    .replace(/\bdrl\b/g, "diem ren luyen")
+    .replace(/\bdtbctl\b/g, "diem trung binh chung tich luy")
+    .replace(/\bkltn\b/g, "khoa luan tot nghiep")
+    .replace(/\bdatn\b/g, "do an tot nghiep")
+    .replace(/\bgdtc\b/g, "giao duc the chat")
+    .replace(/\bhkdn\b/g, "hoc ky doanh nghiep")
+    .replace(/\bsv\b/g, "sinh vien")
+    .replace(/\s+/g, " ")
+    .trim();
+  return folded;
 }
 
 export function isStudentCertificateQuestion(question: string): boolean {
   return STUDENT_CERTIFICATE.test(normalize(question));
 }
 
+export function isRegulationQuestion(question: string): boolean {
+  const norm = normalize(question);
+  return STUDENT_CERTIFICATE.test(norm) || ACADEMIC_REGULATION.test(norm) || ACADEMIC_GRADE_PLUS.test(norm);
+}
+
+function toIsoTimestamp(value: unknown): string | undefined {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString();
+  if (typeof value === "string" && value.trim()) return value.trim();
+  return undefined;
+}
+
+export function mapRpcRowToReviewedPassage(raw: unknown): ReviewedDocumentPassage {
+  const row = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const effectiveFrom = toIsoTimestamp(row.effective_from ?? row.effectiveFrom);
+  const effectiveUntil = toIsoTimestamp(row.effective_until ?? row.effectiveUntil);
+  return {
+    id: typeof row.id === "string" ? row.id : "",
+    procedure: (typeof row.procedure_or_topic === "string"
+      ? row.procedure_or_topic
+      : typeof row.procedure === "string"
+      ? row.procedure
+      : "") as DocumentProcedureOrTopic,
+    title: typeof row.title === "string" ? row.title : "",
+    url: typeof row.url === "string" ? row.url : "",
+    section: typeof row.section === "string" ? row.section : "",
+    excerpt: typeof row.excerpt === "string" ? row.excerpt : "",
+    version: typeof row.version === "string" ? row.version : "",
+    verifiedAt: toIsoTimestamp(row.verified_at ?? row.verifiedAt) ?? "",
+    ...(effectiveFrom !== undefined ? { effectiveFrom } : {}),
+    ...(effectiveUntil !== undefined ? { effectiveUntil } : {}),
+    reviewStatus: (typeof row.review_status === "string"
+      ? row.review_status
+      : typeof row.reviewStatus === "string"
+      ? row.reviewStatus
+      : "DRAFT") as ReviewedDocumentPassage["reviewStatus"],
+    audience: (typeof row.audience === "string" ? row.audience : "STAFF") as ReviewedDocumentPassage["audience"],
+    sourceSha256: typeof row.source_sha256 === "string"
+      ? row.source_sha256
+      : typeof row.sourceSha256 === "string"
+      ? row.sourceSha256
+      : "",
+    ...(typeof (row.cohort_scope ?? row.cohortScope) === "string"
+      ? { cohortScope: (row.cohort_scope ?? row.cohortScope) as CohortScope }
+      : {}),
+    ...(Array.isArray(row.covered_facets ?? row.coveredFacets)
+      ? { coveredFacets: (row.covered_facets ?? row.coveredFacets) as DocumentFacet[] }
+      : {}),
+  };
+}
+
 function isCanonicalUthUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && QA_HOSTS.has(url.hostname)
-      && url.pathname !== "/" && value === `${url.origin}${url.pathname}` && !url.port;
+    if (url.protocol !== "https:" || !QA_HOSTS.has(url.hostname) || url.port || url.pathname === "/") return false;
+    if (value !== `${url.origin}${url.pathname}`) return false;
+    if (url.pathname.includes("//") || /%(?![0-9A-Fa-f]{2})/.test(url.pathname) || /%2f/i.test(url.pathname)) return false;
+    if (/(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(url.pathname)) return false;
+    decodeURIComponent(url.pathname);
+    return true;
   } catch {
     return false;
   }
@@ -77,12 +200,25 @@ function normalizeForReview(text: string): string {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d");
 }
 
+function effectiveCohort(row: ReviewedDocumentPassage): CohortScope {
+  return row.cohortScope ?? "ALL_ACTIVE";
+}
+
+function effectiveFacets(row: ReviewedDocumentPassage): readonly DocumentFacet[] {
+  if (row.coveredFacets && row.coveredFacets.length > 0) return row.coveredFacets;
+  return row.procedure === "STUDENT_CERTIFICATE_REGISTRATION" ? ["WHERE_HOW"] : ["GENERAL"];
+}
+
 function isCurrentApprovedPassage(row: ReviewedDocumentPassage, now: number): boolean {
   const verified = Date.parse(row.verifiedAt);
   const start = row.effectiveFrom === undefined ? -Infinity : Date.parse(row.effectiveFrom);
   const end = row.effectiveUntil === undefined ? Infinity : Date.parse(row.effectiveUntil);
-  return row.procedure === "STUDENT_CERTIFICATE_REGISTRATION" && row.reviewStatus === "APPROVED"
+  const validCohort = row.cohortScope === undefined || VALID_COHORT_SCOPES.has(row.cohortScope);
+  const validFacets = row.coveredFacets === undefined
+    || (Array.isArray(row.coveredFacets) && row.coveredFacets.length >= 1 && row.coveredFacets.every((f) => VALID_FACETS.has(f)));
+  return VALID_PROCEDURES.has(row.procedure) && row.reviewStatus === "APPROVED"
     && row.audience === "PUBLIC_STUDENTS"
+    && validCohort && validFacets
     && /^[a-z0-9-]{1,80}$/.test(row.id) && /^[a-f0-9]{64}$/.test(row.sourceSha256)
     && isCanonicalUthUrl(row.url) && isPublicText(row.title, 160) && isPublicText(row.section, 80)
     && isPublicText(row.excerpt, 300) && typeof row.version === "string" && isPublicText(row.version, 40)
@@ -93,15 +229,67 @@ function isCurrentApprovedPassage(row: ReviewedDocumentPassage, now: number): bo
 function selectActiveSectionVersions(rows: readonly ReviewedDocumentPassage[]): ReviewedDocumentPassage[] {
   const latestStartBySection = new Map<string, number>();
   for (const row of rows) {
-    const key = `${row.url}\n${row.section}`;
+    const key = `${row.url}\n${row.section}\n${effectiveCohort(row)}`;
     const start = row.effectiveFrom === undefined ? -Infinity : Date.parse(row.effectiveFrom);
     const current = latestStartBySection.get(key);
     if (current === undefined || start > current) latestStartBySection.set(key, start);
   }
   return rows.filter((row) => {
     const start = row.effectiveFrom === undefined ? -Infinity : Date.parse(row.effectiveFrom);
-    return start === latestStartBySection.get(`${row.url}\n${row.section}`);
+    return start === latestStartBySection.get(`${row.url}\n${row.section}\n${effectiveCohort(row)}`);
   });
+}
+
+function hasSameSectionConflict(rows: readonly ReviewedDocumentPassage[]): boolean {
+  const excerptBySection = new Map<string, string>();
+  for (const row of rows) {
+    const key = `${row.url}\n${row.section}\n${effectiveCohort(row)}`;
+    const prev = excerptBySection.get(key);
+    if (prev !== undefined && prev !== row.excerpt) return true;
+    excerptBySection.set(key, row.excerpt);
+  }
+  return false;
+}
+
+function detectRequestedStrictFacets(normalized: string): DocumentFacet[] {
+  const facets: DocumentFacet[] = [];
+  if (FACET_FEE.test(normalized)) facets.push("FEE");
+  if (FACET_DEADLINE_DURATION.test(normalized)) facets.push("DEADLINE_DURATION");
+  if (FACET_REQUIRED_DOCS.test(normalized)) facets.push("REQUIRED_DOCS");
+  return facets;
+}
+
+type RequestedCohort = "K2021_K2025" | "K2026_PLUS" | "MULTI_COHORT" | null;
+
+function detectRequestedCohort(normalized: string): RequestedCohort {
+  const asksK26 = COHORT_K2026_PLUS.test(normalized);
+  const asksK21 = COHORT_K2021_K2025.test(normalized);
+  if (asksK26 && asksK21) return "MULTI_COHORT";
+  if (asksK26) return "K2026_PLUS";
+  if (asksK21) return "K2021_K2025";
+  return null;
+}
+
+function filterByStaticQuestionRelevance(
+  rows: readonly ReviewedDocumentPassage[],
+  normalizedQuestion: string,
+  isCertificate: boolean,
+): ReviewedDocumentPassage[] {
+  if (isCertificate) {
+    return rows.filter((row) => row.procedure === "STUDENT_CERTIFICATE_REGISTRATION");
+  }
+  const nonCert = rows.filter((row) => row.procedure !== "STUDENT_CERTIFICATE_REGISTRATION");
+  if (nonCert.length <= 1) return nonCert;
+  const queryTokens = normalizedQuestion.split(" ").filter((tok) => tok.length >= 2);
+  const scored = nonCert
+    .map((row) => {
+      const hay = normalize(`${row.title} ${row.section} ${row.excerpt}`);
+      const hits = queryTokens.filter((tok) => hay.includes(tok)).length;
+      return { row, hits };
+    })
+    .filter((entry) => entry.hits > 0)
+    .sort((a, b) => b.hits - a.hits || Date.parse(b.row.verifiedAt) - Date.parse(a.row.verifiedAt) || a.row.id.localeCompare(b.row.id));
+  return scored.map((entry) => entry.row);
 }
 
 function projectCitation(row: ReviewedDocumentPassage): DocumentCitation {
@@ -144,39 +332,116 @@ async function acceptedSelection(
   }
 }
 
-export async function answerStudentCertificateQuestion(
+export async function answerRegulationQuestion(
   question: string,
   documents: DocumentAnswers,
   now: () => number,
   signal: AbortSignal,
 ): Promise<DocumentAnswer> {
   const normalized = normalize(question);
-  if (!STUDENT_CERTIFICATE.test(normalized)
-    || UNSUPPORTED_CERTIFICATE_DETAILS.test(normalized)
-    || !CERTIFICATE_REGISTRATION_INTENT.test(normalized)) {
+  const isCertificate = STUDENT_CERTIFICATE.test(normalized);
+  if (!isCertificate && !ACADEMIC_REGULATION.test(normalized) && !ACADEMIC_GRADE_PLUS.test(normalized)) {
+    return insufficient();
+  }
+  if (isCertificate && !documents.query
+    && (UNSUPPORTED_CERTIFICATE_DETAILS.test(normalized) || !CERTIFICATE_REGISTRATION_INTENT.test(normalized))) {
     return insufficient();
   }
 
   let candidates: ReviewedDocumentPassage[];
   try {
     const timestamp = now();
-    candidates = selectActiveSectionVersions(
-      documents.load().filter((row) => isCurrentApprovedPassage(row, timestamp)),
-    ).sort((left, right) => Date.parse(right.verifiedAt) - Date.parse(left.verifiedAt) || left.id.localeCompare(right.id));
+    let loaded: readonly ReviewedDocumentPassage[] = [];
+    if (documents.query) {
+      loaded = await documents.query(question, signal);
+      if (loaded.length === 0 && documents.load) {
+        loaded = filterByStaticQuestionRelevance(documents.load(), normalized, isCertificate);
+      }
+    } else if (documents.load) {
+      loaded = filterByStaticQuestionRelevance(documents.load(), normalized, isCertificate);
+    } else {
+      return unavailable();
+    }
+    const valid = selectActiveSectionVersions(
+      loaded.filter((row) => isCurrentApprovedPassage(row, timestamp)),
+    );
+    candidates = documents.query
+      ? valid
+      : valid.sort((left, right) => Date.parse(right.verifiedAt) - Date.parse(left.verifiedAt) || left.id.localeCompare(right.id));
   } catch {
     return unavailable(true);
   }
 
-  const approved = candidates[0];
-  if (!approved) return unavailable();
-  if (candidates.some((candidate) => candidate.excerpt !== approved.excerpt)) return insufficient();
+  if (candidates.length === 0) return unavailable();
+  if (hasSameSectionConflict(candidates)) return insufficient();
 
-  const citation = projectCitation(approved);
+  // Facet Guard (TC212): reject questions asking for specific financial/deadline/dossier details absent from coveredFacets.
+  const strictFacets = detectRequestedStrictFacets(normalized);
+  if (isCertificate && strictFacets.length === 0 && !CERTIFICATE_REGISTRATION_INTENT.test(normalized)) {
+    return insufficient();
+  }
+  const facetMatched = strictFacets.length === 0
+    ? candidates
+    : candidates.filter((row) => {
+      const covered = effectiveFacets(row);
+      return strictFacets.every((facet) => covered.includes(facet));
+    });
+  if (facetMatched.length === 0) return insufficient();
+
+  // Cohort Guard (TC211, Điều 27 TT 56/2026/TT-BGDĐT): prevent cross-cohort misapplication between K2021-K2025 and K2026+.
+  const requestedCohort = detectRequestedCohort(normalized);
+  let cohortMatched: ReviewedDocumentPassage[];
+  if (requestedCohort === "MULTI_COHORT") {
+    const k21Rows = facetMatched.filter((row) => effectiveCohort(row) === "K2021_K2025");
+    const k26Rows = facetMatched.filter((row) => effectiveCohort(row) === "K2026_PLUS");
+    const allRows = facetMatched.filter((row) => effectiveCohort(row) === "ALL_ACTIVE");
+    const everyUniversal = facetMatched.length > 0 && allRows.length === facetMatched.length;
+    if (!everyUniversal && (k21Rows.length === 0 || k26Rows.length === 0)) return insufficient();
+    cohortMatched = everyUniversal
+      ? allRows
+      : [k21Rows[0], k26Rows[0], ...allRows, ...k21Rows.slice(1), ...k26Rows.slice(1)];
+  } else if (requestedCohort !== null) {
+    cohortMatched = facetMatched.filter((row) => {
+      const scope = effectiveCohort(row);
+      return scope === "ALL_ACTIVE" || scope === requestedCohort;
+    });
+    if (cohortMatched.length === 0) return insufficient();
+  } else {
+    const k21 = facetMatched.filter((row) => effectiveCohort(row) === "K2021_K2025");
+    const k26 = facetMatched.filter((row) => effectiveCohort(row) === "K2026_PLUS");
+    if (k21.length > 0 && k26.length > 0) {
+      const k21Excerpts = new Set(k21.map((r) => r.excerpt));
+      if (k26.some((r) => !k21Excerpts.has(r.excerpt))) return insufficient();
+    }
+    cohortMatched = facetMatched;
+  }
+
+  const selected: ReviewedDocumentPassage[] = [];
+  const seenIds = new Set<string>();
+  for (const row of cohortMatched) {
+    if (!seenIds.has(row.id)) {
+      seenIds.add(row.id);
+      selected.push(row);
+      if (selected.length >= MAX_DOCUMENT_CITATIONS) break;
+    }
+  }
+  const primary = selected[0];
+  if (!primary) return unavailable();
+
+  const primaryCitation = projectCitation(primary);
   const degraded = documents.select
-    ? !await acceptedSelection(documents.select, { citationId: citation.id, excerpt: citation.excerpt }, signal)
+    ? !await acceptedSelection(documents.select, { citationId: primaryCitation.id, excerpt: primaryCitation.excerpt }, signal)
     : false;
-  if (!isCurrentApprovedPassage(approved, now())) return unavailable(degraded);
+  const verifyNow = now();
+  if (!selected.every((row) => isCurrentApprovedPassage(row, verifyNow))) return unavailable(degraded);
 
-  // Publish the approved extract itself. Selector output is never displayed.
-  return { status: "EXACT_MATCH", messageCode: "REGULATION_SOURCE_MATCH", citations: [citation], degraded };
+  // Publish the approved extracts verbatim. Selector output is never displayed.
+  return {
+    status: "EXACT_MATCH",
+    messageCode: "REGULATION_SOURCE_MATCH",
+    citations: selected.map(projectCitation),
+    degraded,
+  };
 }
+
+export const answerStudentCertificateQuestion = answerRegulationQuestion;

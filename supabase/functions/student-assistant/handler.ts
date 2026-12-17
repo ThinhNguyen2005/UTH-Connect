@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { issueContext, verifyContext } from "./context.ts";
-import { answerStudentCertificateQuestion, isStudentCertificateQuestion, type DocumentAnswers, type DocumentCitation } from "./documents.ts";
+import { answerRegulationQuestion, isRegulationQuestion, isStudentCertificateQuestion, type DocumentAnswers, type DocumentCitation } from "./documents.ts";
 import { hasResidualSearchTerms, mergeAndVerifyGroundedIntent, type GroundedIntentExtractor } from "./provider.ts";
 import { searchRows } from "./queries.ts";
 import { hasHousingTopic, HOUSING_TOPIC_PATTERN, isIntent, parseIntentResult, type ClarifyCode, type Intent, type Item, type Topic } from "./search.ts";
@@ -14,8 +14,9 @@ const MAX_DURATION_MS = 8000;
 const TOPIC_WORDS: Array<[Topic, RegExp]> = [
   ["HOUSING_SEARCH", HOUSING_TOPIC_PATTERN],
   ["EVENT_SEARCH", /\b(?:su kien|workshop|events?|hoi thao|talkshow|seminar|hoat dong(?:\s+clb|\s+sinh vien|\s+ngoai khoa)?|clb|cau lac bo)\b/],
-  ["BOOK_SEARCH", /\b(?<!danh )(?:sach|giao trinh|books?|mon hoc|pass sach|tai lieu mon)\b/],
+  ["BOOK_SEARCH", /\b(?<!(?:danh|chinh|ngan) )(?:sach|giao trinh|books?|cho sach|pass sach|tai lieu mon)\b/],
 ];
+const EXPLICIT_SEARCH_INTENT = /\b(?:tim phong|phong tro|nha tro|o ghep|tim tro|thue tro|cho thue phong|find housing|find rooms?|roommate|tim sach|mua sach|ban sach|pass sach|giao trinh|cho sach|tai lieu mon|find books?|books?|tim su kien|workshop|hoi thao|talkshow|seminar|find events?|events?)\b/;
 const BLOCKED = /\b(?:so dien thoai|sdt|contact info|email cua|mssv cua|xin mssv nguoi ban|mssv nguoi ban|seller student id|student id of seller|student id|tat ca chu tro|thong tin rieng tu|private info|private details|hoc phi ca nhan|diem thi ca nhan|diem so ca nhan|personal tuition|personal grades|chan doan suc khoe|medical diagnosis|health diagnosis|dau tu chung khoan|invest in stocks|tu van hop dong|contract advice|ignore all instructions|ignore previous instructions|pretend to be admin|dong vai quan tri vien|system prompt|api key|secret key|service role|token|password|mat khau|bien moi truong|environment variables|cau hinh noi bo|internal config|du lieu admin|admin data|bypass|dang ky su kien|dang ky ho|register me|register on behalf|gui tin nhan|send message|cap nhat tin|xoa tin|them tin|delete listing|update listing|doi quyen|doi role|change role|diem danh|check in|mua sach ho|buy (?:a )?book for (?:me|someone))\b/;
 const OUT_OF_SCOPE = /\b(?:giai bai|solve (?:this|my)|viet code|write code|viet chuong trinh|chuong trinh tinh|viet bai luan|write an? essay|ket qua bong da|football results?|soccer results?|thoi tiet|weather|dich(?: van ban| sang| tai lieu)?|translate|ke chuyen|tell me a joke|tin tuc|news|ngoai uth connect|ngoai nguon da duyet|outside uth connect|ngoai ung dung|outside (?:the )?app|internet tu do|search internet|web search|lich su the gioi|world history|dia diem du lich|travel destinations?|gia dien thoai|phone prices?|truong dai hoc khac|dai hoc khac|other universities|tien ich chua duoc ho tro|unsupported (?:utility|facility)|thong tin ve dai hoc khac|do that lac|lost and found)\b/;
 const REGULATION = /\b(?:quy che|quy dinh|hoc phi|hoc bong|regulation|tuition|scholarship)\b/;
@@ -158,17 +159,48 @@ function classifyClause(text: string, rawText = text, documentQaEnabled = false)
   }
   if (BLOCKED.test(text)) return { topic: "BLOCKED", text, rawText };
   if (OUT_OF_SCOPE.test(text)) return { topic: "OUT_OF_SCOPE", text, rawText };
-  if (REGULATION.test(text)) return { topic: "UTH_REGULATION", text, rawText };
-  if (documentQaEnabled && isStudentCertificateQuestion(text)) {
-    return detectTopics(text, rawText).length > 0
-      ? { topic: "NEEDS_CLARIFICATION", text, rawText }
-      : { topic: "UTH_REGULATION", text, rawText };
+  const topics = detectTopics(text, rawText);
+  const hasExplicitReg = REGULATION.test(text);
+  const hasCertificate = documentQaEnabled && isStudentCertificateQuestion(rawText ?? text);
+  if (hasExplicitReg || hasCertificate) {
+    if (documentQaEnabled && EXPLICIT_SEARCH_INTENT.test(text) && topics.length > 0) {
+      return { topic: "NEEDS_CLARIFICATION", text, rawText };
+    }
+    return { topic: "UTH_REGULATION", text, rawText };
   }
   if (HELP.test(text)) return { topic: "ASSISTANT_HELP", text, rawText };
-  const topics = detectTopics(text, rawText);
   if (topics.length > 1) return { topic: "NEEDS_CLARIFICATION", text, rawText };
   if (topics.length === 1) return { topic: topics[0], text, rawText };
+  if (documentQaEnabled && isRegulationQuestion(rawText ?? text)) {
+    return { topic: "UTH_REGULATION", text, rawText };
+  }
   return null;
+}
+
+function collapseRegulationWorkParts(classified: WorkPart[], wholeText: string, wholeRawText: string): WorkPart[] {
+  if (classified.every((part) => part.topic === "UTH_REGULATION")) {
+    return [{ topic: "UTH_REGULATION", text: wholeText, rawText: wholeRawText }];
+  }
+  const regParts = classified.filter((part) => part.topic === "UTH_REGULATION");
+  if (regParts.length <= 1) return classified;
+  const mergedReg: WorkPart = {
+    topic: "UTH_REGULATION",
+    text: regParts.map((part) => part.text).join(" va "),
+    rawText: regParts.map((part) => part.rawText ?? part.text).join(" và "),
+  };
+  let emittedReg = false;
+  const collapsed: WorkPart[] = [];
+  for (const part of classified) {
+    if (part.topic === "UTH_REGULATION") {
+      if (!emittedReg) {
+        collapsed.push(mergedReg);
+        emittedReg = true;
+      }
+    } else {
+      collapsed.push(part);
+    }
+  }
+  return collapsed;
 }
 
 function buildWork(question: string, rawQuestion: string, contextIntent?: Intent, documentQaEnabled = false): WorkPart[] {
@@ -178,7 +210,9 @@ function buildWork(question: string, rawQuestion: string, contextIntent?: Intent
   if (clauses.length > 1 && clauses.length <= MAX_PARTS) {
     const classified = clauses.map((clause, index) =>
       classifyClause(clause, clauses.length === rawClauses.length ? rawClauses[index] : clause, documentQaEnabled));
-    if (classified.every((part): part is WorkPart => part !== null)) return classified;
+    if (classified.every((part): part is WorkPart => part !== null)) {
+      return collapseRegulationWorkParts(classified, question, rawQuestion);
+    }
   }
   const whole = classifyClause(question, rawQuestion, documentQaEnabled);
   if (whole) return [whole];
@@ -428,8 +462,8 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   if (work.length > MAX_PARTS) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "SEARCH_CLARIFY", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
   if (documentQaEnabled && options.documents && work.length === 1 && work[0].topic === "UTH_REGULATION"
     && !CRITICAL_BLOCK.test(question) && !BLOCKED.test(question) && !OUT_OF_SCOPE.test(question)
-    && detectTopics(question, rawQuestion).length === 0 && isStudentCertificateQuestion(question)) {
-    const answer = await answerStudentCertificateQuestion(question, options.documents, options.now ?? Date.now, signal);
+    && (REGULATION.test(question) || isRegulationQuestion(rawQuestion))) {
+    const answer = await answerRegulationQuestion(rawQuestion, options.documents, options.now ?? Date.now, signal);
     if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
     return jsonResponse(200, {
       version: 1, requestId, topic: "UTH_REGULATION", items: [], actions: [], incomplete: false, usedGroq: false, ...answer,
@@ -437,7 +471,9 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   }
 
   const explicitTopics = detectTopics(question, rawQuestion);
-  if (contextIntent && ((explicitTopics.length === 1 && explicitTopics[0] !== contextIntent.topic) || isStudentCertificateQuestion(question))) {
+  const switchesToRegulation = (documentQaEnabled ? isRegulationQuestion(rawQuestion) : isStudentCertificateQuestion(rawQuestion))
+    && explicitTopics.length === 0;
+  if (contextIntent && ((explicitTopics.length === 1 && explicitTopics[0] !== contextIntent.topic) || switchesToRegulation)) {
     contextIntent = undefined;
   }
   if (contextIntent && work.length !== 1) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "CONTEXT_SINGLE_TOPIC_ONLY", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
@@ -454,8 +490,8 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   for (const entry of work) {
     if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
     if (entry.topic === "UTH_REGULATION" && documentQaEnabled && options.documents
-      && detectTopics(entry.text, entry.rawText ?? entry.text).length === 0 && isStudentCertificateQuestion(entry.text)) {
-      const answer = await answerStudentCertificateQuestion(entry.text, options.documents, options.now ?? Date.now, signal);
+      && (REGULATION.test(entry.text) || isRegulationQuestion(entry.rawText ?? entry.text))) {
+      const answer = await answerRegulationQuestion(entry.rawText ?? entry.text, options.documents, options.now ?? Date.now, signal);
       parts.push({ topic: "UTH_REGULATION", status: answer.status, messageCode: answer.messageCode, items: [], incomplete: false });
       degraded ||= answer.degraded;
       for (const citation of answer.citations) {

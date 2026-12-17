@@ -236,3 +236,194 @@ test("selects the newer effective version of the same document section while sti
   assert.equal(mixedNews.payload.status, "PARTIAL");
   assert.deepEqual(mixedNews.payload.parts?.map((p) => p.topic), ["UTH_REGULATION", "OUT_OF_SCOPE"]);
 });
+
+test("routes Phase 2 academic regulation topics and enforces Facet Guard (TC212) and Cohort Guard (TC211)", async () => {
+  const creditK21 = {
+    ...fixture,
+    id: "uth-aca-002",
+    procedure: "ACADEMIC_REGULATION_PHASE2",
+    title: "Quyết định 750/QĐ-ĐHGTVT ban hành Quy định đào tạo trình độ đại học",
+    url: "https://daotao.ut.edu.vn/wp-content/uploads/2022/08/750.-QD-dao-tao-trinh-do-dai-hoc.pdf",
+    section: "Điều 4, khoản 1",
+    excerpt: "Một tín chỉ được tính tương đương 15 tiết học lý thuyết và 35 giờ tự học có hướng dẫn.",
+    version: "750/QĐ-ĐHGTVT (2021)",
+    cohortScope: "K2021_K2025",
+    coveredFacets: ["GRADING_CREDITS", "GENERAL"],
+  };
+  const retakePartA = {
+    ...creditK21,
+    id: "uth-aca-007a",
+    section: "Điều 10, khoản 1 - Học lại",
+    excerpt: "Sinh viên có học phần bắt buộc bị điểm F+ hoặc F phải đăng ký học lại học phần đó.",
+    coveredFacets: ["GRADING_CREDITS", "ELIGIBILITY"],
+  };
+  const retakePartB = {
+    ...creditK21,
+    id: "uth-aca-007b",
+    section: "Điều 10, khoản 3 - Học cải thiện",
+    excerpt: "Sinh viên đạt điểm C+, C, D+, D được phép đăng ký học cải thiện để lấy kết quả cao nhất.",
+    coveredFacets: ["GRADING_CREDITS", "ELIGIBILITY"],
+  };
+
+  // QA-024: Academic credit question without word 'quy chế' routes to UTH_REGULATION when documentQaEnabled.
+  const creditMatch = await send({
+    text: "1 tín chỉ bằng mấy tiết lý thuyết vậy ạ?",
+    documents: { query: async () => [creditK21] },
+  });
+  assert.equal(creditMatch.payload.topic, "UTH_REGULATION");
+  assert.equal(creditMatch.payload.status, "EXACT_MATCH");
+  assert.equal(creditMatch.payload.citations[0]?.id, "uth-aca-002");
+
+  // Flag-off compatibility: without documents enabled, academic credit question stays NEEDS_CLARIFICATION.
+  const flagOffCredit = await send({
+    text: "1 tín chỉ bằng mấy tiết lý thuyết vậy ạ?",
+  });
+  assert.equal(flagOffCredit.payload.status, "NEEDS_CLARIFICATION");
+
+  // QA-007: Complementary distinct sections of the same regulation return a single-topic response (parts: [], 1 query call) with up to 3 verbatim citations.
+  let multiSectionQueries = 0;
+  const multiSection = await send({
+    text: "Khi nào phải học lại và khi nào được học cải thiện điểm học phần?",
+    documents: {
+      query: async () => {
+        multiSectionQueries += 1;
+        return [retakePartA, retakePartB];
+      },
+    },
+  });
+  assert.equal(multiSection.payload.topic, "UTH_REGULATION");
+  assert.equal(multiSection.payload.status, "EXACT_MATCH");
+  assert.deepEqual(multiSection.payload.parts ?? [], []);
+  assert.equal(multiSectionQueries, 1, "single regulation question with 'và' must not split into duplicate RPC calls");
+  assert.deepEqual(multiSection.payload.citations.map((c) => c.id), ["uth-aca-007a", "uth-aca-007b"]);
+
+  // Important-1: F+ standalone grade questions match regulation routing cleanly.
+  for (const fPlusQuery of [
+    "Bị F+ có sao không?",
+    "Điểm F+ là bao nhiêu điểm hệ 10?",
+    "Rớt môn học bắt buộc bị điểm F+ có phải học lại không?",
+    "Quy định học lại môn học bị điểm F+ như thế nào?",
+    "Quy chế cộng điểm rèn luyện khi tham gia hoạt động sinh viên CLB?",
+  ]) {
+    const res = await send({
+      text: fPlusQuery,
+      documents: { query: async () => [retakePartA] },
+    });
+    assert.equal(res.payload.topic, "UTH_REGULATION", fPlusQuery);
+    assert.equal(res.payload.status, "EXACT_MATCH", fPlusQuery);
+  }
+
+  // Critical-1: Search queries containing academic subject names must stay in their search domain.
+  for (const [searchQuery, expectedTable, expectedTopic] of [
+    ["Tìm sách Giáo dục thể chất", "book_listings", "BOOK_SEARCH"],
+    ["Pass giáo trình GDTC giá rẻ", "book_listings", "BOOK_SEARCH"],
+    ["Tìm sách cho người học lại Giải tích 1", "book_listings", "BOOK_SEARCH"],
+    ["Tìm sự kiện có cộng điểm rèn luyện tuần này", "events", "EVENT_SEARCH"],
+    ["Tìm phòng trọ gần CS2 cho sinh viên thực tập học kỳ doanh nghiệp", "housing_posts", "HOUSING_SEARCH"],
+  ]) {
+    const tablesHit = [];
+    const handler = createStudentAssistantHandler({
+      enabled: true,
+      now: () => time,
+      consumeRequest: () => "allowed",
+      documents: { query: async () => [creditK21] },
+    });
+    const response = await handler(
+      new Request("https://local.test/functions/v1/student-assistant?documentCitations=1&smartClarify=1", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ question: searchQuery, locale: "vi", requestId }),
+      }),
+      {
+        jwtClaims: claims,
+        supabase: {
+          from(t) {
+            tablesHit.push(t);
+            const q = {
+              select() { return q; }, eq() { return q; }, in() { return q; },
+              gt() { return q; }, gte() { return q; }, lt() { return q; }, lte() { return q; },
+              order() { return q; }, range() { return q; },
+              abortSignal() { return Promise.resolve({ data: [], error: null }); },
+            };
+            return q;
+          },
+        },
+      },
+    );
+    const body = await response.json();
+    assert.equal(body.topic, expectedTopic, searchQuery);
+    assert.deepEqual([...new Set(tablesHit)], [expectedTable], searchQuery);
+  }
+
+  // Critical-2: Expanded K2026+ Cohort Guard phrasings & MULTI_COHORT guard.
+  for (const k26Query of [
+    "Tân SV 2026 một tín chỉ bằng mấy tiết lý thuyết?",
+    "Tân sinh viên năm 2026 một tín chỉ bằng mấy tiết lý thuyết?",
+    "Sinh viên nhập học năm 2026 một tín chỉ quy đổi mấy tiết lý thuyết?",
+    "Khóa tuyển sinh từ năm 2026 một tín chỉ bằng mấy tiết lý thuyết?",
+    "Khóa 2024 và khóa 2026 một tín chỉ khác nhau thế nào?",
+  ]) {
+    const res = await send({
+      text: k26Query,
+      documents: { query: async () => [creditK21] },
+    });
+    assert.equal(res.payload.status, "INSUFFICIENT_EVIDENCE", k26Query);
+    assert.deepEqual(res.payload.citations, [], k26Query);
+  }
+
+  // Critical-3: Facet Guard parity across documents.query for price, copies, validity period, and required docs.
+  for (const unsupportedDetail of [
+    "Xin giấy xác nhận sinh viên được cấp mấy bản?",
+    "Xin giấy xác nhận sinh viên có thời hạn bao nhiêu tháng?",
+    "What is the price to request a student status certificate?",
+    "Xin giấy xác nhận sinh viên cần giấy tờ gì?",
+    "Xin giấy xác nhận sinh viên có tốn tiền không?",
+    "Xin giấy xác nhận sinh viên vay vốn ngân hàng chính sách ở đâu?",
+  ]) {
+    const res = await send({
+      text: unsupportedDetail,
+      documents: { query: async () => [fixture] },
+    });
+    assert.equal(res.payload.status, "INSUFFICIENT_EVIDENCE", unsupportedDetail);
+    assert.deepEqual(res.payload.citations, [], unsupportedDetail);
+  }
+
+  // TC212 Facet Guard: fee or duration question against non-FEE/non-DEADLINE passage returns INSUFFICIENT_EVIDENCE.
+  const wrongFacet = await send({
+    text: "1 tín chỉ đóng bao nhiêu tiền lệ phí?",
+    documents: { query: async () => [creditK21] },
+  });
+  assert.equal(wrongFacet.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(wrongFacet.payload.citations, []);
+
+  // TC211 Cohort Guard (Điều 27 TT 56/2026/TT-BGDĐT): K2026 question must NOT receive K2021_K2025-only regulation.
+  const k2026Mismatch = await send({
+    text: "Tân sinh viên khóa 2026 một tín chỉ quy đổi bao nhiêu tiết lý thuyết?",
+    documents: { query: async () => [creditK21] },
+  });
+  assert.equal(k2026Mismatch.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(k2026Mismatch.payload.citations, []);
+
+  // K2024 student asking the same question matches K2021_K2025 regulation cleanly.
+  const k2024Match = await send({
+    text: "Sinh viên K2024 một tín chỉ quy đổi bao nhiêu tiết lý thuyết?",
+    documents: { query: async () => [creditK21] },
+  });
+  assert.equal(k2024Match.payload.status, "EXACT_MATCH");
+  assert.equal(k2024Match.payload.citations[0]?.id, "uth-aca-002");
+
+  // Unspecified cohort when K2021_K2025 and K2026_PLUS conflict in excerpt returns INSUFFICIENT_EVIDENCE.
+  const creditK26 = {
+    ...creditK21,
+    id: "uth-aca-002-k26",
+    url: "https://daotao.ut.edu.vn/quy-che-dao-tao-khoa-2026/",
+    cohortScope: "K2026_PLUS",
+    excerpt: "Đối với khóa tuyển sinh từ năm 2026, một tín chỉ tương ứng 50 giờ học tập định mức của người học.",
+  };
+  const cohortConflict = await send({
+    text: "1 tín chỉ quy đổi bao nhiêu tiết lý thuyết?",
+    documents: { query: async () => [creditK21, creditK26] },
+  });
+  assert.equal(cohortConflict.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(cohortConflict.payload.citations, []);
+});

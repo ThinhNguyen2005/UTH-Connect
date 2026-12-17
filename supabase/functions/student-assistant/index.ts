@@ -1,5 +1,6 @@
 import { fromSupabaseUrl, withSupabase } from "npm:@supabase/server@1";
 import { createStudentAssistantHandler } from "./handler.ts";
+import { mapRpcRowToReviewedPassage } from "./documents.ts";
 import { createGroundedIntentExtractor, createKeywordSupplementer, GROQ_STRUCTURED_MODEL, readProviderConfig, type ProviderQuotaStore } from "./provider.ts";
 import { REVIEWED_DOCUMENT_PASSAGES } from "./reviewed-documents.ts";
 
@@ -144,11 +145,24 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
         if (error) throw new Error("AI_QUOTA_FINISH_FAILED");
       },
     };
+    const documentQaAllowed = (approvedUser && !privateAllowlistInvalid)
+      || (publicSearchEnabled && Deno.env.get("ASSISTANT_PUBLIC_DOCUMENT_QA") === "true");
     const handleAssistant = createStudentAssistantHandler({
       enabled: pilot ? Deno.env.get("ASSISTANT_ENABLED") !== "false" : Deno.env.get("ASSISTANT_ENABLED") === "true",
       contextSecret: Deno.env.get("ASSISTANT_CONTEXT_SECRET"),
-      ...(approvedUser && !privateAllowlistInvalid && Deno.env.get("ASSISTANT_DOCUMENT_QA_ENABLED") === "true"
-        ? { documents: { load: () => REVIEWED_DOCUMENT_PASSAGES } }
+      ...(documentQaAllowed && Deno.env.get("ASSISTANT_DOCUMENT_QA_ENABLED") === "true"
+        ? {
+          documents: {
+            load: () => REVIEWED_DOCUMENT_PASSAGES,
+            query: async (q, signal) => {
+              const { data, error } = await context.supabase
+                .rpc("search_uth_regulation_passages", { p_query: q, p_limit: 5 })
+                .abortSignal(signal);
+              if (error) throw new Error("DOCUMENT_RPC_UNAVAILABLE");
+              return Array.isArray(data) ? data.map(mapRpcRowToReviewedPassage) : [];
+            },
+          },
+        }
         : {}),
       allowLegacySupplement: (actorId) => legacyUserIds.includes(actorId.toLowerCase()),
       ...(providerConfig.enabled ? {

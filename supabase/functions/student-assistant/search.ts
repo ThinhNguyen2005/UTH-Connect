@@ -356,7 +356,7 @@ function datesFor(text: string, now: number): { fromDate: string; toDate: string
 function inferTopic(rawText: string, text: string, previous?: Intent): Topic | null {
   const matches: Topic[] = [];
   if (hasHousingTopic(rawText, text)) matches.push("HOUSING_SEARCH");
-  if (/\b(?:sach|giao trinh|books?|cho sach|mon hoc|pass sach|tai lieu mon)\b/.test(text)) matches.push("BOOK_SEARCH");
+  if (/\b(?<!(?:danh|chinh|ngan) )(?:sach|giao trinh|books?|cho sach|pass sach|tai lieu mon)\b/.test(text)) matches.push("BOOK_SEARCH");
   if (/\b(?:su kien|workshop|events?|hoi thao|chuong trinh|talkshow|seminar|hoat dong(?:\s+clb|\s+sinh vien|\s+ngoai khoa)?|clb|cau lac bo)\b/.test(text)) matches.push("EVENT_SEARCH");
   if (matches.length === 1) return matches[0];
   if (matches.length > 1) return null;
