@@ -31,7 +31,7 @@ environment. Test records are explicitly synthetic and live in the test file.
 For staging intake, fetch the official public page from the allowlisted
 `daotao.ut.edu.vn` host in a review session. Record its canonical HTTPS URL,
 title, relevant heading, exact short excerpt, audience, SHA-256 of the captured
-source, verification timestamp, and the published version or effective dates
+source, verification timestamp, published version, and effective dates
 when known. Compare the excerpt to the original and review the manifest change
 before marking it approved. The handler filters drafts, withdrawn versions,
 non-public audiences, expired effective periods, and approvals 90 days old or

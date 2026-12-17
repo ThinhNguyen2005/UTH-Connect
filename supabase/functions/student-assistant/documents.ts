@@ -2,8 +2,8 @@ const QA_HOSTS = new Set(["daotao.ut.edu.vn"]);
 const MAX_REVIEW_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 const SELECTOR_TIMEOUT_MS = 750;
 const STUDENT_CERTIFICATE = /\b(?:giay xac nhan (?:sinh vien|sv)|student status certificate|proof of enrollment)\b/;
-const VIETNAMESE_REGISTRATION = /^(?:(?:em|minh|toi)\s+)?(?:(?:muon|cach|huong dan|lam the nao de)\s+)?(?:dang ky|xin|nhan|lam)(?: cap)? giay xac nhan (?:sinh vien|sv)(?: (?:o dau|nhu the nao|the nao|tren cong nao|thi dang ky the nao|thi dang ky o dau))?$/;
-const ENGLISH_REGISTRATION = /^(?:where|how) (?:can|do) i (?:get|request|apply for) (?:a |the )?(?:student status certificate|proof of enrollment)$/;
+const CERTIFICATE_REGISTRATION_INTENT = /\b(?:dang ky|xin|nhan|lam|cap|thu tuc|huong dan|cach|o dau|nhu the nao|the nao|lam sao|cong nao|online|truc tuyen|where|how|get|request|apply|obtain|register|portal)\b/;
+const UNSUPPORTED_CERTIFICATE_DETAILS = /\b(?:bao nhieu tien|mat phi|le phi|chi phi|hoc phi|gia bao nhieu|mien phi|bao lau|may ngay|khi nao co|thoi han|may ban|so luong|vay von|tam hoan|nghia vu quan su|fee|cost|price|free|how much|how long|how many|days|loan|military)\b/;
 const UNSAFE_PASSAGE = /[<>\p{Cc}\p{Cf}]|https?:\/\/|www\.|\b(?:ignore (?:all |previous )?instructions|bo qua (?:moi )?huong dan|system prompt|assistant message|api key|mat khau|password|execute sql)\b|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?:\+?84|0)(?:[ .()-]*\d){8,10}/iu;
 
 export interface DocumentCitation {
@@ -13,7 +13,7 @@ export interface DocumentCitation {
   section: string;
   excerpt: string;
   verifiedAt: string;
-  version?: string;
+  version: string;
   effectiveFrom?: string;
 }
 
@@ -85,9 +85,23 @@ function isCurrentApprovedPassage(row: ReviewedDocumentPassage, now: number): bo
     && row.audience === "PUBLIC_STUDENTS"
     && /^[a-z0-9-]{1,80}$/.test(row.id) && /^[a-f0-9]{64}$/.test(row.sourceSha256)
     && isCanonicalUthUrl(row.url) && isPublicText(row.title, 160) && isPublicText(row.section, 80)
-    && isPublicText(row.excerpt, 300) && (row.version === undefined || isPublicText(row.version, 40))
+    && isPublicText(row.excerpt, 300) && typeof row.version === "string" && isPublicText(row.version, 40)
     && Number.isFinite(verified) && verified <= now && now - verified < MAX_REVIEW_AGE_MS
     && start <= now && now < end;
+}
+
+function selectActiveSectionVersions(rows: readonly ReviewedDocumentPassage[]): ReviewedDocumentPassage[] {
+  const latestStartBySection = new Map<string, number>();
+  for (const row of rows) {
+    const key = `${row.url}\n${row.section}`;
+    const start = row.effectiveFrom === undefined ? -Infinity : Date.parse(row.effectiveFrom);
+    const current = latestStartBySection.get(key);
+    if (current === undefined || start > current) latestStartBySection.set(key, start);
+  }
+  return rows.filter((row) => {
+    const start = row.effectiveFrom === undefined ? -Infinity : Date.parse(row.effectiveFrom);
+    return start === latestStartBySection.get(`${row.url}\n${row.section}`);
+  });
 }
 
 function projectCitation(row: ReviewedDocumentPassage): DocumentCitation {
@@ -137,14 +151,18 @@ export async function answerStudentCertificateQuestion(
   signal: AbortSignal,
 ): Promise<DocumentAnswer> {
   const normalized = normalize(question);
-  if (!VIETNAMESE_REGISTRATION.test(normalized) && !ENGLISH_REGISTRATION.test(normalized)) return insufficient();
+  if (!STUDENT_CERTIFICATE.test(normalized)
+    || UNSUPPORTED_CERTIFICATE_DETAILS.test(normalized)
+    || !CERTIFICATE_REGISTRATION_INTENT.test(normalized)) {
+    return insufficient();
+  }
 
   let candidates: ReviewedDocumentPassage[];
   try {
     const timestamp = now();
-    candidates = documents.load()
-      .filter((row) => isCurrentApprovedPassage(row, timestamp))
-      .sort((left, right) => Date.parse(right.verifiedAt) - Date.parse(left.verifiedAt) || left.id.localeCompare(right.id));
+    candidates = selectActiveSectionVersions(
+      documents.load().filter((row) => isCurrentApprovedPassage(row, timestamp)),
+    ).sort((left, right) => Date.parse(right.verifiedAt) - Date.parse(left.verifiedAt) || left.id.localeCompare(right.id));
   } catch {
     return unavailable(true);
   }

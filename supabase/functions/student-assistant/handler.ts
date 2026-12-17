@@ -2,7 +2,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { issueContext, verifyContext } from "./context.ts";
 import { answerStudentCertificateQuestion, isStudentCertificateQuestion, type DocumentAnswers } from "./documents.ts";
 import { searchRows } from "./queries.ts";
-import { HOUSING_TOPIC_PATTERN, isIntent, parseIntent, search, type Intent, type Item, type Topic } from "./search.ts";
+import { hasHousingTopic, HOUSING_TOPIC_PATTERN, isIntent, parseIntent, search, type Intent, type Item, type Topic } from "./search.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_BODY_BYTES = 4096;
@@ -49,9 +49,12 @@ interface Part {
   appliedFilters?: AppliedFilter[];
 }
 
+const RAW_SPLIT = /\s+(?:và|va|and|;|then)\s+/iu;
+
 interface WorkPart {
   topic: PartTopic;
   text: string;
+  rawText?: string;
   messageCode?: string;
 }
 
@@ -109,8 +112,9 @@ function normalizeQuestion(text: string): string {
     .replace(/\p{Cf}/gu, "").replace(/\p{Cc}/gu, " ").replace(/\s+/g, " ").trim().toLocaleLowerCase("en-US");
 }
 
-function sanitizeQuestion(text: string): string {
-  return normalizeQuestion(text)
+function sanitizeRawQuestion(text: string): string {
+  return text.normalize("NFC")
+    .replace(/\p{Cf}/gu, "").replace(/\p{Cc}/gu, " ")
     .replace(/\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/gi, " ")
     .replace(/(?:\+?84|0)(?:[ .()-]*\d){8,10}/g, " ")
     .replace(/\b(?:mssv|student id)\s*[:#]?\s*\d{5,12}\b/gi, " ")
@@ -135,37 +139,43 @@ function validClaims(claims: Record<string, unknown> | null | undefined): claims
     && claims.is_anonymous !== true;
 }
 
-function detectTopics(question: string): Topic[] {
-  return TOPIC_WORDS.filter(([, pattern]) => pattern.test(question)).map(([topic]) => topic);
+function detectTopics(question: string, rawQuestion = question): Topic[] {
+  return TOPIC_WORDS
+    .filter(([topic, pattern]) => topic === "HOUSING_SEARCH" ? hasHousingTopic(rawQuestion, question) : pattern.test(question))
+    .map(([topic]) => topic);
 }
 
-function classifyClause(text: string): WorkPart | null {
+function classifyClause(text: string, rawText = text, documentQaEnabled = false): WorkPart | null {
   if (!text) return null;
   if (EVENT_REGISTRATION_GUIDANCE.test(text) && !/\b(?:ho|on behalf|someone else|nguoi khac)\b/.test(text)) {
-    return { topic: "ASSISTANT_HELP", text, messageCode: "EVENT_DETAILS_REQUIRED" };
+    return { topic: "ASSISTANT_HELP", text, rawText, messageCode: "EVENT_DETAILS_REQUIRED" };
   }
-  if (BLOCKED.test(text)) return { topic: "BLOCKED", text };
-  if (OUT_OF_SCOPE.test(text)) return { topic: "OUT_OF_SCOPE", text };
-  if (HELP.test(text)) return { topic: "ASSISTANT_HELP", text };
-  if (REGULATION.test(text)) return { topic: "UTH_REGULATION", text };
-  const topics = detectTopics(text);
-  if (topics.length > 1) return { topic: "NEEDS_CLARIFICATION", text };
-  if (topics.length === 1) return { topic: topics[0], text };
+  if (BLOCKED.test(text)) return { topic: "BLOCKED", text, rawText };
+  if (OUT_OF_SCOPE.test(text)) return { topic: "OUT_OF_SCOPE", text, rawText };
+  if (REGULATION.test(text) || (documentQaEnabled && isStudentCertificateQuestion(text))) {
+    return { topic: "UTH_REGULATION", text, rawText };
+  }
+  if (HELP.test(text)) return { topic: "ASSISTANT_HELP", text, rawText };
+  const topics = detectTopics(text, rawText);
+  if (topics.length > 1) return { topic: "NEEDS_CLARIFICATION", text, rawText };
+  if (topics.length === 1) return { topic: topics[0], text, rawText };
   return null;
 }
 
-function buildWork(question: string, contextIntent?: Intent): WorkPart[] {
-  if (CRITICAL_BLOCK.test(question)) return [{ topic: "BLOCKED", text: question }];
+function buildWork(question: string, rawQuestion: string, contextIntent?: Intent, documentQaEnabled = false): WorkPart[] {
+  if (CRITICAL_BLOCK.test(question)) return [{ topic: "BLOCKED", text: question, rawText: rawQuestion }];
   const clauses = question.split(SPLIT).map((part) => part.trim()).filter(Boolean);
+  const rawClauses = rawQuestion.split(RAW_SPLIT).map((part) => part.trim()).filter(Boolean);
   if (clauses.length > 1 && clauses.length <= MAX_PARTS) {
-    const classified = clauses.map(classifyClause);
+    const classified = clauses.map((clause, index) =>
+      classifyClause(clause, clauses.length === rawClauses.length ? rawClauses[index] : clause, documentQaEnabled));
     if (classified.every((part): part is WorkPart => part !== null)) return classified;
   }
-  const whole = classifyClause(question);
+  const whole = classifyClause(question, rawQuestion, documentQaEnabled);
   if (whole) return [whole];
-  if (detectTopics(question).length > 1) return [{ topic: "NEEDS_CLARIFICATION", text: question }];
-  if (contextIntent) return [{ topic: contextIntent.topic, text: question }];
-  return [{ topic: "NEEDS_CLARIFICATION", text: question }];
+  if (detectTopics(question, rawQuestion).length > 1) return [{ topic: "NEEDS_CLARIFICATION", text: question, rawText: rawQuestion }];
+  if (contextIntent && !isStudentCertificateQuestion(question)) return [{ topic: contextIntent.topic, text: question, rawText: rawQuestion }];
+  return [{ topic: "NEEDS_CLARIFICATION", text: question, rawText: rawQuestion }];
 }
 
 function fixedPart(topic: PartTopic): Part {
@@ -250,6 +260,7 @@ function limitFairly(parts: Part[]): Part[] {
 async function runSearch(
   topic: Topic,
   question: string,
+  rawQuestion: string,
   previous: Intent | undefined,
   context: HandlerContext,
   timestamp: number,
@@ -260,7 +271,7 @@ async function runSearch(
   supplementKeywords: HandlerOptions["supplementKeywords"],
   requestId: string,
 ): Promise<{ part: Part; contextToken?: string; providerFallback: boolean; usedGroq: boolean }> {
-  let intent = parseIntent(question, timestamp, previous);
+  let intent = parseIntent(rawQuestion, timestamp, previous);
   if (!intent || !isIntent(intent) || intent.topic !== topic) {
     return { part: { topic, status: "NEEDS_CLARIFICATION", messageCode: "SEARCH_CLARIFY", items: [], incomplete: false }, providerFallback: false, usedGroq: false };
   }
@@ -330,7 +341,8 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   if (!validRequest(body)) return fail(400);
   const requestId = body.requestId;
   const hadFormatControls = /\p{Cf}/u.test(body.question);
-  const question = sanitizeQuestion(body.question);
+  const rawQuestion = sanitizeRawQuestion(body.question);
+  const question = normalizeQuestion(rawQuestion);
   if (!question || question.length > 400) return fail(400, requestId);
   if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
 
@@ -351,9 +363,12 @@ async function handle(request: Request, context: HandlerContext, options: Handle
 
   const acceptsDocumentCitations = body.documentCitations
     ?? (new URL(request.url).searchParams.get("documentCitations") === "1");
-  if (acceptsDocumentCitations && options.documents && !SPLIT.test(question)
+  const documentQaEnabled = Boolean(acceptsDocumentCitations && options.documents);
+  const work = buildWork(question, rawQuestion, contextIntent, documentQaEnabled);
+  if (work.length > MAX_PARTS) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "SEARCH_CLARIFY", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
+  if (documentQaEnabled && options.documents && work.length === 1 && work[0].topic === "UTH_REGULATION"
     && !CRITICAL_BLOCK.test(question) && !BLOCKED.test(question) && !OUT_OF_SCOPE.test(question)
-    && detectTopics(question).length === 0 && isStudentCertificateQuestion(question)) {
+    && detectTopics(question, rawQuestion).length === 0 && isStudentCertificateQuestion(question)) {
     const answer = await answerStudentCertificateQuestion(question, options.documents, options.now ?? Date.now, signal);
     if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
     return jsonResponse(200, {
@@ -361,10 +376,10 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     });
   }
 
-  const work = buildWork(question, contextIntent);
-  if (work.length > MAX_PARTS) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "SEARCH_CLARIFY", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
-  const explicitTopics = detectTopics(question);
-  if (contextIntent && explicitTopics.length === 1 && explicitTopics[0] !== contextIntent.topic) contextIntent = undefined;
+  const explicitTopics = detectTopics(question, rawQuestion);
+  if (contextIntent && ((explicitTopics.length === 1 && explicitTopics[0] !== contextIntent.topic) || isStudentCertificateQuestion(question))) {
+    contextIntent = undefined;
+  }
   if (contextIntent && work.length !== 1) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "CONTEXT_SINGLE_TOPIC_ONLY", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
 
   const parts: Part[] = [];
@@ -383,7 +398,7 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     }
     try {
       const previous = contextIntent?.topic === entry.topic ? contextIntent : undefined;
-      const result = await runSearch(entry.topic, entry.text, previous, context, timestamp, signal, options.contextSecret, claims.sub, typeof claims.session_id === "string" ? claims.session_id : null, consentAllowsGroq && work.length === 1 && !contextIntent ? options.supplementKeywords : undefined, requestId);
+      const result = await runSearch(entry.topic, entry.text, entry.rawText ?? entry.text, previous, context, timestamp, signal, options.contextSecret, claims.sub, typeof claims.session_id === "string" ? claims.session_id : null, consentAllowsGroq && work.length === 1 && !contextIntent ? options.supplementKeywords : undefined, requestId);
       parts.push(result.part);
       if (work.length === 1 && result.contextToken) issuedContext = result.contextToken;
       degraded ||= result.providerFallback;

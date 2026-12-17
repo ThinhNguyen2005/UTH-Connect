@@ -100,7 +100,7 @@ test("short Vietnamese housing searches apply the spoken budget and return only 
   const exact = room(12, { monthly_rent_vnd: 1_900_000 });
   const above = room(13, { monthly_rent_vnd: 1_950_000 });
   let providerCalls = 0;
-  for (const budget of ["1 triệu 9", "1,9 triệu", "1 triệu 900", "1 triệu 900 nghìn"]) {
+  for (const budget of ["1 triệu 9", "1,9 triệu", "1 triệu 900", "1 triệu 900 nghìn", "1tr900", "1 củ 9", "1tr 9", "một triệu chín"]) {
     const question = `Tìm trọ dưới ${budget}`;
     const { response, payload, calls } = await call(question, { housing_posts: [below, exact, above] }, {
       supplementKeywords: () => { providerCalls += 1; return null; },
@@ -152,12 +152,45 @@ test("a recognized housing query with no eligible data returns no match, while a
   assert.deepEqual(payload.items, []);
   assert.equal(calls.length, 1);
 
-  for (const question of ["Tìm trọ dưới 1 triệu 90", "Tìm trợ giảng dưới 2 triệu", "Tìm trò"]) {
+  for (const question of ["Tìm trọ dưới 1 triệu 90", "Tìm trọ dưới 1tr90", "Tìm trợ giảng dưới 2 triệu", "Tìm trò"]) {
     const ambiguous = await call(question, { housing_posts: [room(31)] });
     assert.equal(ambiguous.payload.status, "NEEDS_CLARIFICATION", question);
     assert.deepEqual(ambiguous.payload.items, [], question);
     assert.equal(ambiguous.calls.length, 0, question);
   }
+});
+
+test("colloquial housing and student certificate follow-ups never inherit a prior book search context", async () => {
+  const { supabase, calls } = supabaseMock({
+    book_listings: [book(21)],
+    housing_posts: [room(22, { campus: "CS2_THU_DUC", amenities: ["AIR_CONDITIONER"], available_slots: 2, monthly_rent_vnd: 1_800_000 })],
+  });
+  const handler = createStudentAssistantHandler({ enabled: true, now: () => now, contextSecret, consumeRequest: () => "allowed" });
+  const auth = { jwtClaims: claims, supabase };
+  const first = await (await handler(makeRequest("Tìm sách Giải tích"), auth)).json();
+  assert.ok(first.context);
+
+  for (const [index, followUp] of [
+    "Tìm trọ có máy lạnh",
+    "Tìm trọ còn 2 chỗ",
+    "Tìm trọ giá dưới 2 triệu",
+    "Tìm trọ ở CS2",
+  ].entries()) {
+    const before = calls.length;
+    const nextId = `00000000-0000-4000-8000-00000000020${index}`;
+    const result = await (await handler(makeRequest(followUp, { context: first.context }, { id: nextId }), auth)).json();
+    assert.equal(result.topic, "HOUSING_SEARCH", followUp);
+    assert.equal(result.status, "EXACT_MATCH", followUp);
+    assert.ok(calls.slice(before).every(({ table }) => table === "housing_posts"), followUp);
+  }
+
+  const beforeCertificate = calls.length;
+  const certResult = await (await handler(
+    makeRequest("Em muốn xin giấy xác nhận sinh viên ở đâu?", { context: first.context }, { id: "00000000-0000-4000-8000-000000000299" }),
+    auth,
+  )).json();
+  assert.equal(certResult.status, "NEEDS_CLARIFICATION");
+  assert.equal(calls.length, beforeCertificate, "certificate question must not query book_listings via stale context");
 });
 
 testCase("TC149", "does not bypass RLS for an unverified user", async () => {
