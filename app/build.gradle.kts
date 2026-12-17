@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.hilt)
     alias(libs.plugins.google.services) apply false
     alias(libs.plugins.firebase.crashlytics) apply false
+    alias(libs.plugins.firebase.perf) apply false
     alias(libs.plugins.detekt)
     alias(libs.plugins.spotless)
 }
@@ -53,6 +54,7 @@ val isCiBuild = providers.environmentVariable("CI").isPresent ||
 if (googleServicesConfig.isFile) {
     pluginManager.apply(libs.plugins.google.services.get().pluginId)
     pluginManager.apply(libs.plugins.firebase.crashlytics.get().pluginId)
+    pluginManager.apply(libs.plugins.firebase.perf.get().pluginId)
 } else {
     logger.warn("Firebase config is missing; debug builds will run without Google Services and Crashlytics.")
 }
@@ -166,6 +168,7 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
     implementation(libs.firebase.crashlytics)
+    implementation(libs.firebase.perf)
     implementation(libs.firebase.config)
     implementation(libs.firebase.analytics)
     implementation(libs.kotlinx.coroutines.play.services)

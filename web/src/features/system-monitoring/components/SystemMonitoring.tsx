@@ -39,6 +39,11 @@ function isSection(value: unknown): value is MonitoringSection {
     (value.timezone === undefined || typeof value.timezone === "string") &&
     (value.stale === undefined || typeof value.stale === "boolean") &&
     (value.staleReason === undefined || ["error", "quota", "unavailable"].includes(String(value.staleReason))) &&
+    (value.unavailableReason === undefined || ["not_configured", "missing_export"].includes(String(value.unavailableReason))) &&
+    (value.trend === undefined || (Array.isArray(value.trend) && value.trend.length <= 90 && value.trend.every(point =>
+      isRecord(point) && typeof point.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(point.date) &&
+      Array.isArray(point.metrics) && point.metrics.every(isMetric)
+    ))) &&
     (value.limited === undefined || typeof value.limited === "boolean") &&
     Array.isArray(value.metrics) && value.metrics.every(isMetric) &&
     Array.isArray(value.groups) && value.groups.every((group) =>
@@ -132,6 +137,81 @@ function MetricRows({ metrics }: { metrics: MonitoringMetric[] }) {
   );
 }
 
+function TrendView({ trend }: { trend: NonNullable<MonitoringSection["trend"]> }) {
+  if (trend.length === 0) return null;
+  const labels = trend.flatMap(point => point.metrics.map(metric => metric.label))
+    .filter((label, index, all) => all.indexOf(label) === index);
+  const firstDate = formatCutoff(trend[0].date);
+  const lastDate = formatCutoff(trend[trend.length - 1].date);
+
+  return (
+    <div className="mt-5 space-y-3" aria-label="Xu hướng theo ngày">
+      <h3 className="text-sm font-semibold text-slate-800">
+        Xu hướng theo ngày · {firstDate} – {lastDate}
+      </h3>
+      <p className="text-xs text-slate-600">Cột xám = chưa có dữ liệu; vạch teal = 0; cột cao hơn = giá trị lớn hơn.</p>
+      <div className="space-y-3" aria-hidden="true">
+        {labels.map(label => {
+          const metrics = trend.map(point => point.metrics.find(metric => metric.label === label));
+          const max = Math.max(0, ...metrics.flatMap(metric =>
+            metric?.value !== null && metric?.value !== undefined ? [metric.value] : [],
+          ));
+
+          return (
+            <div key={label}>
+              <p className="mb-1 text-xs font-medium text-slate-700">{label}</p>
+              <div className="flex h-8 items-end gap-px rounded bg-slate-50 px-1 py-1">
+                {metrics.map((metric, index) => {
+                  const value = metric?.value;
+                  const height = value === 0 ? "1px" : value !== null && value !== undefined && max > 0
+                    ? `${(value / max) * 100}%`
+                    : undefined;
+                  return (
+                    <span
+                      key={trend[index].date}
+                      title={`${formatCutoff(trend[index].date)}: ${metric ? formatMetric(metric) : "Chưa có dữ liệu"}`}
+                      className={`min-w-0 flex-1 rounded-t ${value === null || value === undefined ? "h-px bg-slate-200" : "bg-teal-700"}`}
+                      style={height ? { height } : undefined}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <details className="group rounded-md border border-slate-200">
+        <summary className="flex min-h-11 cursor-pointer items-center px-3 py-2 text-sm font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700">
+          Xem giá trị từng ngày
+        </summary>
+        <div className="overflow-x-auto border-t border-slate-200">
+          <table className="w-full min-w-max text-left text-sm">
+            <caption className="sr-only">Giá trị theo ngày từ {firstDate} đến {lastDate}</caption>
+            <thead className="bg-slate-50 text-slate-700">
+              <tr>
+                <th scope="col" className="px-3 py-2 font-semibold">Ngày</th>
+                {labels.map(label => <th key={label} scope="col" className="px-3 py-2 font-semibold">{label}</th>)}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {trend.map(point => (
+                <tr key={point.date}>
+                  <th scope="row" className="whitespace-nowrap px-3 py-2 font-medium text-slate-800">{formatCutoff(point.date)}</th>
+                  {labels.map(label => (
+                    <td key={label} className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-800">
+                      {formatMetric(point.metrics.find(metric => metric.label === label) ?? { label, value: null, unit: "count" })}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+  );
+}
+
 function MonitoringSectionView({
   id,
   title,
@@ -161,7 +241,11 @@ function MonitoringSectionView({
 
       {section.state === "unavailable" && !section.stale && (
         <p className="mt-3 text-sm text-slate-600">
-          {id === "monitoring-analytics"
+          {section.unavailableReason === "missing_export"
+            ? "Không tìm thấy tài nguyên báo cáo BigQuery ở cấu hình hiện tại. Kiểm tra tên tài nguyên, vị trí và quyền truy cập."
+            : section.unavailableReason === "not_configured"
+              ? "Nguồn chưa được cấu hình cho môi trường này."
+              : id === "monitoring-analytics"
             ? "Kiểm tra luồng Android, kết nối Google Cloud và quyền đọc GA4."
             : "Kiểm tra lịch xuất Firebase, dữ liệu tổng hợp và quyền đọc BigQuery."}
         </p>
@@ -172,6 +256,7 @@ function MonitoringSectionView({
       )}
 
       {canDisplayMetrics && section.metrics.length > 0 && <div className="mt-3"><MetricRows metrics={section.metrics} /></div>}
+      {canDisplayMetrics && section.trend && <TrendView trend={section.trend} />}
 
       {canDisplayMetrics && section.groups.map((group) => (
         <div key={group.label} className="mt-5">
