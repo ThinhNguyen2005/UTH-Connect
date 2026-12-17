@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilterField
+import com.giathinh.uthconnect.domain.model.StudentAssistantCampus
 import com.giathinh.uthconnect.domain.model.StudentAssistantMessageCode
 import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
 import com.giathinh.uthconnect.domain.model.StudentAssistantStatus
@@ -42,10 +43,13 @@ internal sealed interface AssistantRefinementSpec {
     data class RelaxMaxPrice(
         val topic: StudentAssistantTopic,
         val newMaxVnd: Long,
+        val campus: StudentAssistantCampus? = null,
     ) : AssistantRefinementSpec
 
     data class BroadenAllCampuses(
         val topic: StudentAssistantTopic,
+        val maxPriceVnd: Long? = null,
+        val maxPriceInclusive: Boolean = false,
     ) : AssistantRefinementSpec
 
     data object NextWeekEvents : AssistantRefinementSpec
@@ -83,33 +87,47 @@ private fun StudentAssistantResponse.isMissingTopicClarification(): Boolean {
 private fun StudentAssistantResponse.noMatchRefinementSpecs(
     currentTopic: StudentAssistantTopic,
 ): List<AssistantRefinementSpec> = buildList {
-    relaxPriceSpec(currentTopic)?.let(::add)
+    val activeCampus = appliedFilters
+        .firstOrNull { it.field == StudentAssistantAppliedFilterField.CAMPUS }
+        ?.value
+        ?.let { raw -> StudentAssistantCampus.entries.firstOrNull { it.name == raw } }
+    val maxPriceFilter = appliedFilters
+        .firstOrNull { it.field == StudentAssistantAppliedFilterField.MAX_PRICE_VND }
+    val currentMax = maxPriceFilter?.value?.toLongOrNull()
+        ?.takeIf { it in 1 until MAX_REFINEMENT_PRICE_VND }
+
+    relaxPriceSpec(currentTopic, currentMax, activeCampus)?.let(::add)
     val canBroadenCampus = currentTopic == StudentAssistantTopic.HOUSING_SEARCH ||
         currentTopic == StudentAssistantTopic.EVENT_SEARCH
     if (canBroadenCampus && appliedFilters.any { it.field == StudentAssistantAppliedFilterField.CAMPUS }) {
-        add(AssistantRefinementSpec.BroadenAllCampuses(currentTopic))
+        add(
+            AssistantRefinementSpec.BroadenAllCampuses(
+                topic = currentTopic,
+                maxPriceVnd = if (currentTopic == StudentAssistantTopic.HOUSING_SEARCH) currentMax else null,
+                maxPriceInclusive = maxPriceFilter?.inclusive == true,
+            ),
+        )
     }
     if (currentTopic == StudentAssistantTopic.EVENT_SEARCH) {
         add(AssistantRefinementSpec.NextWeekEvents)
     }
 }
 
-private fun StudentAssistantResponse.relaxPriceSpec(
+private fun relaxPriceSpec(
     currentTopic: StudentAssistantTopic,
+    currentMax: Long?,
+    activeCampus: StudentAssistantCampus?,
 ): AssistantRefinementSpec.RelaxMaxPrice? {
     val step = when (currentTopic) {
         StudentAssistantTopic.HOUSING_SEARCH -> HOUSING_REFINEMENT_STEP_VND
         StudentAssistantTopic.BOOK_SEARCH -> BOOK_REFINEMENT_STEP_VND
         else -> null
     }
-    val currentMax = appliedFilters
-        .firstOrNull { it.field == StudentAssistantAppliedFilterField.MAX_PRICE_VND }
-        ?.value
-        ?.toLongOrNull()
-    return if (step != null && currentMax != null && currentMax in 1 until MAX_REFINEMENT_PRICE_VND) {
+    return if (step != null && currentMax != null) {
         AssistantRefinementSpec.RelaxMaxPrice(
             topic = currentTopic,
             newMaxVnd = (currentMax + step).coerceAtMost(MAX_REFINEMENT_PRICE_VND),
+            campus = if (currentTopic == StudentAssistantTopic.HOUSING_SEARCH) activeCampus else null,
         )
     } else {
         null
@@ -183,23 +201,44 @@ private fun resolveChipAction(
 ): Triple<String, String, Boolean> = when (spec) {
     is AssistantRefinementSpec.RelaxMaxPrice -> {
         val formatted = numberFormat.format(spec.newMaxVnd)
-        val topicNoun = stringResource(topicLabel(spec.topic))
+        val campusCode = when (spec.campus) {
+            StudentAssistantCampus.CS1_QUANG_TRUNG -> "CS1"
+            StudentAssistantCampus.CS2_THU_DUC -> "CS2"
+            StudentAssistantCampus.CS3_TO_KY -> "CS3"
+            null -> null
+        }
+        val query = if (spec.topic == StudentAssistantTopic.HOUSING_SEARCH && campusCode != null) {
+            stringResource(R.string.student_assistant_refine_relax_price_campus_query, campusCode, spec.newMaxVnd)
+        } else {
+            val topicNoun = stringResource(topicLabel(spec.topic))
+            stringResource(R.string.student_assistant_refine_relax_price_query, topicNoun, spec.newMaxVnd)
+        }
         Triple(
             stringResource(R.string.student_assistant_refine_relax_price, formatted),
-            stringResource(R.string.student_assistant_refine_relax_price_query, topicNoun, spec.newMaxVnd),
+            query,
             false,
         )
     }
 
     is AssistantRefinementSpec.BroadenAllCampuses -> {
-        val queryRes = if (spec.topic == StudentAssistantTopic.HOUSING_SEARCH) {
-            R.string.student_assistant_refine_all_campuses_housing_query
-        } else {
-            R.string.student_assistant_refine_all_campuses_event_query
+        val query = when {
+            spec.topic == StudentAssistantTopic.HOUSING_SEARCH && spec.maxPriceVnd != null -> {
+                val resId = if (spec.maxPriceInclusive) {
+                    R.string.student_assistant_refine_all_campuses_housing_budget_inclusive_query
+                } else {
+                    R.string.student_assistant_refine_all_campuses_housing_budget_query
+                }
+                stringResource(resId, spec.maxPriceVnd)
+            }
+
+            spec.topic == StudentAssistantTopic.HOUSING_SEARCH ->
+                stringResource(R.string.student_assistant_refine_all_campuses_housing_query)
+
+            else -> stringResource(R.string.student_assistant_refine_all_campuses_event_query)
         }
         Triple(
             stringResource(R.string.student_assistant_refine_all_campuses),
-            stringResource(queryRes),
+            query,
             true,
         )
     }

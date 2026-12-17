@@ -134,8 +134,11 @@
     <string name="student_assistant_clear_context">Bỏ ngữ cảnh</string>
     <string name="student_assistant_refine_relax_price">Nới lên dưới %1$s ₫</string>
     <string name="student_assistant_refine_relax_price_query">%1$s dưới %2$d đồng</string>
+    <string name="student_assistant_refine_relax_price_campus_query">Tìm phòng gần %1$s dưới %2$d đồng</string>
     <string name="student_assistant_refine_all_campuses">Xem mọi cơ sở</string>
     <string name="student_assistant_refine_all_campuses_housing_query">Tìm phòng trọ</string>
+    <string name="student_assistant_refine_all_campuses_housing_budget_query">Tìm phòng trọ dưới %1$d đồng</string>
+    <string name="student_assistant_refine_all_campuses_housing_budget_inclusive_query">Tìm phòng trọ không quá %1$d đồng</string>
     <string name="student_assistant_refine_all_campuses_event_query">Tìm sự kiện sắp tới</string>
     <string name="student_assistant_refine_next_week_events">Sự kiện tuần sau</string>
     <string name="student_assistant_refine_next_week_events_query">Tìm sự kiện tuần sau</string>

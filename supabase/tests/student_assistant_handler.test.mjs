@@ -312,11 +312,11 @@ testCase("TC304", "keeps regulations unavailable without database or provider re
 
 testCase("TC318", "keeps the assistant search path read-only", async () => {
   const { payload, calls } = await call("Tìm phòng trọ gần CS1 dưới 2 triệu", { housing_posts: [room(318)] });
-  assert.equal(calls.length, 2, "the preference pass and fallback share the bounded page budget");
+  assert.equal(calls.length, 1, "default hard campus filter runs a single bounded select");
   assert.ok(calls.every((query) => query.operations.length === 1 && query.operations[0] === "select"));
   assert.ok(calls.every((query) => query.columns === "id,status,type,campus,title,address_label,monthly_rent_vnd,available_slots,amenities,created_at"));
   assert.deepEqual(payload.appliedFilters, [
-    { field: "CAMPUS", value: "CS1_QUANG_TRUNG", preference: "PREFERRED" },
+    { field: "CAMPUS", value: "CS1_QUANG_TRUNG", preference: "REQUIRED" },
     { field: "MAX_PRICE_VND", value: 2_000_000, inclusive: false, preference: "REQUIRED" },
   ]);
   assert.equal(JSON.stringify(payload).includes("0901234567"), false);
@@ -877,7 +877,7 @@ testCase("TC286", "does not pass housing records to the provider supplementer", 
   assert.equal(providerCalls, 1);
   assert.equal(providerInput.includes(privateTitle), false);
   assert.equal(providerInput.includes(row.owner_phone), false);
-  assert.equal(calls.length, 2, "the preference and broad reads remain selects only");
+  assert.equal(calls.length, 1, "hard campus read remains a single select");
   assert.ok(calls.every((query) => query.operations.length === 1 && query.operations[0] === "select"));
 });
 
@@ -1246,4 +1246,25 @@ test("aiAnswer=1 degrades cleanly to deterministic followUps on poor network or 
   assert.equal(housing.payload.status, "EXACT_MATCH");
   assert.equal(synthCalls, 0);
   assert.ok(Array.isArray(housing.payload.followUps) && housing.payload.followUps.length >= 2);
+
+  // 4. Regression: "Tìm phòng gần CS2 dưới 2 triệu" must return NO_MATCH instead of CS1/CS3 rooms,
+  // and relaxing budget to 2.5M at CS2 finds the 2.1M CS2 room as EXACT_MATCH.
+  const housingDataset = {
+    housing_posts: [
+      room(911, { campus: "CS1_QUANG_TRUNG", monthly_rent_vnd: 1_500_000, address_label: "Nguyễn Gia Trí" }),
+      room(912, { campus: "CS3_TO_KY", monthly_rent_vnd: 1_250_000, address_label: "Tô Ký" }),
+      room(913, { campus: "CS2_THU_DUC", monthly_rent_vnd: 2_100_000, address_label: "An Khánh, TP. Thủ Đức" }),
+    ],
+  };
+  const noMatchCs2 = await call("Tìm phòng gần CS2 dưới 2 triệu", housingDataset, {}, claims, { aiAnswer: true });
+  assert.equal(noMatchCs2.payload.status, "NO_MATCH");
+  assert.deepEqual(noMatchCs2.payload.items, []);
+  assert.deepEqual(noMatchCs2.payload.appliedFilters, [
+    { field: "CAMPUS", value: "CS2_THU_DUC", preference: "REQUIRED" },
+    { field: "MAX_PRICE_VND", value: 2_000_000, inclusive: false, preference: "REQUIRED" },
+  ]);
+
+  const relaxedCs2 = await call("Trọ gần CS2 dưới 2500000 đồng", housingDataset, {}, claims, { aiAnswer: true });
+  assert.equal(relaxedCs2.payload.status, "EXACT_MATCH");
+  assert.deepEqual(relaxedCs2.payload.items.map((item) => item.id), [room(913).id]);
 });
