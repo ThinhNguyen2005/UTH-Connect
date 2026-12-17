@@ -4,7 +4,9 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { mapRpcRowToReviewedPassage } from "../functions/student-assistant/documents.ts";
+import { issueContext } from "../functions/student-assistant/context.ts";
 import { createStudentAssistantHandler } from "../functions/student-assistant/handler.ts";
+import { parseIntent } from "../functions/student-assistant/search.ts";
 
 if (!process.env.PGLITE_ROOT) {
   throw new Error("Set PGLITE_ROOT to the extracted @electric-sql/pglite package directory");
@@ -64,8 +66,12 @@ async function asStudent(fn) {
   }
 }
 
+const contextSecret = "test-student-assistant-context-secret-32b";
+const sessionId = "20000000-0000-4000-8000-000000000099";
+
 const handler = createStudentAssistantHandler({
   enabled: true,
+  contextSecret,
   now: () => nowMs,
   consumeRequest: async () => "allowed",
   documents: {
@@ -87,7 +93,7 @@ function rejectBusinessTableQuery() {
 
 const noTableSupabase = { from: rejectBusinessTableQuery };
 
-async function ask(question) {
+async function ask(question, extraBody = {}) {
   const req = new Request(
     "https://local.test/functions/v1/student-assistant?documentCitations=1&smartClarify=1",
     {
@@ -97,11 +103,18 @@ async function ask(question) {
         question,
         locale: "vi",
         requestId: "00000000-0000-4000-8000-000000000901",
+        ...extraBody,
       }),
     },
   );
   const res = await handler(req, {
-    jwtClaims: { sub: actorId, role: "authenticated", aud: "authenticated", is_anonymous: false },
+    jwtClaims: {
+      sub: actorId,
+      session_id: sessionId,
+      role: "authenticated",
+      aud: "authenticated",
+      is_anonymous: false,
+    },
     supabase: noTableSupabase,
   });
   return res.json();
@@ -324,5 +337,29 @@ test("regression guards: unseeded regulation sub-topics fail closed, mã số ri
     assert.deepEqual(ambiguousCohort.citations, []);
   } finally {
     await db.exec("delete from public.uth_approved_documents where id = 'src-test-k26-credit'");
+  }
+
+  // 4. Compound comma-joined regulation questions (including right after an active housing search context)
+  // retrieve both regulation sections via PGlite RPC instead of dropping the shorter 5-token clause.
+  const housingIntent = parseIntent("Tìm phòng trọ dưới 2 triệu gần CS2", nowMs);
+  const housingContext = housingIntent
+    ? await issueContext(housingIntent, actorId, sessionId, contextSecret, nowMs)
+    : undefined;
+  assert.ok(housingContext, "expected signed housing context token");
+
+  for (const extra of [{}, { context: housingContext }]) {
+    const compound = await ask(
+      "1 tín chỉ quy đổi thế nào, nợ hp kỳ này có đkhp kỳ sau được không",
+      extra,
+    );
+    assert.equal(compound.status, "EXACT_MATCH");
+    assert.equal(compound.messageCode, "REGULATION_SOURCE_MATCH");
+    const ids = compound.citations.map((c) => c.id);
+    assert.ok(ids.includes("uth-aca-002"), `expected uth-aca-002 in [${ids.join(", ")}]`);
+    assert.ok(ids.includes("uth-aca-011"), `expected uth-aca-011 in [${ids.join(", ")}]`);
+    for (const citation of compound.citations) {
+      assert.match(citation.section, /K2021–K2025/);
+      assert.match(citation.version, /K2021–K2025/);
+    }
   }
 });
