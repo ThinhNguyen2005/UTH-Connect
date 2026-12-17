@@ -7,14 +7,15 @@ const STUDENT_CERTIFICATE = /\b(?:giay xac nhan (?:sinh vien|sv)|gxnsv|student s
 const CERTIFICATE_REGISTRATION_INTENT = /\b(?:dang ky|xin|nhan|lam|cap|thu tuc|huong dan|cach|o dau|nhu the nao|the nao|lam sao|cong nao|online|truc tuyen|where|how|get|request|apply|obtain|register|portal)\b/;
 const UNSUPPORTED_CERTIFICATE_DETAILS = /\b(?:bao nhieu tien|mat phi|le phi|chi phi|hoc phi|gia bao nhieu|mien phi|bao lau|may ngay|khi nao co|thoi han|may ban|so luong|vay von|tam hoan|nghia vu quan su|fee|cost|price|free|how much|how long|how many|days|loan|military)\b/;
 
-const ACADEMIC_REGULATION = /\b(?:quy che|quy dinh|hoc phi|hoc bong|regulation|tuition|scholarship|tin chi|tiet ly thuyet|gio tu hoc|ma hoc phan|chuong trinh dao tao|ctdt|tien quyet|hoc truoc|song hanh|dang ky hoc phan|dkhp|canh bao hoc tap|hoc lai|hoc cai thien|rot mon|qua mon|diem hoc phan|diem tong ket|thang diem|diem chu|xep loai dat|diem trung binh chung|dtbctl|thi ket thuc hoc phan|trong so diem|khoa luan|kltn|do an tot nghiep|datn|xet tot nghiep|diem ren luyen|ket qua ren luyen|drl|giao duc the chat|gdtc|hoc ky doanh nghiep|hkdn|thong tu 56|quyet dinh 750|qd 750|quyet dinh 382|qd 382|diem f\+|bi f\+)\b/;
+const ACADEMIC_REGULATION = /\b(?:quy che|quy dinh|hoc phi|hoc bong|regulation|tuition|scholarship|tin chi|tiet ly thuyet|gio tu hoc|ma hoc phan|chuong trinh dao tao|ctdt|tien quyet|hoc truoc|song hanh|dang ky hoc phan|dkhp|canh bao hoc tap|hoc lai|hoc cai thien|rot mon|qua mon|diem hoc phan|diem tong ket|thang diem|diem chu|xep loai dat|diem trung binh chung|dtbctl|thi ket thuc hoc phan|trong so diem|khoa luan|kltn|do an tot nghiep|datn|xet tot nghiep|diem ren luyen|ket qua ren luyen|drl|giao duc the chat|gdtc|hoc ky doanh nghiep|hkdn|thong tu 56|quyet dinh 750|qd 750|quyet dinh 382|qd 382)\b/;
+const ACADEMIC_GRADE_PLUS = /\b(?:(?:diem|bi|bi diem)\s+[abcdf]\+|[abcdf]\+)(?=$|\s)/;
 
-const FACET_FEE = /\b(?:bao nhieu tien|muc thu|muc dong|bieu phi|le phi|mat phi|chi phi|mien phi|gia bao nhieu|dong bao nhieu|fee|cost|how much|free)\b/;
-const FACET_DEADLINE_DURATION = /\b(?:bao lau|may ngay|khi nao co|mat bao lau|thoi gian giai quyet|han chot|han nop|han dong|how long|how many days|processing time|deadline)\b/;
-const FACET_REQUIRED_DOCS = /\b(?:tam hoan nghia vu|nghia vu quan su|vay von|ho so can|giay to can|mang theo gi|military|student loan)\b/;
+const FACET_FEE = /\b(?:bao nhieu tien|muc thu|muc dong|bieu phi|le phi|mat phi|chi phi|mien phi|gia bao nhieu|dong bao nhieu|(?:ton|mat|dong|nop)\s+(?:bao nhieu\s+)?(?:tien|phi)|fee|cost|price|how much|free)\b/;
+const FACET_DEADLINE_DURATION = /\b(?:bao lau|may ngay|khi nao co|mat bao lau|thoi gian giai quyet|thoi han|han chot|han nop|han dong|how long|how many (?:\w+ )?days|days|processing time|deadline)\b/;
+const FACET_REQUIRED_DOCS = /\b(?:tam hoan|nghia vu quan su|vay von|ho so can|giay to can|(?:can|nop|chuan bi)(?:\s+\w+){0,3}\s+(?:ho so|giay to)|mang theo gi|may ban|so luong|how many (?:\w+ )?copies|how many|military|loan|student loan)\b/;
 
-const COHORT_K2026_PLUS = /\b(?:k202[6-9]|k2[6-9]|khoa 202[6-9]|khoa 2[6-9]|tan sinh vien (?:khoa )?202[6-9]|tuyen sinh (?:nam )?202[6-9]|thong tu 56|tt\s*56)\b/;
-const COHORT_K2021_K2025 = /\b(?:k202[1-5]|k2[1-5]|khoa 202[1-5]|khoa 2[1-5])\b/;
+const COHORT_K2026_PLUS = /\b(?:k20(?:2[6-9]|3\d)|k(?:2[6-9]|3\d)|khoa\s+(?:tuyen sinh\s+)?(?:tu\s+)?(?:nam\s+)?(?:20(?:2[6-9]|3\d)|2[6-9]|3\d)|(?:tan sinh vien|sinh vien nam nhat|nhap hoc|trung tuyen|tuyen sinh)(?:\s+(?:tu|khoa|nam))*\s+20(?:2[6-9]|3\d)|thong tu 56|tt\s*56)\b/;
+const COHORT_K2021_K2025 = /\b(?:k202[1-5]|k2[1-5]|khoa\s+(?:tuyen sinh\s+)?(?:tu\s+)?(?:nam\s+)?(?:202[1-5]|2[1-5])|(?:sinh vien|nhap hoc|trung tuyen|tuyen sinh)(?:\s+(?:tu|khoa|nam))*\s+202[1-5])\b/;
 
 const UNSAFE_PASSAGE = /[<>\p{Cc}\p{Cf}]|https?:\/\/|www\.|\b(?:ignore (?:all |previous )?instructions|bo qua (?:moi )?huong dan|system prompt|assistant message|api key|mat khau|password|execute sql)\b|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?<!\d)(?:\+?84|0)(?:[ .()-]*\d){8,10}(?!\d)/iu;
 
@@ -117,6 +118,7 @@ function normalize(text: string): string {
     .replace(/\bdatn\b/g, "do an tot nghiep")
     .replace(/\bgdtc\b/g, "giao duc the chat")
     .replace(/\bhkdn\b/g, "hoc ky doanh nghiep")
+    .replace(/\bsv\b/g, "sinh vien")
     .replace(/\s+/g, " ")
     .trim();
   return folded;
@@ -128,7 +130,7 @@ export function isStudentCertificateQuestion(question: string): boolean {
 
 export function isRegulationQuestion(question: string): boolean {
   const norm = normalize(question);
-  return STUDENT_CERTIFICATE.test(norm) || ACADEMIC_REGULATION.test(norm);
+  return STUDENT_CERTIFICATE.test(norm) || ACADEMIC_REGULATION.test(norm) || ACADEMIC_GRADE_PLUS.test(norm);
 }
 
 function toIsoTimestamp(value: unknown): string | undefined {
@@ -179,8 +181,12 @@ export function mapRpcRowToReviewedPassage(raw: unknown): ReviewedDocumentPassag
 function isCanonicalUthUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && QA_HOSTS.has(url.hostname)
-      && url.pathname !== "/" && value === `${url.origin}${url.pathname}` && !url.port;
+    if (url.protocol !== "https:" || !QA_HOSTS.has(url.hostname) || url.port || url.pathname === "/") return false;
+    if (value !== `${url.origin}${url.pathname}`) return false;
+    if (url.pathname.includes("//") || /%(?![0-9A-Fa-f]{2})/.test(url.pathname) || /%2f/i.test(url.pathname)) return false;
+    if (/(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(url.pathname)) return false;
+    decodeURIComponent(url.pathname);
+    return true;
   } catch {
     return false;
   }
@@ -334,7 +340,7 @@ export async function answerRegulationQuestion(
 ): Promise<DocumentAnswer> {
   const normalized = normalize(question);
   const isCertificate = STUDENT_CERTIFICATE.test(normalized);
-  if (!isCertificate && !ACADEMIC_REGULATION.test(normalized)) {
+  if (!isCertificate && !ACADEMIC_REGULATION.test(normalized) && !ACADEMIC_GRADE_PLUS.test(normalized)) {
     return insufficient();
   }
   if (isCertificate && !documents.query
@@ -386,11 +392,14 @@ export async function answerRegulationQuestion(
   const requestedCohort = detectRequestedCohort(normalized);
   let cohortMatched: ReviewedDocumentPassage[];
   if (requestedCohort === "MULTI_COHORT") {
-    const hasAll = facetMatched.some((row) => effectiveCohort(row) === "ALL_ACTIVE");
-    const hasK21 = hasAll || facetMatched.some((row) => effectiveCohort(row) === "K2021_K2025");
-    const hasK26 = hasAll || facetMatched.some((row) => effectiveCohort(row) === "K2026_PLUS");
-    if (!hasK21 || !hasK26) return insufficient();
-    cohortMatched = facetMatched;
+    const k21Rows = facetMatched.filter((row) => effectiveCohort(row) === "K2021_K2025");
+    const k26Rows = facetMatched.filter((row) => effectiveCohort(row) === "K2026_PLUS");
+    const allRows = facetMatched.filter((row) => effectiveCohort(row) === "ALL_ACTIVE");
+    const everyUniversal = facetMatched.length > 0 && allRows.length === facetMatched.length;
+    if (!everyUniversal && (k21Rows.length === 0 || k26Rows.length === 0)) return insufficient();
+    cohortMatched = everyUniversal
+      ? allRows
+      : [k21Rows[0], k26Rows[0], ...allRows, ...k21Rows.slice(1), ...k26Rows.slice(1)];
   } else if (requestedCohort !== null) {
     cohortMatched = facetMatched.filter((row) => {
       const scope = effectiveCohort(row);

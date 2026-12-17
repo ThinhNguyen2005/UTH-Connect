@@ -280,13 +280,113 @@ test("routes Phase 2 academic regulation topics and enforces Facet Guard (TC212)
   });
   assert.equal(flagOffCredit.payload.status, "NEEDS_CLARIFICATION");
 
-  // QA-007: Complementary distinct sections of the same regulation return up to 3 verbatim citations.
+  // QA-007: Complementary distinct sections of the same regulation return a single-topic response (parts: [], 1 query call) with up to 3 verbatim citations.
+  let multiSectionQueries = 0;
   const multiSection = await send({
     text: "Khi nào phải học lại và khi nào được học cải thiện điểm học phần?",
-    documents: { query: async () => [retakePartA, retakePartB] },
+    documents: {
+      query: async () => {
+        multiSectionQueries += 1;
+        return [retakePartA, retakePartB];
+      },
+    },
   });
+  assert.equal(multiSection.payload.topic, "UTH_REGULATION");
   assert.equal(multiSection.payload.status, "EXACT_MATCH");
+  assert.deepEqual(multiSection.payload.parts ?? [], []);
+  assert.equal(multiSectionQueries, 1, "single regulation question with 'và' must not split into duplicate RPC calls");
   assert.deepEqual(multiSection.payload.citations.map((c) => c.id), ["uth-aca-007a", "uth-aca-007b"]);
+
+  // Important-1: F+ standalone grade questions match regulation routing cleanly.
+  for (const fPlusQuery of [
+    "Bị F+ có sao không?",
+    "Điểm F+ là bao nhiêu điểm hệ 10?",
+    "Rớt môn học bắt buộc bị điểm F+ có phải học lại không?",
+    "Quy định học lại môn học bị điểm F+ như thế nào?",
+    "Quy chế cộng điểm rèn luyện khi tham gia hoạt động sinh viên CLB?",
+  ]) {
+    const res = await send({
+      text: fPlusQuery,
+      documents: { query: async () => [retakePartA] },
+    });
+    assert.equal(res.payload.topic, "UTH_REGULATION", fPlusQuery);
+    assert.equal(res.payload.status, "EXACT_MATCH", fPlusQuery);
+  }
+
+  // Critical-1: Search queries containing academic subject names must stay in their search domain.
+  for (const [searchQuery, expectedTable, expectedTopic] of [
+    ["Tìm sách Giáo dục thể chất", "book_listings", "BOOK_SEARCH"],
+    ["Pass giáo trình GDTC giá rẻ", "book_listings", "BOOK_SEARCH"],
+    ["Tìm sách cho người học lại Giải tích 1", "book_listings", "BOOK_SEARCH"],
+    ["Tìm sự kiện có cộng điểm rèn luyện tuần này", "events", "EVENT_SEARCH"],
+    ["Tìm phòng trọ gần CS2 cho sinh viên thực tập học kỳ doanh nghiệp", "housing_posts", "HOUSING_SEARCH"],
+  ]) {
+    const tablesHit = [];
+    const handler = createStudentAssistantHandler({
+      enabled: true,
+      now: () => time,
+      consumeRequest: () => "allowed",
+      documents: { query: async () => [creditK21] },
+    });
+    const response = await handler(
+      new Request("https://local.test/functions/v1/student-assistant?documentCitations=1&smartClarify=1", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ question: searchQuery, locale: "vi", requestId }),
+      }),
+      {
+        jwtClaims: claims,
+        supabase: {
+          from(t) {
+            tablesHit.push(t);
+            const q = {
+              select() { return q; }, eq() { return q; }, in() { return q; },
+              gt() { return q; }, gte() { return q; }, lt() { return q; }, lte() { return q; },
+              order() { return q; }, range() { return q; },
+              abortSignal() { return Promise.resolve({ data: [], error: null }); },
+            };
+            return q;
+          },
+        },
+      },
+    );
+    const body = await response.json();
+    assert.equal(body.topic, expectedTopic, searchQuery);
+    assert.deepEqual([...new Set(tablesHit)], [expectedTable], searchQuery);
+  }
+
+  // Critical-2: Expanded K2026+ Cohort Guard phrasings & MULTI_COHORT guard.
+  for (const k26Query of [
+    "Tân SV 2026 một tín chỉ bằng mấy tiết lý thuyết?",
+    "Tân sinh viên năm 2026 một tín chỉ bằng mấy tiết lý thuyết?",
+    "Sinh viên nhập học năm 2026 một tín chỉ quy đổi mấy tiết lý thuyết?",
+    "Khóa tuyển sinh từ năm 2026 một tín chỉ bằng mấy tiết lý thuyết?",
+    "Khóa 2024 và khóa 2026 một tín chỉ khác nhau thế nào?",
+  ]) {
+    const res = await send({
+      text: k26Query,
+      documents: { query: async () => [creditK21] },
+    });
+    assert.equal(res.payload.status, "INSUFFICIENT_EVIDENCE", k26Query);
+    assert.deepEqual(res.payload.citations, [], k26Query);
+  }
+
+  // Critical-3: Facet Guard parity across documents.query for price, copies, validity period, and required docs.
+  for (const unsupportedDetail of [
+    "Xin giấy xác nhận sinh viên được cấp mấy bản?",
+    "Xin giấy xác nhận sinh viên có thời hạn bao nhiêu tháng?",
+    "What is the price to request a student status certificate?",
+    "Xin giấy xác nhận sinh viên cần giấy tờ gì?",
+    "Xin giấy xác nhận sinh viên có tốn tiền không?",
+    "Xin giấy xác nhận sinh viên vay vốn ngân hàng chính sách ở đâu?",
+  ]) {
+    const res = await send({
+      text: unsupportedDetail,
+      documents: { query: async () => [fixture] },
+    });
+    assert.equal(res.payload.status, "INSUFFICIENT_EVIDENCE", unsupportedDetail);
+    assert.deepEqual(res.payload.citations, [], unsupportedDetail);
+  }
 
   // TC212 Facet Guard: fee or duration question against non-FEE/non-DEADLINE passage returns INSUFFICIENT_EVIDENCE.
   const wrongFacet = await send({

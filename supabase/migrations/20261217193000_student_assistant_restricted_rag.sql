@@ -81,7 +81,7 @@ begin
   if p_input <> pg_catalog.btrim(p_input) then
     return false;
   end if;
-  if p_input ~ '[<>\x00-\x1F\x7F]' or p_input ~* '(https?://|www\.)' then
+  if p_input ~ '[<>\x00-\x1F\x7F-\x9F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\uFFF9-\uFFFB]' or p_input ~* '(https?://|www\.)' then
     return false;
   end if;
   if p_input ~* '[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}' then
@@ -106,7 +106,11 @@ create table if not exists public.uth_approved_documents (
   source_url text not null check (
     source_url ~ '^https://daotao\.ut\.edu\.vn/[A-Za-z0-9._~:/%-]+$'
     and source_url <> 'https://daotao.ut.edu.vn/'
-    and source_url !~ '(@|\.\.)'
+    and pg_catalog.substr(source_url, 26) !~ '//'
+    and source_url !~ '%($|[^0-9A-Fa-f]|[0-9A-Fa-f]($|[^0-9A-Fa-f]))'
+    and source_url !~ '@'
+    and source_url !~* '/(\.|%2e){1,2}(/|$)'
+    and source_url !~* '%2f'
   ),
   version text not null check (public.uth_is_safe_public_text(version, 40)),
   source_sha256 text not null check (source_sha256 ~ '^[a-f0-9]{64}$'),
@@ -242,8 +246,7 @@ returns table (
   source_sha256 text,
   cohort_scope text,
   covered_facets text[],
-  rank_score real,
-  corpus_has_active_rows boolean
+  rank_score real
 )
 language plpgsql
 stable
@@ -283,7 +286,10 @@ begin
     and not (tok = any(v_stop));
 
   if v_specific_tokens is null or pg_catalog.cardinality(v_specific_tokens) = 0 then
-    v_specific_tokens := pg_catalog.string_to_array(v_norm, ' ');
+    select pg_catalog.array_agg(distinct tok order by tok)
+      into v_specific_tokens
+    from pg_catalog.unnest(pg_catalog.string_to_array(v_norm, ' ')) as tok
+    where tok <> '';
   end if;
 
   v_clean_query := pg_catalog.array_to_string(v_specific_tokens, ' ');
@@ -348,8 +354,7 @@ begin
     s.source_sha256,
     s.cohort_scope,
     s.covered_facets,
-    (s.hit_ratio * 2.0 + s.fts_rank + s.trgm_rank * 0.5)::real as rank_score,
-    v_has_active as corpus_has_active_rows
+    (s.hit_ratio * 2.0 + s.fts_rank + s.trgm_rank * 0.5)::real as rank_score
   from scored s
   where s.hit_ratio >= 0.45
      or (s.hit_ratio >= 0.30 and s.trgm_rank >= 0.35)
@@ -364,11 +369,11 @@ begin
 end;
 $$;
 
-revoke all on function public.uth_vi_norm(text) from public;
-grant execute on function public.uth_vi_norm(text) to anon, authenticated, service_role;
+revoke all on function public.uth_vi_norm(text) from public, anon;
+grant execute on function public.uth_vi_norm(text) to authenticated, service_role;
 
-revoke all on function public.uth_is_safe_public_text(text, integer) from public;
-grant execute on function public.uth_is_safe_public_text(text, integer) to anon, authenticated, service_role;
+revoke all on function public.uth_is_safe_public_text(text, integer) from public, anon;
+grant execute on function public.uth_is_safe_public_text(text, integer) to authenticated, service_role;
 
 revoke all on function public.search_uth_regulation_passages(text, integer) from public, anon;
 grant execute on function public.search_uth_regulation_passages(text, integer) to authenticated, service_role;
