@@ -13,6 +13,7 @@ fun StudentAssistantRoute(
     onBack: () -> Unit,
     onOpenItem: (StudentAssistantTopic, String) -> Unit,
     modifier: Modifier = Modifier,
+    aiEnabled: Boolean = true,
     viewModel: StudentAssistantViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()

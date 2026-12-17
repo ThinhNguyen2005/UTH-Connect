@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
                     AppAvailability.AVAILABLE -> UthApp(
                         analyticsTracker = analyticsTracker,
                         studentAssistantEnabled = gateUiState.studentAssistantEnabled,
+                        studentAssistantAiEnabled = gateUiState.studentAssistantAiEnabled,
                         pushNotificationId = pushNotificationId,
                         onPushNavigationHandled = { id ->
                             if (pushNotificationId == id) {

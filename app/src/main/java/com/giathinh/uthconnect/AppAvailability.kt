@@ -41,6 +41,7 @@ internal data class SavedGate(
     val maintenanceMode: Boolean = false,
     val forceUpdateMinVersion: String = "1.0.0",
     val updateUrl: String = "",
+    val studentAssistantAiEnabled: Boolean = true,
     val hasSavedState: Boolean = false,
 )
 
@@ -63,11 +64,13 @@ internal fun loadSavedGate(prefs: SharedPreferences): SavedGate {
     val maintenance = runCatching { prefs.getBoolean("maintenance_mode", false) }.getOrDefault(false)
     val minVersion = runCatching { prefs.getString("force_update_min_version", "1.0.0") }.getOrNull() ?: "1.0.0"
     val url = runCatching { prefs.getString("update_url", "") }.getOrNull() ?: ""
+    val aiEnabled = runCatching { prefs.getBoolean("student_assistant_ai_enabled", true) }.getOrDefault(true)
     val hasState = runCatching { prefs.getBoolean("has_saved_state", true) }.getOrDefault(true)
     return SavedGate(
         maintenanceMode = maintenance,
         forceUpdateMinVersion = minVersion,
         updateUrl = url,
+        studentAssistantAiEnabled = aiEnabled,
         hasSavedState = hasState,
     )
 }
@@ -85,6 +88,7 @@ internal fun saveGate(prefs: SharedPreferences, gate: SavedGate) {
         putBoolean("maintenance_mode", gate.maintenanceMode)
             .putString("force_update_min_version", gate.forceUpdateMinVersion)
             .putString("update_url", gate.updateUrl)
+            .putBoolean("student_assistant_ai_enabled", gate.studentAssistantAiEnabled)
             .putBoolean("has_saved_state", true)
     }
 }
@@ -108,6 +112,7 @@ internal fun resolveGate(
     remoteMaintenance: Boolean,
     remoteMinVersion: String,
     remoteUpdateUrl: String = "",
+    remoteStudentAssistantAiEnabled: Boolean = true,
     currentVersion: String,
 ): Pair<AppAvailability, SavedGate> {
     val maintenance = if (fetchSucceeded) {
@@ -134,11 +139,20 @@ internal fun resolveGate(
         ""
     }
 
+    val aiEnabled = if (fetchSucceeded) {
+        remoteStudentAssistantAiEnabled
+    } else if (saved.hasSavedState) {
+        saved.studentAssistantAiEnabled
+    } else {
+        true
+    }
+
     val state = availability(maintenance, currentVersion, minVersion)
     val newSaved = SavedGate(
         maintenanceMode = maintenance,
         forceUpdateMinVersion = minVersion,
         updateUrl = updateUrl,
+        studentAssistantAiEnabled = aiEnabled,
         hasSavedState = true,
     )
     return Pair(state, newSaved)

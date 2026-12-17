@@ -19,11 +19,19 @@ private const val MAX_RESPONSE_PARTS = 3
 private const val MAX_CONTEXT_LENGTH = 3_072
 internal const val MAX_PRICE_VND = 1_000_000_000L
 private const val MAX_PUBLIC_TEXT_LENGTH = 160
+private const val MAX_AI_SUMMARY_LENGTH = 360
+private const val MAX_FOLLOW_UP_LENGTH = 90
+private const val MAX_FOLLOW_UPS = 3
 private val UUID_PATTERN = Regex(
     "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
 )
 private val UNSAFE_PUBLIC_TEXT = Regex(
     "<[^>]*>|[\\u0000-\\u001f\\u007f]|[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|" +
+        "(?:\\+?84|0)(?:[ .()\\-]*\\d){8,10}|\\b\\d{8,12}\\b",
+    RegexOption.IGNORE_CASE,
+)
+private val UNSAFE_AI_TEXT = Regex(
+    "<[^>]*>|[\\u0000-\\u001f\\u007f]|https?://|www\\.|[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|" +
         "(?:\\+?84|0)(?:[ .()\\-]*\\d){8,10}|\\b\\d{8,12}\\b",
     RegexOption.IGNORE_CASE,
 )
@@ -47,6 +55,16 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
         mappedItems = mappedItems,
         mappedParts = mappedParts,
     )
+    val canCarryAiSummary = (
+        mappedStatus == StudentAssistantStatus.EXACT_MATCH ||
+            mappedStatus == StudentAssistantStatus.ALTERNATIVES
+        ) && (mappedCitations.isNotEmpty() || mappedItems.isNotEmpty())
+    val mappedSummary = aiSummary?.requireSafeAiText(MAX_AI_SUMMARY_LENGTH).also {
+        require(it == null || canCarryAiSummary)
+    }
+    val mappedFollowUps = followUps.map { it.requireSafeAiText(MAX_FOLLOW_UP_LENGTH) }.also { list ->
+        require(list.size <= MAX_FOLLOW_UPS && list.distinct().size == list.size)
+    }
     val mappedFilters = if (mappedTopic == null) {
         require(appliedFilters.isEmpty())
         emptyList()
@@ -81,6 +99,8 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
         mappedFilters,
         usedGroq,
         mappedCitations,
+        mappedSummary,
+        mappedFollowUps,
     )
 }
 
@@ -187,6 +207,11 @@ private fun WireItem.toBookItem(title: String, subject: String?) = StudentAssist
 
 private fun String.requireSafePublicText(maxLength: Int = MAX_PUBLIC_TEXT_LENGTH): String {
     require(isNotBlank() && length <= maxLength && !UNSAFE_PUBLIC_TEXT.containsMatchIn(this))
+    return this
+}
+
+private fun String.requireSafeAiText(maxLength: Int): String {
+    require(isNotBlank() && length <= maxLength && !UNSAFE_AI_TEXT.containsMatchIn(this))
     return this
 }
 
