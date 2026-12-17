@@ -101,11 +101,15 @@ schema contains exactly `citationId` and `excerpt`. The handler accepts an exact
 match to the retrieved excerpt and constructs the response from its own
 reviewed record. Altered text, unknown IDs, malformed results, and selector
 failure or timeout fall back to the verified excerpt when one is available.
-Only the excerpt and its ID enter the selector. The live Edge entry uses
-deterministic retrieval and never wires a document model. A future model
-integration must use the existing consent, privacy, quota and circuit gates
-before any provider request. Source intake and outbound web access are outside
-the request path.
+Only the excerpt and its ID enter the selector. The live Edge entry (`server.ts` -> `index.ts`) supports Phase 2.5 Hybrid Vector + Lexical RRF retrieval and 1-pass Grounded Answer Synthesis:
+- **Viettel AI Semantic Retrieval (`viettel.ts`):** When `VIETTEL_AI_API_KEY` is configured (and `VIETTEL_AI_ENABLED` is not `"false"`), PII-sanitized regulation queries are embedded via `VAI-Embedding-1B` (`1200ms` child timeout, HTTPS `*.viettelai.vn` allowlist, daily atomic Postgres cap `consume_student_assistant_embedding_quota` defaulting to `2000` calls/day) and fused with PostgreSQL FTS + `pg_trgm` via RRF inside `public.search_uth_regulation_passages`. Slow networks or missing keys fall back transparently to pure PostgreSQL lexical retrieval.
+- **1-Pass Groq Grounded Synthesis & Follow-Ups (`?aiAnswer=1`):** Legacy clients without `?aiAnswer=1` continue receiving strict v1 payloads (no `aiSummary`, `followUps`, or regulation `context`). Upgraded clients (`?aiAnswer=1`) with `groqConsent: true` (controlled remotely via Firebase Remote Config `student_assistant_ai_enabled`, default `true`) run at most 1 Groq `openai/gpt-oss-20b` call (`1800ms` child timeout, `quotaCap: 1000` / 80% cutoff = `800` RPD) **only after** `RLS`, `Cohort Guard` (`TC211`), and `Facet Guard` (`TC212`) have approved citations, verifying `citedIds` and cohort consistency before emitting `aiSummary` + `followUps`, and falling back to `buildDeterministicFollowUps` on poor mobile networks. User-generated marketplace listings (`housing_posts`, `events`, `book_listings`) are never sent to Groq synthesis (`TC285`/`TC286`). Source intake and outbound web scraping remain outside the request path.
+
+To backfill `pgvector` embeddings for `public.uth_document_passages` after setting `VIETTEL_AI_API_KEY`:
+
+```sh
+SUPABASE_URL=https://<project>.supabase.co SUPABASE_SERVICE_ROLE_KEY=<key> VIETTEL_AI_API_KEY=<key> node --experimental-strip-types scripts/backfill_uth_passage_embeddings.mjs
+```
 
 Run the synthetic HTTP and PGlite corpus checks locally:
 

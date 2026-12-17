@@ -132,11 +132,22 @@ export interface DocumentAnswers {
   select?: (candidate: Readonly<CitationChoice>, signal: AbortSignal) => Promise<unknown>;
 }
 
+export interface RegulationFollowUpContext {
+  procedure: DocumentProcedureOrTopic;
+  cohortScope: CohortScope;
+  anchorQuery: string;
+  citationIds?: readonly string[];
+}
+
 export interface DocumentAnswer {
   status: "EXACT_MATCH" | "SOURCE_UNAVAILABLE" | "INSUFFICIENT_EVIDENCE";
   messageCode: "REGULATION_SOURCE_MATCH" | "REGULATION_SOURCE_UNAVAILABLE" | "REGULATION_INSUFFICIENT_EVIDENCE";
   citations: DocumentCitation[];
   degraded: boolean;
+  contextSeed?: {
+    procedure: DocumentProcedureOrTopic;
+    cohortScope: CohortScope;
+  };
 }
 
 function normalize(text: string): string {
@@ -338,8 +349,10 @@ function filterByStaticQuestionRelevance(
   const scored = nonCert
     .map((row) => {
       const hay = normalize(`${row.title} ${row.section} ${row.excerpt}`);
-      const hits = queryTokens.filter((tok) => hay.includes(tok)).length;
-      return { row, hits };
+      const hayWords = new Set(hay.split(" ").filter(Boolean));
+      const wordHits = queryTokens.filter((tok) => hayWords.has(tok)).length;
+      const subHits = queryTokens.filter((tok) => hay.includes(tok)).length;
+      return { row, hits: wordHits * 2 + subHits };
     })
     .filter((entry) => entry.hits > 0)
     .sort((a, b) => b.hits - a.hits || Date.parse(b.row.verifiedAt) - Date.parse(a.row.verifiedAt) || a.row.id.localeCompare(b.row.id));
@@ -434,13 +447,18 @@ async function answerSingleRegulationQuestion(
   documents: DocumentAnswers,
   now: () => number,
   signal: AbortSignal,
+  followUpContext?: RegulationFollowUpContext,
 ): Promise<DocumentAnswer> {
   const normalized = normalize(question);
-  const isCertificate = STUDENT_CERTIFICATE.test(normalized);
-  if (!isCertificate && !ACADEMIC_REGULATION.test(normalized) && !ACADEMIC_GRADE_PLUS.test(normalized)) {
+  const explicitCert = STUDENT_CERTIFICATE.test(normalized);
+  const explicitAcademic = ACADEMIC_REGULATION.test(normalized) || ACADEMIC_GRADE_PLUS.test(normalized);
+  const inheritedCert = !explicitCert && !explicitAcademic
+    && followUpContext?.procedure === "STUDENT_CERTIFICATE_REGISTRATION";
+  const isCertificate = explicitCert || inheritedCert;
+  if (!isCertificate && !explicitAcademic && !followUpContext) {
     return insufficient();
   }
-  if (isCertificate && !documents.query
+  if (isCertificate && !documents.query && !followUpContext
     && (UNSUPPORTED_CERTIFICATE_DETAILS.test(normalized) || !CERTIFICATE_REGISTRATION_INTENT.test(normalized))) {
     return insufficient();
   }
@@ -448,26 +466,42 @@ async function answerSingleRegulationQuestion(
   let candidates: ReviewedDocumentPassage[];
   try {
     const timestamp = now();
+    const combinedQuery = followUpContext ? `${followUpContext.anchorQuery} ${question}`.trim() : question;
+    const combinedNormalized = followUpContext ? normalize(combinedQuery) : normalized;
     let loaded: readonly ReviewedDocumentPassage[] = [];
     if (documents.query) {
       loaded = await documents.query(question, signal);
+      if (loaded.length === 0 && followUpContext) {
+        loaded = await documents.query(combinedQuery, signal);
+      }
       if (loaded.length === 0 && documents.load) {
         loaded = filterByStaticQuestionRelevance(documents.load(), normalized, isCertificate);
+        if (loaded.length === 0 && followUpContext) {
+          loaded = filterByStaticQuestionRelevance(documents.load(), combinedNormalized, isCertificate);
+        }
       }
     } else if (documents.load) {
       loaded = filterByStaticQuestionRelevance(documents.load(), normalized, isCertificate);
+      if (loaded.length === 0 && followUpContext) {
+        loaded = filterByStaticQuestionRelevance(documents.load(), combinedNormalized, isCertificate);
+      }
     } else {
       return unavailable();
     }
     const domainScoped = loaded.filter((row) =>
       isCertificate ? row.procedure === "STUDENT_CERTIFICATE_REGISTRATION" : row.procedure !== "STUDENT_CERTIFICATE_REGISTRATION"
     );
+    const rankOrder = new Map(loaded.map((row, idx) => [row.id, idx]));
     const valid = selectActiveSectionVersions(
       domainScoped.filter((row) => isCurrentApprovedPassage(row, timestamp)),
     );
     candidates = documents.query
       ? valid
-      : valid.sort((left, right) => Date.parse(right.verifiedAt) - Date.parse(left.verifiedAt) || left.id.localeCompare(right.id));
+      : valid.sort((left, right) =>
+          (rankOrder.get(left.id) ?? Number.MAX_SAFE_INTEGER) - (rankOrder.get(right.id) ?? Number.MAX_SAFE_INTEGER)
+          || Date.parse(right.verifiedAt) - Date.parse(left.verifiedAt)
+          || left.id.localeCompare(right.id)
+        );
   } catch {
     return unavailable(true);
   }
@@ -497,7 +531,11 @@ async function answerSingleRegulationQuestion(
   if (facetMatched.length === 0) return insufficient();
 
   // Cohort Guard (TC211, Điều 27 TT 56/2026/TT-BGDĐT): prevent cross-cohort misapplication between K2021-K2025 and K2026+.
-  const requestedCohort = detectRequestedCohort(normalized);
+  // Explicit cohort in the current question ALWAYS overrides inherited follow-up cohortScope.
+  const explicitRequestedCohort = detectRequestedCohort(normalized);
+  const requestedCohort = explicitRequestedCohort !== null
+    ? explicitRequestedCohort
+    : (followUpContext && followUpContext.cohortScope !== "ALL_ACTIVE" ? followUpContext.cohortScope : null);
   let cohortMatched: ReviewedDocumentPassage[];
   if (requestedCohort === "MULTI_COHORT") {
     const k21Rows = facetMatched.filter((row) => effectiveCohort(row) === "K2021_K2025");
@@ -585,6 +623,10 @@ async function answerSingleRegulationQuestion(
     messageCode: "REGULATION_SOURCE_MATCH",
     citations: projectedCitations,
     degraded,
+    contextSeed: {
+      procedure: primary.procedure,
+      cohortScope: effectiveCohort(primary),
+    },
   };
 }
 
@@ -593,6 +635,7 @@ export async function answerRegulationQuestion(
   documents: DocumentAnswers,
   now: () => number,
   signal: AbortSignal,
+  followUpContext?: RegulationFollowUpContext,
 ): Promise<DocumentAnswer> {
   if (documents.query) {
     const clauses = splitRegulationClauses(question);
@@ -622,6 +665,7 @@ export async function answerRegulationQuestion(
           messageCode: "REGULATION_SOURCE_MATCH",
           citations,
           degraded: subAnswers.some((ans) => ans.degraded),
+          ...(subAnswers[0]?.contextSeed ? { contextSeed: subAnswers[0].contextSeed } : {}),
         };
       }
       if (subAnswers.every((ans) => ans.status === "SOURCE_UNAVAILABLE")) {
@@ -630,7 +674,7 @@ export async function answerRegulationQuestion(
       return insufficient();
     }
   }
-  return answerSingleRegulationQuestion(question, documents, now, signal);
+  return answerSingleRegulationQuestion(question, documents, now, signal, followUpContext);
 }
 
 export const answerStudentCertificateQuestion = answerRegulationQuestion;

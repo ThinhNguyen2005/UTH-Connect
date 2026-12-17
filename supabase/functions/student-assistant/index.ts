@@ -1,8 +1,16 @@
 import { fromSupabaseUrl, withSupabase } from "npm:@supabase/server@1";
 import { createStudentAssistantHandler } from "./handler.ts";
 import { mapRpcRowToReviewedPassage } from "./documents.ts";
-import { createGroundedIntentExtractor, createKeywordSupplementer, GROQ_STRUCTURED_MODEL, readProviderConfig, type ProviderQuotaStore } from "./provider.ts";
+import {
+  createGroundedAnswerSynthesizer,
+  createGroundedIntentExtractor,
+  createKeywordSupplementer,
+  GROQ_STRUCTURED_MODEL,
+  readProviderConfig,
+  type ProviderQuotaStore,
+} from "./provider.ts";
 import { REVIEWED_DOCUMENT_PASSAGES } from "./reviewed-documents.ts";
+import { createViettelQueryEmbedder, readViettelEmbeddingConfig } from "./viettel.ts";
 
 const supabaseUrl = (() => {
   const value = Deno.env.get("SUPABASE_PUBLIC_URL") || Deno.env.get("SUPABASE_URL");
@@ -24,9 +32,10 @@ export interface PilotRuntimeConfig {
   readonly publicAuthenticatedSearch?: true;
   readonly publicDocumentQa?: true;
   readonly freeGroq?: {
-    readonly verifiedAt: string;
-    readonly expiresAt: string;
-    readonly quotaCap: 100;
+    readonly verifiedAt?: string;
+    readonly expiresAt?: string;
+    readonly standingAttestation?: true;
+    readonly quotaCap: number;
     readonly provider: "groq";
     readonly model: "openai/gpt-oss-20b";
     readonly freeOnly: true;
@@ -40,13 +49,16 @@ export interface PilotRuntimeConfig {
 
 const MAX_PILOT_ATTESTATION_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_PILOT_QUOTA_VERIFICATION_AGE_MS = 24 * 60 * 60 * 1000;
+const MAX_PILOT_QUOTA_CAP = 10_000;
 
 function validPilotFreeGroqConfig(config: PilotRuntimeConfig["freeGroq"], now: number): boolean {
-  if (!config || config.quotaCap !== 100 || config.provider !== "groq" || config.model !== GROQ_STRUCTURED_MODEL
+  if (!config || !Number.isSafeInteger(config.quotaCap) || config.quotaCap < 1 || config.quotaCap > MAX_PILOT_QUOTA_CAP
+    || config.provider !== "groq" || config.model !== GROQ_STRUCTURED_MODEL
     || config.freeOnly !== true || config.maxPaidCost !== 0 || config.autoFailover !== false
     || config.freeOnlyAttested !== true || config.noOverageAttested !== true || config.privacyApproved !== true) return false;
-  const verifiedAt = Date.parse(config.verifiedAt);
-  const expiresAt = Date.parse(config.expiresAt);
+  if (config.standingAttestation === true) return true;
+  const verifiedAt = config.verifiedAt ? Date.parse(config.verifiedAt) : Number.NaN;
+  const expiresAt = config.expiresAt ? Date.parse(config.expiresAt) : Number.NaN;
   return Number.isFinite(verifiedAt) && verifiedAt <= now && now - verifiedAt <= MAX_PILOT_QUOTA_VERIFICATION_AGE_MS
     && Number.isFinite(expiresAt) && expiresAt > now && expiresAt <= now + MAX_PILOT_ATTESTATION_MS;
 }
@@ -92,6 +104,11 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
     }
 
     const envProviderConfig = readProviderConfig((key) => Deno.env.get(key));
+    const resolvedPilotCap = pilot?.freeGroq
+      ? Number.isSafeInteger(envProviderConfig.freeQuotaCap) && envProviderConfig.freeQuotaCap > 0 && envProviderConfig.freeQuotaCap <= MAX_PILOT_QUOTA_CAP
+        ? envProviderConfig.freeQuotaCap
+        : pilot.freeGroq.quotaCap
+      : envProviderConfig.freeQuotaCap;
     const providerConfig = pilot
       ? pilot.freeGroq
         ? {
@@ -105,9 +122,14 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
           freeOnlyAttested: pilot.freeGroq.freeOnlyAttested,
           noOverageAttested: pilot.freeGroq.noOverageAttested,
           privacyApproved: pilot.freeGroq.privacyApproved,
-          attestationExpiresAtMs: Date.parse(pilot.freeGroq.expiresAt),
-          freeQuotaCap: pilot.freeGroq.quotaCap,
-          freeQuotaVerifiedAtMs: Date.parse(pilot.freeGroq.verifiedAt),
+          attestationExpiresAtMs: pilot.freeGroq.standingAttestation === true
+            ? Number.MAX_SAFE_INTEGER
+            : Date.parse(pilot.freeGroq.expiresAt ?? ""),
+          freeQuotaCap: resolvedPilotCap,
+          freeQuotaVerifiedAtMs: pilot.freeGroq.standingAttestation === true
+            ? Date.now()
+            : Date.parse(pilot.freeGroq.verifiedAt ?? ""),
+          standingAttestation: pilot.freeGroq.standingAttestation === true,
         }
         : { ...envProviderConfig, enabled: false }
       : envProviderConfig;
@@ -154,6 +176,16 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
       : Deno.env.get("ASSISTANT_PUBLIC_DOCUMENT_QA") === "true";
     const documentQaAllowed = (approvedUser && !privateAllowlistInvalid)
       || (publicSearchEnabled && publicDocumentQaEnabled);
+    const viettelConfig = readViettelEmbeddingConfig((key) => Deno.env.get(key));
+    const embedQuery = createViettelQueryEmbedder({
+      config: viettelConfig,
+      consumeQuota: async (cap) => {
+        const { data, error } = await context.supabaseAdmin.rpc("consume_student_assistant_embedding_quota", {
+          p_cap: cap,
+        });
+        return !error && data === true;
+      },
+    });
     const handleAssistant = createStudentAssistantHandler({
       enabled: pilot ? Deno.env.get("ASSISTANT_ENABLED") !== "false" : Deno.env.get("ASSISTANT_ENABLED") === "true",
       contextSecret: Deno.env.get("ASSISTANT_CONTEXT_SECRET"),
@@ -162,6 +194,20 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
           documents: {
             load: () => REVIEWED_DOCUMENT_PASSAGES,
             query: async (q, signal) => {
+              const embedded = viettelConfig.enabled ? await embedQuery(q, signal) : null;
+              if (embedded) {
+                const hybrid = await context.supabase
+                  .rpc("search_uth_regulation_passages", {
+                    p_query: q,
+                    p_limit: 5,
+                    p_query_embedding: embedded.vectorLiteral,
+                    p_embedding_model: embedded.model,
+                  })
+                  .abortSignal(signal);
+                if (!hybrid.error) {
+                  return Array.isArray(hybrid.data) ? hybrid.data.map(mapRpcRowToReviewedPassage) : [];
+                }
+              }
               const { data, error } = await context.supabase
                 .rpc("search_uth_regulation_passages", { p_query: q, p_limit: 5 })
                 .abortSignal(signal);
@@ -175,6 +221,7 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
       ...(providerConfig.enabled ? {
         supplementKeywords: createKeywordSupplementer({ config: providerConfig, quota: quotaStore }),
         extractGroundedIntent: createGroundedIntentExtractor({ config: providerConfig, quota: quotaStore }),
+        synthesizeAnswer: createGroundedAnswerSynthesizer({ config: providerConfig, quota: quotaStore }),
       } : {}),
       consumeRequest: async (actorId, signal) => {
         try {
