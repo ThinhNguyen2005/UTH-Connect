@@ -59,7 +59,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -86,6 +85,7 @@ import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.core.designsystem.theme.tabular
 import com.giathinh.uthconnect.domain.model.StudentAssistantFailure
+import com.giathinh.uthconnect.domain.model.StudentAssistantMessageCode
 import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
 import com.giathinh.uthconnect.domain.model.StudentAssistantTopic
 import java.util.Locale
@@ -96,15 +96,16 @@ fun StudentAssistantScreen(
     onAction: (StudentAssistantAction) -> Unit,
     onBack: () -> Unit,
     onOpenItem: (StudentAssistantTopic, String) -> Unit,
+    onOpenSource: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenSource: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
-    val uriHandler = LocalUriHandler.current
-    val openSource: (String) -> Unit = onOpenSource ?: { url -> runCatching { uriHandler.openUri(url) } }
     val hasConversationFailure = state.failure != null && state.failure != StudentAssistantFailure.InvalidRequest
-    val hasActiveConversation = state.submittedQuestion != null || state.response != null || hasConversationFailure
+    val hasActiveConversation = state.history.isNotEmpty() ||
+        state.submittedQuestion != null ||
+        state.response != null ||
+        hasConversationFailure
 
     Column(
         modifier = modifier
@@ -170,10 +171,17 @@ fun StudentAssistantScreen(
                     locale = context.resources.configuration.locales[0],
                     onAction = onAction,
                     onOpenItem = onOpenItem,
-                    onOpenSource = openSource,
+                    onOpenSource = onOpenSource,
                 )
             }
             Spacer(Modifier.height(UthDimens.Spacing.Sm))
+        }
+
+        if (state.hasActiveContext) {
+            AssistantActiveContextBar(
+                isSubmitting = state.isSubmitting,
+                onDismissContext = { onAction(StudentAssistantAction.DismissContext) },
+            )
         }
 
         AssistantComposerBar(
@@ -322,6 +330,19 @@ private fun AssistantConversationContent(
     onOpenItem: (StudentAssistantTopic, String) -> Unit,
     onOpenSource: (String) -> Unit,
 ) {
+    state.history.forEach { turn ->
+        UserMessageBubble(question = turn.question)
+        AssistantResponseSection(
+            response = turn.response,
+            locale = locale,
+            isSubmitting = state.isSubmitting,
+            isInteractiveTurn = false,
+            onClear = {},
+            onSelectRefinement = { _, _ -> },
+            onOpenItem = onOpenItem,
+            onOpenSource = onOpenSource,
+        )
+    }
     state.submittedQuestion?.let { UserMessageBubble(question = it) }
     if (state.isSubmitting) {
         AssistantLoadingBubble()
@@ -336,7 +357,12 @@ private fun AssistantConversationContent(
         AssistantResponseSection(
             response = response,
             locale = locale,
+            isSubmitting = state.isSubmitting,
+            isInteractiveTurn = true,
             onClear = { onAction(StudentAssistantAction.Clear) },
+            onSelectRefinement = { prompt, clearContext ->
+                onAction(StudentAssistantAction.SelectFollowUp(prompt, clearContext))
+            },
             onOpenItem = onOpenItem,
             onOpenSource = onOpenSource,
         )
@@ -536,7 +562,10 @@ private fun AssistantErrorBubble(
 private fun AssistantResponseSection(
     response: StudentAssistantResponse,
     locale: Locale,
+    isSubmitting: Boolean,
+    isInteractiveTurn: Boolean,
     onClear: () -> Unit,
+    onSelectRefinement: (String, Boolean) -> Unit,
     onOpenItem: (StudentAssistantTopic, String) -> Unit,
     onOpenSource: (String) -> Unit,
 ) {
@@ -566,7 +595,7 @@ private fun AssistantResponseSection(
         modifier = Modifier
             .fillMaxWidth()
             .uthCardShadow(UthDimens.Radius.ChatAssistantBubbleShape)
-            .semantics { liveRegion = LiveRegionMode.Polite },
+            .then(if (isInteractiveTurn) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier),
         shape = UthDimens.Radius.ChatAssistantBubbleShape,
         color = MaterialTheme.colorScheme.surface,
     ) {
@@ -588,7 +617,15 @@ private fun AssistantResponseSection(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            response.citations.forEach { citation ->
+            smartResponseSummary(response)?.let { summary ->
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            val topCitations = response.citations.takeIf { response.parts.isEmpty() }.orEmpty()
+            topCitations.forEach { citation ->
                 AssistantCitationContent(
                     citation = citation,
                     locale = locale,
@@ -605,34 +642,52 @@ private fun AssistantResponseSection(
         }
     }
 
-    if (response.parts.isNotEmpty()) {
-        response.parts.forEach { part ->
-            Text(
-                text = stringResource(statusLabel(part.status, part.messageCode)),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.semantics { heading() },
-            )
-            AppliedFilters(part.appliedFilters, part.topic)
-            part.items.forEach { item ->
-                AssistantResultCard(item = item, locale = locale, onOpenItem = onOpenItem)
+    response.parts.forEach { part ->
+        Text(
+            text = stringResource(statusLabel(part.status, part.messageCode)),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.semantics { heading() },
+        )
+        AppliedFilters(part.appliedFilters, part.topic)
+        val showPartCitations = part.topic == StudentAssistantTopic.UTH_REGULATION &&
+            part.messageCode == StudentAssistantMessageCode.REGULATION_SOURCE_MATCH
+        if (showPartCitations) {
+            response.citations.forEach { citation ->
+                AssistantCitationContent(
+                    citation = citation,
+                    locale = locale,
+                    onOpenSource = onOpenSource,
+                )
             }
         }
-    } else {
+        part.items.forEach { item ->
+            AssistantResultCard(item = item, locale = locale, onOpenItem = onOpenItem)
+        }
+    }
+    if (response.parts.isEmpty()) {
         response.topic?.let { AppliedFilters(response.appliedFilters, it) }
         response.items.forEach { item ->
             AssistantResultCard(item = item, locale = locale, onOpenItem = onOpenItem)
         }
     }
 
-    if (response.actions.isNotEmpty() && response.items.isEmpty() &&
-        response.parts.all { it.items.isEmpty() }
-    ) {
-        TextButton(
-            onClick = onClear,
-            modifier = Modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
-        ) {
-            Text(stringResource(R.string.student_assistant_change_filters))
+    if (isInteractiveTurn) {
+        val refinements = response.refinementSpecs()
+        AssistantRefinementChips(
+            specs = refinements,
+            locale = locale,
+            isSubmitting = isSubmitting,
+            onSelect = onSelectRefinement,
+        )
+        val hasEmptyResults = response.items.isEmpty() && response.parts.all { it.items.isEmpty() }
+        if (response.actions.isNotEmpty() && hasEmptyResults) {
+            TextButton(
+                onClick = onClear,
+                modifier = Modifier.heightIn(min = UthDimens.Size.MinTouchTarget),
+            ) {
+                Text(stringResource(R.string.student_assistant_change_filters))
+            }
         }
     }
 }

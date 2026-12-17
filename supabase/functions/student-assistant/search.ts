@@ -10,13 +10,35 @@ export type Amenity =
 export type DealType = "SALE" | "EXCHANGE";
 export type BookCondition = "NEW" | "GOOD" | "USED";
 export type PriceMode = "MAX" | "MIN" | "RANGE" | "TARGET";
+export type ClarifyCode =
+  | "CLARIFY_MISSING_TOPIC"
+  | "CLARIFY_MISSING_PRICE_UNIT"
+  | "CLARIFY_INVERTED_PRICE_RANGE"
+  | "CLARIFY_CONFLICTING_CAMPUS"
+  | "CLARIFY_MISSING_REFERENCE";
+
+const LEADING_CONVERSATIONAL_FRAMING = /^(?:\s*(?:dạ|da|ơi|oi|ê|alo|xin\s+chào|chào(?:\s+bạn|\s+uth\s*buddy)?|hello|hi|uth\s*buddy(?:\s*ơi|\s*oi)?|buddy(?:\s*ơi|\s*oi)?|bạn\s*ơi|ban\s*oi|ad\s*ơi|admin\s*ơi|(?:làm\s+ơn|lam\s+on|vui\s+lòng|vui\s+long|please)|cho\s+(?:em|mình|tôi|tớ|minh|toi|to)\s+(?:hỏi|hoi|xin)(?:\s+(?:chút|tí|xíu|chut|ti|xiu|thêm|them))?|(?:hỏi|hoi)\s+(?:chút|tí|xíu|chut|ti|xiu))[,!.:;\s]*)+/iu;
+const TRAILING_CONVERSATIONAL_FRAMING = /(?:\s+(?:giúp|giup)\s+(?:em|mình|tôi|minh|toi))?(?:\s+(?:với|voi))?(?:\s+(?:không|khong|ko|hong))?(?:\s+(?:ạ|a|nhé|nhe|nha|vậy|vay|thế|the))+\s*[?!.]*\s*$|\s+(?:với|voi)\s*[?!.]*\s*$/iu;
+
+export function stripConversationalFraming(rawText: string): string {
+  const nfc = rawText.normalize("NFC").trim();
+  if (!nfc) return "";
+  const withoutLead = nfc.replace(LEADING_CONVERSATIONAL_FRAMING, "").trim();
+  if (!withoutLead) return "";
+  const withoutTrail = withoutLead.replace(TRAILING_CONVERSATIONAL_FRAMING, "").trim();
+  return withoutTrail || withoutLead;
+}
 
 // "Tro" without Vietnamese tone marks can also mean "trợ" or "trò"; accented "trọ" is unambiguous,
 // while explicit non-"trọ" diacritics ("trợ", "trò", etc.) prove the token is not boarding-house "trọ".
 const ACCENTED_HOUSING_PATTERN = /(?:^|[^\p{L}\p{N}])(?:(?:tìm|thuê|kiếm|cần|xem|ở|phòng|nhà|tiền|giá|chỗ)\s+trọ)(?=$|[^\p{L}\p{N}])|^\s*trọ(?=$|[^\p{L}\p{N}])/iu;
 const NON_HOUSING_ACCENTED_TRO = /(?<=^|[^\p{L}\p{N}])tr[òóỏõôồốổỗộơờớởỡợ](?=$|[^\p{L}\p{N}])/iu;
 const NON_HOUSING_ACCENTED_TRO_GLOBAL = /(?<=^|[^\p{L}\p{N}])tr[òóỏõôồốổỗộơờớởỡợ](?=$|[^\p{L}\p{N}])/giu;
-export const HOUSING_TOPIC_PATTERN = /\b(?:phong tro|nha tro|o ghep|tim phong|cho thue phong|rooms?|roommate|(?:tim tro|thue tro|^tro)(?=\s+(?:duoi|nho hon|toi da|khong qua|khong vuot qua|tren|hon|tu\s+(?:\d|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)|khoang|tam|quanh|gan|(?:o|tai|khu)\s+(?:cs\s*[1-3]|co so|campus|vo oanh|thu duc|to ky|binh thanh|go vap|quan|phuong|gan|quanh|khu|do)|cs\s*[1-3]|co so|campus|vo oanh|thu duc|to ky|co\s+(?:so\s*[1-3]|may lanh|dieu hoa|ban cong|may giat|giu xe|bai xe|nau an|bep|wifi|internet|nuoc nong|the tu|khoa tu|gac|gio tu do|dien nuoc)|bat buoc|uu tien|chi\s+(?:o|tai|cs\s*[1-3]|co so|duoi|tren|tu|co)|con\s+(?:\d+\s*cho|cho|phong|slot)|sinh vien|sv|gia|\d+\s*(?:trieu|tr(?:\d+)?|cu|k|ngan|nghin|cho|nguoi))\b))\b/;
+export const HOUSING_TOPIC_PATTERN = /\b(?:phong tro|nha tro|o ghep|tim phong|cho thue phong|rooms?|roommate|housing|(?:tim tro|thue tro|^tro)(?=\s+(?:duoi|nho hon|toi da|khong qua|khong vuot qua|tren|hon|tu\s+(?:\d|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)|khoang|tam|quanh|gan|(?:o|tai|khu)\s+(?:cs\s*[1-3]|co so|campus|vo oanh|thu duc|to ky|binh thanh|go vap|quan|phuong|gan|quanh|khu|do)|cs\s*[1-3]|co so|campus|vo oanh|thu duc|to ky|co\s+(?:so\s*[1-3]|may lanh|dieu hoa|ban cong|may giat|giu xe|bai xe|nau an|bep|wifi|internet|nuoc nong|the tu|khoa tu|gac|gio tu do|dien nuoc)|bat buoc|uu tien|chi\s+(?:o|tai|cs\s*[1-3]|co so|duoi|tren|tu|co)|con\s+(?:\d+\s*cho|cho|phong|slot)|sinh vien|sv|gia|\d+\s*(?:trieu|tr(?:\d+)?|cu|k|ngan|nghin|cho|nguoi))\b))\b/;
+
+export function hasNonHousingAccentedTro(rawText: string): boolean {
+  return NON_HOUSING_ACCENTED_TRO.test(rawText.normalize("NFC").toLocaleLowerCase("vi-VN"));
+}
 
 export function hasHousingTopic(rawText: string, normalizedText?: string): boolean {
   const nfc = rawText.normalize("NFC").toLocaleLowerCase("vi-VN");
@@ -334,20 +356,56 @@ function datesFor(text: string, now: number): { fromDate: string; toDate: string
 function inferTopic(rawText: string, text: string, previous?: Intent): Topic | null {
   const matches: Topic[] = [];
   if (hasHousingTopic(rawText, text)) matches.push("HOUSING_SEARCH");
-  if (/\b(?:sach|giao trinh|books?|cho sach|mon hoc)\b/.test(text)) matches.push("BOOK_SEARCH");
-  if (/\b(?:su kien|workshop|events?|hoi thao|chuong trinh)\b/.test(text)) matches.push("EVENT_SEARCH");
+  if (/\b(?:sach|giao trinh|books?|cho sach|mon hoc|pass sach|tai lieu mon)\b/.test(text)) matches.push("BOOK_SEARCH");
+  if (/\b(?:su kien|workshop|events?|hoi thao|chuong trinh|talkshow|seminar|hoat dong(?:\s+clb|\s+sinh vien|\s+ngoai khoa)?|clb|cau lac bo)\b/.test(text)) matches.push("EVENT_SEARCH");
   if (matches.length === 1) return matches[0];
   if (matches.length > 1) return null;
-  if (previous && /\b(?:chi|duoi|tren|toi da|khong qua|co|them|con|uu tien|tam|khoang|o|ban|trao doi|moi|cu|tuan|ngay|trieu|tr|ngan|nghin|ruoi|ban cong)\b/.test(text)) return previous.topic;
+  if (previous && /\b(?:chi|duoi|tren|toi da|khong qua|co|them|con|uu tien|tam|khoang|o|ban|trao doi|moi|cu|tuan|ngay|trieu|tr|ngan|nghin|ruoi|ban cong|only|under|less than|at most|no more than|above|greater than|around|about|vnd|millions?|next|this|today|tomorrow)\b/.test(text)) return previous.topic;
   return null;
 }
 
-/** Parse a single clear search clause. `now` is an epoch timestamp in milliseconds (dates use Asia/Ho_Chi_Minh). */
-export function parseIntent(text: string, now: number, previous?: Intent): Intent | null {
-  if (typeof text !== "string" || !text.trim() || text.length > 400 || !Number.isFinite(now) || (previous && !isIntent(previous))) return null;
-  const q = normalize(text);
-  const topic = inferTopic(text, q, previous);
-  if (!topic) return null;
+export function parseIntentResult(text: string, now: number, previous?: Intent): { intent: Intent | null; clarifyCode: ClarifyCode } {
+  const fail = (clarifyCode: ClarifyCode) => ({ intent: null, clarifyCode });
+  if (typeof text !== "string" || !text.trim() || text.length > 400 || !Number.isFinite(now) || (previous && !isIntent(previous))) {
+    return fail("CLARIFY_MISSING_TOPIC");
+  }
+  const stripped = stripConversationalFraming(text);
+  if (!stripped) return fail("CLARIFY_MISSING_TOPIC");
+  const effectiveText = stripped;
+  const q = normalize(effectiveText);
+  if (!q) return fail("CLARIFY_MISSING_TOPIC");
+  if (/\b(?:o do|tai do|over there|there)\b/.test(q) && !previous?.filters.location && !previous?.filters.campus) {
+    return fail("CLARIFY_MISSING_REFERENCE");
+  }
+  if (/\bmon\s+(?:do|day)\b/.test(q) && !previous?.filters.subject) {
+    return fail("CLARIFY_MISSING_REFERENCE");
+  }
+  const strict = /\b(?:chi|bat buoc|must|only)\b/.test(q);
+  const campusMention = /\b(?:cs\s*\d+|co so\s+(?:[a-z]+|\d+)|campus\s*\d+)\b/g;
+  for (const match of q.matchAll(campusMention)) {
+    if (match.index !== undefined && strictBefore(q, match.index) && !campusFrom(match[0])) return fail("CLARIFY_CONFLICTING_CAMPUS");
+  }
+  if (hasUnsupportedRequiredAmenity(q)) return fail("CLARIFY_CONFLICTING_CAMPUS");
+  if (/\b(?:quan|district)\s+\d+\b/.test(q) && !previous?.filters.location) return fail("CLARIFY_CONFLICTING_CAMPUS");
+  const campus = campusFrom(q);
+  const campusesFound = campuses.filter((item) => {
+    const aliases = item === "CS1_QUANG_TRUNG" ? /\b(?:cs\s*1|co so 1|co so mot|campus\s*1|vo oanh)\b/ : item === "CS2_THU_DUC" ? /\b(?:cs\s*2|co so 2|co so hai|campus\s*2)\b/ : /\b(?:cs\s*3|co so 3|co so ba|campus\s*3|to ky)\b/;
+    return aliases.test(q);
+  });
+  if (campusesFound.length > 1 && strict) return fail("CLARIFY_CONFLICTING_CAMPUS");
+  const topic = inferTopic(effectiveText, q, previous);
+  if (!topic) {
+    const topiclessMoney = extractMoney(effectiveText, "housing");
+    if (topiclessMoney === null) return fail("CLARIFY_MISSING_PRICE_UNIT");
+    if (topiclessMoney.length >= 2 && /\b(?:tu|from)\b/.test(q) && /\b(?:den|toi|to)\b/.test(q) && topiclessMoney[0].value > topiclessMoney[1].value) {
+      return fail("CLARIFY_INVERTED_PRICE_RANGE");
+    }
+    const slotCount = /\b(?:con|available)?\s*(\d+|mot|hai|ba|bon|tu|nam)\s*(?:cho|nguoi|slots?)\b/.test(q);
+    if (!topiclessMoney.length && !slotCount && PRICE_COMPARATOR_BEFORE_DIGIT.test(q)) {
+      return fail("CLARIFY_MISSING_PRICE_UNIT");
+    }
+    return fail("CLARIFY_MISSING_TOPIC");
+  }
   const filters: Record<string, unknown> = {};
   const hard: string[] = [];
   const soft: string[] = [];
@@ -355,30 +413,16 @@ export function parseIntent(text: string, now: number, previous?: Intent): Inten
     filters[key] = value;
     (isHard ? hard : soft).push(key);
   };
-  const strict = /\b(?:chi|bat buoc|must|only)\b/.test(q);
-  const campusMention = /\b(?:cs\s*\d+|co so\s+(?:[a-z]+|\d+)|campus\s*\d+)\b/g;
-  for (const match of q.matchAll(campusMention)) {
-    if (match.index !== undefined && strictBefore(q, match.index) && !campusFrom(match[0])) return null;
-  }
-  if (hasUnsupportedRequiredAmenity(q)) return null;
-  if (/\b(?:quan|district)\s+\d+\b/.test(q) && !previous?.filters.location) return null;
-  const campus = campusFrom(q);
-  const campusesFound = campuses.filter((item) => {
-    const aliases = item === "CS1_QUANG_TRUNG" ? /\b(?:cs\s*1|co so 1|co so mot|campus\s*1|vo oanh)\b/ : item === "CS2_THU_DUC" ? /\b(?:cs\s*2|co so 2|co so hai|campus\s*2)\b/ : /\b(?:cs\s*3|co so 3|co so ba|campus\s*3|to ky)\b/;
-    return aliases.test(q);
-  });
-  if (campusesFound.length > 1 && strict) return null;
   const campusTerm = /\b(?:cs\s*[1-3]|co so (?:[1-3]|mot|hai|ba)|campus\s*[1-3]|vo oanh|to ky)\b/;
   if (campus) set("campus", campus, filterIsStrict(q, campusTerm));
   const location = locationFrom(q);
   const locationTerm = /\b(?:vo oanh|to ky|thu duc)\b/;
   if (location) set("location", location, filterIsStrict(q, locationTerm));
   if (/\b(?:gan|near)\b/.test(q) && campus && !strict && !location) set("location", `campus:${campus}`, false);
-  if (/\b(?:o do|tai do|over there|there)\b/.test(q) && !previous?.filters.location && !previous?.filters.campus) return null;
 
   if (topic === "HOUSING_SEARCH") {
-    const money = extractMoney(text, "housing");
-    if (money === null) return null;
+    const money = extractMoney(effectiveText, "housing");
+    if (money === null) return fail("CLARIFY_MISSING_PRICE_UNIT");
     const comparator = /\b(?:duoi|nho hon|less than|under)\b/.test(q);
     const inclusiveMax = /\b(?:khong qua|toi da|khong vuot qua|at most|no more than)\b/.test(q);
     const min = /\b(?:tren|hon|greater than|above|tu|it nhat|at least|no less than)\b/.test(q);
@@ -386,17 +430,17 @@ export function parseIntent(text: string, now: number, previous?: Intent): Inten
     const around = /\b(?:khoang|tam|quanh|around|about)\b/.test(q);
     const maxRequested = comparator || inclusiveMax;
     if (money.length >= 2 && min && maxRequested && (/\b(?:tu|from)\b/.test(q) || minStrict)) {
-      const maxAmount = money.find((item) => comparisonForAmount(text, item.at) === "MAX");
-      const minAmount = money.find((item) => comparisonForAmount(text, item.at) === "MIN");
+      const maxAmount = money.find((item) => comparisonForAmount(effectiveText, item.at) === "MAX");
+      const minAmount = money.find((item) => comparisonForAmount(effectiveText, item.at) === "MIN");
       const low = minAmount?.value ?? Math.min(money[0].value, money[1].value);
       const high = maxAmount?.value ?? Math.max(money[0].value, money[1].value);
-      if (low >= high) return null;
+      if (low >= high) return fail("CLARIFY_INVERTED_PRICE_RANGE");
       set("minRentVnd", low, true); set("minRentInclusive", !minStrict, true);
       set("maxRentVnd", high, true); set("maxRentInclusive", inclusiveMax, true); set("priceMode", "RANGE", true);
     } else if (money.length >= 2 && /\b(?:tu|from)\b/.test(q) && /\b(?:den|toi|to)\b/.test(q)) {
       const low = money[0].value;
       const high = money[1].value;
-      if (low > high) return null;
+      if (low > high) return fail("CLARIFY_INVERTED_PRICE_RANGE");
       set("minRentVnd", low, true); set("minRentInclusive", true, true); set("maxRentVnd", high, true); set("maxRentInclusive", true, true); set("priceMode", "RANGE", true);
     } else if (money.length) {
       const value = money[0].value;
@@ -404,8 +448,8 @@ export function parseIntent(text: string, now: number, previous?: Intent): Inten
       else if (comparator || inclusiveMax) { set("maxRentVnd", value, true); set("maxRentInclusive", inclusiveMax, true); set("priceMode", "MAX", true); }
       else if (min) { set("minRentVnd", value, true); set("minRentInclusive", !minStrict, true); set("priceMode", "MIN", true); }
       else { set("targetRentVnd", value, false); set("priceMode", "TARGET", false); }
-    } else if (PRICE_COMPARATOR_BEFORE_DIGIT.test(q)) return null;
-    if (/\b(?:phong|tro)\s+\d+\s*$/.test(q)) return null;
+    } else if (PRICE_COMPARATOR_BEFORE_DIGIT.test(q)) return fail("CLARIFY_MISSING_PRICE_UNIT");
+    if (/\b(?:phong|tro)\s+\d+\s*$/.test(q)) return fail("CLARIFY_MISSING_PRICE_UNIT");
     const slotMatch = q.match(/\b(?:con|available)?\s*(\d+|mot|hai|ba|bon|tu|nam)\s*(?:cho|nguoi|slots?)\b/);
     if (slotMatch) set("minSlots", ({ mot: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5 } as Record<string, number>)[slotMatch[1]] ?? Number(slotMatch[1]), true);
     const type: HousingType | undefined = /\b(?:o ghep|tim ban o ghep|roommate)\b/.test(q) ? "LOOKING_FOR_ROOMMATE" : /\b(?:cho thue|phong tro)\b/.test(q) ? "ROOM_FOR_RENT" : undefined;
@@ -422,18 +466,18 @@ export function parseIntent(text: string, now: number, previous?: Intent): Inten
   }
 
   if (topic === "EVENT_SEARCH") {
-    const dates = datesFor(text, now);
-    if (dates === null) return null;
+    const dates = datesFor(effectiveText, now);
+    if (dates === null) return fail("CLARIFY_MISSING_TOPIC");
     if (dates) { set("fromDate", dates.fromDate, strict); set("toDate", dates.toDate, strict); }
     if (/\b(?:dang dien ra|happening now|ongoing)\b/.test(q)) set("ongoingOnly", true, true);
     if (/\b(?:con dang ky|con mo dang ky|dang ky duoc|open registration)\b/.test(q)) set("openRegistrationOnly", true, true);
-    const kw = q.match(/\b(workshop|hoi thao|the thao|bong da|tuyen dung|nghe nghiep)\b/);
+    const kw = q.match(/\b(workshop|hoi thao|the thao|bong da|tuyen dung|nghe nghiep|talkshow|seminar)\b/);
     if (kw) set("keywords", [kw[1]], strict);
   }
 
   if (topic === "BOOK_SEARCH") {
-    const money = extractMoney(text, "book");
-    if (money === null) return null;
+    const money = extractMoney(effectiveText, "book");
+    if (money === null) return fail("CLARIFY_MISSING_PRICE_UNIT");
     const comparator = /\b(?:duoi|nho hon|less than|under)\b/.test(q);
     const inclusiveMax = /\b(?:khong qua|toi da|khong vuot qua|at most|no more than)\b/.test(q);
     const min = /\b(?:tren|hon|greater than|above|tu|it nhat|at least|no less than)\b/.test(q);
@@ -441,11 +485,11 @@ export function parseIntent(text: string, now: number, previous?: Intent): Inten
     const around = /\b(?:khoang|tam|quanh|around|about)\b/.test(q);
     const maxRequested = comparator || inclusiveMax;
     if (money.length >= 2 && min && maxRequested && (/\b(?:tu|from)\b/.test(q) || minStrict)) {
-      if (money[0].value > money[1].value) return null;
+      if (money[0].value > money[1].value) return fail("CLARIFY_INVERTED_PRICE_RANGE");
       set("minPriceVnd", money[0].value, true); set("minPriceInclusive", !minStrict, true);
       set("maxPriceVnd", money[1].value, true); set("maxPriceInclusive", inclusiveMax, true); set("priceMode", "RANGE", true);
     } else if (money.length >= 2 && /\b(?:tu|from)\b/.test(q) && /\b(?:den|toi|to)\b/.test(q)) {
-      if (money[0].value > money[1].value) return null;
+      if (money[0].value > money[1].value) return fail("CLARIFY_INVERTED_PRICE_RANGE");
       set("minPriceVnd", money[0].value, true); set("minPriceInclusive", true, true); set("maxPriceVnd", money[1].value, true); set("maxPriceInclusive", true, true); set("priceMode", "RANGE", true);
     } else if (money.length) {
       const value = money[0].value;
@@ -453,12 +497,11 @@ export function parseIntent(text: string, now: number, previous?: Intent): Inten
       else if (comparator || inclusiveMax) { set("maxPriceVnd", value, true); set("maxPriceInclusive", inclusiveMax, true); set("priceMode", "MAX", true); }
       else if (min) { set("minPriceVnd", value, true); set("minPriceInclusive", !minStrict, true); set("priceMode", "MIN", true); }
       else { set("targetPriceVnd", value, false); set("priceMode", "TARGET", false); }
-    } else if (PRICE_COMPARATOR_BEFORE_DIGIT.test(q)) return null;
+    } else if (PRICE_COMPARATOR_BEFORE_DIGIT.test(q)) return fail("CLARIFY_MISSING_PRICE_UNIT");
     const exactTitle = /\b(?:dung ten|exact title)\b/.test(q);
     const refersToPreviousSubject = /\bmon\s+(?:do|day)\b/.test(q);
-    if (refersToPreviousSubject && !previous?.filters.subject) return null;
-    if (/\b(?:sach|giao trinh|books?|book)\b/.test(q)) {
-      const title = q.replace(/\b(?:find|vnd|tim|a|an|the|cho|mua|ban|trao doi|sach|giao trinh|books?|book|duoi|nho hon|under|toi da|khong qua|khong vuot qua|gia|khoang|tam|mon|hoc|moi|cu|da qua su dung|dung ten|exact title|chi|uu tien)\b/g, " ").replace(/\b\d+(?:[.,]\d+)?\s*(?:trieu|tr|k|ngan|nghin|dong|vnd|millions?)?\b/g, " ").replace(/\s+/g, " ").trim();
+    if (/\b(?:sach|giao trinh|books?|book|tai lieu mon)\b/.test(q)) {
+      const title = q.replace(/\b(?:find|vnd|tim|co\s+ai|ai|pass|tai\s+lieu|a|an|the|cho|mua|ban|trao doi|sach|giao trinh|books?|book|duoi|nho hon|under|toi da|khong qua|khong vuot qua|gia|khoang|tam|mon|hoc|moi|cu|da qua su dung|dung ten|exact title|chi|uu tien|khong|ko)\b/g, " ").replace(/\b\d+(?:[.,]\d+)?\s*(?:trieu|tr|k|ngan|nghin|dong|vnd|millions?)?\b/g, " ").replace(/\s+/g, " ").trim();
       if (title && !refersToPreviousSubject) set("keywords", [title.slice(0, 80)], exactTitle);
       if (exactTitle) set("exactTitle", true, true);
     }
@@ -468,7 +511,7 @@ export function parseIntent(text: string, now: number, previous?: Intent): Inten
     else if (/\b(?:da qua su dung|used)\b/.test(q)) set("condition", "USED", true);
     else if (/\b(?:con tot|good condition)\b/.test(q)) set("condition", "GOOD", false);
     if (/\b(?:trao doi|doi sach|exchange)\b/.test(q)) set("dealType", "EXCHANGE", true);
-    else if (/\b(?:sach ban|mua sach|for sale)\b/.test(q)) set("dealType", "SALE", true);
+    else if (/\b(?:sach ban|mua sach|pass sach|for sale)\b/.test(q)) set("dealType", "SALE", true);
   }
 
   if (previous?.topic === topic) {
@@ -476,6 +519,7 @@ export function parseIntent(text: string, now: number, previous?: Intent): Inten
     const currentPriceKeys = Object.keys(filters).filter((key) => /^(?:minRentVnd|minRentInclusive|maxRentVnd|maxRentInclusive|targetRentVnd|minPriceVnd|minPriceInclusive|maxPriceVnd|maxPriceInclusive|targetPriceVnd|priceMode)$/.test(key));
     const mergedFilters = { ...previous.filters };
     if (currentPriceKeys.length) for (const key of Object.keys(mergedFilters)) if (/^(?:minRentVnd|minRentInclusive|maxRentVnd|maxRentInclusive|targetRentVnd|minPriceVnd|minPriceInclusive|maxPriceVnd|maxPriceInclusive|targetPriceVnd|priceMode)$/.test(key) && !(key in filters)) delete mergedFilters[key];
+    if (("fromDate" in filters || "toDate" in filters) && !("ongoingOnly" in filters)) delete mergedFilters.ongoingOnly;
     for (const key of ["requiredAmenities", "preferredAmenities"] as const) {
       if (Array.isArray(previous.filters[key]) && Array.isArray(filters[key])) filters[key] = [...new Set([...(previous.filters[key] as Amenity[]), ...(filters[key] as Amenity[])])];
     }
@@ -483,10 +527,15 @@ export function parseIntent(text: string, now: number, previous?: Intent): Inten
     const mergedHard = new Set(previous.hard.filter((key) => key in mergedFilters));
     const mergedSoft = new Set(previous.soft.filter((key) => key in mergedFilters));
     for (const key of Object.keys(filters)) { mergedHard.delete(key); mergedSoft.delete(key); (hard.includes(key) ? mergedHard : mergedSoft).add(key); }
-    if (mergedHard.has("campus") && campus && campusesFound.length > 1) return null;
-    return { version: 1, topic, filters: mergedFilters, hard: [...mergedHard], soft: [...mergedSoft] };
+    if (mergedHard.has("campus") && campus && campusesFound.length > 1) return fail("CLARIFY_CONFLICTING_CAMPUS");
+    return { intent: { version: 1, topic, filters: mergedFilters, hard: [...mergedHard], soft: [...mergedSoft] }, clarifyCode: "CLARIFY_MISSING_TOPIC" };
   }
-  return { version: 1, topic, filters, hard, soft };
+  return { intent: { version: 1, topic, filters, hard, soft }, clarifyCode: "CLARIFY_MISSING_TOPIC" };
+}
+
+/** Parse a single clear search clause. `now` is an epoch timestamp in milliseconds (dates use Asia/Ho_Chi_Minh). */
+export function parseIntent(text: string, now: number, previous?: Intent): Intent | null {
+  return parseIntentResult(text, now, previous).intent;
 }
 
 function asText(value: unknown): string | null { return typeof value === "string" && value.trim() ? value.trim() : null; }

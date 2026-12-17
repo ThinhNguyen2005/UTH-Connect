@@ -19,6 +19,7 @@ internal fun StudentAssistantDocumentLightPreview() {
             onAction = {},
             onBack = {},
             onOpenItem = { _, _ -> },
+            onOpenSource = {},
         )
     }
 }
@@ -32,6 +33,7 @@ internal fun StudentAssistantDocumentDarkLargeFontPreview() {
             onAction = {},
             onBack = {},
             onOpenItem = { _, _ -> },
+            onOpenSource = {},
         )
     }
 }

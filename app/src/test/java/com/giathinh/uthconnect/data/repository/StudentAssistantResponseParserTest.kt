@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.data.repository
 
 import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilterField
+import com.giathinh.uthconnect.domain.model.StudentAssistantMessageCode
 import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -252,6 +253,57 @@ class StudentAssistantResponseParserTest {
             messageCode = "REGULATION_INSUFFICIENT_EVIDENCE",
         )
         assertEquals(emptyList<Any>(), result.citations)
+    }
+
+    @Test
+    fun `parses slot-specific clarification codes and multi-part regulation citations`() {
+        listOf(
+            "CLARIFY_MISSING_TOPIC" to StudentAssistantMessageCode.CLARIFY_MISSING_TOPIC,
+            "CLARIFY_MISSING_PRICE_UNIT" to StudentAssistantMessageCode.CLARIFY_MISSING_PRICE_UNIT,
+            "CLARIFY_INVERTED_PRICE_RANGE" to StudentAssistantMessageCode.CLARIFY_INVERTED_PRICE_RANGE,
+            "CLARIFY_CONFLICTING_CAMPUS" to StudentAssistantMessageCode.CLARIFY_CONFLICTING_CAMPUS,
+            "CLARIFY_MISSING_REFERENCE" to StudentAssistantMessageCode.CLARIFY_MISSING_REFERENCE,
+        ).forEach { (wireCode, expected) ->
+            val result = parse(
+                topic = "NEEDS_CLARIFICATION",
+                status = "NEEDS_CLARIFICATION",
+                messageCode = wireCode,
+            )
+            assertEquals(expected, result.messageCode)
+        }
+
+        val regPart = """{
+            "topic":"UTH_REGULATION",
+            "status":"EXACT_MATCH",
+            "messageCode":"REGULATION_SOURCE_MATCH",
+            "items":[],
+            "incomplete":false
+        }"""
+        val incompleteRegPart = regPart.replace("\"incomplete\":false", "\"incomplete\":true")
+        val mixedWithCitation = parse(
+            topic = null,
+            status = "EXACT_MATCH",
+            messageCode = "SEARCH_MIXED_RESULTS",
+            parts = listOf(bookPart(), regPart),
+            citations = listOf(citation()),
+        )
+        assertEquals(1, mixedWithCitation.citations.size)
+        assertEquals("fixture-only", mixedWithCitation.citations.single().id)
+        listOf(
+            "BLOCKED" to listOf(housingPart(), regPart),
+            "PARTIAL" to listOf(regPart),
+            "PARTIAL" to listOf(housingPart(), incompleteRegPart),
+        ).forEach { (invalidStatus, invalidParts) ->
+            assertThrows(IllegalArgumentException::class.java) {
+                parse(
+                    topic = null,
+                    status = invalidStatus,
+                    messageCode = "SEARCH_MIXED_RESULTS",
+                    parts = invalidParts,
+                    citations = listOf(citation()),
+                )
+            }
+        }
     }
 
     private fun documentResponse(citations: List<String>) = parse(

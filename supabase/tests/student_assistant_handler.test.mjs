@@ -898,3 +898,102 @@ testCase("TC304", "returns unavailable for regulation lookup without querying a 
   assert.equal(payload.messageCode, "REGULATION_SOURCE_UNAVAILABLE");
   assert.equal(calls.length, 0);
 });
+
+test("capability-gated smartClarify returns specific CLARIFY_* codes while legacy callers receive SEARCH_CLARIFY", async () => {
+  const cases = [
+    ["Cho mình hỏi chút", "CLARIFY_MISSING_TOPIC"],
+    ["Tìm phòng trọ dưới 2", "CLARIFY_MISSING_PRICE_UNIT"],
+    ["Tìm phòng trọ từ 3 triệu đến 2 triệu", "CLARIFY_INVERTED_PRICE_RANGE"],
+    ["Tìm phòng trọ chỉ ở CS1 và CS2", "CLARIFY_CONFLICTING_CAMPUS"],
+    ["Tìm sách môn đó", "CLARIFY_MISSING_REFERENCE"],
+  ];
+  for (const [q, expectedCode] of cases) {
+    const legacy = await call(q);
+    assert.equal(legacy.payload.status, "NEEDS_CLARIFICATION", q);
+    assert.equal(legacy.payload.messageCode, "SEARCH_CLARIFY", `legacy ${q}`);
+
+    const smart = await call(q, {}, {}, claims, { smartClarify: true });
+    assert.equal(smart.payload.status, "NEEDS_CLARIFICATION", q);
+    assert.equal(smart.payload.messageCode, expectedCode, `smart ${q}`);
+  }
+});
+
+test("extractGroundedIntent recovers natural event and housing queries in at most 1 call while preserving hard bounds", async () => {
+  let extractorCalls = 0;
+  const techEvent = event(901, { title: "Ngày hội Công nghệ AI", start_at: "2026-12-19T02:00:00Z", end_at: "2026-12-19T05:00:00Z" });
+  const recovered = await call(
+    "Cuối tuần này có gì vui về công nghệ không?",
+    { events: [techEvent] },
+    {
+      extractGroundedIntent: async () => {
+        extractorCalls += 1;
+        return { topic: "EVENT_SEARCH", campus: null, dealType: null, condition: null, amenities: [], keywords: ["công nghệ"] };
+      },
+    },
+    claims,
+    { groqConsent: true, smartClarify: true },
+  );
+  assert.equal(extractorCalls, 1);
+  assert.equal(recovered.payload.status, "EXACT_MATCH");
+  assert.equal(recovered.payload.topic, "EVENT_SEARCH");
+  assert.equal(recovered.payload.usedGroq, true);
+  assert.deepEqual(recovered.payload.items.map((x) => x.id), [techEvent.id]);
+
+  const cheapAiryRoom = room(902, { title: "Phòng thoáng mát ban công", monthly_rent_vnd: 1_850_000 });
+  const expensiveRoom = room(903, { title: "Phòng thoáng mát cao cấp", monthly_rent_vnd: 2_500_000 });
+  const housing = await call(
+    "Tìm phòng trọ thoáng mát dưới 2 triệu",
+    { housing_posts: [cheapAiryRoom, expensiveRoom] },
+    {
+      extractGroundedIntent: async () => {
+        extractorCalls += 1;
+        return { topic: "HOUSING_SEARCH", campus: "CS2_THU_DUC", dealType: null, condition: null, amenities: [], keywords: ["thoáng mát"] };
+      },
+    },
+    claims,
+    { groqConsent: true, smartClarify: true },
+  );
+  assert.equal(extractorCalls, 2);
+  assert.equal(housing.payload.usedGroq, true);
+  assert.deepEqual(housing.payload.items.map((x) => x.id), [cheapAiryRoom.id], "hard price ceiling 2M cannot be relaxed by AI");
+});
+
+test("multi-clause query with housing and student certificate returns PARTIAL / EXACT_MATCH parts when documentQaEnabled", async () => {
+  const certPassage = {
+    id: "cert-01",
+    procedure: "STUDENT_CERTIFICATE_REGISTRATION",
+    reviewStatus: "APPROVED",
+    audience: "PUBLIC_STUDENTS",
+    title: "Hướng dẫn đăng ký nhận các giấy tờ sinh viên",
+    section: "Đăng ký trực tuyến",
+    url: "https://daotao.ut.edu.vn/huong-dan-dang-ky-nhan-cac-giay-to-sinh-vien/",
+    excerpt: "Sinh viên đăng ký trực tuyến trên cổng sinh viên và nhận theo lịch hẹn.",
+    version: "2026.1",
+    verifiedAt: "2026-12-10T00:00:00Z",
+    sourceSha256: "a".repeat(64),
+  };
+  const res = await call(
+    "Tìm phòng trọ dưới 2 triệu và xin giấy xác nhận sinh viên ở đâu?",
+    { housing_posts: [room(904, { monthly_rent_vnd: 1_800_000 })] },
+    { documents: { load: () => [certPassage] } },
+    claims,
+    { documentCitations: true },
+  );
+  assert.equal(res.payload.status, "EXACT_MATCH");
+  assert.equal(res.payload.parts.length, 2);
+  assert.equal(res.payload.parts[0].topic, "HOUSING_SEARCH");
+  assert.equal(res.payload.parts[1].topic, "UTH_REGULATION");
+  assert.equal(res.payload.parts[1].messageCode, "REGULATION_SOURCE_MATCH");
+  assert.equal(res.payload.citations.length, 1);
+  assert.equal(res.payload.citations[0].id, "cert-01");
+
+  const unsplitMixed = await call(
+    "Xin giấy xác nhận sinh viên ở đâu, tìm phòng trọ",
+    { housing_posts: [room(904, { monthly_rent_vnd: 1_800_000 })] },
+    { documents: { load: () => [certPassage] } },
+    claims,
+    { documentCitations: true },
+  );
+  assert.equal(unsplitMixed.payload.status, "NEEDS_CLARIFICATION", "unsplit clause mixing regulation and housing must ask for clarification");
+  assert.deepEqual(unsplitMixed.payload.citations, []);
+});

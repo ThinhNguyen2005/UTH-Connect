@@ -17,7 +17,16 @@ const cases = [
 async function strings(locale) {
   const file = `${root}/app/src/main/res/values${locale === "en" ? "-en" : ""}/strings.xml`;
   const xml = await readFile(file, "utf8");
-  return Object.fromEntries(cases.map(([name]) => {
+  const allKeys = [
+    ...cases.map(([name]) => name),
+    "student_assistant_topic_housing",
+    "student_assistant_topic_book",
+    "student_assistant_refine_relax_price_query",
+    "student_assistant_refine_all_campuses_housing_query",
+    "student_assistant_refine_all_campuses_event_query",
+    "student_assistant_refine_next_week_events_query",
+  ];
+  return Object.fromEntries(allKeys.map((name) => {
     const match = xml.match(new RegExp(`<string name="${name}">([^<]*)</string>`));
     assert.ok(match, `${locale}:${name} exists`);
     return [name, match[1].replaceAll("&amp;", "&").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("\\'", "'").replaceAll("\\\"", '"')];
@@ -58,5 +67,28 @@ test("localized suggestions from Android strings resolve through the real handle
     assert.deepEqual(payload.appliedFilters.map(({ field }) => field), expectedFilters, `${locale}:${key} exposes the stated deterministic filters`);
     assert.ok(calls.length > 0, `${locale}:${key} queries only its approved topic source`);
     assert.ok(calls.every((call) => call.operations.every((operation) => operation === "select")), `${locale}:${key} remains read-only`);
+  }
+
+  for (const locale of ["vi", "en"]) {
+    const s = localeStrings[locale];
+    const refinementCases = [
+      ["housing_relax_price", s.student_assistant_refine_relax_price_query.replace("%1$s", s.student_assistant_topic_housing).replace("%2$d", "2500000"), "HOUSING_SEARCH"],
+      ["book_relax_price", s.student_assistant_refine_relax_price_query.replace("%1$s", s.student_assistant_topic_book).replace("%2$d", "150000"), "BOOK_SEARCH"],
+      ["housing_all_campuses", s.student_assistant_refine_all_campuses_housing_query, "HOUSING_SEARCH"],
+      ["event_all_campuses", s.student_assistant_refine_all_campuses_event_query, "EVENT_SEARCH"],
+      ["event_next_week", s.student_assistant_refine_next_week_events_query, "EVENT_SEARCH"],
+    ];
+    for (const [label, question, topic] of refinementCases) {
+      const calls = [];
+      const response = await handler(new Request("https://offline.invalid/student-assistant?smartClarify=1", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ question, locale, requestId: `00000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}` }),
+      }), { jwtClaims: claims, supabase: offlineClient(calls) });
+      const payload = await response.json();
+      assert.equal(response.status, 200, `${locale}:${label} response status`);
+      assert.equal(payload.topic, topic, `${locale}:${label} ("${question}") resolves ${topic}`);
+      assert.notEqual(payload.status, "NEEDS_CLARIFICATION", `${locale}:${label} ("${question}") must not fail with clarification`);
+    }
   }
 });

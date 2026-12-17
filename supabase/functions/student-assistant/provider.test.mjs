@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  createGroundedIntentExtractor,
   createKeywordSupplementer,
   GROQ_STRUCTURED_MODEL,
+  mergeAndVerifyGroundedIntent,
   PROVIDER_REGISTRY,
   validateKeywordSupplement,
 } from "./provider.ts";
@@ -361,4 +363,148 @@ test("TC281: refuses to send questions containing direct personal identifiers", 
   assert.equal(await run(privateIntent, privateQuestion, new AbortController().signal, context), null);
   assert.equal(ledger.reserves.length, 0);
   assert.equal(calls, 0);
+});
+
+test("GroundedIntentExtractor sends strict JSON schema, reserves quota once, and grounds output", async () => {
+  const ledger = quota();
+  let capturedBody = null;
+  const extract = createGroundedIntentExtractor({
+    config: config(),
+    quota: ledger,
+    now: () => now,
+    fetcher: (_url, init) => {
+      capturedBody = JSON.parse(init.body);
+      return completion(JSON.stringify({
+        topic: "EVENT_SEARCH",
+        campus: null,
+        dealType: null,
+        condition: null,
+        amenities: [],
+        keywords: ["công nghệ"],
+      }));
+    },
+  });
+  const naturalQuestion = "Cuối tuần này có gì vui về công nghệ không?";
+  const extracted = await extract(naturalQuestion, null, new AbortController().signal, context);
+  assert.ok(extracted);
+  assert.equal(capturedBody.response_format.json_schema.strict, true);
+  assert.equal(capturedBody.response_format.json_schema.schema.additionalProperties, false);
+  assert.deepEqual(
+    capturedBody.response_format.json_schema.schema.required.slice().sort(),
+    ["amenities", "campus", "condition", "dealType", "keywords", "topic"],
+  );
+  assert.equal(ledger.reserves.length, 1);
+  assert.deepEqual(ledger.finishes, [[reservationId, "success"]]);
+
+  const merged = mergeAndVerifyGroundedIntent(null, extracted, naturalQuestion, "CLARIFY_MISSING_TOPIC", now);
+  assert.ok(merged);
+  assert.equal(merged.topic, "EVENT_SEARCH");
+  assert.deepEqual(merged.filters.keywords, ["công nghệ"]);
+  assert.ok(typeof merged.filters.fromDate === "string", "deterministic weekend dates are preserved on recovered topic");
+});
+
+test("TC177/TC178: mergeAndVerifyGroundedIntent preserves deterministic hard bounds and drops ungrounded AI fields", () => {
+  const raw = "Tìm phòng trọ thoáng mát dưới 2 triệu";
+  const base = parseIntent(raw, now);
+  assert.ok(base);
+  const merged = mergeAndVerifyGroundedIntent(
+    base,
+    {
+      topic: "HOUSING_SEARCH",
+      campus: "CS2_THU_DUC",
+      dealType: null,
+      condition: null,
+      amenities: ["BALCONY"],
+      keywords: ["thoáng mát", "gần biển"],
+    },
+    raw,
+    "CLARIFY_MISSING_TOPIC",
+    now,
+  );
+  assert.ok(merged);
+  assert.equal(merged.filters.maxRentVnd, 2_000_000);
+  assert.ok(merged.hard.includes("maxRentVnd"));
+  assert.equal("campus" in merged.filters, false, "unmentioned campus from AI must be dropped");
+  assert.equal("preferredAmenities" in merged.filters, false, "unmentioned amenity from AI must be dropped");
+  assert.deepEqual(merged.filters.keywords, ["thoáng mát"], "only verbatim keywords survive");
+  assert.ok(merged.soft.includes("keywords"));
+
+  assert.equal(
+    mergeAndVerifyGroundedIntent(
+      null,
+      { topic: "HOUSING_SEARCH", campus: null, dealType: null, condition: null, amenities: [], keywords: [] },
+      "Tìm phòng trọ dưới 2",
+      "CLARIFY_MISSING_PRICE_UNIT",
+      now,
+    ),
+    null,
+    "AI must never guess missing price units",
+  );
+});
+
+test("GroundedIntentExtractor skips residual-free vague prompts and rejects unanchored or non-housing tro recoveries", async () => {
+  const ledger = quota();
+  let fetchCalls = 0;
+  const extract = createGroundedIntentExtractor({
+    config: config(),
+    quota: ledger,
+    now: () => now,
+    fetcher: () => {
+      fetchCalls += 1;
+      return completion(JSON.stringify({ topic: "HOUSING_SEARCH", campus: null, dealType: null, condition: null, amenities: [], keywords: [] }));
+    },
+  });
+
+  for (const vague of ["Tìm giúp mình", "Gần CS1", "Tìm dưới 2"]) {
+    const res = await extract(vague, null, new AbortController().signal, context);
+    assert.equal(res, null, vague);
+  }
+  assert.equal(fetchCalls, 0, "residual-free vague inputs must never spend Groq quota");
+  assert.equal(ledger.reserves.length, 0);
+
+  assert.equal(
+    mergeAndVerifyGroundedIntent(
+      null,
+      { topic: "HOUSING_SEARCH", campus: null, dealType: null, condition: null, amenities: [], keywords: [] },
+      "Tìm giúp mình",
+      "CLARIFY_MISSING_TOPIC",
+      now,
+    ),
+    null,
+    "topic recovery without grounded keywords must fail closed",
+  );
+  assert.equal(
+    mergeAndVerifyGroundedIntent(
+      null,
+      { topic: "HOUSING_SEARCH", campus: null, dealType: null, condition: null, amenities: [], keywords: ["trợ giảng"] },
+      "Tìm trợ giảng dưới 2 triệu",
+      "CLARIFY_MISSING_TOPIC",
+      now,
+    ),
+    null,
+    "accented non-housing trợ must never be coerced into HOUSING_SEARCH",
+  );
+  assert.equal(
+    mergeAndVerifyGroundedIntent(
+      null,
+      { topic: "BOOK_SEARCH", campus: null, dealType: null, condition: null, amenities: [], keywords: ["dưới"] },
+      "Tìm dưới 2",
+      "CLARIFY_MISSING_TOPIC",
+      now,
+    ),
+    null,
+    "unitless numeric comparator without topic must never be coerced into BOOK_SEARCH",
+  );
+
+  const strictHousing = mergeAndVerifyGroundedIntent(
+    null,
+    { topic: "HOUSING_SEARCH", campus: null, dealType: null, condition: null, amenities: [], keywords: ["thoáng mát"] },
+    "Chỉ cần chỗ ở thoáng mát dưới 2 triệu",
+    "CLARIFY_MISSING_TOPIC",
+    now,
+  );
+  assert.ok(strictHousing);
+  assert.equal(strictHousing.topic, "HOUSING_SEARCH");
+  assert.equal(strictHousing.filters.maxRentVnd, 2_000_000);
+  assert.equal("type" in strictHousing.filters, false, "synthetic recovery must not inject ROOM_FOR_RENT type filter");
 });
