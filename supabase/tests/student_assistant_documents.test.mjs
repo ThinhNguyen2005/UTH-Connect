@@ -534,4 +534,72 @@ test("routes Phase 2 academic regulation topics and enforces Facet Guard (TC212)
   assert.equal(preferAllActiveRes.payload.status, "EXACT_MATCH");
   assert.deepEqual(preferAllActiveRes.payload.citations.map((c) => c.id), ["uth-aca-003-all"]);
   assert.equal(preferAllActiveRes.payload.citations[0]?.version, "UTH-CHUNG (2026)");
+
+  // 3) Comma-joined compound regulation questions interleave each clause's top verified citation
+  // while preserving decimal commas, polite lead-ins, and fail-closed Facet/Cohort Guards.
+  const tuitionDebtK21 = {
+    ...creditK21,
+    id: "uth-aca-011",
+    procedure: "TUITION_AND_SCHOLARSHIP",
+    section: "Điều 11, khoản 3; tr. 8",
+    excerpt: "Sinh viên nợ học phí học kỳ trước không được đăng ký học phần ở học kỳ tiếp theo.",
+    coveredFacets: ["ELIGIBILITY"],
+  };
+  const compoundCalls = [];
+  const compoundMatch = await send({
+    text: "1 tín chỉ quy đổi thế nào, nợ hp kỳ này có đkhp kỳ sau được không",
+    documents: {
+      query: async (q) => {
+        compoundCalls.push(q);
+        return q.includes("tín chỉ") ? [creditK21] : [tuitionDebtK21];
+      },
+    },
+  });
+  assert.equal(compoundMatch.payload.status, "EXACT_MATCH");
+  assert.equal(compoundCalls.length, 2);
+  assert.deepEqual(compoundMatch.payload.citations.map((c) => c.id), ["uth-aca-002", "uth-aca-011"]);
+
+  const compoundFeeFailClosed = await send({
+    text: "1 tín chỉ quy đổi thế nào, học phí 1 tín chỉ bao nhiêu tiền?",
+    documents: {
+      query: async () => [creditK21],
+    },
+  });
+  assert.equal(compoundFeeFailClosed.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(compoundFeeFailClosed.payload.citations, []);
+
+  const compoundCohortFailClosed = await send({
+    text: "1 tín chỉ quy đổi thế nào, mã học phần K2026 có bao nhiêu chữ số?",
+    documents: {
+      query: async (q) => (q.includes("tín chỉ") ? [creditK21] : [courseCodeK21]),
+    },
+  });
+  assert.equal(compoundCohortFailClosed.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(compoundCohortFailClosed.payload.citations, []);
+
+  let decimalQueries = 0;
+  const decimalRes = await send({
+    text: "3,95 ra D hay F+ vậy?",
+    documents: {
+      query: async () => {
+        decimalQueries += 1;
+        return [retakePartA];
+      },
+    },
+  });
+  assert.equal(decimalRes.payload.status, "EXACT_MATCH");
+  assert.equal(decimalQueries, 1, "decimal comma in '3,95' must not trigger multi-clause splitting");
+
+  let leadInQueries = 0;
+  const leadInRes = await send({
+    text: "Cho em hỏi quy chế đào tạo, 1 tín chỉ quy đổi thế nào?",
+    documents: {
+      query: async () => {
+        leadInQueries += 1;
+        return [creditK21];
+      },
+    },
+  });
+  assert.equal(leadInRes.payload.status, "EXACT_MATCH");
+  assert.equal(leadInQueries, 1, "polite regulation lead-in must not split into a separate query");
 });

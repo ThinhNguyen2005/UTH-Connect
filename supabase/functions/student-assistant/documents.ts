@@ -15,6 +15,9 @@ const FACET_DEADLINE_DURATION = /\b(?:bao lau|may ngay|(?:trong|cam ket(?:\s+\w+
 const FACET_REQUIRED_DOCS = /\b(?:ho so can|giay to can|(?:can|nop|chuan bi)(?:\s+\w+){0,3}\s+(?:ho so|giay to)|mang theo gi|may ban|so luong|how many (?:\w+ )?copies|how many)\b/;
 const FACET_CERT_ELIGIBILITY = /\b(?:tam hoan|nghia vu quan su|vay von|military|loan|student loan)\b/;
 const RELATIVE_RANK_CUTOFF = 0.72;
+const CLAUSE_SPLIT = /(?<!\d),(?!\d)|[;?!]+/;
+const CLAUSE_INTERROGATIVE =
+  /\b(?:the nao|nhu nao|ra sao|sao|la gi|gi|bao nhieu|bao lau|may|khi nao|luc nao|o dau|khong|ko|hong|chua|hay|duoc|dc|ha|hu|ai|what|how|when|where|can|does|is|are)\b|\bk$/;
 
 const COHORT_DISCLOSURE: Record<
   Exclude<CohortScope, "ALL_ACTIVE">,
@@ -412,7 +415,21 @@ async function acceptedSelection(
   }
 }
 
-export async function answerRegulationQuestion(
+function splitRegulationClauses(question: string): string[] {
+  const segments = question
+    .split(CLAUSE_SPLIT)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (segments.length < 2 || segments.length > MAX_DOCUMENT_CITATIONS) return [];
+  const allIndependentQuestions = segments.every((segment) => {
+    const norm = normalize(segment);
+    const tokenCount = norm.split(" ").filter(Boolean).length;
+    return tokenCount >= 4 && isRegulationQuestion(segment) && CLAUSE_INTERROGATIVE.test(norm);
+  });
+  return allIndependentQuestions ? segments : [];
+}
+
+async function answerSingleRegulationQuestion(
   question: string,
   documents: DocumentAnswers,
   now: () => number,
@@ -532,7 +549,16 @@ export async function answerRegulationQuestion(
 
   const selected: ReviewedDocumentPassage[] = [];
   const seenIds = new Set<string>();
+  const poolById = new Map(rankedPool.map((row) => [row.id, row]));
   for (const row of rankedPool) {
+    if (/^\p{Ll}/u.test(row.excerpt)) {
+      const lead = poolById.get(row.id.replace(/-[a-z]$/, ""));
+      if (lead && !seenIds.has(lead.id)) {
+        seenIds.add(lead.id);
+        selected.push(lead);
+        if (selected.length >= MAX_DOCUMENT_CITATIONS) break;
+      }
+    }
     if (!seenIds.has(row.id)) {
       seenIds.add(row.id);
       selected.push(row);
@@ -560,6 +586,51 @@ export async function answerRegulationQuestion(
     citations: projectedCitations,
     degraded,
   };
+}
+
+export async function answerRegulationQuestion(
+  question: string,
+  documents: DocumentAnswers,
+  now: () => number,
+  signal: AbortSignal,
+): Promise<DocumentAnswer> {
+  if (documents.query) {
+    const clauses = splitRegulationClauses(question);
+    if (clauses.length >= 2) {
+      const subAnswers = await Promise.all(
+        clauses.map((clause) => answerSingleRegulationQuestion(clause, documents, now, signal)),
+      );
+      if (subAnswers.some((ans) => ans.status === "SOURCE_UNAVAILABLE" && ans.degraded)) {
+        return unavailable(true);
+      }
+      if (subAnswers.every((ans) => ans.status === "EXACT_MATCH" && ans.citations.length > 0)) {
+        const citations: DocumentCitation[] = [];
+        const seen = new Set<string>();
+        const maxDepth = Math.max(...subAnswers.map((ans) => ans.citations.length));
+        for (let depth = 0; depth < maxDepth && citations.length < MAX_DOCUMENT_CITATIONS; depth++) {
+          for (const ans of subAnswers) {
+            const citation = ans.citations[depth];
+            if (citation && !seen.has(citation.id)) {
+              seen.add(citation.id);
+              citations.push(citation);
+              if (citations.length >= MAX_DOCUMENT_CITATIONS) break;
+            }
+          }
+        }
+        return {
+          status: "EXACT_MATCH",
+          messageCode: "REGULATION_SOURCE_MATCH",
+          citations,
+          degraded: subAnswers.some((ans) => ans.degraded),
+        };
+      }
+      if (subAnswers.every((ans) => ans.status === "SOURCE_UNAVAILABLE")) {
+        return unavailable(false);
+      }
+      return insufficient();
+    }
+  }
+  return answerSingleRegulationQuestion(question, documents, now, signal);
 }
 
 export const answerStudentCertificateQuestion = answerRegulationQuestion;
