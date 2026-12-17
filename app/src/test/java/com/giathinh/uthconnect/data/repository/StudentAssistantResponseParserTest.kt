@@ -272,24 +272,38 @@ class StudentAssistantResponseParserTest {
             assertEquals(expected, result.messageCode)
         }
 
+        val regPart = """{
+            "topic":"UTH_REGULATION",
+            "status":"EXACT_MATCH",
+            "messageCode":"REGULATION_SOURCE_MATCH",
+            "items":[],
+            "incomplete":false
+        }"""
+        val incompleteRegPart = regPart.replace("\"incomplete\":false", "\"incomplete\":true")
         val mixedWithCitation = parse(
             topic = null,
             status = "EXACT_MATCH",
             messageCode = "SEARCH_MIXED_RESULTS",
-            parts = listOf(
-                bookPart(),
-                """{
-                    "topic":"UTH_REGULATION",
-                    "status":"EXACT_MATCH",
-                    "messageCode":"REGULATION_SOURCE_MATCH",
-                    "items":[],
-                    "incomplete":false
-                }""",
-            ),
+            parts = listOf(bookPart(), regPart),
             citations = listOf(citation()),
         )
         assertEquals(1, mixedWithCitation.citations.size)
         assertEquals("fixture-only", mixedWithCitation.citations.single().id)
+        listOf(
+            "BLOCKED" to listOf(housingPart(), regPart),
+            "PARTIAL" to listOf(regPart),
+            "PARTIAL" to listOf(housingPart(), incompleteRegPart),
+        ).forEach { (invalidStatus, invalidParts) ->
+            assertThrows(IllegalArgumentException::class.java) {
+                parse(
+                    topic = null,
+                    status = invalidStatus,
+                    messageCode = "SEARCH_MIXED_RESULTS",
+                    parts = invalidParts,
+                    citations = listOf(citation()),
+                )
+            }
+        }
     }
 
     private fun documentResponse(citations: List<String>) = parse(

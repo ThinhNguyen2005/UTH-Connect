@@ -986,4 +986,14 @@ test("multi-clause query with housing and student certificate returns PARTIAL / 
   assert.equal(res.payload.parts[1].messageCode, "REGULATION_SOURCE_MATCH");
   assert.equal(res.payload.citations.length, 1);
   assert.equal(res.payload.citations[0].id, "cert-01");
+
+  const unsplitMixed = await call(
+    "Xin giấy xác nhận sinh viên ở đâu, tìm phòng trọ",
+    { housing_posts: [room(904, { monthly_rent_vnd: 1_800_000 })] },
+    { documents: { load: () => [certPassage] } },
+    claims,
+    { documentCitations: true },
+  );
+  assert.equal(unsplitMixed.payload.status, "NEEDS_CLARIFICATION", "unsplit clause mixing regulation and housing must ask for clarification");
+  assert.deepEqual(unsplitMixed.payload.citations, []);
 });

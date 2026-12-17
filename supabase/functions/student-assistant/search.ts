@@ -34,7 +34,11 @@ export function stripConversationalFraming(rawText: string): string {
 const ACCENTED_HOUSING_PATTERN = /(?:^|[^\p{L}\p{N}])(?:(?:tìm|thuê|kiếm|cần|xem|ở|phòng|nhà|tiền|giá|chỗ)\s+trọ)(?=$|[^\p{L}\p{N}])|^\s*trọ(?=$|[^\p{L}\p{N}])/iu;
 const NON_HOUSING_ACCENTED_TRO = /(?<=^|[^\p{L}\p{N}])tr[òóỏõôồốổỗộơờớởỡợ](?=$|[^\p{L}\p{N}])/iu;
 const NON_HOUSING_ACCENTED_TRO_GLOBAL = /(?<=^|[^\p{L}\p{N}])tr[òóỏõôồốổỗộơờớởỡợ](?=$|[^\p{L}\p{N}])/giu;
-export const HOUSING_TOPIC_PATTERN = /\b(?:phong tro|nha tro|o ghep|tim phong|cho thue phong|rooms?|roommate|(?:tim tro|thue tro|^tro)(?=\s+(?:duoi|nho hon|toi da|khong qua|khong vuot qua|tren|hon|tu\s+(?:\d|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)|khoang|tam|quanh|gan|(?:o|tai|khu)\s+(?:cs\s*[1-3]|co so|campus|vo oanh|thu duc|to ky|binh thanh|go vap|quan|phuong|gan|quanh|khu|do)|cs\s*[1-3]|co so|campus|vo oanh|thu duc|to ky|co\s+(?:so\s*[1-3]|may lanh|dieu hoa|ban cong|may giat|giu xe|bai xe|nau an|bep|wifi|internet|nuoc nong|the tu|khoa tu|gac|gio tu do|dien nuoc)|bat buoc|uu tien|chi\s+(?:o|tai|cs\s*[1-3]|co so|duoi|tren|tu|co)|con\s+(?:\d+\s*cho|cho|phong|slot)|sinh vien|sv|gia|\d+\s*(?:trieu|tr(?:\d+)?|cu|k|ngan|nghin|cho|nguoi))\b))\b/;
+export const HOUSING_TOPIC_PATTERN = /\b(?:phong tro|nha tro|o ghep|tim phong|cho thue phong|rooms?|roommate|housing|(?:tim tro|thue tro|^tro)(?=\s+(?:duoi|nho hon|toi da|khong qua|khong vuot qua|tren|hon|tu\s+(?:\d|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)|khoang|tam|quanh|gan|(?:o|tai|khu)\s+(?:cs\s*[1-3]|co so|campus|vo oanh|thu duc|to ky|binh thanh|go vap|quan|phuong|gan|quanh|khu|do)|cs\s*[1-3]|co so|campus|vo oanh|thu duc|to ky|co\s+(?:so\s*[1-3]|may lanh|dieu hoa|ban cong|may giat|giu xe|bai xe|nau an|bep|wifi|internet|nuoc nong|the tu|khoa tu|gac|gio tu do|dien nuoc)|bat buoc|uu tien|chi\s+(?:o|tai|cs\s*[1-3]|co so|duoi|tren|tu|co)|con\s+(?:\d+\s*cho|cho|phong|slot)|sinh vien|sv|gia|\d+\s*(?:trieu|tr(?:\d+)?|cu|k|ngan|nghin|cho|nguoi))\b))\b/;
+
+export function hasNonHousingAccentedTro(rawText: string): boolean {
+  return NON_HOUSING_ACCENTED_TRO.test(rawText.normalize("NFC").toLocaleLowerCase("vi-VN"));
+}
 
 export function hasHousingTopic(rawText: string, normalizedText?: string): boolean {
   const nfc = rawText.normalize("NFC").toLocaleLowerCase("vi-VN");
@@ -356,7 +360,7 @@ function inferTopic(rawText: string, text: string, previous?: Intent): Topic | n
   if (/\b(?:su kien|workshop|events?|hoi thao|chuong trinh|talkshow|seminar|hoat dong(?:\s+clb|\s+sinh vien|\s+ngoai khoa)?|clb|cau lac bo)\b/.test(text)) matches.push("EVENT_SEARCH");
   if (matches.length === 1) return matches[0];
   if (matches.length > 1) return null;
-  if (previous && /\b(?:chi|duoi|tren|toi da|khong qua|co|them|con|uu tien|tam|khoang|o|ban|trao doi|moi|cu|tuan|ngay|trieu|tr|ngan|nghin|ruoi|ban cong)\b/.test(text)) return previous.topic;
+  if (previous && /\b(?:chi|duoi|tren|toi da|khong qua|co|them|con|uu tien|tam|khoang|o|ban|trao doi|moi|cu|tuan|ngay|trieu|tr|ngan|nghin|ruoi|ban cong|only|under|less than|at most|no more than|above|greater than|around|about|vnd|millions?|next|this|today|tomorrow)\b/.test(text)) return previous.topic;
   return null;
 }
 
@@ -376,15 +380,6 @@ export function parseIntentResult(text: string, now: number, previous?: Intent):
   if (/\bmon\s+(?:do|day)\b/.test(q) && !previous?.filters.subject) {
     return fail("CLARIFY_MISSING_REFERENCE");
   }
-  const topic = inferTopic(effectiveText, q, previous);
-  if (!topic) return fail("CLARIFY_MISSING_TOPIC");
-  const filters: Record<string, unknown> = {};
-  const hard: string[] = [];
-  const soft: string[] = [];
-  const set = (key: string, value: unknown, isHard: boolean) => {
-    filters[key] = value;
-    (isHard ? hard : soft).push(key);
-  };
   const strict = /\b(?:chi|bat buoc|must|only)\b/.test(q);
   const campusMention = /\b(?:cs\s*\d+|co so\s+(?:[a-z]+|\d+)|campus\s*\d+)\b/g;
   for (const match of q.matchAll(campusMention)) {
@@ -398,6 +393,26 @@ export function parseIntentResult(text: string, now: number, previous?: Intent):
     return aliases.test(q);
   });
   if (campusesFound.length > 1 && strict) return fail("CLARIFY_CONFLICTING_CAMPUS");
+  const topic = inferTopic(effectiveText, q, previous);
+  if (!topic) {
+    const topiclessMoney = extractMoney(effectiveText, "housing");
+    if (topiclessMoney === null) return fail("CLARIFY_MISSING_PRICE_UNIT");
+    if (topiclessMoney.length >= 2 && /\b(?:tu|from)\b/.test(q) && /\b(?:den|toi|to)\b/.test(q) && topiclessMoney[0].value > topiclessMoney[1].value) {
+      return fail("CLARIFY_INVERTED_PRICE_RANGE");
+    }
+    const slotCount = /\b(?:con|available)?\s*(\d+|mot|hai|ba|bon|tu|nam)\s*(?:cho|nguoi|slots?)\b/.test(q);
+    if (!topiclessMoney.length && !slotCount && PRICE_COMPARATOR_BEFORE_DIGIT.test(q)) {
+      return fail("CLARIFY_MISSING_PRICE_UNIT");
+    }
+    return fail("CLARIFY_MISSING_TOPIC");
+  }
+  const filters: Record<string, unknown> = {};
+  const hard: string[] = [];
+  const soft: string[] = [];
+  const set = (key: string, value: unknown, isHard: boolean) => {
+    filters[key] = value;
+    (isHard ? hard : soft).push(key);
+  };
   const campusTerm = /\b(?:cs\s*[1-3]|co so (?:[1-3]|mot|hai|ba)|campus\s*[1-3]|vo oanh|to ky)\b/;
   if (campus) set("campus", campus, filterIsStrict(q, campusTerm));
   const location = locationFrom(q);
@@ -504,6 +519,7 @@ export function parseIntentResult(text: string, now: number, previous?: Intent):
     const currentPriceKeys = Object.keys(filters).filter((key) => /^(?:minRentVnd|minRentInclusive|maxRentVnd|maxRentInclusive|targetRentVnd|minPriceVnd|minPriceInclusive|maxPriceVnd|maxPriceInclusive|targetPriceVnd|priceMode)$/.test(key));
     const mergedFilters = { ...previous.filters };
     if (currentPriceKeys.length) for (const key of Object.keys(mergedFilters)) if (/^(?:minRentVnd|minRentInclusive|maxRentVnd|maxRentInclusive|targetRentVnd|minPriceVnd|minPriceInclusive|maxPriceVnd|maxPriceInclusive|targetPriceVnd|priceMode)$/.test(key) && !(key in filters)) delete mergedFilters[key];
+    if (("fromDate" in filters || "toDate" in filters) && !("ongoingOnly" in filters)) delete mergedFilters.ongoingOnly;
     for (const key of ["requiredAmenities", "preferredAmenities"] as const) {
       if (Array.isArray(previous.filters[key]) && Array.isArray(filters[key])) filters[key] = [...new Set([...(previous.filters[key] as Amenity[]), ...(filters[key] as Amenity[])])];
     }

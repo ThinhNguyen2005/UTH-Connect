@@ -442,4 +442,28 @@ test("parseIntentResult diagnoses slot-specific clarification reasons", () => {
   assert.equal(parseIntentResult("Tìm phòng trọ chỉ ở CS9", now).clarifyCode, "CLARIFY_CONFLICTING_CAMPUS");
   assert.equal(parseIntentResult("Tìm phòng trọ ở đó", now).clarifyCode, "CLARIFY_MISSING_REFERENCE");
   assert.equal(parseIntentResult("Tìm sách môn đó", now).clarifyCode, "CLARIFY_MISSING_REFERENCE");
+  assert.equal(parseIntentResult("Tìm dưới 2", now).clarifyCode, "CLARIFY_MISSING_PRICE_UNIT");
+  assert.equal(parseIntentResult("Giá từ 3 triệu đến 2 triệu", now).clarifyCode, "CLARIFY_INVERTED_PRICE_RANGE");
+  assert.equal(parseIntentResult("Chỉ ở CS1 và CS2", now).clarifyCode, "CLARIFY_CONFLICTING_CAMPUS");
+});
+
+test("supports English housing prompts, English price follow-ups, and next-week replacement of ongoingOnly", () => {
+  const enHousing = parsed("Find Housing under 2500000 VND");
+  assert.ok(enHousing);
+  assert.equal(enHousing.topic, "HOUSING_SEARCH");
+  assert.equal(enHousing.filters.maxRentVnd, 2_500_000);
+
+  const enFollowUp = parseIntent("under 3000000 VND", now, enHousing);
+  assert.ok(enFollowUp);
+  assert.equal(enFollowUp.topic, "HOUSING_SEARCH");
+  assert.equal(enFollowUp.filters.maxRentVnd, 3_000_000);
+
+  const ongoing = parsed("Sự kiện đang diễn ra");
+  assert.ok(ongoing);
+  assert.equal(ongoing.filters.ongoingOnly, true);
+  const nextWeek = parseIntent("Tìm sự kiện tuần sau", now, ongoing);
+  assert.ok(nextWeek);
+  assert.equal("ongoingOnly" in nextWeek.filters, false, "explicit date window clears prior ongoingOnly constraint");
+  assert.equal(nextWeek.hard.includes("ongoingOnly"), false);
+  assert.ok(typeof nextWeek.filters.fromDate === "string");
 });

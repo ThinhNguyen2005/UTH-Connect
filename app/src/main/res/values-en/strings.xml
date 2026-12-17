@@ -124,8 +124,14 @@
     <string name="student_assistant_status_clarify_price_range">The price range is inverted (minimum exceeds maximum). Enter the lower amount before the higher amount.</string>
     <string name="student_assistant_status_clarify_campus">The required campus or amenity filter conflicts or is unsupported. Please choose Campus 1, Campus 2, or Campus 3.</string>
     <string name="student_assistant_status_clarify_reference">There is no prior context for “there” or “that subject” yet. Please name the campus or subject explicitly.</string>
-    <string name="student_assistant_summary_exact_count">Found %1$d %2$s results matching all filters.</string>
-    <string name="student_assistant_summary_alternatives_count">Showing %1$d %2$s alternatives that keep required bounds with minor differences.</string>
+    <plurals name="student_assistant_summary_exact_count">
+        <item quantity="one">Found %1$d %2$s result matching all filters.</item>
+        <item quantity="other">Found %1$d %2$s results matching all filters.</item>
+    </plurals>
+    <plurals name="student_assistant_summary_alternatives_count">
+        <item quantity="one">Showing %1$d %2$s alternative that keeps required bounds with minor differences.</item>
+        <item quantity="other">Showing %1$d %2$s alternatives that keep required bounds with minor differences.</item>
+    </plurals>
     <string name="student_assistant_active_context_banner">Keeping filters from your previous search</string>
     <string name="student_assistant_clear_context">Clear context</string>
     <string name="student_assistant_refine_relax_price">Raise cap to VND %1$s</string>

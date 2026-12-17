@@ -158,8 +158,11 @@ function classifyClause(text: string, rawText = text, documentQaEnabled = false)
   }
   if (BLOCKED.test(text)) return { topic: "BLOCKED", text, rawText };
   if (OUT_OF_SCOPE.test(text)) return { topic: "OUT_OF_SCOPE", text, rawText };
-  if (REGULATION.test(text) || (documentQaEnabled && isStudentCertificateQuestion(text))) {
-    return { topic: "UTH_REGULATION", text, rawText };
+  if (REGULATION.test(text)) return { topic: "UTH_REGULATION", text, rawText };
+  if (documentQaEnabled && isStudentCertificateQuestion(text)) {
+    return detectTopics(text, rawText).length > 0
+      ? { topic: "NEEDS_CLARIFICATION", text, rawText }
+      : { topic: "UTH_REGULATION", text, rawText };
   }
   if (HELP.test(text)) return { topic: "ASSISTANT_HELP", text, rawText };
   const topics = detectTopics(text, rawText);
@@ -450,7 +453,8 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   let usedGroq = false;
   for (const entry of work) {
     if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
-    if (entry.topic === "UTH_REGULATION" && documentQaEnabled && options.documents && isStudentCertificateQuestion(entry.text)) {
+    if (entry.topic === "UTH_REGULATION" && documentQaEnabled && options.documents
+      && detectTopics(entry.text, entry.rawText ?? entry.text).length === 0 && isStudentCertificateQuestion(entry.text)) {
       const answer = await answerStudentCertificateQuestion(entry.text, options.documents, options.now ?? Date.now, signal);
       parts.push({ topic: "UTH_REGULATION", status: answer.status, messageCode: answer.messageCode, items: [], incomplete: false });
       degraded ||= answer.degraded;
@@ -466,7 +470,8 @@ async function handle(request: Request, context: HandlerContext, options: Handle
       const clauseText = entry.rawText ?? entry.text;
       const parsedClause = parseIntentResult(clauseText, timestamp, contextIntent);
       if (!parsedClause.intent && parsedClause.clarifyCode === "CLARIFY_MISSING_TOPIC"
-        && consentAllowsGroq && work.length === 1 && !contextIntent && options.extractGroundedIntent) {
+        && consentAllowsGroq && work.length === 1 && !contextIntent && options.extractGroundedIntent
+        && hasResidualSearchTerms(clauseText)) {
         try {
           const rawExtracted = await options.extractGroundedIntent(clauseText, null, signal, { actorId: claims.sub, requestId });
           const recovered = mergeAndVerifyGroundedIntent(null, rawExtracted, clauseText, parsedClause.clarifyCode, timestamp);

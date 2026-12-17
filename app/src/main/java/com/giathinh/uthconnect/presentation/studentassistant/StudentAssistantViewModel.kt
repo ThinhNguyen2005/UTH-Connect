@@ -85,12 +85,12 @@ class StudentAssistantViewModel @Inject constructor(
                 it.copy(groqConsent = action.isEnabled)
             }
 
-            is StudentAssistantAction.SelectFollowUp -> {
+            is StudentAssistantAction.SelectFollowUp -> if (!_uiState.value.isSubmitting) {
                 if (action.clearContext) dismissActiveContext()
                 submit(action.question.trim(), clearDraft = false)
             }
 
-            StudentAssistantAction.DismissContext -> dismissActiveContext()
+            StudentAssistantAction.DismissContext -> if (!_uiState.value.isSubmitting) dismissActiveContext()
 
             StudentAssistantAction.Submit -> submit(_uiState.value.draftQuestion.trim(), clearDraft = true)
 

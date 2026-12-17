@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
@@ -119,12 +120,13 @@ internal fun smartResponseSummary(response: StudentAssistantResponse): String? {
         null
     } else {
         val topicText = stringResource(topicLabel(currentTopic)).lowercase(Locale.ROOT)
+        val count = response.items.size
         when (response.status) {
             StudentAssistantStatus.EXACT_MATCH ->
-                stringResource(R.string.student_assistant_summary_exact_count, response.items.size, topicText)
+                pluralStringResource(R.plurals.student_assistant_summary_exact_count, count, count, topicText)
 
             StudentAssistantStatus.ALTERNATIVES ->
-                stringResource(R.string.student_assistant_summary_alternatives_count, response.items.size, topicText)
+                pluralStringResource(R.plurals.student_assistant_summary_alternatives_count, count, count, topicText)
 
             else -> null
         }

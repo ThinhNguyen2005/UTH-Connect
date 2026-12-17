@@ -595,7 +595,7 @@ private fun AssistantResponseSection(
         modifier = Modifier
             .fillMaxWidth()
             .uthCardShadow(UthDimens.Radius.ChatAssistantBubbleShape)
-            .semantics { liveRegion = LiveRegionMode.Polite },
+            .then(if (isInteractiveTurn) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier),
         shape = UthDimens.Radius.ChatAssistantBubbleShape,
         color = MaterialTheme.colorScheme.surface,
     ) {

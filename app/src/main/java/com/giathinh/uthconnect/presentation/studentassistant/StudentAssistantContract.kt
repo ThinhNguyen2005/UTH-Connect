@@ -1,13 +1,16 @@
 package com.giathinh.uthconnect.presentation.studentassistant
 
+import androidx.compose.runtime.Immutable
 import com.giathinh.uthconnect.domain.model.StudentAssistantFailure
 import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
 
+@Immutable
 data class StudentAssistantTurn(
     val question: String,
     val response: StudentAssistantResponse,
 )
 
+@Immutable
 data class StudentAssistantUiState(
     val draftQuestion: String = "",
     val submittedQuestion: String? = null,

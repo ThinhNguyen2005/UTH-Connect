@@ -1,4 +1,5 @@
 import {
+  hasNonHousingAccentedTro,
   isIntent,
   parseIntent,
   parseIntentResult,
@@ -34,9 +35,9 @@ const GROQ_MODEL = "openai/gpt-oss-20b";
 export const GROQ_STRUCTURED_MODEL = GROQ_MODEL;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DETERMINISTIC_TERMS = new Set((
-  "tim timkiem find search please hay giup minh cho can phong tro nha tro o ghep roommate event su kien workshop hoi thao book sach giao trinh mon hoc "
-  + "chi batbuoc must only prefer uu tien tam khoang duoi tren hon toi da khong qua khong vuot qua gia tien vnd dong trieu tr ngan nghin ruoi "
-  + "ngay hom nay mai tuan sau toi cuoi thang thang next today tomorrow week month weekend from to at in near about for the a an and with va tai gan o ve "
+  "tim timkiem find search please hay giup minh cho can phong tro nha tro o ghep roommate housing room rooms event events su kien workshop hoi thao book books sach giao trinh mon hoc "
+  + "chi batbuoc must only prefer uu tien tam khoang duoi tren hon toi da khong qua khong vuot qua under above less than most gia tien vnd dong trieu tr ngan nghin ruoi million millions "
+  + "ngay hom nay mai tuan sau toi cuoi thang thang next today tomorrow week month weekend from to at in near about for the a an and with va tai gan o ve campus "
   + "cs1 cs2 cs3 quang trung thu duc to ky vo oanh may lanh dieu hoa may giat ban cong bep wifi internet nuoc nong gac lung gac xep giu xe khoa tu thang may"
 ).split(/\s+/));
 
@@ -409,6 +410,7 @@ export function mergeAndVerifyGroundedIntent(
   now = Date.now(),
 ): Intent | null {
   if (typeof rawQuestion !== "string" || !rawQuestion.trim() || rawQuestion.length > MAX_QUESTION_LENGTH) return null;
+  if (!hasResidualSearchTerms(rawQuestion)) return null;
   if (!deterministic && clarifyCode !== "CLARIFY_MISSING_TOPIC") return null;
   const clean = validateGroundedExtraction(extracted, rawQuestion);
   if (!clean) return null;
@@ -416,8 +418,12 @@ export function mergeAndVerifyGroundedIntent(
   let base: Intent | null = deterministic;
   if (!base) {
     if (clean.topic === "UNKNOWN") return null;
+    if (!clean.keywords.some((kw) => hasResidualSearchTerms(kw))) return null;
+    if (clean.topic === "HOUSING_SEARCH" && hasNonHousingAccentedTro(rawQuestion)) return null;
+    const preCheck = parseIntentResult(rawQuestion, now);
+    if (preCheck.clarifyCode !== "CLARIFY_MISSING_TOPIC") return null;
     const stripped = stripConversationalFraming(rawQuestion);
-    const prefix = clean.topic === "HOUSING_SEARCH" ? "Tìm phòng trọ" : clean.topic === "EVENT_SEARCH" ? "Tìm sự kiện" : "Tìm sách";
+    const prefix = clean.topic === "HOUSING_SEARCH" ? "Tìm phòng" : clean.topic === "EVENT_SEARCH" ? "Tìm sự kiện" : "Tìm sách";
     const synthetic = parseIntentResult(`${prefix} ${stripped}`, now);
     if (!synthetic.intent || synthetic.intent.topic !== clean.topic) return null;
     if (clean.topic === "BOOK_SEARCH") {
@@ -437,14 +443,14 @@ export function mergeAndVerifyGroundedIntent(
   }
 
   if (base.hard.includes("keywords")) return isIntent(base) ? base : null;
-  if (!clean.keywords.length) return deterministic === null && isIntent(base) ? base : null;
+  if (!clean.keywords.length) return null;
 
   const existing = Array.isArray(base.filters.keywords) ? base.filters.keywords as string[] : [];
   const existingNorm = new Set(existing.map((k) => normalize(k)));
   const added = clean.keywords.filter((k) => !existingNorm.has(normalize(k)));
   if (!added.length && deterministic !== null) return null;
 
-  const filters = { ...base.filters, keywords: [...existing, ...added].slice(0, 8) };
+  const filters = { ...base.filters, keywords: [...existing, ...added].slice(0, MAX_KEYWORDS) };
   const soft = base.soft.includes("keywords") ? base.soft : [...base.soft, "keywords"];
   const candidate: Intent = { version: 1, topic: base.topic, filters, hard: [...base.hard], soft };
   return isIntent(candidate) ? candidate : null;
@@ -513,7 +519,7 @@ export function createGroundedIntentExtractor(deps: ProviderDependencies): Groun
   return async (question, deterministic, parentSignal, requestContext) => {
     const now = nowProvider();
     if (typeof question !== "string" || !question.trim() || question.length > MAX_QUESTION_LENGTH) return null;
-    if (deterministic !== null && (!isIntent(deterministic) || !hasResidualSearchTerms(question))) return null;
+    if (!hasResidualSearchTerms(question) || (deterministic !== null && !isIntent(deterministic))) return null;
     if (hasSensitiveData(question) || hasUnsafeInstructions(question)) return null;
     if (!isApprovedEndpoint(endpoint) || !configurationReady(deps.config, now)
       || !requestContext || !UUID.test(requestContext.actorId) || !UUID.test(requestContext.requestId)) return null;

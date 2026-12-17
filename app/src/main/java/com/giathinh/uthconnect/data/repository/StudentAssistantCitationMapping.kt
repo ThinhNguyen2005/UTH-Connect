@@ -20,6 +20,11 @@ private const val DOCUMENT_SOURCE_HOST = "daotao.ut.edu.vn"
 private val UTH_ZONE_ID: ZoneId = ZoneId.of("Asia/Ho_Chi_Minh")
 private val ISO_LOCAL_DATE_PATTERN = Regex("^\\d{4}-\\d{2}-\\d{2}$")
 private val CITATION_ID_PATTERN = Regex("^[a-z0-9-]{1,80}$")
+private val VALID_MIXED_CITATION_STATUSES = setOf(
+    StudentAssistantStatus.EXACT_MATCH,
+    StudentAssistantStatus.ALTERNATIVES,
+    StudentAssistantStatus.PARTIAL,
+)
 
 // Mirrors Edge UNSAFE_PASSAGE so official UTH document/version codes with 8-12 digits remain valid.
 private val UNSAFE_CITATION_TEXT = Regex(
@@ -44,6 +49,7 @@ internal fun WireResponse.mapValidatedCitations(
     )
     val isMixedRegulationMatch = isMultiPartRegulationMatch(
         mappedTopic = mappedTopic,
+        mappedStatus = mappedStatus,
         mappedMessage = mappedMessage,
         mappedItems = mappedItems,
         mappedParts = mappedParts,
@@ -75,21 +81,25 @@ private fun WireResponse.isSingleTopicRegulationMatch(
 
 private fun WireResponse.isMultiPartRegulationMatch(
     mappedTopic: StudentAssistantTopic?,
+    mappedStatus: StudentAssistantStatus,
     mappedMessage: StudentAssistantMessageCode,
     mappedItems: List<StudentAssistantItem>,
     mappedParts: List<StudentAssistantPart>,
 ): Boolean {
     val isMixedEnvelope = mappedMessage == StudentAssistantMessageCode.SEARCH_MIXED_RESULTS &&
-        mappedTopic == null && mappedItems.isEmpty()
-    val hasNoTopLevelContext = appliedFilters.isEmpty() && context == null
-    return isMixedEnvelope && hasNoTopLevelContext && mappedParts.any(StudentAssistantPart::isRegulationSourceMatch)
+        mappedStatus in VALID_MIXED_CITATION_STATUSES &&
+        mappedParts.size >= 2
+    val hasCleanTopLevel = mappedTopic == null && mappedItems.isEmpty() && appliedFilters.isEmpty()
+    val canCarryMixedCitations = isMixedEnvelope && hasCleanTopLevel && context == null
+    return canCarryMixedCitations && mappedParts.any(StudentAssistantPart::isRegulationSourceMatch)
 }
 
 private fun StudentAssistantPart.isRegulationSourceMatch(): Boolean {
     val isRegulationMatch = topic == StudentAssistantTopic.UTH_REGULATION &&
         status == StudentAssistantStatus.EXACT_MATCH &&
         messageCode == StudentAssistantMessageCode.REGULATION_SOURCE_MATCH
-    return isRegulationMatch && items.isEmpty() && appliedFilters.isEmpty()
+    val isCleanPart = !incomplete && items.isEmpty() && appliedFilters.isEmpty()
+    return isRegulationMatch && isCleanPart
 }
 
 private fun WireCitation.toDomain(): StudentAssistantCitation {

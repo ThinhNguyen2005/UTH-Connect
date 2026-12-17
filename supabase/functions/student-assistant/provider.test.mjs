@@ -441,3 +441,70 @@ test("TC177/TC178: mergeAndVerifyGroundedIntent preserves deterministic hard bou
     "AI must never guess missing price units",
   );
 });
+
+test("GroundedIntentExtractor skips residual-free vague prompts and rejects unanchored or non-housing tro recoveries", async () => {
+  const ledger = quota();
+  let fetchCalls = 0;
+  const extract = createGroundedIntentExtractor({
+    config: config(),
+    quota: ledger,
+    now: () => now,
+    fetcher: () => {
+      fetchCalls += 1;
+      return completion(JSON.stringify({ topic: "HOUSING_SEARCH", campus: null, dealType: null, condition: null, amenities: [], keywords: [] }));
+    },
+  });
+
+  for (const vague of ["Tìm giúp mình", "Gần CS1", "Tìm dưới 2"]) {
+    const res = await extract(vague, null, new AbortController().signal, context);
+    assert.equal(res, null, vague);
+  }
+  assert.equal(fetchCalls, 0, "residual-free vague inputs must never spend Groq quota");
+  assert.equal(ledger.reserves.length, 0);
+
+  assert.equal(
+    mergeAndVerifyGroundedIntent(
+      null,
+      { topic: "HOUSING_SEARCH", campus: null, dealType: null, condition: null, amenities: [], keywords: [] },
+      "Tìm giúp mình",
+      "CLARIFY_MISSING_TOPIC",
+      now,
+    ),
+    null,
+    "topic recovery without grounded keywords must fail closed",
+  );
+  assert.equal(
+    mergeAndVerifyGroundedIntent(
+      null,
+      { topic: "HOUSING_SEARCH", campus: null, dealType: null, condition: null, amenities: [], keywords: ["trợ giảng"] },
+      "Tìm trợ giảng dưới 2 triệu",
+      "CLARIFY_MISSING_TOPIC",
+      now,
+    ),
+    null,
+    "accented non-housing trợ must never be coerced into HOUSING_SEARCH",
+  );
+  assert.equal(
+    mergeAndVerifyGroundedIntent(
+      null,
+      { topic: "BOOK_SEARCH", campus: null, dealType: null, condition: null, amenities: [], keywords: ["dưới"] },
+      "Tìm dưới 2",
+      "CLARIFY_MISSING_TOPIC",
+      now,
+    ),
+    null,
+    "unitless numeric comparator without topic must never be coerced into BOOK_SEARCH",
+  );
+
+  const strictHousing = mergeAndVerifyGroundedIntent(
+    null,
+    { topic: "HOUSING_SEARCH", campus: null, dealType: null, condition: null, amenities: [], keywords: ["thoáng mát"] },
+    "Chỉ cần chỗ ở thoáng mát dưới 2 triệu",
+    "CLARIFY_MISSING_TOPIC",
+    now,
+  );
+  assert.ok(strictHousing);
+  assert.equal(strictHousing.topic, "HOUSING_SEARCH");
+  assert.equal(strictHousing.filters.maxRentVnd, 2_000_000);
+  assert.equal("type" in strictHousing.filters, false, "synthetic recovery must not inject ROOM_FOR_RENT type filter");
+});
