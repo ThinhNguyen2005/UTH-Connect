@@ -19,6 +19,8 @@ internal data class WireResponse(
     val context: String? = null,
     val appliedFilters: List<WireAppliedFilter> = emptyList(),
     val usedGroq: Boolean = false,
+    val aiSummary: String? = null,
+    val followUps: List<String> = emptyList(),
 )
 
 @Serializable

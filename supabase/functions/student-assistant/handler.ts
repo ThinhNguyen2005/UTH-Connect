@@ -1,7 +1,15 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { issueContext, verifyContext } from "./context.ts";
-import { answerRegulationQuestion, isRegulationQuestion, isStudentCertificateQuestion, type DocumentAnswers, type DocumentCitation } from "./documents.ts";
-import { hasResidualSearchTerms, mergeAndVerifyGroundedIntent, type GroundedIntentExtractor } from "./provider.ts";
+import { issueContext, issueRegulationContext, verifyAssistantContext, type RegulationContextState } from "./context.ts";
+import { answerRegulationQuestion, isRegulationQuestion, isStudentCertificateQuestion, type CohortScope, type DocumentAnswers, type DocumentCitation } from "./documents.ts";
+import {
+  buildDeterministicFollowUps,
+  hasResidualSearchTerms,
+  mergeAndVerifyGroundedIntent,
+  validateGroundedSynthesis,
+  type GroundedAnswerSynthesizer,
+  type GroundedIntentExtractor,
+  type SynthesisEvidenceItem,
+} from "./provider.ts";
 import { searchRows } from "./queries.ts";
 import { hasHousingTopic, HOUSING_TOPIC_PATTERN, isIntent, parseIntentResult, type ClarifyCode, type Intent, type Item, type Topic } from "./search.ts";
 
@@ -42,6 +50,7 @@ export interface HandlerOptions {
   /** Reserved for a later validated keywords-only provider adapter. */
   supplementKeywords?: (intent: Intent, question: string, signal: AbortSignal, quotaContext: { actorId: string; requestId: string }) => Promise<unknown>;
   extractGroundedIntent?: GroundedIntentExtractor;
+  synthesizeAnswer?: GroundedAnswerSynthesizer;
   allowLegacySupplement?: (actorId: string) => boolean;
   consumeRequest?: (actorId: string, signal: AbortSignal) => Promise<"allowed" | "limited" | "unavailable">;
 }
@@ -127,16 +136,17 @@ function sanitizeRawQuestion(text: string): string {
     .replace(/\s+/g, " ").trim();
 }
 
-function validRequest(value: unknown): value is { question: string; locale: "vi" | "en"; requestId: string; context?: string; groqConsent?: boolean; documentCitations?: boolean; smartClarify?: boolean } {
+function validRequest(value: unknown): value is { question: string; locale: "vi" | "en"; requestId: string; context?: string; groqConsent?: boolean; documentCitations?: boolean; smartClarify?: boolean; aiAnswer?: boolean } {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const body = value as Record<string, unknown>;
-  if (Object.keys(body).some((key) => !["question", "locale", "requestId", "context", "groqConsent", "documentCitations", "smartClarify"].includes(key))) return false;
+  if (Object.keys(body).some((key) => !["question", "locale", "requestId", "context", "groqConsent", "documentCitations", "smartClarify", "aiAnswer"].includes(key))) return false;
   return typeof body.question === "string" && body.question.length <= 400
     && (body.locale === "vi" || body.locale === "en") && typeof body.requestId === "string" && UUID.test(body.requestId)
     && (body.context === undefined || (typeof body.context === "string" && body.context.length <= 3072))
     && (body.groqConsent === undefined || typeof body.groqConsent === "boolean")
     && (body.documentCitations === undefined || typeof body.documentCitations === "boolean")
-    && (body.smartClarify === undefined || typeof body.smartClarify === "boolean");
+    && (body.smartClarify === undefined || typeof body.smartClarify === "boolean")
+    && (body.aiAnswer === undefined || typeof body.aiAnswer === "boolean");
 }
 
 function validClaims(claims: Record<string, unknown> | null | undefined): claims is Record<string, unknown> & { sub: string } {
@@ -204,7 +214,13 @@ function collapseRegulationWorkParts(classified: WorkPart[], wholeText: string, 
   return collapsed;
 }
 
-function buildWork(question: string, rawQuestion: string, contextIntent?: Intent, documentQaEnabled = false): WorkPart[] {
+function buildWork(
+  question: string,
+  rawQuestion: string,
+  contextIntent?: Intent,
+  documentQaEnabled = false,
+  regulationContext?: RegulationContextState,
+): WorkPart[] {
   if (CRITICAL_BLOCK.test(question)) return [{ topic: "BLOCKED", text: question, rawText: rawQuestion }];
   const clauses = question.split(SPLIT).map((part) => part.trim()).filter(Boolean);
   const rawClauses = rawQuestion.split(RAW_SPLIT).map((part) => part.trim()).filter(Boolean);
@@ -219,6 +235,7 @@ function buildWork(question: string, rawQuestion: string, contextIntent?: Intent
   if (whole) return [whole];
   if (detectTopics(question, rawQuestion).length > 1) return [{ topic: "NEEDS_CLARIFICATION", text: question, rawText: rawQuestion }];
   if (contextIntent && !isStudentCertificateQuestion(question)) return [{ topic: contextIntent.topic, text: question, rawText: rawQuestion }];
+  if (documentQaEnabled && regulationContext) return [{ topic: "UTH_REGULATION", text: question, rawText: rawQuestion }];
   return [{ topic: "NEEDS_CLARIFICATION", text: question, rawText: rawQuestion }];
 }
 
@@ -448,9 +465,13 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     return jsonResponse(200, { version: 1, requestId, status: "BLOCKED", messageCode: "REQUEST_BLOCKED", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
   }
   let contextIntent: Intent | undefined;
+  let regulationContext: RegulationContextState | undefined;
+  const sessionId = typeof claims.session_id === "string" ? claims.session_id : null;
   if (body.context !== undefined) {
-    contextIntent = await verifyContext(body.context, claims.sub, typeof claims.session_id === "string" ? claims.session_id : null, options.contextSecret, timestamp) ?? undefined;
-    if (!contextIntent) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "CONTEXT_EXPIRED", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
+    const verified = await verifyAssistantContext(body.context, claims.sub, sessionId, options.contextSecret, timestamp);
+    if (!verified) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "CONTEXT_EXPIRED", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
+    if (verified.kind === "SEARCH") contextIntent = verified.intent;
+    else regulationContext = verified.regulation;
   }
 
   const requestUrl = new URL(request.url);
@@ -458,33 +479,116 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     ?? (requestUrl.searchParams.get("documentCitations") === "1");
   const acceptsSmartClarify = body.smartClarify
     ?? (requestUrl.searchParams.get("smartClarify") === "1");
+  const acceptsAiAnswer = body.aiAnswer
+    ?? (requestUrl.searchParams.get("aiAnswer") === "1");
   const documentQaEnabled = Boolean(acceptsDocumentCitations && options.documents);
-  const work = buildWork(question, rawQuestion, contextIntent, documentQaEnabled);
+  const explicitTopics = detectTopics(question, rawQuestion);
+  if (regulationContext && (explicitTopics.length > 0 || EXPLICIT_SEARCH_INTENT.test(question))) {
+    regulationContext = undefined;
+  }
+  const work = buildWork(question, rawQuestion, contextIntent, documentQaEnabled, regulationContext);
   if (work.length > MAX_PARTS) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "SEARCH_CLARIFY", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
+  const consentAllowsGroq = body.groqConsent === true
+    || body.groqConsent === undefined && options.allowLegacySupplement?.(claims.sub) === true;
+
   if (documentQaEnabled && options.documents && work.length === 1 && work[0].topic === "UTH_REGULATION"
     && !CRITICAL_BLOCK.test(question) && !BLOCKED.test(question) && !OUT_OF_SCOPE.test(question)
-    && (REGULATION.test(question) || isRegulationQuestion(rawQuestion))) {
-    const answer = await answerRegulationQuestion(rawQuestion, options.documents, options.now ?? Date.now, signal);
+    && (REGULATION.test(question) || isRegulationQuestion(rawQuestion) || Boolean(regulationContext))) {
+    const { contextSeed, ...answer } = await answerRegulationQuestion(rawQuestion, options.documents, options.now ?? Date.now, signal, regulationContext);
     if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
-    return jsonResponse(200, {
-      version: 1, requestId, topic: "UTH_REGULATION", items: [], actions: [], incomplete: false, usedGroq: false, ...answer,
-    });
+    const regPayload: Record<string, unknown> = {
+      version: 1,
+      requestId,
+      topic: "UTH_REGULATION",
+      items: [],
+      actions: [],
+      incomplete: false,
+      usedGroq: false,
+      ...answer,
+    };
+    if (acceptsAiAnswer && answer.status === "EXACT_MATCH" && answer.citations.length > 0) {
+      if (contextSeed) {
+        const nextAnchor = contextSeed.usedAnchorFallback && regulationContext?.anchorQuery
+          ? regulationContext.anchorQuery
+          : rawQuestion.slice(0, 160);
+        const regToken = await issueRegulationContext(
+          {
+            procedure: contextSeed.procedure,
+            cohortScope: contextSeed.cohortScope,
+            anchorQuery: nextAnchor,
+            citationIds: answer.citations.map((c) => c.id),
+          },
+          claims.sub,
+          sessionId,
+          options.contextSecret,
+          timestamp,
+        );
+        if (regToken) regPayload.context = regToken;
+      }
+      let aiSummary: string | null = null;
+      let followUps: string[] = [];
+      if (consentAllowsGroq && options.synthesizeAnswer) {
+        const evidence: SynthesisEvidenceItem[] = answer.citations.map((c) => {
+          const cohortText = `${c.title} ${c.version} ${c.section}`;
+          const inferredCohort: CohortScope = /K2021[–-]K2025/i.test(cohortText)
+            ? "K2021_K2025"
+            : /K2026\+/i.test(cohortText)
+              ? "K2026_PLUS"
+              : (contextSeed?.cohortScope ?? "ALL_ACTIVE");
+          return {
+            id: c.id,
+            label: `${c.section} · ${c.version}`,
+            detail: c.excerpt,
+            cohortScope: inferredCohort,
+          };
+        });
+        try {
+          const rawSynth = await options.synthesizeAnswer(
+            {
+              locale: body.locale,
+              question: rawQuestion,
+              priorAnchor: regulationContext?.anchorQuery,
+              topic: "UTH_REGULATION",
+              evidence,
+            },
+            signal,
+            { actorId: claims.sub, requestId },
+          );
+          const validated = validateGroundedSynthesis(rawSynth, evidence, (q) => {
+            const nq = normalizeQuestion(q);
+            return BLOCKED.test(nq) || CRITICAL_BLOCK.test(nq) || OUT_OF_SCOPE.test(nq);
+          });
+          aiSummary = validated.aiSummary;
+          followUps = validated.followUps;
+          if (aiSummary) regPayload.usedGroq = true;
+        } catch {
+          if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
+        }
+      }
+      if (aiSummary) regPayload.aiSummary = aiSummary;
+      const finalFollowUps = followUps.length > 0
+        ? followUps
+        : buildDeterministicFollowUps({
+            locale: body.locale,
+            topic: "UTH_REGULATION",
+            procedure: contextSeed?.procedure,
+            citationIds: answer.citations.map((c) => c.id),
+          });
+      if (finalFollowUps.length > 0) regPayload.followUps = finalFollowUps;
+    }
+    return jsonResponse(200, regPayload);
   }
 
-  const explicitTopics = detectTopics(question, rawQuestion);
   const switchesToRegulation = (documentQaEnabled ? isRegulationQuestion(rawQuestion) : isStudentCertificateQuestion(rawQuestion))
     && explicitTopics.length === 0;
   if (contextIntent && ((explicitTopics.length === 1 && explicitTopics[0] !== contextIntent.topic) || switchesToRegulation)) {
     contextIntent = undefined;
   }
-  if (contextIntent && work.length !== 1) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "CONTEXT_SINGLE_TOPIC_ONLY", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
+  if ((contextIntent || regulationContext) && work.length !== 1) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "CONTEXT_SINGLE_TOPIC_ONLY", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
 
   const parts: Part[] = [];
   const collectedCitations: DocumentCitation[] = [];
   const seenCitationIds = new Set<string>();
-  const consentAllowsGroq = body.groqConsent === true
-    || body.groqConsent === undefined && options.allowLegacySupplement?.(claims.sub) === true;
-  const sessionId = typeof claims.session_id === "string" ? claims.session_id : null;
   let issuedContext: string | undefined;
   let degraded = false;
   let usedGroq = false;
@@ -587,6 +691,20 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     if (bounded[0].topic !== "NEEDS_CLARIFICATION") payload.topic = bounded[0].topic;
     else payload.topic = "NEEDS_CLARIFICATION";
     if (bounded[0].appliedFilters?.length) payload.appliedFilters = bounded[0].appliedFilters;
+    if (
+      acceptsAiAnswer &&
+      (aggregateStatus === "EXACT_MATCH" || aggregateStatus === "ALTERNATIVES") &&
+      typeof payload.topic === "string"
+    ) {
+      const filters = bounded[0].appliedFilters ?? [];
+      const searchFollowUps = buildDeterministicFollowUps({
+        locale: body.locale,
+        topic: payload.topic,
+        hasPriceFilter: filters.some((f) => f.field === "MAX_PRICE_VND" || f.field === "MIN_PRICE_VND"),
+        hasCampusFilter: filters.some((f) => f.field === "CAMPUS"),
+      });
+      if (searchFollowUps.length > 0) payload.followUps = searchFollowUps;
+    }
   } else payload.parts = bounded.map(({ topic, status, messageCode, items, incomplete, appliedFilters: filters }) => ({ topic, status, messageCode, items, incomplete, ...(filters?.length ? { appliedFilters: filters } : {}) }));
   if (issuedContext) payload.context = issuedContext;
   return jsonResponse(200, payload);

@@ -2,6 +2,7 @@ package com.giathinh.uthconnect.data.repository
 
 import com.giathinh.uthconnect.domain.model.StudentAssistantAction
 import com.giathinh.uthconnect.domain.model.StudentAssistantCampus
+import com.giathinh.uthconnect.domain.model.StudentAssistantCitation
 import com.giathinh.uthconnect.domain.model.StudentAssistantDifference
 import com.giathinh.uthconnect.domain.model.StudentAssistantItem
 import com.giathinh.uthconnect.domain.model.StudentAssistantMatchType
@@ -19,11 +20,19 @@ private const val MAX_RESPONSE_PARTS = 3
 private const val MAX_CONTEXT_LENGTH = 3_072
 internal const val MAX_PRICE_VND = 1_000_000_000L
 private const val MAX_PUBLIC_TEXT_LENGTH = 160
+private const val MAX_AI_SUMMARY_LENGTH = 360
+private const val MAX_FOLLOW_UP_LENGTH = 90
+private const val MAX_FOLLOW_UPS = 3
 private val UUID_PATTERN = Regex(
     "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
 )
 private val UNSAFE_PUBLIC_TEXT = Regex(
     "<[^>]*>|[\\u0000-\\u001f\\u007f]|[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|" +
+        "(?:\\+?84|0)(?:[ .()\\-]*\\d){8,10}|\\b\\d{8,12}\\b",
+    RegexOption.IGNORE_CASE,
+)
+private val UNSAFE_AI_TEXT = Regex(
+    "<[^>]*>|[\\u0000-\\u001f\\u007f]|https?://|www\\.|[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|" +
         "(?:\\+?84|0)(?:[ .()\\-]*\\d){8,10}|\\b\\d{8,12}\\b",
     RegexOption.IGNORE_CASE,
 )
@@ -47,26 +56,18 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
         mappedItems = mappedItems,
         mappedParts = mappedParts,
     )
+    val (mappedSummary, mappedFollowUps) = mapValidatedAiAnswer(
+        mappedStatus = mappedStatus,
+        mappedCitations = mappedCitations,
+        mappedItems = mappedItems,
+    )
     val mappedFilters = if (mappedTopic == null) {
         require(appliedFilters.isEmpty())
         emptyList()
     } else {
         appliedFilters.toDomain(mappedTopic)
     }
-    if (mappedParts.isNotEmpty()) {
-        require(
-            topic == null && mappedItems.isEmpty() && appliedFilters.isEmpty() &&
-                mappedParts.size in 2..MAX_RESPONSE_PARTS,
-        )
-        require(mappedParts.all { part -> part.items.all { item -> item.topic == part.topic } })
-    } else if (topic == null) {
-        require(
-            mappedStatus == StudentAssistantStatus.NEEDS_CLARIFICATION &&
-                mappedItems.isEmpty(),
-        )
-    } else {
-        require(mappedItems.all { it.topic == mappedTopic })
-    }
+    validateEnvelopeShape(mappedTopic, mappedStatus, mappedItems, mappedParts)
     return StudentAssistantResponse(
         requestId,
         mappedStatus,
@@ -81,7 +82,43 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
         mappedFilters,
         usedGroq,
         mappedCitations,
+        mappedSummary,
+        mappedFollowUps,
     )
+}
+
+private fun WireResponse.validateEnvelopeShape(
+    mappedTopic: StudentAssistantTopic?,
+    mappedStatus: StudentAssistantStatus,
+    mappedItems: List<StudentAssistantItem>,
+    mappedParts: List<StudentAssistantPart>,
+) {
+    if (mappedParts.isNotEmpty()) {
+        require(
+            topic == null && mappedItems.isEmpty() && appliedFilters.isEmpty() &&
+                mappedParts.size in 2..MAX_RESPONSE_PARTS,
+        )
+        require(mappedParts.all { part -> part.items.all { item -> item.topic == part.topic } })
+    } else if (topic == null) {
+        require(mappedStatus == StudentAssistantStatus.NEEDS_CLARIFICATION && mappedItems.isEmpty())
+    } else {
+        require(mappedItems.all { it.topic == mappedTopic })
+    }
+}
+
+private fun WireResponse.mapValidatedAiAnswer(
+    mappedStatus: StudentAssistantStatus,
+    mappedCitations: List<StudentAssistantCitation>,
+    mappedItems: List<StudentAssistantItem>,
+): Pair<String?, List<String>> {
+    val isGroundedMatch = mappedStatus == StudentAssistantStatus.EXACT_MATCH ||
+        mappedStatus == StudentAssistantStatus.ALTERNATIVES
+    val hasEvidence = mappedCitations.isNotEmpty() || mappedItems.isNotEmpty()
+    val cleanSummary = aiSummary?.requireSafePublicText(MAX_AI_SUMMARY_LENGTH, UNSAFE_AI_TEXT)
+    require(cleanSummary == null || (isGroundedMatch && hasEvidence))
+    val cleanFollowUps = followUps.map { it.requireSafePublicText(MAX_FOLLOW_UP_LENGTH, UNSAFE_AI_TEXT) }
+    require(cleanFollowUps.size <= MAX_FOLLOW_UPS && cleanFollowUps.distinct().size == cleanFollowUps.size)
+    return cleanSummary to cleanFollowUps
 }
 
 private fun WirePart.toDomain(): StudentAssistantPart {
@@ -185,8 +222,11 @@ private fun WireItem.toBookItem(title: String, subject: String?) = StudentAssist
     if (dealType == "EXCHANGE") require(priceVnd == null)
 }
 
-private fun String.requireSafePublicText(maxLength: Int = MAX_PUBLIC_TEXT_LENGTH): String {
-    require(isNotBlank() && length <= maxLength && !UNSAFE_PUBLIC_TEXT.containsMatchIn(this))
+private fun String.requireSafePublicText(
+    maxLength: Int = MAX_PUBLIC_TEXT_LENGTH,
+    disallowed: Regex = UNSAFE_PUBLIC_TEXT,
+): String {
+    require(isNotBlank() && length <= maxLength && !disallowed.containsMatchIn(this))
     return this
 }
 

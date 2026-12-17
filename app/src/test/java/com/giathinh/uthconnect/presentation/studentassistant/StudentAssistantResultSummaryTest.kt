@@ -101,6 +101,23 @@ class StudentAssistantResultSummaryTest {
             ),
             missingTopic.refinementSpecs(),
         )
+
+        val regWithFollowUps = response.copy(
+            topic = StudentAssistantTopic.UTH_REGULATION,
+            status = StudentAssistantStatus.EXACT_MATCH,
+            messageCode = StudentAssistantMessageCode.REGULATION_SOURCE_MATCH,
+            followUps = listOf(
+                "Điểm F+ có bắt buộc học lại không?",
+                "Một học kỳ đăng ký tối đa bao nhiêu tín chỉ?",
+            ),
+        )
+        assertEquals(
+            listOf(
+                AssistantRefinementSpec.SuggestedFollowUp("Điểm F+ có bắt buộc học lại không?"),
+                AssistantRefinementSpec.SuggestedFollowUp("Một học kỳ đăng ký tối đa bao nhiêu tín chỉ?"),
+            ),
+            regWithFollowUps.refinementSpecs(),
+        )
     }
 
     private val response = StudentAssistantResponse(

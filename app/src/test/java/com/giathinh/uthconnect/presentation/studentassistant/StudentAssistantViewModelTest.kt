@@ -62,28 +62,59 @@ class StudentAssistantViewModelTest {
     }
 
     @Test
-    fun `Groq consent defaults off and follows each request choice`() = runTest {
+    fun `AI mode defaults on follows live AiModeState updates and survives Clear`() = runTest {
         val repository = FakeAssistantRepository { successResponse(it.requestId) }
-        val viewModel = viewModel(repository)
+        val aiModeState = StudentAssistantAiModeState()
+        val viewModel = viewModel(repository, aiModeState = aiModeState)
         val collecting = collectUiState(viewModel)
-        assertFalse(viewModel.uiState.value.groqConsent)
+        assertTrue(viewModel.uiState.value.groqConsent)
 
         viewModel.onAction(StudentAssistantAction.QuestionChanged("find a room"))
         viewModel.onAction(StudentAssistantAction.Submit)
         advanceUntilIdle()
-        assertFalse(repository.requests.last().groqConsent)
+        assertTrue(repository.requests.last().groqConsent)
 
-        viewModel.onAction(StudentAssistantAction.GroqConsentChanged(true))
+        // Live Firebase Remote Config stream flips false while screen is already open (no Route recomposition needed).
+        aiModeState.update(false)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.groqConsent)
         viewModel.onAction(StudentAssistantAction.QuestionChanged("find a book"))
         viewModel.onAction(StudentAssistantAction.Submit)
         advanceUntilIdle()
-        assertTrue(repository.requests.last().groqConsent)
+        assertFalse(repository.requests.last().groqConsent)
 
-        viewModel.onAction(StudentAssistantAction.GroqConsentChanged(false))
+        // Clear (+) must retain the active Remote Config AI state.
+        viewModel.onAction(StudentAssistantAction.Clear)
+        assertFalse(viewModel.uiState.value.groqConsent)
         viewModel.onAction(StudentAssistantAction.QuestionChanged("find an event"))
         viewModel.onAction(StudentAssistantAction.Submit)
         advanceUntilIdle()
         assertFalse(repository.requests.last().groqConsent)
+        collecting.cancel()
+    }
+
+    @Test
+    fun `v2 regulation context activates context bar and forwards on SelectFollowUp`() = runTest {
+        val v2Context = "v2.${System.currentTimeMillis() + 120_000}.eyJ2ZXJzaW9uIjoyfQ.signature"
+        val repository = FakeAssistantRepository { request ->
+            successResponse(request.requestId, context = v2Context)
+        }
+        val viewModel = viewModel(repository)
+        val collecting = collectUiState(viewModel)
+
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("1 tín chỉ bằng mấy tiết?"))
+        viewModel.onAction(StudentAssistantAction.Submit)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.hasActiveContext)
+
+        viewModel.onAction(
+            StudentAssistantAction.SelectFollowUp(
+                question = "Còn môn tự chọn bị rớt thì sao?",
+                clearContext = false,
+            ),
+        )
+        advanceUntilIdle()
+        assertEquals(v2Context, repository.requests.last().context)
         collecting.cancel()
     }
 
@@ -256,14 +287,14 @@ class StudentAssistantViewModelTest {
         }
         val viewModel = viewModel(repository)
         val collecting = collectUiState(viewModel)
-        viewModel.onAction(StudentAssistantAction.GroqConsentChanged(true))
+        viewModel.onAction(StudentAssistantAction.RemoteAiEnabledChanged(true))
         viewModel.onAction(StudentAssistantAction.QuestionChanged("find books"))
         viewModel.onAction(StudentAssistantAction.Submit)
         advanceUntilIdle()
         val failedRequest = repository.requests.single()
 
         viewModel.onAction(StudentAssistantAction.QuestionChanged("find events"))
-        viewModel.onAction(StudentAssistantAction.GroqConsentChanged(false))
+        viewModel.onAction(StudentAssistantAction.RemoteAiEnabledChanged(false))
         runCurrent()
         assertEquals(StudentAssistantFailure.Unavailable, viewModel.uiState.value.failure)
         viewModel.onAction(StudentAssistantAction.Retry)
@@ -484,7 +515,13 @@ class StudentAssistantViewModelTest {
         repository: FakeAssistantRepository,
         sessions: FakeSessionRepository = FakeSessionRepository(StudentSession(isRestoring = false, profile = profile)),
         settings: FakeSettingsRepository = FakeSettingsRepository(),
-    ) = StudentAssistantViewModel(SearchStudentAssistantUseCase(repository), sessions, GetSettingsUseCase(settings))
+        aiModeState: StudentAssistantAiModeState = StudentAssistantAiModeState(),
+    ) = StudentAssistantViewModel(
+        SearchStudentAssistantUseCase(repository),
+        sessions,
+        GetSettingsUseCase(settings),
+        aiModeState,
+    )
 
     private class FakeAssistantRepository(
         var reply: suspend (StudentAssistantRequest) -> Result<StudentAssistantResponse>,

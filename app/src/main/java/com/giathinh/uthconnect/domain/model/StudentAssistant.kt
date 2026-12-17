@@ -24,6 +24,8 @@ data class StudentAssistantResponse(
     val appliedFilters: List<StudentAssistantAppliedFilter> = emptyList(),
     val usedGroq: Boolean = false,
     val citations: List<StudentAssistantCitation> = emptyList(),
+    val aiSummary: String? = null,
+    val followUps: List<String> = emptyList(),
 )
 
 data class StudentAssistantCitation(

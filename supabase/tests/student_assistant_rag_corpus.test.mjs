@@ -12,12 +12,13 @@ if (!process.env.PGLITE_ROOT) {
   throw new Error("Set PGLITE_ROOT to the extracted @electric-sql/pglite package directory");
 }
 
-const [{ PGlite }, { pg_trgm }] = await Promise.all([
+const [{ PGlite }, { pg_trgm }, { vector }] = await Promise.all([
   import(pathToFileURL(resolve(process.env.PGLITE_ROOT, "dist/index.js")).href),
   import(pathToFileURL(resolve(process.env.PGLITE_ROOT, "dist/contrib/pg_trgm.js")).href),
+  import(pathToFileURL(resolve(process.env.PGLITE_ROOT, "dist/vector/index.js")).href),
 ]);
 
-const db = new PGlite({ extensions: { pg_trgm } });
+const db = new PGlite({ extensions: { pg_trgm, vector } });
 const actorId = "10000000-0000-4000-8000-000000000099";
 const nowMs = Date.parse("2026-12-17T14:30:00Z");
 
@@ -44,8 +45,13 @@ const corpusMigration = await readFile(
   "supabase/migrations/20261217213000_student_assistant_rag_corpus_seed.sql",
   "utf8",
 );
+const hybridVectorMigration = await readFile(
+  "supabase/migrations/20261218020000_student_assistant_hybrid_vector_rag.sql",
+  "utf8",
+);
 await db.exec(schemaMigration);
 await db.exec(corpusMigration);
+await db.exec(hybridVectorMigration);
 
 test.after(() => db.close());
 

@@ -997,3 +997,253 @@ test("multi-clause query with housing and student certificate returns PARTIAL / 
   assert.equal(unsplitMixed.payload.status, "NEEDS_CLARIFICATION", "unsplit clause mixing regulation and housing must ask for clarification");
   assert.deepEqual(unsplitMixed.payload.citations, []);
 });
+
+const regPassages = [
+  {
+    id: "uth-aca-002",
+    procedure: "ACADEMIC_REGULATION_PHASE2",
+    reviewStatus: "APPROVED",
+    audience: "PUBLIC_STUDENTS",
+    cohortScope: "K2021_K2025",
+    coveredFacets: ["GRADING_CREDITS", "GENERAL"],
+    title: "Quyết định 750/QĐ-ĐHGTVT ban hành Quy định đào tạo trình độ đại học",
+    section: "Điều 4, khoản 1",
+    url: "https://daotao.ut.edu.vn/wp-content/uploads/2022/08/750.-QD-dao-tao-trinh-do-dai-hoc.pdf",
+    excerpt: "Một tín chỉ được tính tương đương 15 tiết học lý thuyết và 35 giờ tự học có hướng dẫn hoặc 30 tiết thực hành.",
+    version: "750/QĐ-ĐHGTVT (2021)",
+    verifiedAt: "2026-12-10T00:00:00Z",
+    sourceSha256: "b".repeat(64),
+  },
+  {
+    id: "uth-aca-007",
+    procedure: "ACADEMIC_REGULATION_PHASE2",
+    reviewStatus: "APPROVED",
+    audience: "PUBLIC_STUDENTS",
+    cohortScope: "K2021_K2025",
+    coveredFacets: ["GRADING_CREDITS", "ELIGIBILITY"],
+    title: "Quyết định 750/QĐ-ĐHGTVT ban hành Quy định đào tạo trình độ đại học",
+    section: "Điều 10, khoản 2",
+    url: "https://daotao.ut.edu.vn/wp-content/uploads/2022/08/750.-QD-dao-tao-trinh-do-dai-hoc.pdf",
+    excerpt: "Đối với học phần tự chọn bị điểm F+ hoặc điểm F, sinh viên đăng ký học lại học phần đó hoặc đổi sang học phần tự chọn tương đương.",
+    version: "750/QĐ-ĐHGTVT (2021)",
+    verifiedAt: "2026-12-10T00:00:00Z",
+    sourceSha256: "b".repeat(64),
+  },
+];
+
+test("legacy v1.0.530 requests without aiAnswer=1 omit aiSummary, followUps, and regulation context", async () => {
+  let synthCalls = 0;
+  const legacyReg = await call(
+    "1 tín chỉ quy đổi mấy tiết lý thuyết?",
+    {},
+    {
+      documents: { load: () => regPassages },
+      synthesizeAnswer: async () => {
+        synthCalls += 1;
+        return {
+          decision: "ANSWER",
+          answerSummary: "1 tín chỉ tương đương 15 tiết lý thuyết hoặc 30 tiết thực hành.",
+          citedIds: ["uth-aca-002"],
+          followUps: ["Học phần tự chọn bị F+ xử lý sao?"],
+        };
+      },
+    },
+    claims,
+    { documentCitations: true, groqConsent: true },
+  );
+  assert.equal(legacyReg.payload.status, "EXACT_MATCH");
+  assert.equal("aiSummary" in legacyReg.payload, false);
+  assert.equal("followUps" in legacyReg.payload, false);
+  assert.equal("context" in legacyReg.payload, false);
+  assert.equal(synthCalls, 0);
+});
+
+test("aiAnswer=1 returns 1-pass Groq aiSummary, followUps, and v2 context, and resolves multi-turn regulation follow-ups with Cohort Guard", async () => {
+  let synthCalls = 0;
+  const handlerOptions = {
+    documents: { load: () => regPassages },
+    synthesizeAnswer: async (input) => {
+      synthCalls += 1;
+      return {
+        decision: "ANSWER",
+        answerSummary: `Tóm tắt (${input.evidence[0].id}): 1 tín chỉ bằng 15 tiết lý thuyết (áp dụng K2021–K2025).`,
+        citedIds: [input.evidence[0].id],
+        followUps: ["Thế còn môn tự chọn bị rớt thì sao?"],
+      };
+    },
+  };
+
+  // Turn 1: Regulation question with aiAnswer + groqConsent
+  const turn1 = await call(
+    "1 tín chỉ quy đổi mấy tiết lý thuyết?",
+    {},
+    handlerOptions,
+    claims,
+    { documentCitations: true, smartClarify: true, aiAnswer: true, groqConsent: true },
+  );
+  assert.equal(turn1.payload.status, "EXACT_MATCH");
+  assert.equal(turn1.payload.usedGroq, true);
+  assert.ok(turn1.payload.aiSummary?.includes("15 tiết lý thuyết"));
+  assert.deepEqual(turn1.payload.followUps, ["Thế còn môn tự chọn bị rớt thì sao?"]);
+  assert.ok(turn1.payload.context?.startsWith("v2."));
+  assert.equal(synthCalls, 1);
+
+  // Turn 2: Conversational follow-up omitting explicit "quy chế" keyword, relying on v2 RegulationContext
+  const turn2 = await call(
+    "Còn môn tự chọn bị rớt thì sao?",
+    {},
+    handlerOptions,
+    claims,
+    {
+      documentCitations: true,
+      smartClarify: true,
+      aiAnswer: true,
+      groqConsent: true,
+      context: turn1.payload.context,
+    },
+  );
+  assert.equal(turn2.payload.topic, "UTH_REGULATION");
+  assert.equal(turn2.payload.status, "EXACT_MATCH");
+  assert.equal(turn2.payload.citations[0]?.id, "uth-aca-007");
+  assert.equal(synthCalls, 2);
+
+  // Turn 3: Cohort-switching follow-up ("Còn khóa K2026 thì sao?") must override inherited K2021_K2025 context and fail closed (0 Groq calls!)
+  const turn3 = await call(
+    "Thế còn khóa K2026 thì sao?",
+    {},
+    handlerOptions,
+    claims,
+    {
+      documentCitations: true,
+      smartClarify: true,
+      aiAnswer: true,
+      groqConsent: true,
+      context: turn1.payload.context,
+    },
+  );
+  assert.equal(turn3.payload.topic, "UTH_REGULATION");
+  assert.equal(turn3.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.equal("aiSummary" in turn3.payload, false);
+  assert.equal(synthCalls, 2, "must never call Groq synthesis when Cohort Guard rejects evidence");
+
+  // Turn 4: Follow-up introducing an unseeded new regulation topic ("thi lại cuối kỳ") when documents.query returns [] must NOT replay Turn 1's passage via combinedQuery!
+  const queryBackedOptions = {
+    documents: {
+      query: async (q) => (q.includes("tín chỉ") ? [regPassages[0]] : []),
+    },
+    synthesizeAnswer: handlerOptions.synthesizeAnswer,
+  };
+  const qTurn1 = await call(
+    "1 tín chỉ quy đổi mấy tiết lý thuyết?",
+    {},
+    queryBackedOptions,
+    claims,
+    { documentCitations: true, smartClarify: true, aiAnswer: true, groqConsent: true },
+  );
+  assert.equal(qTurn1.payload.status, "EXACT_MATCH");
+  const countAfterQTurn1 = synthCalls;
+
+  const unrelatedFollowUp = await call(
+    "Thế còn thi lại cuối kỳ thì sao?",
+    {},
+    queryBackedOptions,
+    claims,
+    {
+      documentCitations: true,
+      smartClarify: true,
+      aiAnswer: true,
+      groqConsent: true,
+      context: qTurn1.payload.context,
+    },
+  );
+  assert.equal(unrelatedFollowUp.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(unrelatedFollowUp.payload.citations, []);
+  assert.equal(synthCalls, countAfterQTurn1);
+
+  // 3-turn elliptical chain: Turn 1 ("1 tín chỉ...") -> Turn 2 ("Còn khóa K2025 thì sao?") -> Turn 3 ("Còn khóa K2026 thì sao?") preserves original anchorQuery
+  const chainTurn2 = await call(
+    "Còn khóa K2025 thì sao?",
+    {},
+    queryBackedOptions,
+    claims,
+    {
+      documentCitations: true,
+      smartClarify: true,
+      aiAnswer: true,
+      groqConsent: true,
+      context: qTurn1.payload.context,
+    },
+  );
+  assert.equal(chainTurn2.payload.status, "EXACT_MATCH");
+  assert.equal(chainTurn2.payload.citations[0]?.id, "uth-aca-002");
+
+  const chainTurn3 = await call(
+    "Còn khóa K2026 thì sao?",
+    {},
+    queryBackedOptions,
+    claims,
+    {
+      documentCitations: true,
+      smartClarify: true,
+      aiAnswer: true,
+      groqConsent: true,
+      context: chainTurn2.payload.context,
+    },
+  );
+  assert.equal(chainTurn3.payload.status, "INSUFFICIENT_EVIDENCE");
+});
+
+test("aiAnswer=1 degrades cleanly to deterministic followUps on poor network or groqConsent=false and keeps TC285 on housing search", async () => {
+  // 1. Poor network (synthesizer returns null / times out) -> HTTP 200, verbatim citations + deterministic followUps
+  const slowNet = await call(
+    "1 tín chỉ quy đổi mấy tiết lý thuyết?",
+    {},
+    {
+      documents: { load: () => regPassages },
+      synthesizeAnswer: async () => null,
+    },
+    claims,
+    { documentCitations: true, aiAnswer: true, groqConsent: true },
+  );
+  assert.equal(slowNet.response.status, 200);
+  assert.equal(slowNet.payload.status, "EXACT_MATCH");
+  assert.equal(slowNet.payload.usedGroq, false);
+  assert.equal("aiSummary" in slowNet.payload, false);
+  assert.ok(Array.isArray(slowNet.payload.followUps) && slowNet.payload.followUps.length >= 2);
+
+  // 2. Remote Config turns AI off (groqConsent: false) -> 0 synthesizer calls + deterministic followUps
+  let synthCalls = 0;
+  const aiOff = await call(
+    "1 tín chỉ quy đổi mấy tiết lý thuyết?",
+    {},
+    {
+      documents: { load: () => regPassages },
+      synthesizeAnswer: async () => {
+        synthCalls += 1;
+        return null;
+      },
+    },
+    claims,
+    { documentCitations: true, aiAnswer: true, groqConsent: false },
+  );
+  assert.equal(aiOff.payload.status, "EXACT_MATCH");
+  assert.equal(synthCalls, 0);
+  assert.ok(Array.isArray(aiOff.payload.followUps) && aiOff.payload.followUps.length >= 2);
+
+  // 3. Housing search with aiAnswer=1 never sends listing rows to synthesizeAnswer (TC285) and still returns deterministic followUps
+  const housing = await call(
+    "Tìm phòng trọ dưới 2 triệu gần CS1",
+    { housing_posts: [room(910, { monthly_rent_vnd: 1_800_000 })] },
+    {
+      synthesizeAnswer: async () => {
+        synthCalls += 1;
+        return null;
+      },
+    },
+    claims,
+    { aiAnswer: true, groqConsent: true },
+  );
+  assert.equal(housing.payload.status, "EXACT_MATCH");
+  assert.equal(synthCalls, 0);
+  assert.ok(Array.isArray(housing.payload.followUps) && housing.payload.followUps.length >= 2);
+});

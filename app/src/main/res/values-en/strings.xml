@@ -20,7 +20,7 @@
     <string name="student_assistant_title">UTH Buddy</string>
     <string name="student_assistant_utility_subtitle">Search housing, events, and books</string>
     <string name="student_assistant_scope">Search housing, events, and books</string>
-    <string name="student_assistant_privacy">Do not enter personal or contact details. Search history is not saved.</string>
+    <string name="student_assistant_privacy">Do not enter personal or contact details. Eligible questions are stripped of identifiers before Viettel AI &amp; Groq processing (retained up to 30 days).</string>
     <string name="student_assistant_suggestions_title">Try a search</string>
     <string name="student_assistant_suggestion_housing">Find a room near Campus 2 under VND 2 million</string>
     <string name="student_assistant_suggestion_event">Upcoming events with open registration</string>

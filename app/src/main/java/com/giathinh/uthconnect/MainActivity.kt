@@ -29,6 +29,7 @@ import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.data.push.PushIntentContract
 import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.presentation.navigation.UthApp
+import com.giathinh.uthconnect.presentation.studentassistant.StudentAssistantAiModeState
 import com.google.firebase.FirebaseApp
 import com.google.firebase.remoteconfig.ConfigUpdate
 import com.google.firebase.remoteconfig.ConfigUpdateListener
@@ -56,6 +57,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var analyticsTracker: AnalyticsTracker
+
+    @Inject
+    lateinit var assistantAiModeState: StudentAssistantAiModeState
 
     private var pushNotificationId by mutableStateOf<String?>(null)
     private val remoteConfigCoordinator: RemoteConfigGateCoordinator by lazy {
@@ -164,6 +168,11 @@ class MainActivity : ComponentActivity() {
     private fun observeRemoteConfig() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    remoteConfigCoordinator.state.collect { gateState ->
+                        assistantAiModeState.update(gateState.studentAssistantAiEnabled)
+                    }
+                }
                 remoteConfigCoordinator.requestFetch(userInitiated = false)
                 val registration: ConfigUpdateListenerRegistration? =
                     if (FirebaseApp.getApps(this@MainActivity).isNotEmpty()) {

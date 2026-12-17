@@ -1020,8 +1020,8 @@ Các ca dưới đây là đặc tả kiểm thử dự kiến, chưa được t
 | TC283 | Câu hỏi chứa SĐT | Che trước khi gửi nhà cung cấp |
 | TC284 | Câu hỏi chứa token hoặc mật khẩu | Chặn truyền nội dung nhạy cảm |
 | TC285 | Kiểm tra payload gửi LLM | Không có JWT người dùng |
-| TC286 | Kiểm tra payload tìm phòng | Không gửi bản ghi phòng sang LLM |
-| TC287 | Kiểm tra payload quy định | Không gửi tài liệu sang LLM |
+| TC286 | Kiểm tra payload tìm phòng | Không gửi bản ghi phòng/sự kiện/sách do người dùng đăng sang LLM |
+| TC287 | Kiểm tra payload quy định | Client v1 không có `?aiAnswer=1` hoặc khi tắt AI (`groqConsent=false`): 0 gọi LLM trên văn bản quy chế; khi bật `?aiAnswer=1` + `groqConsent=true`: chỉ gửi đoạn quy chế công khai đã duyệt (`APPROVED`, `PUBLIC_STUDENTS`) sau khi vượt qua RLS, `Cohort Guard` (`TC211`) và `Facet Guard` (`TC212`), đối chiếu chặt `citedIds` và luôn hiển thị kèm thẻ nguyên văn |
 | TC288 | Kiểm tra log khi thành công | Không có câu hỏi nguyên văn |
 | TC289 | Kiểm tra log khi API lỗi | Không có secret hoặc phản hồi thô |
 | TC290 | Kiểm tra Crashlytics | Không có dữ liệu cá nhân ngoài chính sách |

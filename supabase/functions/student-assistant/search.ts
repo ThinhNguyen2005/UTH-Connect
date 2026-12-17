@@ -501,7 +501,7 @@ export function parseIntentResult(text: string, now: number, previous?: Intent):
     const exactTitle = /\b(?:dung ten|exact title)\b/.test(q);
     const refersToPreviousSubject = /\bmon\s+(?:do|day)\b/.test(q);
     if (/\b(?:sach|giao trinh|books?|book|tai lieu mon)\b/.test(q)) {
-      const title = q.replace(/\b(?:find|vnd|tim|co\s+ai|ai|pass|tai\s+lieu|a|an|the|cho|mua|ban|trao doi|sach|giao trinh|books?|book|duoi|nho hon|under|toi da|khong qua|khong vuot qua|gia|khoang|tam|mon|hoc|moi|cu|da qua su dung|dung ten|exact title|chi|uu tien|khong|ko)\b/g, " ").replace(/\b\d+(?:[.,]\d+)?\s*(?:trieu|tr|k|ngan|nghin|dong|vnd|millions?)?\b/g, " ").replace(/\s+/g, " ").trim();
+      const title = q.replace(/\b(?:find|vnd|tim|co\s+ai|ai|pass|tai\s+lieu|a|an|the|cho|mua|ban|trao doi|doi sach|for\s+exchange|for\s+sale|exchange|used|con\s+tot|good\s+condition|sach|giao trinh|books?|book|duoi|nho hon|under|toi da|khong qua|khong vuot qua|gia|khoang|tam|mon|hoc|moi|cu|da qua su dung|dung ten|exact title|chi|uu tien|khong|ko)\b/g, " ").replace(/\b\d+(?:[.,]\d+)?\s*(?:trieu|tr|k|ngan|nghin|dong|vnd|millions?)?\b/g, " ").replace(/\s+/g, " ").trim();
       if (title && !refersToPreviousSubject) set("keywords", [title.slice(0, 80)], exactTitle);
       if (exactTitle) set("exactTitle", true, true);
     }

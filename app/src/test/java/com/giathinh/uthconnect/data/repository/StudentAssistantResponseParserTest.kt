@@ -345,6 +345,67 @@ class StudentAssistantResponseParserTest {
         }
     }
 
+    @Test
+    fun `parses aiSummary followUps and v2 regulation context while rejecting unsafe or ungrounded payloads`() {
+        val parsed = parse(
+            topic = "UTH_REGULATION",
+            status = "EXACT_MATCH",
+            messageCode = "REGULATION_SOURCE_MATCH",
+            citations = listOf(citation()),
+            usedGroq = true,
+            context = "v2.1797530000000.payload.sig",
+            aiSummary = "1 tín chỉ bằng 15 tiết lý thuyết hoặc 30 tiết thực hành (áp dụng K2021–K2025).",
+            followUps = listOf(
+                "Điểm F+ có bắt buộc học lại không?",
+                "Tối đa một học kỳ đăng ký bao nhiêu tín chỉ?",
+            ),
+        )
+        assertEquals(
+            "1 tín chỉ bằng 15 tiết lý thuyết hoặc 30 tiết thực hành (áp dụng K2021–K2025).",
+            parsed.aiSummary,
+        )
+        assertEquals(2, parsed.followUps.size)
+        assertEquals("v2.1797530000000.payload.sig", parsed.context)
+
+        // Reject > 360 chars, URLs, phone numbers, duplicate/excess followUps, or aiSummary on INSUFFICIENT_EVIDENCE
+        assertThrows(IllegalArgumentException::class.java) {
+            parse(
+                topic = "UTH_REGULATION",
+                status = "EXACT_MATCH",
+                messageCode = "REGULATION_SOURCE_MATCH",
+                citations = listOf(citation()),
+                aiSummary = "a".repeat(361),
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parse(
+                topic = "UTH_REGULATION",
+                status = "EXACT_MATCH",
+                messageCode = "REGULATION_SOURCE_MATCH",
+                citations = listOf(citation()),
+                aiSummary = "Xem tại https://evil.example hoặc gọi 0912345678.",
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parse(
+                topic = "UTH_REGULATION",
+                status = "EXACT_MATCH",
+                messageCode = "REGULATION_SOURCE_MATCH",
+                citations = listOf(citation()),
+                followUps = listOf("Câu hỏi mẫu số 1?", "Câu hỏi mẫu số 1?"),
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parse(
+                topic = "UTH_REGULATION",
+                status = "INSUFFICIENT_EVIDENCE",
+                messageCode = "REGULATION_INSUFFICIENT_EVIDENCE",
+                citations = emptyList(),
+                aiSummary = "Tóm tắt không có dẫn chứng hợp lệ.",
+            )
+        }
+    }
+
     private fun documentResponse(citations: List<String>) = parse(
         topic = "UTH_REGULATION",
         messageCode = "REGULATION_SOURCE_MATCH",
@@ -378,6 +439,9 @@ class StudentAssistantResponseParserTest {
         appliedFilters: List<String> = emptyList(),
         usedGroq: Boolean? = null,
         citations: List<String> = emptyList(),
+        context: String? = null,
+        aiSummary: String? = null,
+        followUps: List<String>? = null,
     ): StudentAssistantResponse {
         val payload = buildJsonObject {
             put("version", 1)
@@ -393,6 +457,11 @@ class StudentAssistantResponseParserTest {
             put("incomplete", false)
             put("degraded", false)
             usedGroq?.let { put("usedGroq", it) }
+            context?.let { put("context", it) }
+            aiSummary?.let { put("aiSummary", it) }
+            followUps?.let { list ->
+                put("followUps", buildJsonArray { list.forEach { add(JsonPrimitive(it)) } })
+            }
         }
         return parseStudentAssistantResponse(payload, this.requestId)
     }

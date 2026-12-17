@@ -75,7 +75,7 @@ private fun WireResponse.isSingleTopicRegulationMatch(
         mappedTopic == StudentAssistantTopic.UTH_REGULATION &&
         mappedStatus == StudentAssistantStatus.EXACT_MATCH
     val hasNoSearchPayload = mappedParts.isEmpty() && mappedItems.isEmpty() &&
-        appliedFilters.isEmpty() && actions.isEmpty() && context == null && !incomplete
+        appliedFilters.isEmpty() && actions.isEmpty() && !incomplete
     return matchesEnvelope && hasNoSearchPayload
 }
 

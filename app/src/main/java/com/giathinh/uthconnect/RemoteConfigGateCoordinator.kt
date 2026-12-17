@@ -24,6 +24,7 @@ internal data class RemoteGateValues(
     val updateUrl: String = "",
     val studentAssistantDebugEnabled: Boolean = false,
     val studentAssistantProductionEnabled: Boolean = false,
+    val studentAssistantAiEnabled: Boolean = true,
 )
 
 internal data class RemoteGateUiState(
@@ -31,6 +32,7 @@ internal data class RemoteGateUiState(
     val updateUrl: String = "",
     val isChecking: Boolean = false,
     val studentAssistantEnabled: Boolean = false,
+    val studentAssistantAiEnabled: Boolean = true,
 )
 
 internal interface RemoteConfigGateBackend {
@@ -165,7 +167,11 @@ internal class RemoteConfigGateCoordinator(
         )
         _state.update { current ->
             if (current.availability == null) {
-                current.copy(availability = initialAvailability, updateUrl = saved.updateUrl)
+                current.copy(
+                    availability = initialAvailability,
+                    updateUrl = saved.updateUrl,
+                    studentAssistantAiEnabled = saved.studentAssistantAiEnabled,
+                )
             } else {
                 current
             }
@@ -203,6 +209,7 @@ internal class RemoteConfigGateCoordinator(
             remoteMaintenance = remote?.maintenanceMode ?: false,
             remoteMinVersion = remote?.forceUpdateMinVersion ?: "1.0.0",
             remoteUpdateUrl = remote?.updateUrl.orEmpty(),
+            remoteStudentAssistantAiEnabled = remote?.studentAssistantAiEnabled ?: true,
             currentVersion = currentVersion,
         )
         withContext(ioDispatcher) { backend.saveSaved(newSaved) }
@@ -210,13 +217,14 @@ internal class RemoteConfigGateCoordinator(
             it.copy(
                 availability = newState,
                 updateUrl = newSaved.updateUrl,
-                studentAssistantEnabled = remote?.let {
+                studentAssistantEnabled = remote?.let { values ->
                     studentAssistantVisibilityGate(
                         isDebugBuild,
-                        it.studentAssistantDebugEnabled,
-                        it.studentAssistantProductionEnabled,
+                        values.studentAssistantDebugEnabled,
+                        values.studentAssistantProductionEnabled,
                     )
                 } == true,
+                studentAssistantAiEnabled = newSaved.studentAssistantAiEnabled,
             )
         }
     }
@@ -277,6 +285,7 @@ internal class FirebaseRemoteConfigGateBackend(
             updateUrl = config.getString("update_url"),
             studentAssistantDebugEnabled = config.getBoolean("student_assistant_enabled"),
             studentAssistantProductionEnabled = config.getBoolean("student_assistant_production_enabled"),
+            studentAssistantAiEnabled = config.getBoolean("student_assistant_ai_enabled"),
         )
         CrashIdentity.recordBreadcrumb(
             "remote_config",
@@ -293,6 +302,7 @@ internal class FirebaseRemoteConfigGateBackend(
             "update_url" to "",
             "student_assistant_enabled" to false,
             "student_assistant_production_enabled" to false,
+            "student_assistant_ai_enabled" to true,
         )
     }
 }

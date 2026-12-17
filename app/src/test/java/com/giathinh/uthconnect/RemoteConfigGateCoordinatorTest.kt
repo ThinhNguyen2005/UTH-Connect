@@ -179,4 +179,34 @@ class RemoteConfigGateCoordinatorTest {
         assertEquals(1, backend.warnings.size)
         assertFalse(coordinator.state.value.isChecking)
     }
+
+    @Test
+    fun `studentAssistantAiEnabled defaults true and persists false offline`() = runTest {
+        val backend = FakeBackend().apply {
+            onFetchAndActivate = { RemoteGateValues(studentAssistantProductionEnabled = true) }
+            onActivateOnly = {
+                RemoteGateValues(
+                    studentAssistantProductionEnabled = true,
+                    studentAssistantAiEnabled = false,
+                )
+            }
+        }
+        val coordinator = newCoordinator(this, backend)
+
+        assertTrue(coordinator.state.value.studentAssistantAiEnabled)
+        coordinator.requestFetch()
+        advanceUntilIdle()
+        assertTrue(coordinator.state.value.studentAssistantAiEnabled)
+        assertTrue(backend.saved.studentAssistantAiEnabled)
+
+        coordinator.requestRealtimeActivation()
+        advanceUntilIdle()
+        assertFalse(coordinator.state.value.studentAssistantAiEnabled)
+        assertFalse(backend.saved.studentAssistantAiEnabled)
+
+        backend.onFetchAndActivate = { throw IOException("offline") }
+        coordinator.requestFetch()
+        advanceUntilIdle()
+        assertFalse(coordinator.state.value.studentAssistantAiEnabled)
+    }
 }
