@@ -6,13 +6,23 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
+import { FullImageFrame } from "@/components/ui/FullImageFrame";
+import { BookListingCard } from "@/components/books/BookListingCard";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { getBookImageUrl, deleteUnreferencedBookImage } from "@/utils/bookImages";
+import {
+  isMissingIsHiddenColumnError,
+  RELATED_BOOK_BASE_COLUMNS,
+  RELATED_BOOK_COLUMNS_WITH_HIDDEN,
+  selectRelatedBooks,
+  type RelatedBookCandidate,
+} from "@/utils/relatedBooks";
 import { extractPhoneForTel, resolveBookZaloUrl } from "@/utils/zaloUrl";
 import type { AppUserIdentity } from "@/providers/auth-provider";
-import type { BookListingItem } from "@/types/books";
+import type { BookListingItem, BookListingSummary } from "@/types/books";
 import {
   ArrowLeft,
+  ArrowRight,
   BookOpen,
   Phone,
   MessageCircle,
@@ -52,9 +62,11 @@ const DEAL_TYPE_MAP: Record<string, { label: string; badgeClass: string }> = {
 export default function BookDetailPage({ params }: { params: { id: string } }) {
   const router = useRouter();
   const inFlight = useRef(false);
+  const loadSeq = useRef(0);
   const { data: user } = useGetIdentity<AppUserIdentity>();
 
   const [book, setBook] = useState<BookListingItem | null>(null);
+  const [relatedBooks, setRelatedBooks] = useState<BookListingSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,9 +85,64 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
   const [editError, setEditError] = useState<string | null>(null);
   const [editSaving, setEditSaving] = useState(false);
 
+  const loadRelatedBooks = useCallback(async (item: BookListingItem, seq: number) => {
+    const queryPair = async (withHiddenFilter: boolean) => {
+      const cols = withHiddenFilter
+        ? RELATED_BOOK_COLUMNS_WITH_HIDDEN
+        : RELATED_BOOK_BASE_COLUMNS;
+      let sameSubjectQuery = supabaseBrowserClient
+        .from("book_listings")
+        .select(cols)
+        .eq("status", "AVAILABLE")
+        .eq("subject", item.subject)
+        .neq("id", item.id);
+      let recentQuery = supabaseBrowserClient
+        .from("book_listings")
+        .select(cols)
+        .eq("status", "AVAILABLE")
+        .neq("id", item.id);
+
+      if (withHiddenFilter) {
+        sameSubjectQuery = sameSubjectQuery.eq("is_hidden", false);
+        recentQuery = recentQuery.eq("is_hidden", false);
+      }
+
+      return Promise.all([
+        sameSubjectQuery.order("created_at", { ascending: false }).limit(8),
+        recentQuery.order("created_at", { ascending: false }).limit(16),
+      ]);
+    };
+
+    try {
+      let [sameSubjectRes, recentRes] = await queryPair(true);
+      if (
+        isMissingIsHiddenColumnError(sameSubjectRes.error) ||
+        isMissingIsHiddenColumnError(recentRes.error)
+      ) {
+        [sameSubjectRes, recentRes] = await queryPair(false);
+      }
+
+      if (seq !== loadSeq.current) return;
+      const mergedMap = new Map<string, RelatedBookCandidate>();
+      for (const row of [...(sameSubjectRes.data ?? []), ...(recentRes.data ?? [])]) {
+        const candidate = row as unknown as RelatedBookCandidate;
+        if (!mergedMap.has(candidate.id)) {
+          mergedMap.set(candidate.id, candidate);
+        }
+      }
+      setRelatedBooks(selectRelatedBooks(item, Array.from(mergedMap.values()), 4));
+    } catch {
+      // Related books are supplemental; keep main book detail visible on failure.
+    }
+  }, []);
+
   const loadBook = useCallback(async () => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     setError(null);
+    setBook(null);
+    setRelatedBooks([]);
+    let loadedItem: BookListingItem | null = null;
     try {
       const { data, error: err } = await supabaseBrowserClient
         .from("book_listings")
@@ -83,6 +150,7 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
         .eq("id", params.id)
         .maybeSingle();
 
+      if (seq !== loadSeq.current) return;
       if (err) throw err;
       if (!data) {
         setError("Không tìm thấy sách giáo trình hoặc tin đã bị xóa.");
@@ -90,6 +158,7 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
       }
 
       const item = data as BookListingItem;
+      loadedItem = item;
       setBook(item);
       // Init edit fields
       setEditTitle(item.title);
@@ -100,11 +169,16 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
       setEditDescription(item.description || "");
       setEditContact(item.contact);
     } catch (err: unknown) {
+      if (seq !== loadSeq.current) return;
       setError(getErrorMessage(err, "Lỗi khi tải thông tin sách giáo trình."));
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
-  }, [params.id]);
+
+    if (loadedItem && seq === loadSeq.current) {
+      void loadRelatedBooks(loadedItem, seq);
+    }
+  }, [params.id, loadRelatedBooks]);
 
   useEffect(() => {
     loadBook();
@@ -377,29 +451,28 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left Column: Book Image (5 cols) */}
               <div className="lg:col-span-5 bg-white rounded-xl p-4 shadow-subtle space-y-3">
-                <div className="relative w-full aspect-[4/3] bg-[#F1F5F9] rounded-lg overflow-hidden flex items-center justify-center">
-                  {imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={imageUrl}
-                      alt={book.title}
-                      className="w-full h-full object-contain"
-                    />
-                  ) : (
+                <FullImageFrame
+                  src={imageUrl}
+                  alt={book.title}
+                  zoomable
+                  zoomLabel="Phóng to ảnh bìa sách"
+                  className="w-full aspect-[4/3] min-h-[240px] max-h-[440px] rounded-lg p-2"
+                  fallback={
                     <div className="flex flex-col items-center justify-center text-slate-400 gap-2">
                       <BookOpen className="w-12 h-12 stroke-[1.5]" />
                       <span className="text-xs font-medium">Người bán chưa đính kèm ảnh</span>
                     </div>
-                  )}
-
-                  {book.status === "SOLD" && (
-                    <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center">
-                      <span className="px-4 py-1.5 bg-red-600 text-white rounded text-sm font-bold uppercase tracking-wider">
-                        Đã giao dịch xong
-                      </span>
-                    </div>
-                  )}
-                </div>
+                  }
+                  overlay={
+                    book.status === "SOLD" ? (
+                      <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center pointer-events-none">
+                        <span className="px-4 py-1.5 bg-red-600 text-white rounded text-sm font-bold uppercase tracking-wider">
+                          Đã giao dịch xong
+                        </span>
+                      </div>
+                    ) : null
+                  }
+                />
 
                 {/* Badges info row */}
                 <div className="flex flex-wrap gap-2 pt-1">
@@ -566,6 +639,42 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
                 </div>
               </div>
             </div>
+
+            {/* Related Books Recommendations (Reuses BookListingCard) */}
+            {relatedBooks.length > 0 && (
+              <section aria-labelledby="related-books-heading" className="pt-2 space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h2
+                      id="related-books-heading"
+                      className="text-base sm:text-lg font-bold tracking-tight text-slate-900"
+                    >
+                      Sách giáo trình liên quan & đề xuất
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Gợi ý cùng môn {book.subject} và các đầu sách khác đang mở trên chợ.
+                    </p>
+                  </div>
+                  <Link
+                    href="/books"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F5FC2] hover:text-[#0c4ea3] shrink-0 transition"
+                  >
+                    <span>Xem tất cả</span>
+                    <ArrowRight className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
+                  </Link>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {relatedBooks.map((item) => (
+                    <BookListingCard
+                      key={item.id}
+                      item={item}
+                      isOwner={Boolean(user?.id && item.owner_user_id === user.id)}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
           </div>
         )}
 

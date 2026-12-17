@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { downloadReportCsv } from "@/utils/downloadReportCsv";
+import { FullImageFrame } from "@/components/ui/FullImageFrame";
 import { acceptSelectedIncidents, isEligibleDuplicateOriginal } from "@/utils/incidentListActions";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import {
@@ -54,35 +55,27 @@ const STATIC_CAMPUSES = [
 ] as const;
 
 function IncidentThumbnail({ paths }: { paths: string[] }) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const urls = useMemo(
     () => resolveIncidentImageUrls(supabaseBrowserClient.storage, paths),
     [paths]
   );
   const src = urls[0] ?? null;
   const extraCount = Math.max(0, urls.length - 1);
-  const failed = Boolean(src && failedSrc === src);
 
   return (
-    <div className="relative w-12 h-12 rounded-lg bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">
-      {src && !failed ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          key={src}
-          src={src}
-          alt=""
-          onError={() => setFailedSrc(src)}
-          className="w-full h-full object-cover"
-        />
-      ) : (
-        <Wrench className="w-4 h-4 text-slate-400 stroke-[1.5]" aria-hidden="true" />
-      )}
-      {extraCount > 0 && src && !failed && (
-        <span className="absolute bottom-0.5 right-0.5 px-1 py-0.5 rounded bg-slate-900/80 text-white text-[9px] font-semibold tabular-nums leading-none">
-          +{extraCount}
-        </span>
-      )}
-    </div>
+    <FullImageFrame
+      src={src}
+      alt="Ảnh sự cố"
+      className="w-12 h-12 rounded-lg p-0.5 shrink-0"
+      fallback={<Wrench className="w-4 h-4 text-slate-400 stroke-[1.5]" aria-hidden="true" />}
+      overlay={
+        extraCount > 0 && src ? (
+          <span className="absolute bottom-0.5 right-0.5 px-1 py-0.5 rounded bg-slate-900/80 text-white text-[9px] font-semibold tabular-nums leading-none">
+            +{extraCount}
+          </span>
+        ) : null
+      }
+    />
   );
 }
 

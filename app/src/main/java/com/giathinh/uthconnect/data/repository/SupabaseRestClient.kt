@@ -472,7 +472,7 @@ class SupabaseRestClient internal constructor(
         expectedUserId: String,
         requestTimeoutMs: Int = 10_000,
     ): JsonElement = authorized(
-        "/functions/v1/student-assistant",
+        "/functions/v1/student-assistant?documentCitations=1&smartClarify=1",
         "POST",
         body,
         requestTimeoutMs = requestTimeoutMs,

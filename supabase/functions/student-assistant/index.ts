@@ -1,6 +1,8 @@
 import { fromSupabaseUrl, withSupabase } from "npm:@supabase/server@1";
 import { createStudentAssistantHandler } from "./handler.ts";
-import { createKeywordSupplementer, GROQ_STRUCTURED_MODEL, readProviderConfig } from "./provider.ts";
+import { mapRpcRowToReviewedPassage } from "./documents.ts";
+import { createGroundedIntentExtractor, createKeywordSupplementer, GROQ_STRUCTURED_MODEL, readProviderConfig, type ProviderQuotaStore } from "./provider.ts";
+import { REVIEWED_DOCUMENT_PASSAGES } from "./reviewed-documents.ts";
 
 const supabaseUrl = (() => {
   const value = Deno.env.get("SUPABASE_PUBLIC_URL") || Deno.env.get("SUPABASE_URL");
@@ -20,6 +22,7 @@ export interface PilotRuntimeConfig {
   readonly allowedUserIds: readonly [string, string];
   readonly pilot: true;
   readonly publicAuthenticatedSearch?: true;
+  readonly publicDocumentQa?: true;
   readonly freeGroq?: {
     readonly verifiedAt: string;
     readonly expiresAt: string;
@@ -108,48 +111,71 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
         }
         : { ...envProviderConfig, enabled: false }
       : envProviderConfig;
+    const quotaStore: ProviderQuotaStore = {
+      reserve: async (actorId, requestId, cap) => {
+        const { data, error } = await context.supabaseAdmin.rpc("reserve_student_assistant_ai_quota", {
+          p_actor: actorId,
+          p_request_id: requestId,
+          p_cap: cap,
+        });
+        if (error || !data || typeof data !== "object" || Array.isArray(data)) throw new Error("AI_QUOTA_UNAVAILABLE");
+        const reservation = data as Record<string, unknown>;
+        const reservationId = reservation.reservation_id;
+        const used = reservation.used_after_reserve;
+        if (typeof reservationId !== "string" || !Number.isSafeInteger(used) || (used as number) < 1) return null;
+        for (const threshold of [50, 70, 80]) {
+          if ((used as number) === Math.ceil(cap * threshold / 100)) {
+            console.warn(JSON.stringify({ event: "student_assistant_quota_threshold", threshold_percent: threshold, used: used as number, cap }));
+          }
+        }
+        if ((used as number) >= Math.floor(cap * 0.8)) {
+          const { error: finishError } = await context.supabaseAdmin.rpc("finish_student_assistant_ai_quota", {
+            p_reservation_id: reservationId,
+            p_outcome: "exhausted",
+          });
+          if (finishError) throw new Error("AI_QUOTA_FINISH_FAILED");
+          return null;
+        }
+        return { reservationId, usedAfterReserve: used as number };
+      },
+      finish: async (reservationId, outcome) => {
+        const { error } = await context.supabaseAdmin.rpc("finish_student_assistant_ai_quota", {
+          p_reservation_id: reservationId,
+          p_outcome: outcome,
+        });
+        if (error) throw new Error("AI_QUOTA_FINISH_FAILED");
+      },
+    };
+    const documentQaEnabled = pilot?.publicDocumentQa === true
+      ? Deno.env.get("ASSISTANT_DOCUMENT_QA_ENABLED") !== "false"
+      : Deno.env.get("ASSISTANT_DOCUMENT_QA_ENABLED") === "true";
+    const publicDocumentQaEnabled = pilot?.publicDocumentQa === true
+      ? Deno.env.get("ASSISTANT_PUBLIC_DOCUMENT_QA") !== "false"
+      : Deno.env.get("ASSISTANT_PUBLIC_DOCUMENT_QA") === "true";
+    const documentQaAllowed = (approvedUser && !privateAllowlistInvalid)
+      || (publicSearchEnabled && publicDocumentQaEnabled);
     const handleAssistant = createStudentAssistantHandler({
       enabled: pilot ? Deno.env.get("ASSISTANT_ENABLED") !== "false" : Deno.env.get("ASSISTANT_ENABLED") === "true",
       contextSecret: Deno.env.get("ASSISTANT_CONTEXT_SECRET"),
+      ...(documentQaAllowed && documentQaEnabled
+        ? {
+          documents: {
+            load: () => REVIEWED_DOCUMENT_PASSAGES,
+            query: async (q, signal) => {
+              const { data, error } = await context.supabase
+                .rpc("search_uth_regulation_passages", { p_query: q, p_limit: 5 })
+                .abortSignal(signal);
+              if (error) throw new Error("DOCUMENT_RPC_UNAVAILABLE");
+              return Array.isArray(data) ? data.map(mapRpcRowToReviewedPassage) : [];
+            },
+          },
+        }
+        : {}),
       allowLegacySupplement: (actorId) => legacyUserIds.includes(actorId.toLowerCase()),
-      ...(providerConfig.enabled ? { supplementKeywords: createKeywordSupplementer({
-        config: providerConfig,
-        quota: {
-          reserve: async (actorId, requestId, cap) => {
-            const { data, error } = await context.supabaseAdmin.rpc("reserve_student_assistant_ai_quota", {
-              p_actor: actorId,
-              p_request_id: requestId,
-              p_cap: cap,
-            });
-            if (error || !data || typeof data !== "object" || Array.isArray(data)) throw new Error("AI_QUOTA_UNAVAILABLE");
-            const reservation = data as Record<string, unknown>;
-            const reservationId = reservation.reservation_id;
-            const used = reservation.used_after_reserve;
-            if (typeof reservationId !== "string" || !Number.isSafeInteger(used) || (used as number) < 1) return null;
-            for (const threshold of [50, 70, 80]) {
-              if ((used as number) === Math.ceil(cap * threshold / 100)) {
-                console.warn(JSON.stringify({ event: "student_assistant_quota_threshold", threshold_percent: threshold, used: used as number, cap }));
-              }
-            }
-            if ((used as number) >= Math.floor(cap * 0.8)) {
-              const { error: finishError } = await context.supabaseAdmin.rpc("finish_student_assistant_ai_quota", {
-                p_reservation_id: reservationId,
-                p_outcome: "exhausted",
-              });
-              if (finishError) throw new Error("AI_QUOTA_FINISH_FAILED");
-              return null;
-            }
-            return { reservationId, usedAfterReserve: used as number };
-          },
-          finish: async (reservationId, outcome) => {
-            const { error } = await context.supabaseAdmin.rpc("finish_student_assistant_ai_quota", {
-              p_reservation_id: reservationId,
-              p_outcome: outcome,
-            });
-            if (error) throw new Error("AI_QUOTA_FINISH_FAILED");
-          },
-        },
-      }) } : {}),
+      ...(providerConfig.enabled ? {
+        supplementKeywords: createKeywordSupplementer({ config: providerConfig, quota: quotaStore }),
+        extractGroundedIntent: createGroundedIntentExtractor({ config: providerConfig, quota: quotaStore }),
+      } : {}),
       consumeRequest: async (actorId, signal) => {
         try {
           const { data, error } = await context.supabaseAdmin.rpc("consume_student_assistant_request", { p_actor: actorId }).abortSignal(signal);

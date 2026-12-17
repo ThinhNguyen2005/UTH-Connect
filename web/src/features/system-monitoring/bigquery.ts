@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { MonitoringDays, MonitoringMetric, MonitoringSection } from "./model";
+import type { MonitoringDays, MonitoringMetric, MonitoringSection, MonitoringTrend } from "./model";
 
 const API_ROOT = "https://bigquery.googleapis.com/bigquery/v2";
 const STABILITY_TIME_ZONE = "UTC";
@@ -14,6 +14,8 @@ type QueryResponse = {
   jobReference?: { jobId?: string; location?: string };
   schema?: { fields?: { name?: string }[] };
   rows?: BqRow[];
+  totalRows?: string;
+  pageToken?: string;
   errors?: { reason?: string }[];
   error?: { errors?: { reason?: string }[] };
 };
@@ -23,7 +25,13 @@ type ParsedResult = {
   complete: boolean;
   dataThrough: string | null;
   metrics: MonitoringMetric[];
+  trend: MonitoringTrend[];
 };
+type DailyMetricRow = { date: string; complete: boolean; fatal: number | null; anrs: number | null; sums: number[] | null };
+
+function average(sum: number | undefined, count: number | undefined, divisor: number): number | null {
+  return sum !== undefined && count !== undefined && count > 0 ? sum / count / divisor : null;
+}
 
 let queryInFlight = false;
 let unfinishedJob: { jobId: string; location: string } | null = null;
@@ -73,24 +81,14 @@ function dateRange(days: MonitoringDays, now: Date, timeZone: string): { start: 
 
 function queryFor(view: ViewConfig, kind: "stability" | "performance"): string {
   const relation = `\`${view.project}.${view.dataset}.${view.view}\``;
-  const aggregates = kind === "stability"
-    ? `
-      SUM(IF(source_complete, fatal_crash_count, NULL)) AS fatal_crash_count,
-      SUM(IF(source_complete, anr_count, NULL)) AS anr_count`
-    : `
-      SUM(IF(source_complete, startup_sample_count, NULL)) AS startup_sample_count,
-      SUM(IF(source_complete, startup_duration_us_sum, NULL)) AS startup_duration_us_sum,
-      SUM(IF(source_complete, network_response_sample_count, NULL)) AS network_response_sample_count,
-      SUM(IF(source_complete, network_response_duration_us_sum, NULL)) AS network_response_duration_us_sum,
-      SUM(IF(source_complete, network_response_code_count, NULL)) AS network_response_code_count,
-      SUM(IF(source_complete, network_success_response_count, NULL)) AS network_success_response_count`;
-  return `SELECT
-    COUNT(*) AS daily_rows,
-    COUNT(DISTINCT report_date) AS distinct_days,
-    COUNTIF(source_complete) AS complete_days,
-    MAX(IF(source_complete, report_date, NULL)) AS data_through,${aggregates}
-  FROM ${relation}
-  WHERE report_date BETWEEN @start_date AND @end_date`;
+  const metrics = kind === "stability"
+    ? "fatal_crash_count, anr_count"
+    : "startup_sample_count, startup_duration_us_sum, network_response_sample_count, network_response_duration_us_sum, network_response_code_count, network_success_response_count";
+  return `SELECT report_date, source_complete, ${metrics}
+    FROM ${relation}
+    WHERE report_date BETWEEN @start_date AND @end_date
+    ORDER BY report_date ASC
+    LIMIT 91`;
 }
 
 function integer(value: unknown): number | null {
@@ -121,80 +119,78 @@ function parseResult(
   response: QueryResponse,
   days: MonitoringDays,
   kind: "stability" | "performance",
+  startDate: string,
+  endDate: string,
 ): ParsedResult | null {
-  if (response.jobComplete !== true || !response.schema?.fields || response.rows?.length !== 1) return null;
-  const row = fields(response.rows[0], response.schema);
-  if (!row) return null;
-  const rowCount = integer(row.daily_rows);
-  const distinctDays = integer(row.distinct_days);
-  const completeDays = integer(row.complete_days);
-  const dataThrough = dateValue(row.data_through);
-  if (rowCount === null || distinctDays === null || completeDays === null) return null;
-  if (distinctDays !== rowCount || rowCount > days || completeDays > distinctDays) return null;
-  if ((completeDays === 0) !== (dataThrough === null)) return null;
-  const complete = rowCount === days && distinctDays === days && completeDays === days;
-
+  const rowCount = response.rows?.length ?? 0;
+  if (response.jobComplete !== true || !response.schema?.fields || rowCount > days || response.pageToken) return null;
+  if (response.totalRows !== undefined && response.totalRows !== String(rowCount)) return null;
+  const records = (response.rows ?? []).map(row => fields(row, response.schema));
+  const validRecords = records.filter((row): row is Record<string, unknown> => row !== null);
+  if (validRecords.length !== records.length) return null;
+  const daily = validRecords.map((row): DailyMetricRow | null => {
+    const date = dateValue(row.report_date);
+    const complete = row.source_complete === true || row.source_complete === "true";
+    if (!date || date < startDate || date > endDate) return null;
+    if (kind === "stability") {
+      if (!complete) return { date, complete, fatal: null, anrs: null, sums: null };
+      const fatal = nullableInteger(row.fatal_crash_count);
+      const anrs = nullableInteger(row.anr_count);
+      if (fatal === undefined || anrs === undefined || fatal === null || anrs === null) return null;
+      return { date, complete, fatal, anrs, sums: null };
+    }
+    if (!complete) return { date, complete, fatal: null, anrs: null, sums: null };
+    const values = ["startup_sample_count", "startup_duration_us_sum", "network_response_sample_count", "network_response_duration_us_sum", "network_response_code_count", "network_success_response_count"].map(key => nullableInteger(row[key]));
+    if (values.some(value => value === undefined)) return null;
+    if (values.some(value => value === null)) return null;
+    const sums = values.map(value => value ?? 0);
+    if (sums[5] > sums[4]) return null;
+    return { date, complete, fatal: null, anrs: null, sums };
+  });
+  const validDaily = daily.filter((row): row is DailyMetricRow => row !== null);
+  if (validDaily.length !== daily.length) return null;
+  if (new Set(validDaily.map(row => row.date)).size !== validDaily.length) return null;
+  const byDate = new Map(validDaily.map(row => [row.date, row]));
+  const completeRows = validDaily.filter(row => row.complete);
+  const latest = completeRows.at(-1)?.date ?? null;
+  const complete = validDaily.length === days && completeRows.length === days;
+  const trend: MonitoringTrend[] = [];
+  const date = new Date(`${startDate}T00:00:00Z`);
+  const end = new Date(`${endDate}T00:00:00Z`);
+  while (date <= end) {
+    const key = date.toISOString().slice(0, 10);
+    const point = byDate.get(key);
+    if (kind === "stability") {
+      trend.push({ date: key, metrics: [
+        { label: "Sự cố dừng ứng dụng", value: point?.complete ? point.fatal : null, unit: "count" },
+        { label: "ANR", value: point?.complete ? point.anrs : null, unit: "count" },
+      ] });
+    } else {
+      const values = point?.complete ? point.sums : null;
+      trend.push({ date: key, metrics: [
+        { label: "Thời gian khởi động TB", value: average(values?.[1], values?.[0], 1_000_000), unit: "seconds" },
+        { label: "Độ trễ mạng TB", value: average(values?.[3], values?.[2], 1_000), unit: "ms" },
+        { label: "Phản hồi thành công", value: average(values?.[5], values?.[4], 0.01), unit: "percent" },
+      ] });
+    }
+    date.setUTCDate(date.getUTCDate() + 1);
+  }
   if (kind === "stability") {
-    const fatal = nullableInteger(row.fatal_crash_count);
-    const anrs = nullableInteger(row.anr_count);
-    if (fatal === undefined || anrs === undefined) return null;
-    if (completeDays === 0 && (fatal !== null || anrs !== null)) return null;
-    if (completeDays > 0 && (fatal === null || anrs === null)) return null;
-    return {
-      complete,
-      dataThrough,
-      metrics: [
-        { label: "Sự cố dừng ứng dụng", value: fatal, unit: "count" },
-        { label: "ANR", value: anrs, unit: "count" },
-      ],
-    };
+    const fatal = completeRows.reduce((total, row) => total + (row.fatal ?? 0), 0);
+    const anrs = completeRows.reduce((total, row) => total + (row.anrs ?? 0), 0);
+    return { complete, dataThrough: latest, trend, metrics: [
+      { label: "Sự cố dừng ứng dụng", value: completeRows.length ? fatal : null, unit: "count" },
+      { label: "ANR", value: completeRows.length ? anrs : null, unit: "count" },
+    ] };
   }
-
-  const startupCount = nullableInteger(row.startup_sample_count);
-  const startupSum = nullableInteger(row.startup_duration_us_sum);
-  const networkCount = nullableInteger(row.network_response_sample_count);
-  const networkSum = nullableInteger(row.network_response_duration_us_sum);
-  const codeCount = nullableInteger(row.network_response_code_count);
-  const successCount = nullableInteger(row.network_success_response_count);
-  if ([startupCount, startupSum, networkCount, networkSum, codeCount, successCount].some(value => value === undefined)) return null;
-  const sums = [startupCount, startupSum, networkCount, networkSum, codeCount, successCount];
-  if (completeDays === 0 && sums.some(value => value !== null)) return null;
-  if (completeDays > 0 && sums.some(value => value === null)) return null;
-  if (completeDays === 0) {
-    return {
-      complete,
-      dataThrough,
-      metrics: [
-        { label: "Thời gian khởi động TB", value: null, unit: "seconds" },
-        { label: "Độ trễ mạng TB", value: null, unit: "ms" },
-        { label: "Phản hồi thành công", value: null, unit: "percent" },
-        { label: "Mẫu yêu cầu có thời lượng", value: null, unit: "count" },
-      ],
-    };
-  }
-  if (successCount! > codeCount!) return null;
-  return {
-    complete,
-    dataThrough,
-    metrics: [
-      {
-        label: "Thời gian khởi động TB",
-        value: startupCount === 0 ? null : startupSum! / startupCount! / 1_000_000,
-        unit: "seconds",
-      },
-      {
-        label: "Độ trễ mạng TB",
-        value: networkCount === 0 ? null : networkSum! / networkCount! / 1_000,
-        unit: "ms",
-      },
-      {
-        label: "Phản hồi thành công",
-        value: codeCount === 0 ? null : successCount! / codeCount! * 100,
-        unit: "percent",
-      },
-      { label: "Mẫu yêu cầu có thời lượng", value: networkCount!, unit: "count" },
-    ],
-  };
+  const totals = [0, 0, 0, 0, 0, 0];
+  for (const row of completeRows) row.sums?.forEach((value, index) => { totals[index] += value; });
+  return { complete, dataThrough: latest, trend, metrics: [
+    { label: "Thời gian khởi động TB", value: average(totals[1], totals[0], 1_000_000), unit: "seconds" },
+    { label: "Độ trễ mạng TB", value: average(totals[3], totals[2], 1_000), unit: "ms" },
+    { label: "Phản hồi thành công", value: average(totals[5], totals[4], 0.01), unit: "percent" },
+    { label: "Mẫu yêu cầu có thời lượng", value: totals[2], unit: "count" },
+  ] };
 }
 
 function reasons(response: QueryResponse): string[] {
@@ -248,7 +244,7 @@ async function runQuery(
   kind: "stability" | "performance",
   days: MonitoringDays,
   token: string,
-): Promise<{ status: "ok"; result: ParsedResult } | { status: "quota" | "error" }> {
+): Promise<{ status: "ok"; result: ParsedResult } | { status: "quota" | "error" | "missing_export" }> {
   if (queryInFlight) return { status: "quota" };
   queryInFlight = true;
   try {
@@ -269,7 +265,7 @@ async function runQuery(
         ],
         location: view.location,
         useQueryCache: true,
-        maxResults: 1,
+        maxResults: 91,
         maximumBytesBilled: MAXIMUM_BYTES_BILLED,
         timeoutMs: 10_000,
         jobTimeoutMs: JOB_TIMEOUT_MS,
@@ -279,6 +275,7 @@ async function runQuery(
     const body = await response.json() as QueryResponse;
     if (!response.ok) {
       const errorReasons = reasons(body);
+    if (errorReasons.some(reason => /notFound|tableNotFound/i.test(reason))) return { status: "missing_export" };
       return { status: errorReasons.some(reason => /quota|billingTierLimitExceeded/i.test(reason)) ? "quota" : "error" };
     }
     if (body.jobComplete !== true) {
@@ -286,7 +283,8 @@ async function runQuery(
       if (jobId) await cancelJob(view.project, { jobId, location: body.jobReference?.location ?? view.location }, token);
       return { status: "quota" };
     }
-    const result = parseResult(body, days, kind);
+    if ((body.rows?.length ?? 0) > days) return { status: "error" };
+    const result = parseResult(body, days, kind, range.start, range.end);
     return result ? { status: "ok", result } : { status: "error" };
   } catch {
     return { status: "error" };
@@ -300,10 +298,15 @@ function sectionFrom(
   fetchedAt: string,
   kind: "stability" | "performance",
 ): MonitoringSection {
-  if (outcome.status !== "ok") return makeSection(outcome.status, fetchedAt);
+  if (outcome.status !== "ok") {
+    const section = makeSection(outcome.status === "missing_export" ? "unavailable" : outcome.status, fetchedAt);
+    if (outcome.status === "missing_export") section.unavailableReason = "missing_export";
+    return section;
+  }
   const { result } = outcome;
   if (!result.dataThrough) return makeSection("unavailable", fetchedAt);
-  const hasObservedMetrics = result.metrics.some(metric => metric.value !== null);
+  const hasObservedMetrics = result.metrics.some(metric => metric.value !== null &&
+    (metric.label !== "Mẫu yêu cầu có thời lượng" || metric.value > 0));
   const section: MonitoringSection = {
     state: result.complete && !hasObservedMetrics ? "empty" : "ready",
     fetchedAt,
@@ -311,6 +314,7 @@ function sectionFrom(
     timezone: kind === "stability" ? STABILITY_TIME_ZONE : PERFORMANCE_TIME_ZONE,
     limited: !result.complete || kind === "performance",
     metrics: result.metrics,
+    trend: result.trend,
     groups: [],
   };
   return section;
@@ -324,7 +328,10 @@ export async function loadBigQuerySections(
   const stabilityView = configuredView(process.env, "OBSERVABILITY_BQ_STABILITY_VIEW");
   const performanceView = configuredView(process.env, "OBSERVABILITY_BQ_PERFORMANCE_VIEW");
   if (!stabilityView && !performanceView) {
-    return { stability: makeSection("unavailable", null), performance: makeSection("unavailable", null) };
+    return {
+      stability: { ...makeSection("unavailable", null), unavailableReason: "not_configured" },
+      performance: { ...makeSection("unavailable", null), unavailableReason: "not_configured" },
+    };
   }
 
   let token: string;
@@ -339,9 +346,9 @@ export async function loadBigQuerySections(
 
   const stability = stabilityView
     ? sectionFrom(await runQuery(stabilityView, "stability", days, token), now, "stability")
-    : makeSection("unavailable", null);
+    : { ...makeSection("unavailable", null), unavailableReason: "not_configured" as const };
   const performance = performanceView
     ? sectionFrom(await runQuery(performanceView, "performance", days, token), now, "performance")
-    : makeSection("unavailable", null);
+    : { ...makeSection("unavailable", null), unavailableReason: "not_configured" as const };
   return { stability, performance };
 }

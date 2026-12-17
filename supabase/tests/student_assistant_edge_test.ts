@@ -47,6 +47,8 @@ const room = {
   created_at: "2026-12-13T00:00:00Z",
   owner_phone: "0901234567",
 };
+const fixtureNow = Date.now();
+const hourMs = 60 * 60 * 1_000;
 const event = {
   id: "00000000-0000-4000-8000-000000000151",
   status: "PUBLISHED",
@@ -54,9 +56,9 @@ const event = {
   location: "Cơ sở 1",
   campus: "Cơ sở 1",
   category: "CAREER",
-  start_at: "2026-12-15T03:00:00Z",
-  end_at: "2026-12-15T05:00:00Z",
-  registration_deadline: "2026-12-15T02:00:00Z",
+  start_at: new Date(fixtureNow + 2 * hourMs).toISOString(),
+  end_at: new Date(fixtureNow + 4 * hourMs).toISOString(),
+  registration_deadline: new Date(fixtureNow + hourMs).toISOString(),
   current_registered: 2,
   max_participants: 20,
 };
@@ -106,9 +108,17 @@ function setEnv(values: Record<string, string>) {
   for (const [name, value] of Object.entries(values)) Deno.env.set(name, value);
 }
 
-function makeRequest(token?: string, question = "Tìm phòng trọ", requestId = requestIds[0], groqConsent?: unknown) {
-  const body = { question, locale: "vi", requestId, ...(groqConsent === undefined ? {} : { groqConsent }) };
-  return new Request(`${projectUrl}/functions/v1/student-assistant`, {
+function makeRequest(
+  token?: string,
+  question = "Tìm phòng trọ",
+  requestId = requestIds[0],
+  groqConsent?: unknown,
+  documentCitations?: boolean,
+) {
+  const body = { question, locale: "vi", requestId, groqConsent };
+  const url = new URL(`${projectUrl}/functions/v1/student-assistant`);
+  if (documentCitations !== undefined) url.searchParams.set("documentCitations", documentCitations ? "1" : "0");
+  return new Request(url, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -141,6 +151,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
   let aiReserveMode: "allow" | "deny" | "error" = "allow";
   let aiUsed = 1;
   let groqMode: "success" | "error500" | "error429" = "success";
+  let ragRows: Array<Record<string, unknown>> = [];
   const inactiveUserIds = new Set<string>();
   const authFailureIds = new Set<string>();
   const originalFetch = globalThis.fetch;
@@ -183,6 +194,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
       return Response.json({ reservation_id: aiReservation, used_after_reserve: aiUsed });
     }
     if (url.pathname.endsWith("/rpc/finish_student_assistant_ai_quota")) return new Response(null, { status: 204 });
+    if (url.pathname.endsWith("/rpc/search_uth_regulation_passages")) return Response.json(ragRows);
     if (url.pathname.endsWith("/housing_posts")) return Response.json([room]);
     if (url.pathname.endsWith("/events")) return Response.json([event]);
     throw new Error(`Unexpected Supabase request: ${request.url}`);
@@ -301,7 +313,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     await assertDeniedBeforeTransport(makeRequest(token), "a malformed account allowlist");
     Deno.env.set("ASSISTANT_ALLOWED_USER_ID", allowedUserId!);
 
-    const positive = await entry.fetch(makeRequest(token));
+    const positive = await entry.fetch(makeRequest(token, "Tìm trọ dưới 1 triệu 9"));
     const positivePayload = await positive.json();
     assert(positive.status === 200, `authenticated request expected 200, received ${positive.status}`);
     assert(positivePayload.items.length === 1 && positivePayload.items[0].id === room.id, "TC302 AI-disabled endpoint returns the deterministic fixture row");
@@ -313,12 +325,82 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     assert(counter && business, "authenticated request should use the limiter and the caller-scoped query");
     assert(counter.headers.get("apikey") === secretKey, "only the limiter RPC uses the admin API key");
     assert(counter.headers.get("authorization") === `Bearer ${secretKey}`, "only the limiter RPC uses admin authorization");
+    assert(new URL(business.url).searchParams.get("monthly_rent_vnd") === "lt.1900000", "spoken housing budget reaches the read-only API as an exclusive price cap");
     assert(business.headers.get("apikey") === publishableKey, "business query uses publishable API key");
     assert(business.headers.get("authorization") === `Bearer ${token}`, "business query forwards caller JWT for RLS");
     assert(!requests.some((item) => item.url.includes("groq.com")), "AI is off when AI_ENABLED is false");
     assert(requests.filter((item) => item.url.includes("consume_student_assistant_request") && JSON.parse(item.body).p_actor === actorId).length === 1, "TC302 counts the enabled actor request once");
     assert(JSON.parse(counter.body).p_actor === actorId, "TC302 request count is scoped to the authenticated actor");
     assert(!requests.some((item) => item.url.includes("reserve_student_assistant_ai_quota")), "TC302 AI-off path does not reserve provider quota");
+
+    Deno.env.delete("ASSISTANT_DOCUMENT_QA_ENABLED");
+    const documentQuestion = "Em muốn nhận giấy xác nhận sinh viên thì đăng ký thế nào?";
+    const beforeDocuments = requests.length;
+    const offDocuments = await entry.fetch(makeRequest(token, documentQuestion, requestIds[24], true, true));
+    assert.equal((await offDocuments.json()).status, "NEEDS_CLARIFICATION", "document Q&A is off by default");
+    Deno.env.set("ASSISTANT_DOCUMENT_QA_ENABLED", "true");
+    const optedInDocuments = await entry.fetch(makeRequest(token, documentQuestion, requestIds[24], true, true));
+    const noApprovedDocuments = await optedInDocuments.json();
+    assert.equal(optedInDocuments.status, 200);
+    assert.equal(noApprovedDocuments.status, "SOURCE_UNAVAILABLE");
+    assert.deepEqual(noApprovedDocuments.citations, []);
+    const oldClient = await entry.fetch(makeRequest(token, documentQuestion, requestIds[24]));
+    assert.equal((await oldClient.json()).status, "NEEDS_CLARIFICATION", "legacy clients keep the old response contract");
+    const publicClient = await publicPilotEntry.fetch(makeRequest(thirdUserToken, documentQuestion, requestIds[24], true, true));
+    assert.equal((await publicClient.json()).status, "NEEDS_CLARIFICATION", "public search does not enable the private document pilot");
+    const documentCalls = requests.slice(beforeDocuments);
+    assert(documentCalls.every(({ url }) =>
+      new URL(url).origin === projectUrl && /\/(?:auth\/v1\/user|rpc\/consume_student_assistant_request|rpc\/search_uth_regulation_passages)$/.test(new URL(url).pathname)),
+      "document questions only use auth, request quota, and caller-scoped regulation RPC with zero provider transport");
+    const ragRpcCalls = documentCalls.filter(({ url }) => url.includes("/rpc/search_uth_regulation_passages"));
+    assert.equal(ragRpcCalls.length, 1, "only the opted-in authorized caller invokes the regulation RPC");
+    assert.equal(ragRpcCalls[0].headers.get("apikey"), publishableKey, "regulation RPC uses publishable API key for RLS");
+    assert.equal(ragRpcCalls[0].headers.get("authorization"), `Bearer ${token}`, "regulation RPC forwards caller JWT for SECURITY INVOKER RLS");
+
+    ragRows = [{
+      id: "uth-aca-002",
+      procedure_or_topic: "ACADEMIC_REGULATION_PHASE2",
+      title: "Quyết định 750/QĐ-ĐHGTVT ban hành Quy định đào tạo trình độ đại học",
+      url: "https://daotao.ut.edu.vn/wp-content/uploads/2022/08/750.-QD-dao-tao-trinh-do-dai-hoc.pdf",
+      section: "Điều 4, khoản 1",
+      excerpt: "Một tín chỉ được tính tương đương 15 tiết học lý thuyết và 35 giờ tự học có hướng dẫn.",
+      version: "750/QĐ-ĐHGTVT (2021)",
+      verified_at: new Date(Date.now() - 60_000).toISOString(),
+      effective_from: "2021-10-01T00:00:00Z",
+      review_status: "APPROVED",
+      audience: "PUBLIC_STUDENTS",
+      source_sha256: "b".repeat(64),
+      cohort_scope: "K2021_K2025",
+      covered_facets: ["GRADING_CREDITS", "GENERAL"],
+    }];
+    const approvedRag = await entry.fetch(makeRequest(token, "1 tín chỉ bằng mấy tiết lý thuyết?", requestIds[24], true, true));
+    const approvedRagPayload = await approvedRag.json();
+    assert.equal(approvedRag.status, 200);
+    assert.equal(approvedRagPayload.status, "EXACT_MATCH");
+    assert.equal(approvedRagPayload.citations[0]?.id, "uth-aca-002");
+    assert.equal(approvedRagPayload.usedGroq, false);
+
+    Deno.env.delete("ASSISTANT_DOCUMENT_QA_ENABLED");
+    Deno.env.delete("ASSISTANT_PUBLIC_DOCUMENT_QA");
+    const publicDocPilotEntry = createStudentAssistantEntry({
+      allowedUserIds: [actorId, secondActorId],
+      pilot: true,
+      publicAuthenticatedSearch: true,
+      publicDocumentQa: true,
+      freeGroq: freeGroqConfig,
+    });
+    const publicRagRes = await publicDocPilotEntry.fetch(makeRequest(thirdUserToken, "1 tín chỉ bằng mấy tiết lý thuyết?", requestIds[24], true, true));
+    const publicRagPayload = await publicRagRes.json();
+    assert.equal(publicRagRes.status, 200);
+    assert.equal(publicRagPayload.status, "EXACT_MATCH", "publicDocumentQa enables verified regulation Q&A for authenticated public users");
+    assert.equal(publicRagPayload.citations[0]?.id, "uth-aca-002");
+
+    Deno.env.set("ASSISTANT_PUBLIC_DOCUMENT_QA", "false");
+    const killedPublicRag = await publicDocPilotEntry.fetch(makeRequest(thirdUserToken, "1 tín chỉ bằng mấy tiết lý thuyết?", requestIds[24], true, true));
+    assert.equal((await killedPublicRag.json()).status, "NEEDS_CLARIFICATION", "ASSISTANT_PUBLIC_DOCUMENT_QA=false kill-switches public document rollout");
+    Deno.env.delete("ASSISTANT_PUBLIC_DOCUMENT_QA");
+
+    ragRows = [];
 
     const secondToken = await signer.token({ sub: secondActorId });
     const beforeSecondAccount = requests.length;

@@ -16,6 +16,7 @@ test("extracted book card preserves owner actions and visitor detail link", asyn
     "next/link": ({ children, ...props }) => React.createElement("a", props, children),
     "next/image": () => null,
     "lucide-react": new Proxy({}, { get: () => () => null }),
+    "@/components/ui/FullImageFrame": { FullImageFrame: ({ fallback, overlay }) => React.createElement("div", null, fallback, overlay) },
     "@/utils/bookImages": { getBookImageUrl: () => null },
   };
   new Function("require", "module", "exports", code)(name => mocks[name] ?? require(name), mod, mod.exports);

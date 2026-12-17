@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
@@ -37,6 +38,7 @@ import androidx.navigation.toRoute
 import androidx.test.platform.app.InstrumentationRegistry
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.theme.UTHConnectTheme
+import com.giathinh.uthconnect.data.repository.parseStudentAssistantResponse
 import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilter
 import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilterField
 import com.giathinh.uthconnect.domain.model.StudentAssistantCampus
@@ -52,7 +54,9 @@ import com.giathinh.uthconnect.domain.model.StudentAssistantPart
 import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
 import com.giathinh.uthconnect.domain.model.StudentAssistantStatus
 import com.giathinh.uthconnect.domain.model.StudentAssistantTopic
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -81,6 +85,61 @@ class StudentAssistantScreenUiTest {
         composeRule.onNodeWithTag("student_assistant_search_button").assertHasClickAction().performClick()
         composeRule.onNodeWithText("Tìm phòng gần CS2").assertIsDisplayed()
         composeRule.runOnIdle { assertEquals(StudentAssistantAction.Submit, action) }
+    }
+
+    @Test
+    fun documentAnswerDisplaysTheExactExcerptAndOpensTheApprovedSource() {
+        val requestId = "123e4567-e89b-42d3-a456-426614174000"
+        val title = "Tài liệu UTH giả lập"
+        val excerpt = "Đăng ký tại cổng sinh viên minh họa."
+        val sourceUrl = "https://daotao.ut.edu.vn/fixture/"
+        val fixture = Json.parseToJsonElement(
+            """
+            {
+                "version": 1,
+                "requestId": "$requestId",
+                "topic": "UTH_REGULATION",
+                "status": "EXACT_MATCH",
+                "messageCode": "REGULATION_SOURCE_MATCH",
+                "items": [],
+                "citations": [{
+                    "id": "fixture-only",
+                    "title": "$title",
+                    "url": "$sourceUrl",
+                    "section": "Thủ tục đăng ký",
+                    "excerpt": "$excerpt",
+                    "verifiedAt": "2026-12-16T04:00:00Z",
+                    "effectiveFrom": "2026-12-16",
+                    "version": "2026.1"
+                }],
+                "incomplete": false,
+                "degraded": false
+            }
+            """.trimIndent(),
+        )
+        val response = parseStudentAssistantResponse(fixture, requestId)
+        var openedUrl: String? = null
+        composeRule.setContent {
+            UTHConnectTheme {
+                AssistantQaScreen(
+                    state = StudentAssistantUiState(
+                        submittedQuestion = "Xin giấy xác nhận sinh viên ở đâu?",
+                        response = response,
+                    ),
+                    onAction = {},
+                    onBack = {},
+                    onOpenItem = { _, _ -> },
+                    onOpenSource = { openedUrl = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(excerpt).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(
+            composeRule.activity.getString(R.string.student_assistant_document_version, "2026.1"),
+        ).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(title).performScrollTo().assertHasClickAction().performClick()
+        composeRule.runOnIdle { assertEquals(sourceUrl, openedUrl) }
     }
 
     @Test
@@ -264,6 +323,7 @@ class StudentAssistantScreenUiTest {
 
     @Test
     fun oversizedFollowUpDisplaysComposerLimitErrorWhilePreservingPreviousAnswer() {
+        var attemptedSubmit = false
         val event = qaEvent()
         val initial = responseState(StudentAssistantStatus.EXACT_MATCH, items = listOf(event))
         val state = mutableStateOf(
@@ -278,7 +338,7 @@ class StudentAssistantScreenUiTest {
             UTHConnectTheme {
                 AssistantQaScreen(
                     state = state.value,
-                    onAction = {},
+                    onAction = { if (it == StudentAssistantAction.Submit) attemptedSubmit = true },
                     onBack = {},
                     onOpenItem = { _, _ -> },
                 )
@@ -288,6 +348,9 @@ class StudentAssistantScreenUiTest {
         val invalidLabel = composeRule.activity.getString(R.string.student_assistant_failure_invalid)
         composeRule.onNodeWithText(invalidLabel).assertIsDisplayed()
         composeRule.onNodeWithText("${MAX_QUESTION_LENGTH + 1}/$MAX_QUESTION_LENGTH").assertIsDisplayed()
+        composeRule.onNodeWithTag("student_assistant_search_button").assertIsNotEnabled()
+        composeRule.onNode(hasSetTextAction()).performClick().performImeAction()
+        composeRule.runOnIdle { assertFalse(attemptedSubmit) }
         composeRule.onNodeWithText(event.title).performScrollTo().assertIsDisplayed()
     }
 
@@ -633,9 +696,16 @@ class StudentAssistantScreenUiTest {
         onAction: (StudentAssistantAction) -> Unit,
         onBack: () -> Unit,
         onOpenItem: (StudentAssistantTopic, String) -> Unit,
+        onOpenSource: (String) -> Unit = {},
     ) {
         Surface(color = MaterialTheme.colorScheme.background) {
-            StudentAssistantScreen(state, onAction, onBack, onOpenItem)
+            StudentAssistantScreen(
+                state = state,
+                onAction = onAction,
+                onBack = onBack,
+                onOpenItem = onOpenItem,
+                onOpenSource = onOpenSource,
+            )
         }
     }
 }

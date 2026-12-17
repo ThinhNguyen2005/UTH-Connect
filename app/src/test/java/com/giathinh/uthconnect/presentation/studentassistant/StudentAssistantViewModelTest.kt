@@ -282,6 +282,67 @@ class StudentAssistantViewModelTest {
     }
 
     @Test
+    fun `submitting an oversized draft keeps the previous network failure retryable`() = runTest {
+        var attempts = 0
+        val repository = FakeAssistantRepository { request ->
+            attempts += 1
+            if (attempts == 1) {
+                Result.failure(StudentAssistantError(StudentAssistantFailure.Network))
+            } else {
+                successResponse(request.requestId)
+            }
+        }
+        val viewModel = viewModel(repository)
+        val collecting = collectUiState(viewModel)
+        val submitted = "Find books"
+        val oversizedDraft = "b".repeat(MAX_QUESTION_LENGTH + 1)
+
+        viewModel.onAction(StudentAssistantAction.QuestionChanged(submitted))
+        viewModel.onAction(StudentAssistantAction.Submit)
+        advanceUntilIdle()
+        assertEquals(StudentAssistantFailure.Network, viewModel.uiState.value.failure)
+
+        viewModel.onAction(StudentAssistantAction.QuestionChanged(oversizedDraft))
+        viewModel.onAction(StudentAssistantAction.Submit)
+        advanceUntilIdle()
+        assertEquals(StudentAssistantFailure.Network, viewModel.uiState.value.failure)
+        assertEquals(listOf(submitted), repository.requests.map { it.question })
+
+        viewModel.onAction(StudentAssistantAction.Retry)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf(submitted, submitted), repository.requests.map { it.question })
+        assertEquals(submitted, state.submittedQuestion)
+        assertEquals(oversizedDraft, state.draftQuestion)
+        assertEquals(StudentAssistantStatus.EXACT_MATCH, state.response?.status)
+        assertNull(state.failure)
+        collecting.cancel()
+    }
+
+    @Test
+    fun `submitting an oversized draft preserves a previous non-retryable conversation failure`() = runTest {
+        val repository = FakeAssistantRepository {
+            Result.failure(StudentAssistantError(StudentAssistantFailure.RateLimited))
+        }
+        val viewModel = viewModel(repository)
+        val collecting = collectUiState(viewModel)
+
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("Find books"))
+        viewModel.onAction(StudentAssistantAction.Submit)
+        advanceUntilIdle()
+        assertEquals(StudentAssistantFailure.RateLimited, viewModel.uiState.value.failure)
+
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("b".repeat(MAX_QUESTION_LENGTH + 1)))
+        viewModel.onAction(StudentAssistantAction.Submit)
+        advanceUntilIdle()
+
+        assertEquals(StudentAssistantFailure.RateLimited, viewModel.uiState.value.failure)
+        assertEquals("Find books", viewModel.uiState.value.submittedQuestion)
+        collecting.cancel()
+    }
+
+    @Test
     fun `session recovery does not replay a rejected request`() = runTest {
         val repository = FakeAssistantRepository { successResponse(it.requestId) }
         val sessions = FakeSessionRepository(StudentSession(isRestoring = true))
@@ -385,6 +446,38 @@ class StudentAssistantViewModelTest {
         assertEquals("EXACT_MATCH", viewModel.uiState.value.response?.status?.name)
         assertFalse(viewModel.uiState.value.isSubmitting)
         reattachedCollector.cancel()
+    }
+
+    @Test
+    fun `retains up to four completed history turns in RAM alongside current turn and clears on Clear`() = runTest {
+        val context = "v1.${System.currentTimeMillis() + 120_000}.opaque.signature"
+        val repository = FakeAssistantRepository { request -> successResponse(request.requestId, context) }
+        val viewModel = viewModel(repository)
+        val collecting = collectUiState(viewModel)
+
+        repeat(6) { idx ->
+            viewModel.onAction(StudentAssistantAction.QuestionChanged("query-${idx + 1}"))
+            viewModel.onAction(StudentAssistantAction.Submit)
+            advanceUntilIdle()
+        }
+
+        val state = viewModel.uiState.value
+        assertEquals("query-6", state.submittedQuestion)
+        assertEquals(listOf("query-2", "query-3", "query-4", "query-5"), state.history.map { it.question })
+        assertTrue(state.hasActiveContext)
+
+        viewModel.onAction(StudentAssistantAction.DismissContext)
+        assertFalse(viewModel.uiState.value.hasActiveContext)
+        assertEquals("query-6", viewModel.uiState.value.submittedQuestion)
+
+        viewModel.onAction(StudentAssistantAction.SelectFollowUp("follow-up without context"))
+        advanceUntilIdle()
+        assertNull(repository.requests.last().context)
+        assertEquals("follow-up without context", viewModel.uiState.value.submittedQuestion)
+
+        viewModel.onAction(StudentAssistantAction.Clear)
+        assertEquals(StudentAssistantUiState(), viewModel.uiState.value)
+        collecting.cancel()
     }
 
     private fun viewModel(

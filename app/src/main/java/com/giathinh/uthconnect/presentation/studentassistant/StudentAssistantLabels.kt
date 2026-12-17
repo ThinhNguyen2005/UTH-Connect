@@ -59,6 +59,18 @@ internal fun statusLabel(
 
     StudentAssistantMessageCode.ASSISTANT_HELP -> R.string.student_assistant_status_scope
 
+    StudentAssistantMessageCode.REGULATION_SOURCE_MATCH -> R.string.student_assistant_document_answer
+
+    StudentAssistantMessageCode.CLARIFY_MISSING_TOPIC -> R.string.student_assistant_status_clarify_topic
+
+    StudentAssistantMessageCode.CLARIFY_MISSING_PRICE_UNIT -> R.string.student_assistant_status_clarify_price_unit
+
+    StudentAssistantMessageCode.CLARIFY_INVERTED_PRICE_RANGE -> R.string.student_assistant_status_clarify_price_range
+
+    StudentAssistantMessageCode.CLARIFY_CONFLICTING_CAMPUS -> R.string.student_assistant_status_clarify_campus
+
+    StudentAssistantMessageCode.CLARIFY_MISSING_REFERENCE -> R.string.student_assistant_status_clarify_reference
+
     else -> statusLabel(status)
 }
 

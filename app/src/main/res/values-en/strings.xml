@@ -56,6 +56,11 @@
     <string name="student_assistant_status_denied">You are not allowed to use this feature.</string>
     <string name="student_assistant_status_rate">You searched too frequently. Please try again later.</string>
     <string name="student_assistant_status_source">No approved UTH documents are available for this topic right now. Please try again later.</string>
+    <string name="student_assistant_document_answer">Excerpt from a reviewed UTH document</string>
+    <string name="student_assistant_document_verified_on">Verified on %1$s</string>
+    <string name="student_assistant_document_effective_from">Effective from %1$s</string>
+    <string name="student_assistant_document_version">Version %1$s</string>
+    <string name="student_assistant_document_open_source">Open official document in browser</string>
     <string name="student_assistant_status_evidence">There is not enough information for a reliable result.</string>
     <string name="student_assistant_status_partial">Only part of the results is available.</string>
     <string name="student_assistant_status_error">An error occurred. Please try again.</string>
@@ -75,9 +80,9 @@
     <string name="student_assistant_diff_date">date</string>
     <string name="student_assistant_diff_type">listing type</string>
     <string name="student_assistant_diff_subject">subject</string>
-    <string name="student_assistant_campus_1">Quang Trung Campus</string>
-    <string name="student_assistant_campus_2">Thu Duc Campus</string>
-    <string name="student_assistant_campus_3">To Ky Campus</string>
+    <string name="student_assistant_campus_1">Campus 1 · Vo Oanh</string>
+    <string name="student_assistant_campus_2">Campus 2 · Thu Duc</string>
+    <string name="student_assistant_campus_3">Campus 3 · To Ky</string>
     <string name="student_assistant_condition_new">New</string>
     <string name="student_assistant_condition_good">Good</string>
     <string name="student_assistant_condition_used">Used</string>
@@ -114,6 +119,31 @@
     <string name="student_assistant_topic_housing">Housing</string>
     <string name="student_assistant_topic_event">Event</string>
     <string name="student_assistant_topic_book">Book</string>
+    <string name="student_assistant_status_clarify_topic">Let me know whether you are looking for housing, events, books, or UTH academic regulations, along with a specific filter.</string>
+    <string name="student_assistant_status_clarify_price_unit">The price unit is unclear. Please include the unit, such as under VND 2 million or under VND 150,000.</string>
+    <string name="student_assistant_status_clarify_price_range">The price range is inverted (minimum exceeds maximum). Enter the lower amount before the higher amount.</string>
+    <string name="student_assistant_status_clarify_campus">The required campus or amenity filter conflicts or is unsupported. Please choose Campus 1, Campus 2, or Campus 3.</string>
+    <string name="student_assistant_status_clarify_reference">There is no prior context for “there” or “that subject” yet. Please name the campus or subject explicitly.</string>
+    <plurals name="student_assistant_summary_exact_count">
+        <item quantity="one">Found %1$d %2$s result matching all filters.</item>
+        <item quantity="other">Found %1$d %2$s results matching all filters.</item>
+    </plurals>
+    <plurals name="student_assistant_summary_alternatives_count">
+        <item quantity="one">Showing %1$d %2$s alternative that keeps required bounds with minor differences.</item>
+        <item quantity="other">Showing %1$d %2$s alternatives that keep required bounds with minor differences.</item>
+    </plurals>
+    <string name="student_assistant_active_context_banner">Keeping filters from your previous search</string>
+    <string name="student_assistant_clear_context">Clear context</string>
+    <string name="student_assistant_refine_relax_price">Raise cap to VND %1$s</string>
+    <string name="student_assistant_refine_relax_price_query">Find %1$s under %2$d VND</string>
+    <string name="student_assistant_refine_all_campuses">All campuses</string>
+    <string name="student_assistant_refine_all_campuses_housing_query">Find housing</string>
+    <string name="student_assistant_refine_all_campuses_event_query">Upcoming events</string>
+    <string name="student_assistant_refine_next_week_events">Events next week</string>
+    <string name="student_assistant_refine_next_week_events_query">Find events next week</string>
+    <string name="student_assistant_refine_topic_housing">Find housing</string>
+    <string name="student_assistant_refine_topic_event">Upcoming events</string>
+    <string name="student_assistant_refine_topic_book">Textbooks</string>
 
 
     <!-- Vào từ hàng "My tickets" trong tab Profile, không phải tab đáy. -->

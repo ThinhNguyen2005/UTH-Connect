@@ -94,11 +94,11 @@ const fixture = (id, overrides = {}) => ({
   ...overrides,
 })
 
-function request(question, id) {
+function request(question, id, groqConsent = true) {
   return new Request('https://offline.invalid/student-assistant', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ question, locale: 'vi', requestId: id }),
+    body: JSON.stringify({ question, locale: 'vi', requestId: id, groqConsent }),
   })
 }
 

@@ -148,6 +148,7 @@ function createAdminBooksHarness(onRangeQuery) {
     "next/link": ({ children, ...props }) => React.createElement("a", props, children),
     "lucide-react": new Proxy({}, { get: () => () => null }),
     "@/components/layout/AdminLayout": { AdminLayout: ({ children }) => children },
+    "@/components/ui/FullImageFrame": { FullImageFrame: ({ fallback, overlay }) => React.createElement("div", null, fallback, overlay) },
     "@/utils/supabase-client": { supabaseBrowserClient: mockSupabase },
     "@/utils/bookImages": { getBookImageUrl: () => null, deleteUnreferencedBookImage: async () => {} },
     "@/utils/errorMessage": { getErrorMessage: (e, fb) => (e && e.message) || fb },

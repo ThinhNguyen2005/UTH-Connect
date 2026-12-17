@@ -12,6 +12,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
+import { FullImageFrame } from "@/components/ui/FullImageFrame";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { fetchAllRows } from "@/utils/supabasePaged";
 import {
@@ -63,37 +64,30 @@ function SafeIncidentPhoto({
   alt: string;
   index: number;
 }) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const failed = failedSrc === src;
-
-  if (failed) {
-    return (
-      <div className="w-full h-56 rounded-lg bg-slate-100 flex items-center justify-center text-xs text-slate-600 tabular-nums">
-        Không thể tải ảnh #{index + 1}.
-      </div>
-    );
-  }
-
   return (
     <a
       href={src}
       target="_blank"
       rel="noopener noreferrer"
-      className="group relative block rounded-lg bg-slate-100 overflow-hidden"
+      className="group relative block rounded-lg overflow-hidden"
       title="Mở ảnh kích thước gốc ở tab mới"
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        key={src}
+      <FullImageFrame
         src={src}
         alt={alt}
-        onError={() => setFailedSrc(src)}
-        className="w-full max-h-80 object-contain mx-auto"
+        className="w-full h-64 sm:h-72 rounded-lg p-1.5"
+        fallback={
+          <div className="w-full h-56 flex items-center justify-center text-xs text-slate-600 tabular-nums">
+            Không thể tải ảnh #{index + 1}.
+          </div>
+        }
+        overlay={
+          <span className="inline-flex items-center gap-1 absolute bottom-2 right-2 px-2 py-1 rounded bg-slate-900/80 text-white text-xs font-medium tabular-nums opacity-95 group-hover:opacity-100 transition">
+            <span>Ảnh #{index + 1}</span>
+            <ExternalLink className="w-3 h-3 stroke-[1.5]" aria-hidden="true" />
+          </span>
+        }
       />
-      <span className="inline-flex items-center gap-1 absolute bottom-2 right-2 px-2 py-1 rounded bg-slate-900/80 text-white text-xs font-medium tabular-nums opacity-95 group-hover:opacity-100 transition">
-        <span>Ảnh #{index + 1}</span>
-        <ExternalLink className="w-3 h-3 stroke-[1.5]" aria-hidden="true" />
-      </span>
     </a>
   );
 }

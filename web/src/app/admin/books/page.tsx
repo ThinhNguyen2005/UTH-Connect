@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AdminLayout } from "@/components/layout/AdminLayout";
+import { FullImageFrame } from "@/components/ui/FullImageFrame";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { getBookImageUrl, deleteUnreferencedBookImage } from "@/utils/bookImages";
 import type { BookListingItem } from "@/types/books";
@@ -359,18 +360,14 @@ export default function AdminBookManagementPage() {
                     } rounded-xl p-4 shadow-subtle space-y-3`}
                   >
                     <div className="flex gap-3 min-w-0">
-                      <div className="w-14 h-14 rounded-lg bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">
-                        {imageUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={imageUrl}
-                            alt=""
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
+                      <FullImageFrame
+                        src={imageUrl}
+                        alt={item.title}
+                        className="w-14 h-14 rounded-lg p-0.5 shrink-0"
+                        fallback={
                           <BookOpen className="w-5 h-5 text-slate-400 stroke-[1.5]" aria-hidden="true" />
-                        )}
-                      </div>
+                        }
+                      />
 
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -529,18 +526,14 @@ export default function AdminBookManagementPage() {
                         >
                           {/* Ảnh thu nhỏ */}
                           <td className="py-3 px-4">
-                            <div className="w-11 h-11 rounded-lg bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">
-                              {imageUrl ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={imageUrl}
-                                  alt=""
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
+                            <FullImageFrame
+                              src={imageUrl}
+                              alt={item.title}
+                              className="w-12 h-12 rounded-lg p-0.5 shrink-0"
+                              fallback={
                                 <BookOpen className="w-4 h-4 text-slate-400 stroke-[1.5]" aria-hidden="true" />
-                              )}
-                            </div>
+                              }
+                            />
                           </td>
 
                           {/* Tên sách và môn học */}

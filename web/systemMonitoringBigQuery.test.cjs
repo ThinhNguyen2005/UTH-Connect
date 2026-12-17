@@ -32,14 +32,25 @@ function encodedRow(names, values) {
   };
 }
 
-const stabilityNames = [
-  "daily_rows", "distinct_days", "complete_days", "data_through", "fatal_crash_count", "anr_count",
-];
-const performanceNames = [
-  "daily_rows", "distinct_days", "complete_days", "data_through", "startup_sample_count",
-  "startup_duration_us_sum", "network_response_sample_count", "network_response_duration_us_sum",
-  "network_response_code_count", "network_success_response_count",
-];
+const stabilityNames = ["report_date", "source_complete", "fatal_crash_count", "anr_count"];
+const performanceNames = ["report_date", "source_complete", "startup_sample_count", "startup_duration_us_sum", "network_response_sample_count", "network_response_duration_us_sum", "network_response_code_count", "network_success_response_count"];
+function dailyRows(names, completeValues) {
+  const timezone = names === performanceNames ? "America/Los_Angeles" : "UTC";
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const part = type => parts.find(value => value.type === type)?.value;
+  const today = `${part("year")}-${part("month")}-${part("day")}`;
+  const start = new Date(`${today}T00:00:00Z`);
+  start.setUTCDate(start.getUTCDate() - 7);
+  const values = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(start);
+    date.setUTCDate(date.getUTCDate() + index);
+    return [date.toISOString().slice(0, 10), Boolean(completeValues[index]), ...(completeValues[index] ?? Array(names.length - 2).fill(null))];
+  });
+  return encodedRows(names, values);
+}
+function encodedRows(names, rows) {
+  return { jobComplete: true, schema: { fields: names.map(name => ({ name })) }, rows: rows.map(values => ({ f: values.map(value => ({ v: value })) })) };
+}
 
 function withEnvironment(overrides, action) {
   const previous = {};
@@ -72,7 +83,27 @@ test("missing BigQuery configuration is unavailable without requesting a token",
     const result = await loadBigQuerySections(7, async () => { tokenRequests += 1; return "unused"; });
     assert.equal(result.stability.state, "unavailable");
     assert.equal(result.performance.state, "unavailable");
+    assert.equal(result.stability.unavailableReason, "not_configured");
+    assert.equal(result.performance.unavailableReason, "not_configured");
     assert.equal(tokenRequests, 0);
+  });
+});
+
+test("missing serving table is reported as unavailable instead of a generic provider failure", async () => {
+  await withEnvironment({}, async () => {
+    const { loadBigQuerySections } = loadBigQuery();
+    let calls = 0;
+    await withFetch(async () => {
+      calls += 1;
+      return new Response(JSON.stringify({ error: { errors: [{ reason: "notFound" }] } }), { status: 404 });
+    }, async () => {
+      const sections = await loadBigQuerySections(7, async () => "opaque-test-access-token");
+      assert.equal(sections.stability.state, "unavailable");
+      assert.equal(sections.stability.unavailableReason, "missing_export");
+      assert.equal(sections.performance.state, "unavailable");
+      assert.equal(sections.performance.unavailableReason, "missing_export");
+      assert.equal(calls, 2);
+    });
   });
 });
 
@@ -81,8 +112,8 @@ test("parameterized bounded queries accept complete zero counts without inventin
     const { loadBigQuerySections } = loadBigQuery();
     const requests = [];
     const responses = [
-      encodedRow(stabilityNames, ["7", "7", "7", "2026-12-11", "0", "0"]),
-      encodedRow(performanceNames, ["7", "7", "7", "2026-12-11", "0", "0", "0", "0", "0", "0"]),
+      dailyRows(stabilityNames, Array(7).fill(["0", "0"])),
+      dailyRows(performanceNames, Array(7).fill(["0", "0", "0", "0", "0", "0"])),
     ];
     await withFetch(async (url, init) => {
       requests.push({ url, init, body: JSON.parse(init.body) });
@@ -92,13 +123,13 @@ test("parameterized bounded queries accept complete zero counts without inventin
       assert.equal(sections.stability.state, "ready");
       assert.equal(sections.stability.metrics[0].value, 0);
       assert.equal(sections.stability.metrics[1].value, 0);
-      assert.equal(sections.performance.state, "ready");
+      assert.equal(sections.performance.state, "empty");
       assert.equal(sections.performance.limited, true);
       assert.equal(sections.performance.metrics[0].value, null);
       assert.equal(sections.performance.metrics[1].value, null);
       assert.equal(sections.performance.metrics[2].value, null);
       assert.equal(sections.performance.metrics[3].value, 0);
-      assert.equal(sections.stability.dataThrough, "2026-12-11");
+      assert.equal(sections.stability.dataThrough, sections.stability.trend[6].date);
       assert.equal(sections.stability.timezone, "UTC");
       assert.equal(sections.performance.timezone, "America/Los_Angeles");
       assert.equal(JSON.stringify(sections).includes("opaque-test-access-token"), false);
@@ -113,7 +144,7 @@ test("parameterized bounded queries accept complete zero counts without inventin
       assert.equal(body.useLegacySql, false);
       assert.equal(body.parameterMode, "NAMED");
       assert.equal(body.maximumBytesBilled, "1000000000");
-      assert.equal(body.maxResults, 1);
+      assert.equal(body.maxResults, 91);
       assert.equal(body.location, "US");
       assert.equal(body.jobCreationMode, "JOB_CREATION_OPTIONAL");
       assert.equal(body.jobTimeoutMs, "10000");
@@ -134,8 +165,8 @@ test("partial date coverage is marked limited, and only complete dates contribut
   await withEnvironment({}, async () => {
     const { loadBigQuerySections } = loadBigQuery();
     const responses = [
-      encodedRow(stabilityNames, ["7", "7", "6", "2026-12-11", "12", "2"]),
-      encodedRow(performanceNames, ["7", "7", "6", "2026-12-11", "3", "3000000", "2", "2000000", "4", "3"]),
+      dailyRows(stabilityNames, Array.from({ length: 7 }, (_, index) => index < 6 ? ["2", "1"] : null)),
+      dailyRows(performanceNames, Array.from({ length: 7 }, (_, index) => index < 6 ? [index < 2 ? "1" : "0", index < 2 ? "1000000" : "0", index < 2 ? "1" : "0", index < 2 ? "1000000" : "0", index < 4 ? "1" : "0", index < 3 ? "1" : "0"] : null)),
     ];
     await withFetch(async () => new Response(JSON.stringify(responses.shift()), { status: 200 }), async () => {
       const sections = await loadBigQuerySections(7, async () => "opaque-test-access-token");
@@ -151,12 +182,71 @@ test("partial date coverage is marked limited, and only complete dates contribut
   });
 });
 
+test("daily reports expose bounded certified trends and preserve missing days as gaps", async () => {
+  await withEnvironment({}, async () => {
+    const { loadBigQuerySections } = loadBigQuery();
+    const rows = (names, values) => ({
+      jobComplete: true,
+      schema: { fields: names.map(name => ({ name })) },
+      rows: values.map(value => ({ f: value.map(v => ({ v })) })),
+    });
+    const responses = [
+      ([date, index]) => rows(["report_date", "source_complete", "fatal_crash_count", "anr_count"], date.map((day, i) => [day, i < 6, i === 0 ? "0" : i < 6 ? "2" : null, i < 6 ? "1" : null])),
+      ([date, index]) => rows(["report_date", "source_complete", "startup_sample_count", "startup_duration_us_sum", "network_response_sample_count", "network_response_duration_us_sum", "network_response_code_count", "network_success_response_count"], date.map((day, i) => [day, i < 6, i < 6 ? "2" : null, i < 6 ? "4000000" : null, i < 6 ? "2" : null, i < 6 ? "2000" : null, i < 6 ? "2" : null, i < 6 ? "1" : null])),
+    ];
+    let requestIndex = 0;
+    await withFetch(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      assert.equal(body.maxResults, 91);
+      assert.match(body.query, /ORDER BY report_date ASC[\s\S]*LIMIT 91/);
+      const startDate = body.queryParameters[0].parameterValue.value;
+      const dailyDates = Array.from({ length: 7 }, (_, index) => {
+        const date = new Date(`${startDate}T00:00:00Z`);
+        date.setUTCDate(date.getUTCDate() + index);
+        return date.toISOString().slice(0, 10);
+      });
+      return new Response(JSON.stringify(responses[requestIndex++]([dailyDates, requestIndex])), { status: 200 });
+    }, async () => {
+      const sections = await loadBigQuerySections(7, async () => "opaque-test-access-token");
+      assert.equal(sections.stability.metrics[0].value, 10);
+      assert.equal(sections.stability.trend.length, 7);
+      assert.equal(sections.stability.trend[0].metrics[0].value, 0);
+      assert.equal(sections.stability.trend[6].metrics[0].value, null);
+      assert.equal(sections.performance.trend[6].metrics[0].value, null);
+      assert.equal(sections.performance.metrics[2].value, 50);
+    });
+  });
+});
+
+test("daily result rejects overflow and incomplete BigQuery pages", async () => {
+  await withEnvironment({}, async () => {
+    const { loadBigQuerySections } = loadBigQuery();
+    const row = ["2026-12-10", "true", "1", "0"];
+    const schema = { fields: stabilityNames.map(name => ({ name })) };
+    const cases = [
+      { rows: Array.from({ length: 91 }, () => ({ f: row.map(v => ({ v })) })) },
+      { rows: [{ f: row.map(v => ({ v })) }], totalRows: "2" },
+      { rows: [{ f: row.map(v => ({ v })) }], pageToken: "more-results" },
+    ];
+    for (const incomplete of cases) {
+      const responses = [
+        { jobComplete: true, schema, ...incomplete },
+        encodedRows(performanceNames, []),
+      ];
+      await withFetch(async () => new Response(JSON.stringify(responses.shift()), { status: 200 }), async () => {
+        const sections = await loadBigQuerySections(90, async () => "opaque-test-access-token");
+        assert.equal(sections.stability.state, "error");
+      });
+    }
+  });
+});
+
 test("a missing daily row cannot be inferred as zero", async () => {
   await withEnvironment({}, async () => {
     const { loadBigQuerySections } = loadBigQuery();
     const responses = [
-      encodedRow(stabilityNames, ["0", "0", "0", null, null, null]),
-      encodedRow(performanceNames, ["0", "0", "0", null, null, null, null, null, null, null]),
+      encodedRows(stabilityNames, []),
+      encodedRows(performanceNames, []),
     ];
     await withFetch(async () => new Response(JSON.stringify(responses.shift()), { status: 200 }), async () => {
       const sections = await loadBigQuerySections(7, async () => "opaque-test-access-token");
@@ -170,8 +260,8 @@ test("rows without certified export coverage remain unavailable instead of zero"
   await withEnvironment({}, async () => {
     const { loadBigQuerySections } = loadBigQuery();
     const responses = [
-      encodedRow(stabilityNames, ["7", "7", "0", null, null, null]),
-      encodedRow(performanceNames, ["7", "7", "0", null, null, null, null, null, null, null]),
+      dailyRows(stabilityNames, Array(7).fill(null)),
+      dailyRows(performanceNames, Array(7).fill(null)),
     ];
     await withFetch(async () => new Response(JSON.stringify(responses.shift()), { status: 200 }), async () => {
       const sections = await loadBigQuerySections(7, async () => "opaque-test-access-token");
@@ -203,10 +293,7 @@ test("invalid allowlisted view names never reach BigQuery", async () => {
     let calls = 0;
     await withFetch(async () => {
       calls += 1;
-      return new Response(JSON.stringify(encodedRow(
-        performanceNames,
-        ["7", "7", "7", "2026-12-11", "0", "0", "0", "0", "0", "0"],
-      )), { status: 200 });
+      return new Response(JSON.stringify(dailyRows(performanceNames, Array(7).fill(["0", "0", "0", "0", "0", "0"]))), { status: 200 });
     }, async () => {
       const sections = await loadBigQuerySections(90, async () => "opaque-test-access-token");
       assert.equal(sections.stability.state, "unavailable");
