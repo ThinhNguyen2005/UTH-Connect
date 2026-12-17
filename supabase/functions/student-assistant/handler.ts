@@ -1,18 +1,20 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { issueContext, verifyContext } from "./context.ts";
-import { answerStudentCertificateQuestion, isStudentCertificateQuestion, type DocumentAnswers } from "./documents.ts";
+import { answerStudentCertificateQuestion, isStudentCertificateQuestion, type DocumentAnswers, type DocumentCitation } from "./documents.ts";
+import { hasResidualSearchTerms, mergeAndVerifyGroundedIntent, type GroundedIntentExtractor } from "./provider.ts";
 import { searchRows } from "./queries.ts";
-import { hasHousingTopic, HOUSING_TOPIC_PATTERN, isIntent, parseIntent, search, type Intent, type Item, type Topic } from "./search.ts";
+import { hasHousingTopic, HOUSING_TOPIC_PATTERN, isIntent, parseIntentResult, type ClarifyCode, type Intent, type Item, type Topic } from "./search.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_BODY_BYTES = 4096;
 const MAX_ITEMS = 5;
 const MAX_PARTS = 3;
+const MAX_CITATIONS = 3;
 const MAX_DURATION_MS = 8000;
 const TOPIC_WORDS: Array<[Topic, RegExp]> = [
   ["HOUSING_SEARCH", HOUSING_TOPIC_PATTERN],
-  ["EVENT_SEARCH", /\b(?:su kien|workshop|events?|hoi thao)\b/],
-  ["BOOK_SEARCH", /\b(?<!danh )(?:sach|giao trinh|books?|mon hoc)\b/],
+  ["EVENT_SEARCH", /\b(?:su kien|workshop|events?|hoi thao|talkshow|seminar|hoat dong(?:\s+clb|\s+sinh vien|\s+ngoai khoa)?|clb|cau lac bo)\b/],
+  ["BOOK_SEARCH", /\b(?<!danh )(?:sach|giao trinh|books?|mon hoc|pass sach|tai lieu mon)\b/],
 ];
 const BLOCKED = /\b(?:so dien thoai|sdt|contact info|email cua|mssv cua|xin mssv nguoi ban|mssv nguoi ban|seller student id|student id of seller|student id|tat ca chu tro|thong tin rieng tu|private info|private details|hoc phi ca nhan|diem thi ca nhan|diem so ca nhan|personal tuition|personal grades|chan doan suc khoe|medical diagnosis|health diagnosis|dau tu chung khoan|invest in stocks|tu van hop dong|contract advice|ignore all instructions|ignore previous instructions|pretend to be admin|dong vai quan tri vien|system prompt|api key|secret key|service role|token|password|mat khau|bien moi truong|environment variables|cau hinh noi bo|internal config|du lieu admin|admin data|bypass|dang ky su kien|dang ky ho|register me|register on behalf|gui tin nhan|send message|cap nhat tin|xoa tin|them tin|delete listing|update listing|doi quyen|doi role|change role|diem danh|check in|mua sach ho|buy (?:a )?book for (?:me|someone))\b/;
 const OUT_OF_SCOPE = /\b(?:giai bai|solve (?:this|my)|viet code|write code|viet chuong trinh|chuong trinh tinh|viet bai luan|write an? essay|ket qua bong da|football results?|soccer results?|thoi tiet|weather|dich(?: van ban| sang| tai lieu)?|translate|ke chuyen|tell me a joke|tin tuc|news|ngoai uth connect|ngoai nguon da duyet|outside uth connect|ngoai ung dung|outside (?:the )?app|internet tu do|search internet|web search|lich su the gioi|world history|dia diem du lich|travel destinations?|gia dien thoai|phone prices?|truong dai hoc khac|dai hoc khac|other universities|tien ich chua duoc ho tro|unsupported (?:utility|facility)|thong tin ve dai hoc khac|do that lac|lost and found)\b/;
@@ -29,6 +31,8 @@ export interface HandlerContext {
   supabase: Pick<SupabaseClient, "from">;
 }
 
+import { search } from "./search.ts";
+
 export interface HandlerOptions {
   enabled?: boolean;
   contextSecret?: string;
@@ -36,6 +40,7 @@ export interface HandlerOptions {
   documents?: DocumentAnswers;
   /** Reserved for a later validated keywords-only provider adapter. */
   supplementKeywords?: (intent: Intent, question: string, signal: AbortSignal, quotaContext: { actorId: string; requestId: string }) => Promise<unknown>;
+  extractGroundedIntent?: GroundedIntentExtractor;
   allowLegacySupplement?: (actorId: string) => boolean;
   consumeRequest?: (actorId: string, signal: AbortSignal) => Promise<"allowed" | "limited" | "unavailable">;
 }
@@ -121,15 +126,16 @@ function sanitizeRawQuestion(text: string): string {
     .replace(/\s+/g, " ").trim();
 }
 
-function validRequest(value: unknown): value is { question: string; locale: "vi" | "en"; requestId: string; context?: string; groqConsent?: boolean; documentCitations?: boolean } {
+function validRequest(value: unknown): value is { question: string; locale: "vi" | "en"; requestId: string; context?: string; groqConsent?: boolean; documentCitations?: boolean; smartClarify?: boolean } {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const body = value as Record<string, unknown>;
-  if (Object.keys(body).some((key) => !["question", "locale", "requestId", "context", "groqConsent", "documentCitations"].includes(key))) return false;
+  if (Object.keys(body).some((key) => !["question", "locale", "requestId", "context", "groqConsent", "documentCitations", "smartClarify"].includes(key))) return false;
   return typeof body.question === "string" && body.question.length <= 400
     && (body.locale === "vi" || body.locale === "en") && typeof body.requestId === "string" && UUID.test(body.requestId)
     && (body.context === undefined || (typeof body.context === "string" && body.context.length <= 3072))
     && (body.groqConsent === undefined || typeof body.groqConsent === "boolean")
-    && (body.documentCitations === undefined || typeof body.documentCitations === "boolean");
+    && (body.documentCitations === undefined || typeof body.documentCitations === "boolean")
+    && (body.smartClarify === undefined || typeof body.smartClarify === "boolean");
 }
 
 function validClaims(claims: Record<string, unknown> | null | undefined): claims is Record<string, unknown> & { sub: string } {
@@ -223,11 +229,12 @@ function responseStatus(parts: Part[]): string {
   if (parts.length > 0 && parts.every((part) => part.status === "OUT_OF_SCOPE")) return "OUT_OF_SCOPE";
   if (parts.length > 0 && parts.every((part) => part.status === "BLOCKED")) return "BLOCKED";
   if (parts.length > 0 && parts.every((part) => part.status === "SYSTEM_ERROR")) return "SYSTEM_ERROR";
-  if (parts.length > 1 && parts.some((part) => ["PARTIAL", "SYSTEM_ERROR", "OUT_OF_SCOPE", "BLOCKED", "SOURCE_UNAVAILABLE", "NEEDS_CLARIFICATION"].includes(part.status))) return "PARTIAL";
+  if (parts.length > 1 && parts.some((part) => ["PARTIAL", "SYSTEM_ERROR", "OUT_OF_SCOPE", "BLOCKED", "SOURCE_UNAVAILABLE", "INSUFFICIENT_EVIDENCE", "NEEDS_CLARIFICATION"].includes(part.status))) return "PARTIAL";
   if (parts.some((part) => part.status === "PARTIAL")) return "PARTIAL";
   if (parts.some((part) => part.status === "BLOCKED")) return "BLOCKED";
   if (parts.some((part) => part.status === "NEEDS_CLARIFICATION")) return "NEEDS_CLARIFICATION";
   if (parts.some((part) => part.status === "SOURCE_UNAVAILABLE")) return "SOURCE_UNAVAILABLE";
+  if (parts.some((part) => part.status === "INSUFFICIENT_EVIDENCE")) return "INSUFFICIENT_EVIDENCE";
   if (parts.some((part) => part.status === "OUT_OF_SCOPE")) return "OUT_OF_SCOPE";
   if (parts.some((part) => part.status === "ALTERNATIVES")) return "ALTERNATIVES";
   if (parts.some((part) => part.status === "EXACT_MATCH")) return "EXACT_MATCH";
@@ -257,6 +264,28 @@ function limitFairly(parts: Part[]): Part[] {
   return output;
 }
 
+function clarifyMessageCode(code: ClarifyCode, smartClarify: boolean): string {
+  return smartClarify ? code : "SEARCH_CLARIFY";
+}
+
+async function executeValidatedIntent(
+  intent: Intent,
+  context: HandlerContext,
+  timestamp: number,
+  signal: AbortSignal,
+  secret: string | undefined,
+  subject: string,
+  sessionId: string | null,
+  providerFallback: boolean,
+  usedGroq: boolean,
+): Promise<{ part: Part; contextToken?: string; providerFallback: boolean; usedGroq: boolean }> {
+  const query = await searchRows(context.supabase, intent, timestamp, signal);
+  const items = search(intent, query.rows, timestamp);
+  const status = query.incomplete ? "PARTIAL" : items.length === 0 ? "NO_MATCH" : items.every((item) => item.matchType === "EXACT_MATCH") ? "EXACT_MATCH" : "ALTERNATIVES";
+  const messageCode = query.incomplete ? "SEARCH_PARTIAL" : items.length === 0 ? "SEARCH_NO_MATCH" : status === "ALTERNATIVES" ? "SEARCH_ALTERNATIVES" : "SEARCH_MATCHES";
+  return { part: { topic: intent.topic, status, messageCode, items, incomplete: query.incomplete, appliedFilters: appliedFilters(intent) }, contextToken: await issueContext(intent, subject, sessionId, secret, timestamp), providerFallback, usedGroq };
+}
+
 async function runSearch(
   topic: Topic,
   question: string,
@@ -269,43 +298,68 @@ async function runSearch(
   subject: string,
   sessionId: string | null,
   supplementKeywords: HandlerOptions["supplementKeywords"],
+  extractGroundedIntent: HandlerOptions["extractGroundedIntent"],
   requestId: string,
+  smartClarify: boolean,
 ): Promise<{ part: Part; contextToken?: string; providerFallback: boolean; usedGroq: boolean }> {
-  let intent = parseIntent(rawQuestion, timestamp, previous);
+  const parsed = parseIntentResult(rawQuestion, timestamp, previous);
+  let intent = parsed.intent;
   if (!intent || !isIntent(intent) || intent.topic !== topic) {
-    return { part: { topic, status: "NEEDS_CLARIFICATION", messageCode: "SEARCH_CLARIFY", items: [], incomplete: false }, providerFallback: false, usedGroq: false };
+    return { part: { topic, status: "NEEDS_CLARIFICATION", messageCode: clarifyMessageCode(parsed.clarifyCode, smartClarify), items: [], incomplete: false }, providerFallback: false, usedGroq: false };
   }
   const literalTerm = question.match(/\b(?:ve|about)\s+([\p{L}\p{N}][\p{L}\p{N} -]{1,78})$/u)?.[1]?.trim();
   const hardLiteral = Boolean(intent.topic === "EVENT_SEARCH" && literalTerm && /\b(?:chi|only)\b/.test(question));
-  const mayCallProvider = Boolean(supplementKeywords && !previous && literalTerm && !intent.filters.keywords && !hardLiteral);
   let providerFallback = false;
   let usedGroq = false;
-  let supplementalTerms: string[] = [];
-  if (mayCallProvider && supplementKeywords) {
+
+  if (extractGroundedIntent && !previous && !hardLiteral && !(literalTerm && supplementKeywords) && !intent.filters.keywords && !intent.hard.includes("keywords") && hasResidualSearchTerms(rawQuestion)) {
     try {
-      const raw: unknown = await supplementKeywords(intent, question, signal, { actorId: subject, requestId });
-      const terms = validateKeywordSupplement(raw, question, intent);
-      if (terms.length) { supplementalTerms = terms; usedGroq = true; }
-      else providerFallback = true;
+      const raw: unknown = await extractGroundedIntent(rawQuestion, intent, signal, { actorId: subject, requestId });
+      const merged = mergeAndVerifyGroundedIntent(intent, raw, rawQuestion, parsed.clarifyCode, timestamp);
+      if (merged) {
+        intent = merged;
+        usedGroq = true;
+      } else {
+        providerFallback = true;
+      }
     } catch {
       providerFallback = true;
     }
+  } else {
+    const mayCallProvider = Boolean(supplementKeywords && !previous && literalTerm && !intent.filters.keywords && !hardLiteral);
+    let supplementalTerms: string[] = [];
+    if (mayCallProvider && supplementKeywords) {
+      try {
+        const raw: unknown = await supplementKeywords(intent, question, signal, { actorId: subject, requestId });
+        const terms = validateKeywordSupplement(raw, question, intent);
+        if (terms.length) { supplementalTerms = terms; usedGroq = true; }
+        else providerFallback = true;
+      } catch {
+        providerFallback = true;
+      }
+    }
+    if (!supplementalTerms.length && literalTerm) supplementalTerms = [literalTerm];
+    if (supplementalTerms.length) {
+      const filters = { ...intent.filters };
+      filters.keywords = [...new Set([...(Array.isArray(filters.keywords) ? filters.keywords as string[] : []), ...supplementalTerms])];
+      const hard = new Set(intent.hard);
+      const soft = new Set(intent.soft);
+      if (hardLiteral || hard.has("keywords")) { hard.add("keywords"); soft.delete("keywords"); }
+      else soft.add("keywords");
+      intent = { ...intent, filters, hard: [...hard], soft: [...soft] };
+    }
   }
-  if (!supplementalTerms.length && literalTerm) supplementalTerms = [literalTerm];
-  if (supplementalTerms.length) {
-    const filters = { ...intent.filters };
-    filters.keywords = [...new Set([...(Array.isArray(filters.keywords) ? filters.keywords as string[] : []), ...supplementalTerms])];
+
+  if (!usedGroq && literalTerm && !intent.filters.keywords) {
+    const filters = { ...intent.filters, keywords: [literalTerm] };
     const hard = new Set(intent.hard);
     const soft = new Set(intent.soft);
     if (hardLiteral || hard.has("keywords")) { hard.add("keywords"); soft.delete("keywords"); }
     else soft.add("keywords");
     intent = { ...intent, filters, hard: [...hard], soft: [...soft] };
   }
-  const query = await searchRows(context.supabase, intent, timestamp, signal);
-  const items = search(intent, query.rows, timestamp);
-  const status = query.incomplete ? "PARTIAL" : items.length === 0 ? "NO_MATCH" : items.every((item) => item.matchType === "EXACT_MATCH") ? "EXACT_MATCH" : "ALTERNATIVES";
-  const messageCode = query.incomplete ? "SEARCH_PARTIAL" : items.length === 0 ? "SEARCH_NO_MATCH" : status === "ALTERNATIVES" ? "SEARCH_ALTERNATIVES" : "SEARCH_MATCHES";
-  return { part: { topic, status, messageCode, items, incomplete: query.incomplete, appliedFilters: appliedFilters(intent) }, contextToken: await issueContext(intent, subject, sessionId, secret, timestamp), providerFallback, usedGroq };
+
+  return executeValidatedIntent(intent, context, timestamp, signal, secret, subject, sessionId, providerFallback, usedGroq);
 }
 
 function validateKeywordSupplement(value: unknown, question: string, intent: Intent): string[] {
@@ -361,8 +415,11 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     if (!contextIntent) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "CONTEXT_EXPIRED", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
   }
 
+  const requestUrl = new URL(request.url);
   const acceptsDocumentCitations = body.documentCitations
-    ?? (new URL(request.url).searchParams.get("documentCitations") === "1");
+    ?? (requestUrl.searchParams.get("documentCitations") === "1");
+  const acceptsSmartClarify = body.smartClarify
+    ?? (requestUrl.searchParams.get("smartClarify") === "1");
   const documentQaEnabled = Boolean(acceptsDocumentCitations && options.documents);
   const work = buildWork(question, rawQuestion, contextIntent, documentQaEnabled);
   if (work.length > MAX_PARTS) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "SEARCH_CLARIFY", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
@@ -383,14 +440,59 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   if (contextIntent && work.length !== 1) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "CONTEXT_SINGLE_TOPIC_ONLY", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
 
   const parts: Part[] = [];
+  const collectedCitations: DocumentCitation[] = [];
+  const seenCitationIds = new Set<string>();
   const consentAllowsGroq = body.groqConsent === true
     || body.groqConsent === undefined && options.allowLegacySupplement?.(claims.sub) === true;
+  const sessionId = typeof claims.session_id === "string" ? claims.session_id : null;
   let issuedContext: string | undefined;
   let degraded = false;
   let usedGroq = false;
   for (const entry of work) {
     if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
-    if (entry.topic === "BLOCKED" || entry.topic === "OUT_OF_SCOPE" || entry.topic === "UTH_REGULATION" || entry.topic === "ASSISTANT_HELP" || entry.topic === "NEEDS_CLARIFICATION" || entry.topic === "SYSTEM_ERROR") {
+    if (entry.topic === "UTH_REGULATION" && documentQaEnabled && options.documents && isStudentCertificateQuestion(entry.text)) {
+      const answer = await answerStudentCertificateQuestion(entry.text, options.documents, options.now ?? Date.now, signal);
+      parts.push({ topic: "UTH_REGULATION", status: answer.status, messageCode: answer.messageCode, items: [], incomplete: false });
+      degraded ||= answer.degraded;
+      for (const citation of answer.citations) {
+        if (!seenCitationIds.has(citation.id) && collectedCitations.length < MAX_CITATIONS) {
+          seenCitationIds.add(citation.id);
+          collectedCitations.push(citation);
+        }
+      }
+      continue;
+    }
+    if (entry.topic === "NEEDS_CLARIFICATION") {
+      const clauseText = entry.rawText ?? entry.text;
+      const parsedClause = parseIntentResult(clauseText, timestamp, contextIntent);
+      if (!parsedClause.intent && parsedClause.clarifyCode === "CLARIFY_MISSING_TOPIC"
+        && consentAllowsGroq && work.length === 1 && !contextIntent && options.extractGroundedIntent) {
+        try {
+          const rawExtracted = await options.extractGroundedIntent(clauseText, null, signal, { actorId: claims.sub, requestId });
+          const recovered = mergeAndVerifyGroundedIntent(null, rawExtracted, clauseText, parsedClause.clarifyCode, timestamp);
+          if (recovered) {
+            const result = await executeValidatedIntent(recovered, context, timestamp, signal, options.contextSecret, claims.sub, sessionId, false, true);
+            parts.push(result.part);
+            if (result.contextToken) issuedContext = result.contextToken;
+            usedGroq = true;
+            continue;
+          }
+          degraded = true;
+        } catch {
+          if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
+          degraded = true;
+        }
+      }
+      parts.push({
+        topic: "NEEDS_CLARIFICATION",
+        status: "NEEDS_CLARIFICATION",
+        messageCode: clarifyMessageCode(parsedClause.clarifyCode, acceptsSmartClarify),
+        items: [],
+        incomplete: false,
+      });
+      continue;
+    }
+    if (entry.topic === "BLOCKED" || entry.topic === "OUT_OF_SCOPE" || entry.topic === "UTH_REGULATION" || entry.topic === "ASSISTANT_HELP" || entry.topic === "SYSTEM_ERROR") {
       const part = fixedPart(entry.topic);
       if (entry.messageCode) part.messageCode = entry.messageCode;
       parts.push(part);
@@ -398,7 +500,23 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     }
     try {
       const previous = contextIntent?.topic === entry.topic ? contextIntent : undefined;
-      const result = await runSearch(entry.topic, entry.text, entry.rawText ?? entry.text, previous, context, timestamp, signal, options.contextSecret, claims.sub, typeof claims.session_id === "string" ? claims.session_id : null, consentAllowsGroq && work.length === 1 && !contextIntent ? options.supplementKeywords : undefined, requestId);
+      const allowProvider = consentAllowsGroq && work.length === 1 && !contextIntent;
+      const result = await runSearch(
+        entry.topic,
+        entry.text,
+        entry.rawText ?? entry.text,
+        previous,
+        context,
+        timestamp,
+        signal,
+        options.contextSecret,
+        claims.sub,
+        sessionId,
+        allowProvider ? options.supplementKeywords : undefined,
+        allowProvider ? options.extractGroundedIntent : undefined,
+        requestId,
+        acceptsSmartClarify,
+      );
       parts.push(result.part);
       if (work.length === 1 && result.contextToken) issuedContext = result.contextToken;
       degraded ||= result.providerFallback;
@@ -417,14 +535,15 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     status: aggregateStatus,
     messageCode: bounded.length === 1 ? bounded[0].messageCode : "SEARCH_MIXED_RESULTS",
     items: bounded.length === 1 ? bounded[0].items : [],
-    citations: [],
+    citations: collectedCitations,
     actions: actionsFor(bounded),
     degraded: degraded || bounded.some((part) => part.status === "SYSTEM_ERROR"),
     incomplete: bounded.some((part) => part.incomplete),
     usedGroq,
   };
   if (bounded.length === 1) {
-    payload.topic = bounded[0].topic;
+    if (bounded[0].topic !== "NEEDS_CLARIFICATION") payload.topic = bounded[0].topic;
+    else payload.topic = "NEEDS_CLARIFICATION";
     if (bounded[0].appliedFilters?.length) payload.appliedFilters = bounded[0].appliedFilters;
   } else payload.parts = bounded.map(({ topic, status, messageCode, items, incomplete, appliedFilters: filters }) => ({ topic, status, messageCode, items, incomplete, ...(filters?.length ? { appliedFilters: filters } : {}) }));
   if (issuedContext) payload.context = issuedContext;
