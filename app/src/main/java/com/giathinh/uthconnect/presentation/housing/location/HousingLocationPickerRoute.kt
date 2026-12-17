@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -24,7 +25,9 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.LocationSettingsRequest
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -56,6 +59,17 @@ fun HousingLocationPickerRoute(
     val scope = rememberCoroutineScope()
     val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
     val settingsClient = remember { LocationServices.getSettingsClient(context) }
+    val locationJobRef = remember { arrayOfNulls<Job>(1) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            val activeJob = locationJobRef[0]
+            if (activeJob?.isActive == true) {
+                activeJob.cancel()
+                viewModel.onAction(HousingLocationPickerAction.CurrentLocationCancelled)
+            }
+        }
+    }
 
     // OSMDroid bắt buộc user-agent theo package và cache tile nội bộ (không xin quyền storage).
     remember(context) {
@@ -68,13 +82,20 @@ fun HousingLocationPickerRoute(
     }
 
     fun fetchCurrentLocation() {
-        scope.launch {
-            val location = runCatching {
+        locationJobRef[0]?.cancel()
+        locationJobRef[0] = scope.launch {
+            val tokenSource = CancellationTokenSource()
+            val location = try {
                 fusedClient.getCurrentLocation(
                     Priority.PRIORITY_BALANCED_POWER_ACCURACY,
-                    CancellationTokenSource().token,
+                    tokenSource.token,
                 ).await()
-            }.getOrNull()
+            } catch (cancelled: CancellationException) {
+                tokenSource.cancel()
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
             if (location != null) {
                 viewModel.onAction(
                     HousingLocationPickerAction.CurrentLocationResult(location.latitude, location.longitude),
@@ -98,7 +119,8 @@ fun HousingLocationPickerRoute(
     }
 
     fun fetchWithLocationSettings() {
-        scope.launch {
+        locationJobRef[0]?.cancel()
+        locationJobRef[0] = scope.launch {
             val request = LocationSettingsRequest.Builder()
                 .addLocationRequest(
                     LocationRequest.Builder(
@@ -108,8 +130,14 @@ fun HousingLocationPickerRoute(
                 )
                 .setAlwaysShow(true)
                 .build()
-            val resolvable = runCatching { settingsClient.checkLocationSettings(request).await() }
-                .exceptionOrNull() as? ResolvableApiException
+            val resolvable = try {
+                settingsClient.checkLocationSettings(request).await()
+                null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                error as? ResolvableApiException
+            }
             if (resolvable != null) {
                 resolutionLauncher.launch(IntentSenderRequest.Builder(resolvable.resolution).build())
             } else {
@@ -136,6 +164,9 @@ fun HousingLocationPickerRoute(
     }
 
     val handleAction: (HousingLocationPickerAction) -> Unit = { action ->
+        if (action is HousingLocationPickerAction.PinMoved) {
+            locationJobRef[0]?.cancel()
+        }
         viewModel.onAction(action)
         if (action is HousingLocationPickerAction.UseCurrentLocation) {
             if (hasLocationPermission()) {

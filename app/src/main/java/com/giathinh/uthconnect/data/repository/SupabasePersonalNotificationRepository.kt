@@ -35,6 +35,7 @@ class SupabasePersonalNotificationRepository @Inject constructor(
 
     override val unreadCount = mutableUnreadCount.asStateFlow()
     override val currentUserId: String? get() = client.userIdOrNull
+    override val userIds = client.userIds
 
     override suspend fun refreshUnreadCount(): Result<Int> = refreshUnreadCount(currentUserId)
 

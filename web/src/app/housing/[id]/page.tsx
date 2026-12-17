@@ -7,21 +7,13 @@ import type { HousingDetail } from "@/types/housing";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { isReferencePoint } from "@/utils/campusReference";
+import {
+  HOUSING_AMENITY_LABELS as amenities,
+  HOUSING_CAMPUS_LABELS as campuses,
+  HOUSING_GENDER_LABELS as genders,
+  HOUSING_TYPE_LABELS as types,
+} from "@/utils/campuses";
 import { getSafeHttpsImages, resolveHousingZaloUrl } from "@/utils/zaloUrl";
-
-const amenities: Record<string, string> = {
-  MEZZANINE: "Gác lửng", AIR_CONDITIONER: "Điều hòa", MACHINE_WASH: "Máy giặt",
-  FREE_HOURS: "Giờ giấc tự do", GOVERNMENT_UTILITY_RATES: "Điện nước giá nhà nước",
-  SECURED_PARKING: "Chỗ để xe an toàn", COOKING: "Được nấu ăn", HIGH_SPEED_WIFI: "Wi-Fi tốc độ cao",
-  HOT_WATER: "Nước nóng", BALCONY: "Ban công", KEY_CARD: "Thẻ ra vào",
-};
-const genders: Record<string, string> = { ANY: "Bất kỳ", MALE: "Nam", FEMALE: "Nữ" };
-const campuses: Record<string, string> = {
-  CS1: "CS1 Võ Oanh", CS1_QUANG_TRUNG: "CS1 Võ Oanh",
-  CS2: "CS2 Thủ Đức", CS2_THU_DUC: "CS2 Thủ Đức",
-  CS3: "CS3 Tô Ký", CS3_TO_KY: "CS3 Tô Ký",
-};
-const types: Record<string, string> = { ROOM_FOR_RENT: "Phòng cho thuê", LOOKING_FOR_ROOMMATE: "Tìm người ở ghép", LOOKING_FOR_ROOM: "Tìm phòng" };
 
 function SafeGalleryImage({ src, alt, className }: { src: string; alt: string; className: string }) {
   const [failed, setFailed] = useState(false);
@@ -208,6 +200,18 @@ export default function HousingDetailPage({ params }: { params: { id: string } }
               <p className="text-sm text-slate-500">{types[post.type] || post.type}{campusLabel ? ` · ${campusLabel}` : ""}</p>
               <h1 className="text-2xl font-bold tracking-tight text-slate-900 mt-2 break-words">{post.title}</h1>
               <p className="text-slate-600 mt-3 break-words">{post.address_label}</p>
+              {Boolean(post.latitude || post.longitude) &&
+                !isReferencePoint(post.latitude, post.longitude) &&
+                post.road_distance_m != null &&
+                post.road_distance_m > 0 &&
+                campusLabel && (
+                <p className="text-sm font-medium text-teal-700 mt-1.5 tabular-nums">
+                  Quãng đường đi xe tới {campusLabel}:{" "}
+                  {post.road_distance_m >= 1000
+                    ? `${(post.road_distance_m / 1000).toFixed(1)} km`
+                    : `${post.road_distance_m} m`}
+                </p>
+              )}
               <a className="inline-block text-sm underline mt-2" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(mapDestination ?? "")}`}>Xem đường đi trên bản đồ</a>
             </header>
             <section className="bg-white p-6 rounded-xl space-y-4 shadow-subtle">

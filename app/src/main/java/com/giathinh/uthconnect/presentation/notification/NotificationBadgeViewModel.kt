@@ -4,14 +4,24 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.domain.repository.UserNotificationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+private const val USER_ID_SHARING_TIMEOUT_MS = 5_000L
 
 @HiltViewModel
 class NotificationBadgeViewModel @Inject constructor(
     private val repository: UserNotificationRepository,
 ) : ViewModel() {
     val unreadCount = repository.unreadCount
+    val userIds: StateFlow<String?> = repository.userIds.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(USER_ID_SHARING_TIMEOUT_MS),
+        initialValue = repository.currentUserId,
+    )
     val currentUserId: String? get() = repository.currentUserId
     private var observedUserId = currentUserId
 
@@ -33,6 +43,7 @@ class NotificationBadgeViewModel @Inject constructor(
     }
 
     fun onSignedInSessionEnded() {
+        observedUserId = null
         repository.clearUnreadCount()
     }
 

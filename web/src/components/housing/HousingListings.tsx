@@ -7,19 +7,10 @@ import { Home, MapPin } from "lucide-react";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { getSafeHttpsImages } from "@/utils/zaloUrl";
 import { useBrowserSessionUserId } from "@/utils/browserSession";
+import { HOUSING_CAMPUS_LABELS, HOUSING_TYPE_LABELS } from "@/utils/campuses";
+import type { HousingPostListItem } from "@/types/housing";
 
-export interface HousingPostListItem {
-  id: string;
-  title: string;
-  type: string;
-  campus?: string | null;
-  monthly_rent_vnd?: number | null;
-  area_m2?: number | null;
-  available_slots?: number | null;
-  utilities_included?: boolean | null;
-  address_label?: string | null;
-  images?: unknown;
-}
+export type { HousingPostListItem };
 
 const campuses = [
   { label: "Tất cả cơ sở", value: "ALL" },
@@ -27,23 +18,15 @@ const campuses = [
   { label: "CS2 Thủ Đức", value: "CS2_THU_DUC" },
   { label: "CS3 Tô Ký", value: "CS3_TO_KY" },
 ];
-const CAMPUS_LABELS: Record<string, string> = {
-  CS1: "CS1 Võ Oanh",
-  CS1_QUANG_TRUNG: "CS1 Võ Oanh",
-  CS2: "CS2 Thủ Đức",
-  CS2_THU_DUC: "CS2 Thủ Đức",
-  CS3: "CS3 Tô Ký",
-  CS3_TO_KY: "CS3 Tô Ký",
-};
-const types: Record<string, string> = {
-  ROOM_FOR_RENT: "Phòng cho thuê",
-  LOOKING_FOR_ROOMMATE: "Tìm người ở ghép",
-  LOOKING_FOR_ROOM: "Tìm phòng",
-};
 
 function getCampusLabel(campus: string | null | undefined): string {
   if (!campus) return "";
-  return CAMPUS_LABELS[campus] || "";
+  return HOUSING_CAMPUS_LABELS[campus] || "";
+}
+
+function formatRoadDistance(meters: number | null | undefined): string | null {
+  if (meters == null || meters <= 0) return null;
+  return meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${meters} m`;
 }
 
 function HousingCoverImage({ src, alt }: { src: string | null; alt: string }) {
@@ -155,7 +138,8 @@ export default function HousingListings({ initialPosts, initialError, initialUse
             const coverImage = safeImages[0] ?? null;
             const imageCount = safeImages.length;
             const campusLabel = getCampusLabel(post.campus);
-            const typeLabel = types[post.type] || post.type;
+            const roadDistanceText = formatRoadDistance(post.road_distance_m);
+            const typeLabel = HOUSING_TYPE_LABELS[post.type] || post.type;
 
             return (
               <article
@@ -179,6 +163,7 @@ export default function HousingListings({ initialPosts, initialError, initialUse
                   <p className="text-xs font-medium text-slate-500">
                     {typeLabel}
                     {campusLabel ? ` · ${campusLabel}` : ""}
+                    {roadDistanceText && <span className="tabular-nums"> · {roadDistanceText}</span>}
                   </p>
                   <h2 className="text-base font-bold tracking-tight text-slate-900 mt-1.5 line-clamp-2 break-words">
                     {post.title}

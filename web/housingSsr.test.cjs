@@ -17,12 +17,14 @@ function load(file, dependencies) {
 }
 
 const images = load("src/utils/zaloUrl.ts", {});
+const campusesHelper = load("src/utils/campuses.ts", {});
 const listings = load("src/components/housing/HousingListings.tsx", {
   "lucide-react": new Proxy({}, { get: () => () => null }),
   "next/link": ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children),
   "next/navigation": { useRouter: () => ({ refresh() {} }) },
   "@/components/layout/PortalLayout": { PortalLayout: ({ children }) => children },
   "@/utils/browserSession": { useBrowserSessionUserId: () => undefined },
+  "@/utils/campuses": campusesHelper,
   "@/utils/zaloUrl": images,
 }).default;
 
@@ -82,6 +84,7 @@ test("Housing hides cached A payload after browser session becomes B", () => {
     "next/link": ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children),
     "next/navigation": { useRouter: () => ({ refresh() {} }) },
     "@/components/layout/PortalLayout": { PortalLayout: ({ children }) => children },
+    "@/utils/campuses": campusesHelper,
     "@/utils/zaloUrl": images,
     "@/utils/browserSession": { useBrowserSessionUserId: () => "uid-b" },
   }).default;
@@ -100,4 +103,57 @@ test("housing guest sees login without querying the database", async () => {
   const html = renderToStaticMarkup(await page());
   assert.match(html, /Đăng nhập/);
   assert.match(html, /href="\/login"/);
+});
+
+test("Housing SSR falls back to legacy columns when road_distance_m is not migrated yet", async () => {
+  const selectedColumns = [];
+  const makeQuery = () => {
+    let cols = "";
+    return {
+      select(columns) { cols = columns; selectedColumns.push(columns); return this; },
+      eq() { return this; },
+      order() { return this; },
+      returns() {
+        if (cols.includes("road_distance_m")) {
+          return Promise.resolve({
+            data: null,
+            error: { code: "42703", message: "column housing_posts.road_distance_m does not exist" },
+          });
+        }
+        return Promise.resolve({ data: [post], error: null });
+      },
+    };
+  };
+  const page = load("src/app/housing/page.tsx", {
+    "@/components/housing/HousingListings": { __esModule: true, default: listings },
+    "@/utils/supabase-server": { getServerAuthContext: async () => ({ status: "authenticated", user: { id: "uid-a" }, client: { from: makeQuery } }) },
+  }).default;
+  const html = renderToStaticMarkup(await page());
+  assert.equal(selectedColumns.length, 2);
+  assert.ok(selectedColumns[0].includes("road_distance_m"));
+  assert.ok(!selectedColumns[1].includes("road_distance_m"));
+  assert.ok(html.includes("Phòng kiểm thử"));
+  assert.ok(!html.includes("Không tải được tin trọ"));
+});
+
+test("Housing SSR still surfaces non-schema database errors without silent fallback", async () => {
+  const selectedColumns = [];
+  const makeQuery = () => ({
+    select(columns) { selectedColumns.push(columns); return this; },
+    eq() { return this; },
+    order() { return this; },
+    returns() {
+      return Promise.resolve({
+        data: null,
+        error: { code: "42501", message: "permission denied for table housing_posts" },
+      });
+    },
+  });
+  const page = load("src/app/housing/page.tsx", {
+    "@/components/housing/HousingListings": { __esModule: true, default: listings },
+    "@/utils/supabase-server": { getServerAuthContext: async () => ({ status: "authenticated", user: { id: "uid-a" }, client: { from: makeQuery } }) },
+  }).default;
+  const html = renderToStaticMarkup(await page());
+  assert.equal(selectedColumns.length, 1);
+  assert.ok(html.includes("Không tải được tin trọ"));
 });

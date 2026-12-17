@@ -8,7 +8,7 @@ import com.giathinh.uthconnect.domain.model.UtilityModule
  * Interface nằm ở domain, implementation ở `data/`. UI không gọi thẳng interface
  * này — chỉ UseCase mới được gọi (`README.md` mục 5.2).
  *
- * `suspend` + `Result`: từ đầu M0 nguồn sẽ là Firestore (bất đồng bộ, có lỗi).
+ * `suspend` + `Result`: nguồn dữ liệu bất đồng bộ và có thể lỗi.
  * Khai báo suspend một lần ở đây để về sau không phải sửa mọi tầng.
  */
 interface UtilityModuleRepository {

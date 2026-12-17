@@ -166,11 +166,9 @@ fun ScheduleScreen(
             TicketQrScreen(
                 ticket = ticket,
                 studentName = uiState.studentName,
-                secondsRemaining = 60,
                 qrToken = uiState.ticketQrToken,
                 qrError = if (uiState.ticketQrFailed) stringResource(R.string.tickets_qr_issue_failed) else null,
                 onBack = { onAction(ScheduleAction.CloseTicket) },
-                onCopy = {},
                 onOpenEventDetail = { eventId ->
                     onAction(ScheduleAction.CloseTicket)
                     onOpenEventDetail(eventId)

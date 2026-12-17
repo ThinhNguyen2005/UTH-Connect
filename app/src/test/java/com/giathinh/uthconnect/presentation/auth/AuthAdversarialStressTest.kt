@@ -105,7 +105,7 @@ class AuthAdversarialStressTest {
         val signInUseCase = SignInUseCase(auth, session)
         val accessSessionUseCase = AccessStudentSessionUseCase(session)
         val signInWithGoogleUseCase = SignInWithGoogleUseCase(auth, session)
-        val vm = AuthViewModel(signInUseCase, accessSessionUseCase, signInWithGoogleUseCase)
+        val vm = createTestAuthViewModel(signInUseCase, accessSessionUseCase, signInWithGoogleUseCase)
         return Triple(vm, auth, session)
     }
 

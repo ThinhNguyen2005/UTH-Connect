@@ -110,7 +110,7 @@ class AuthViewModelTest {
             override suspend fun findStudent(studentId: String): Result<StudentProfile?> = Result.success(demo)
             override suspend fun changePassword(studentId: String, oldPassword: String, newPassword: String) = Result.success(false)
         }
-        return AuthViewModel(
+        return createTestAuthViewModel(
             SignInUseCase(auth, session),
             AccessStudentSessionUseCase(session),
             SignInWithGoogleUseCase(auth, session),

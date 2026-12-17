@@ -1183,6 +1183,7 @@
     <string name="housing_unsave_listing">Bỏ lưu tin</string>
     <string name="housing_roommate_heading">Bạn ghép: %1$s</string>
     <string name="housing_card_distance">Cách %1$s %2$s</string>
+    <string name="housing_card_distance_straight_line">Cách %1$s ~%2$s (đường chim bay)</string>
     <string name="housing_price_unit">đ/tháng</string>
     <string name="housing_create_type_share">Tìm bạn ở ghép</string>
     <string name="housing_create_type_entire">Thuê nguyên căn</string>
@@ -1234,7 +1235,9 @@
     <string name="housing_detail_rent_label">Giá thuê mỗi tháng</string>
     <string name="housing_detail_deposit_label">Tiền đặt cọc</string>
     <string name="housing_detail_deposit_amount">%1$sđ</string>
-    <string name="housing_detail_proximity">Cách %1$s: %2$s</string>
+    <string name="housing_detail_proximity">Đường chim bay tới %1$s: %2$s</string>
+    <string name="housing_detail_proximity_routed">Quãng đường đi xe tới %1$s: %2$s</string>
+    <string name="housing_detail_proximity_straight_line_note">Chưa có tuyến đường, đang hiển thị đường chim bay</string>
     <string name="housing_detail_map_title">Vị trí phòng</string>
     <string name="housing_detail_directions">Chỉ đường</string>
     <string name="housing_detail_map_preview">Xem bản đồ vị trí phòng</string>
@@ -1244,7 +1247,6 @@
     <string name="housing_detail_not_found_body">Tin có thể đã bị gỡ hoặc đã hết phòng.</string>
     <string name="housing_detail_verified_uth">Phòng Trọ Xác Thực UTH</string>
     <string name="housing_detail_host_badge">Người đăng tin</string>
-    <string name="housing_detail_proximity_sub">~4 phút xe máy • 12 phút đi bộ</string>
     <string name="housing_detail_amenities_heading">Tiện nghi &amp; Chi phí</string>
     <string name="housing_detail_amenities_sub">%1$d tiện ích chính</string>
     <string name="housing_detail_description_heading">Mô tả phòng &amp; Bạn cùng phòng</string>

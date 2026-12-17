@@ -1179,6 +1179,7 @@
     <string name="housing_unsave_listing">Unsave listing</string>
     <string name="housing_roommate_heading">Roommate: %1$s</string>
     <string name="housing_card_distance">%2$s from %1$s</string>
+    <string name="housing_card_distance_straight_line">~%2$s from %1$s (straight-line)</string>
     <string name="housing_price_unit">VND/month</string>
     <string name="housing_create_type_share">Find a roommate</string>
     <string name="housing_create_type_entire">Rent entire place</string>
@@ -1230,7 +1231,9 @@
     <string name="housing_detail_rent_label">Monthly rent</string>
     <string name="housing_detail_deposit_label">Deposit</string>
     <string name="housing_detail_deposit_amount">%1$s VND</string>
-    <string name="housing_detail_proximity">Distance to %1$s: %2$s</string>
+    <string name="housing_detail_proximity">Straight-line distance to %1$s: %2$s</string>
+    <string name="housing_detail_proximity_routed">Estimated driving distance to %1$s: %2$s</string>
+    <string name="housing_detail_proximity_straight_line_note">Route unavailable; showing straight-line distance</string>
     <string name="housing_detail_map_title">Room location</string>
     <string name="housing_detail_directions">Directions</string>
     <string name="housing_detail_map_preview">View room location map</string>
@@ -1240,7 +1243,6 @@
     <string name="housing_detail_not_found_body">The listing may have been removed or filled.</string>
     <string name="housing_detail_verified_uth">Verified UTH Rental</string>
     <string name="housing_detail_host_badge">Poster</string>
-    <string name="housing_detail_proximity_sub">~4 mins motorbike • 12 mins walk</string>
     <string name="housing_detail_amenities_heading">Amenities &amp; Costs</string>
     <string name="housing_detail_amenities_sub">%1$d main amenities</string>
     <string name="housing_detail_description_heading">Room &amp; Roommate Description</string>

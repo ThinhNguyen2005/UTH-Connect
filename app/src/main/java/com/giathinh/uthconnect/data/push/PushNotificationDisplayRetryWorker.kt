@@ -127,7 +127,6 @@ class PushNotificationDisplayRetryWorker(
         client: SupabaseRestClient,
         sessionStore: SecureSessionStore,
     ): RecipientState {
-        client.attachSecureStore(sessionStore)
         val sessionState = rememberedSessionState(expectedUserId, sessionStore)
         return when (sessionState) {
             RecipientState.CURRENT -> restoreAndCheck(expectedUserId, client)

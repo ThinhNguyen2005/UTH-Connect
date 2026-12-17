@@ -35,7 +35,7 @@ web/
 │   │   ├── campuses/             # Danh bạ cơ sở & hotline UTH
 │   │   └── users/                # [Admin Only] Quản trị người dùng & Phân quyền
 │   ├── components/
-│   │   └── layout/               # Header, Sidebar, AppLayout
+│   │   └── layout/               # AdminLayout, PortalLayout, AppSidebar
 │   ├── providers/
 │   │   ├── auth-provider.ts      # Refine AuthProvider tích hợp Supabase
 │   │   ├── access-control-provider.ts # Refine AccessControlProvider xử lý RBAC

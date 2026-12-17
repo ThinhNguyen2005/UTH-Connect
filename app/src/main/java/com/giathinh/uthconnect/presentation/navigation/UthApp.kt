@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -163,15 +165,15 @@ private fun SignedInUthApp(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val hostLifecycleState by lifecycle.currentStateAsState()
     val isHostResumed = hostLifecycleState == Lifecycle.State.RESUMED
-    val badgeUserId = badgeViewModel.currentUserId
+    val badgeUserId by badgeViewModel.userIds.collectAsStateWithLifecycle()
     LaunchedEffect(reelsWarmupViewModel, badgeUserId) {
         reelsWarmupViewModel.warmUpIfNeeded(badgeUserId)
     }
     LaunchedEffect(badgeViewModel, badgeUserId, lifecycle) {
         badgeViewModel.onSignedInUserChanged()
-        if (badgeUserId != null) {
+        badgeUserId?.let { activeUserId ->
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                badgeViewModel.observeUnreadCount(badgeUserId)
+                badgeViewModel.observeUnreadCount(activeUserId)
             }
         }
     }
@@ -249,7 +251,6 @@ private fun SignedInUthApp(
         }
     }
     val backdropLayer = rememberGraphicsLayer()
-    var isBackdropReady by remember { mutableStateOf(false) }
     var rootWindowOffset by remember { mutableStateOf(Offset.Zero) }
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomBarContentPadding = if (useFrostedOverlay) {
@@ -263,21 +264,38 @@ private fun SignedInUthApp(
         navBarBottom
     }
 
-    val navigateToTab: (UthDestination) -> Unit = { destination ->
-        val liveTab = UthDestination.from(navController.currentDestination)
-        if (destination == UthDestination.SCANNER) {
-            navController.navigate(ScannerDestination) { launchSingleTop = true }
-        } else if (destination != liveTab) {
-            navController.navigate(destination.route) {
-                // Tab cấp 1: lưu/trả trạng thái riêng từng tab, không xếp chồng bản sao.
-                popUpTo(UthDestination.start.route) { saveState = true }
-                launchSingleTop = true
-                restoreState = true
+    val navigateToTab: (UthDestination) -> Unit = remember(navController) {
+        { destination ->
+            val liveTab = UthDestination.from(navController.currentDestination)
+            if (destination == UthDestination.SCANNER) {
+                navController.navigate(ScannerDestination) { launchSingleTop = true }
+            } else if (destination != liveTab) {
+                navController.navigate(destination.route) {
+                    // Tab cấp 1: lưu/trả trạng thái riêng từng tab, không xếp chồng bản sao.
+                    popUpTo(UthDestination.start.route) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
             }
         }
     }
 
     val rootContentColor = if (isImmersiveReels) Color.White else MaterialTheme.colorScheme.onBackground
+    val navHostSlot = remember(navController, screenReporter, badgeViewModel, navigateToTab) {
+        movableContentOf<NavHostSlotParams> { params ->
+            UthNavHost(
+                navController = navController,
+                screenReporter = screenReporter,
+                unreadNotificationCount = params.unreadCount,
+                isReelsSelected = params.reelsSelected,
+                isHostResumed = params.hostResumed,
+                onHomeResumed = badgeViewModel::refresh,
+                onNavigateToTab = navigateToTab,
+                studentAssistantEnabled = params.studentAssistantEnabled,
+                modifier = params.modifier,
+            )
+        }
+    }
     CompositionLocalProvider(
         LocalUthBottomBarPadding provides bottomBarContentPadding,
         LocalContentColor provides rootContentColor,
@@ -297,7 +315,7 @@ private fun SignedInUthApp(
                             selected = selectedDestination,
                             onSelect = navigateToTab,
                             backdropLayer = backdropLayer,
-                            isBackdropReady = isBackdropReady && recordBackdrop,
+                            isBackdropReady = false,
                             rootWindowOffset = { rootWindowOffset },
                         )
                     }
@@ -309,16 +327,17 @@ private fun SignedInUthApp(
                 },
             ) { innerPadding ->
                 Box(modifier = Modifier.fillMaxSize()) {
-                    UthNavHost(
-                        navController = navController,
-                        screenReporter = screenReporter,
-                        unreadNotificationCount = unreadNotificationCount,
-                        isReelsSelected = isImmersiveReels,
-                        isHostResumed = isHostResumed,
-                        onHomeResumed = badgeViewModel::refresh,
-                        onNavigateToTab = navigateToTab,
-                        studentAssistantEnabled = studentAssistantEnabled,
-                        modifier = Modifier.padding(innerPadding),
+                    navHostSlot(
+                        NavHostSlotParams(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                                .consumeWindowInsets(innerPadding),
+                            unreadCount = unreadNotificationCount,
+                            reelsSelected = isImmersiveReels,
+                            hostResumed = isHostResumed,
+                            studentAssistantEnabled = studentAssistantEnabled,
+                        ),
                     )
                     if (showAssistantBubble) {
                         StudentAssistantFloatingBubble(
@@ -352,25 +371,20 @@ private fun SignedInUthApp(
                                         this@drawWithContent.drawContent()
                                     }
                                     drawLayer(backdropLayer)
-                                    if (!isBackdropReady) {
-                                        isBackdropReady = true
-                                    }
                                 }
                             } else {
                                 Modifier
                             },
                         ),
                 ) {
-                    UthNavHost(
-                        navController = navController,
-                        screenReporter = screenReporter,
-                        unreadNotificationCount = unreadNotificationCount,
-                        isReelsSelected = isImmersiveReels,
-                        isHostResumed = isHostResumed,
-                        onHomeResumed = badgeViewModel::refresh,
-                        onNavigateToTab = navigateToTab,
-                        studentAssistantEnabled = studentAssistantEnabled,
-                        modifier = contentModifier,
+                    navHostSlot(
+                        NavHostSlotParams(
+                            modifier = contentModifier,
+                            unreadCount = unreadNotificationCount,
+                            reelsSelected = isImmersiveReels,
+                            hostResumed = isHostResumed,
+                            studentAssistantEnabled = studentAssistantEnabled,
+                        ),
                     )
                 }
 
@@ -392,7 +406,7 @@ private fun SignedInUthApp(
                             selected = selectedDestination,
                             onSelect = navigateToTab,
                             backdropLayer = backdropLayer,
-                            isBackdropReady = isBackdropReady,
+                            isBackdropReady = recordBackdrop,
                             rootWindowOffset = { rootWindowOffset },
                             modifier = dockModifier,
                         )
@@ -556,6 +570,14 @@ private fun UthNavHost(
         incidentsGraph(navController)
     }
 }
+
+private data class NavHostSlotParams(
+    val modifier: Modifier,
+    val unreadCount: Int,
+    val reelsSelected: Boolean,
+    val hostResumed: Boolean,
+    val studentAssistantEnabled: Boolean,
+)
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this

@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
+import { downloadReportCsv } from "@/utils/downloadReportCsv";
 import { FullImageFrame } from "@/components/ui/FullImageFrame";
 import { acceptSelectedIncidents, isEligibleDuplicateOriginal } from "@/utils/incidentListActions";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
@@ -274,20 +275,10 @@ function IncidentsContent() {
 
   function exportCsv() {
     if (!filtered.length) return;
-    const content = buildIncidentsCsv(filtered);
-    const url = URL.createObjectURL(
-      new Blob([content], { type: "text/csv;charset=utf-8;" })
-    );
-    const anchor = document.createElement("a");
-    try {
-      anchor.href = url;
-      anchor.download = "bao-cao-su-co.csv";
-      document.body.appendChild(anchor);
-      anchor.click();
-    } finally {
-      anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
+    downloadReportCsv({
+      filename: "bao-cao-su-co.csv",
+      csv: buildIncidentsCsv(filtered),
+    });
   }
 
   const viewState = resolveIncidentListViewState({

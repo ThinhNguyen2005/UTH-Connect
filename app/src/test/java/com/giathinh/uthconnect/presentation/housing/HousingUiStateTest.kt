@@ -143,6 +143,27 @@ class HousingUiStateTest {
     }
 
     @Test
+    fun `loc va sap xep uu tien routedDistanceToCampusM khi khac distanceToCampusM`() {
+        val listings = listOf(
+            listing("short-radius-long-road", distanceToCampusM = 400, routedDistanceToCampusM = 1_500),
+            listing("medium-road", distanceToCampusM = 700, routedDistanceToCampusM = 900),
+            listing("legacy-straight-line", distanceToCampusM = 800, routedDistanceToCampusM = null),
+        )
+
+        val filtered = HousingUiState(isLoading = false, listings = listings, maxDistanceM = 1_000)
+        assertEquals(
+            listOf("medium-road", "legacy-straight-line"),
+            filtered.filteredListings.map { it.id },
+        )
+
+        val sorted = HousingUiState(isLoading = false, listings = listings, sort = HousingSort.NEAREST_CAMPUS)
+        assertEquals(
+            listOf("legacy-straight-line", "medium-road", "short-radius-long-road"),
+            sorted.filteredListings.map { it.id },
+        )
+    }
+
+    @Test
     fun `rong do loc khac rong vi chua ai dang`() {
         val filtered = HousingUiState(
             isLoading = false,
@@ -248,6 +269,7 @@ class HousingUiStateTest {
         campus: UthCampus = UthCampus.CS1_QUANG_TRUNG,
         monthlyRentVnd: Int = 2_000_000,
         distanceToCampusM: Int = 500,
+        routedDistanceToCampusM: Int? = null,
         genderPreference: GenderPreference = GenderPreference.ANY,
         availableSlots: Int = 1,
         status: HousingListingStatus = HousingListingStatus.OPEN,
@@ -270,6 +292,7 @@ class HousingUiStateTest {
         latitude = 10.83,
         longitude = 106.65,
         distanceToCampusM = distanceToCampusM,
+        routedDistanceToCampusM = routedDistanceToCampusM,
         status = status,
     )
 }

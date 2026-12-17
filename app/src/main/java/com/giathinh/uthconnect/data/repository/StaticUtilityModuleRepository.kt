@@ -9,7 +9,7 @@ import javax.inject.Singleton
 
 /**
  * Static catalog of utility modules aligned with `docs/Design.md` section 3.
- * Intentionally retained and bound in `data/di/UtilitiesDataModule.kt` to drive
+ * Intentionally retained and bound in `data/di/CoreDataModule.kt` to drive
  * feature availability in the Utilities grid without an extra backend table.
  */
 @Singleton

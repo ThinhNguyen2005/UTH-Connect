@@ -10,6 +10,7 @@ export interface HousingPostListItem {
   utilities_included?: boolean | null;
   address_label?: string | null;
   location?: string | null;
+  road_distance_m?: number | null;
   images?: unknown;
 }
 

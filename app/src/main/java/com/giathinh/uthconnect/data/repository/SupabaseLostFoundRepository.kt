@@ -1,10 +1,12 @@
 package com.giathinh.uthconnect.data.repository
 
 import com.giathinh.uthconnect.BuildConfig
+import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.domain.model.LostFoundListing
 import com.giathinh.uthconnect.domain.repository.LostFoundRepository
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -12,6 +14,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.util.UUID
 import javax.inject.Inject
@@ -19,6 +22,7 @@ import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
 
 private const val LOST_FOUND_BUCKET = "lost-found"
+private const val POST_COMMIT_CLEANUP_TIMEOUT_MS = 5_000L
 
 /**
  * Supabase-backed implementation of [LostFoundRepository].
@@ -48,28 +52,23 @@ class SupabaseLostFoundRepository @Inject constructor(
         item: LostFoundListing,
         imageBytes: ByteArray?,
         imageMimeType: String?,
-    ): Result<LostFoundListing> {
-        var uploadedBucketPath: String? = null
-        return runCatching {
-            val uploaded = uploadPhotoIfNeeded(imageBytes, imageMimeType)
-            uploadedBucketPath = uploaded?.first
-            val itemToInsert = item.copy(imageUrl = uploaded?.second ?: item.imageUrl)
-            val payload = itemToInsert.toJsonObject(userId = client.userIdOrNull)
-            val response = client.insertTable("lost_found_items", payload)
-            val createdRow = when (response) {
-                is JsonArray -> response.firstOrNull()?.jsonObject
-                is JsonObject -> response
-                else -> null
-            } ?: error("Failed to insert lost & found item: empty response")
-            createdRow.toDomainLostFoundListing()
-        }.onFailure { error ->
-            uploadedBucketPath?.let { path ->
-                withContext(NonCancellable) {
-                    runCatching { client.deleteStorage(LOST_FOUND_BUCKET, path) }
-                }
-            }
-            if (error is CancellationException) throw error
+    ): Result<LostFoundListing> = suspendResult {
+        val uploaded = uploadPhotoIfNeeded(imageBytes, imageMimeType)
+        val uploadedBucketPath = uploaded?.first
+        val itemToInsert = item.copy(imageUrl = uploaded?.second ?: item.imageUrl)
+        val payload = itemToInsert.toJsonObject(userId = client.userIdOrNull)
+        val response = try {
+            client.insertTable("lost_found_items", payload)
+        } catch (rejected: SupabaseHttpException) {
+            rollbackUploadIfRejected(uploadedBucketPath, rejected)
+            throw rejected
         }
+        val createdRow = when (response) {
+            is JsonArray -> response.firstOrNull()?.jsonObject
+            is JsonObject -> response
+            else -> null
+        } ?: error("Failed to insert lost & found item: empty response")
+        createdRow.toDomainLostFoundListing()
     }
 
     /**
@@ -80,36 +79,36 @@ class SupabaseLostFoundRepository @Inject constructor(
         imageBytes: ByteArray?,
         imageMimeType: String?,
         removeExistingImage: Boolean,
-    ): Result<LostFoundListing> {
-        var uploadedBucketPath: String? = null
-        return runCatching {
-            val previousImageUrl = item.imageUrl
-            val uploaded = uploadPhotoIfNeeded(imageBytes, imageMimeType)
-            uploadedBucketPath = uploaded?.first
-            val resolvedImageUrl = when {
-                uploaded != null -> uploaded.second
-                removeExistingImage -> null
-                else -> previousImageUrl
-            }
-
-            val updatedRow = patchUpdatedRow(item = item, resolvedImageUrl = resolvedImageUrl)
-
-            if (uploadedBucketPath != null || removeExistingImage) {
-                val oldPath = extractStoragePath(previousImageUrl)
-                if (oldPath != null && oldPath != uploadedBucketPath) {
-                    runCatching { client.deleteStorage(LOST_FOUND_BUCKET, oldPath) }
-                }
-            }
-
-            updatedRow.toDomainLostFoundListing()
-        }.onFailure { error ->
-            uploadedBucketPath?.let { path ->
-                withContext(NonCancellable) {
-                    runCatching { client.deleteStorage(LOST_FOUND_BUCKET, path) }
-                }
-            }
-            if (error is CancellationException) throw error
+    ): Result<LostFoundListing> = suspendResult {
+        val previousImageUrl = item.imageUrl
+        val uploaded = uploadPhotoIfNeeded(imageBytes, imageMimeType)
+        val uploadedBucketPath = uploaded?.first
+        val resolvedImageUrl = when {
+            uploaded != null -> uploaded.second
+            removeExistingImage -> null
+            else -> previousImageUrl
         }
+
+        val updatedRow = try {
+            patchUpdatedRow(item = item, resolvedImageUrl = resolvedImageUrl)
+        } catch (rejected: SupabaseHttpException) {
+            rollbackUploadIfRejected(uploadedBucketPath, rejected)
+            throw rejected
+        }
+
+        // Clean up old photo after DB commit under NonCancellable+timeout; never roll back the new one.
+        if (uploadedBucketPath != null || removeExistingImage) {
+            val oldPath = extractStoragePath(previousImageUrl)
+            if (oldPath != null && oldPath != uploadedBucketPath) {
+                withContext(NonCancellable) {
+                    withTimeoutOrNull(POST_COMMIT_CLEANUP_TIMEOUT_MS) {
+                        deleteStorageBestEffort(oldPath)
+                    }
+                }
+            }
+        }
+
+        updatedRow.toDomainLostFoundListing()
     }
 
     private suspend fun patchUpdatedRow(
@@ -150,7 +149,11 @@ class SupabaseLostFoundRepository @Inject constructor(
         val rowId = runCatching { uuid(id) }.getOrNull() ?: id
         client.deleteTable("lost_found_items?id=eq.${urlEncode(rowId)}")
         extractStoragePath(imageUrl)?.let { path ->
-            runCatching { client.deleteStorage(LOST_FOUND_BUCKET, path) }
+            withContext(NonCancellable) {
+                withTimeoutOrNull(POST_COMMIT_CLEANUP_TIMEOUT_MS) {
+                    deleteStorageBestEffort(path)
+                }
+            }
         }
         Unit
     }.onFailure { if (it is CancellationException) throw it }
@@ -183,25 +186,53 @@ class SupabaseLostFoundRepository @Inject constructor(
         imageMimeType: String?,
     ): Pair<String, String>? {
         if (imageBytes == null || imageBytes.isEmpty()) return null
-        val (extension, resolvedMime) = when {
-            imageMimeType?.contains("png", ignoreCase = true) == true -> "png" to "image/png"
-            imageMimeType?.contains("webp", ignoreCase = true) == true -> "webp" to "image/webp"
-            else -> "jpg" to "image/jpeg"
+        val (validatedBytes, detectedMime) = SupabaseBookListingRepository.validateImageBytes(imageBytes)
+        val resolvedMime = detectedMime.ifBlank { imageMimeType ?: "image/jpeg" }
+        val extension = when (resolvedMime) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            else -> "jpg"
         }
         val userId = client.userId
         val bucketPath = "items/$userId/${UUID.randomUUID()}.$extension"
-        val publicUrl = client.uploadStorage(
+        val publicUrl = client.uploadStorageObject(
             bucket = LOST_FOUND_BUCKET,
             path = bucketPath,
-            bytes = imageBytes,
-            mimeType = resolvedMime,
+            bytes = validatedBytes,
+            contentType = resolvedMime,
         )
         return bucketPath to publicUrl
     }
 
-    private fun extractStoragePath(imageUrl: String?): String? {
-        if (imageUrl.isNullOrBlank()) return null
-        val prefix = "${BuildConfig.SUPABASE_URL}/storage/v1/object/public/$LOST_FOUND_BUCKET/"
-        return imageUrl.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf { it.isNotBlank() }
+    private suspend fun rollbackUploadIfRejected(
+        uploadedBucketPath: String?,
+        rejected: SupabaseHttpException,
+    ) {
+        // Roll back the uploaded object only on confirmed 4xx rejection; keep it when DB outcome is uncertain.
+        if (uploadedBucketPath != null && rejected.isConfirmedClientRejection()) {
+            withContext(NonCancellable) {
+                deleteStorageBestEffort(uploadedBucketPath)
+            }
+        }
     }
+
+    private suspend fun deleteStorageBestEffort(path: String) {
+        try {
+            client.deleteStorageObject(LOST_FOUND_BUCKET, path, ignoreNotFound = true)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (cleanupFailure: SupabaseHttpException) {
+            AppErrorReporter.warn("SupabaseLostFound", "Storage cleanup failed for $path", cleanupFailure)
+        } catch (cleanupFailure: IOException) {
+            AppErrorReporter.warn("SupabaseLostFound", "Storage cleanup failed for $path", cleanupFailure)
+        } catch (cleanupFailure: IllegalStateException) {
+            AppErrorReporter.warn("SupabaseLostFound", "Storage cleanup failed for $path", cleanupFailure)
+        }
+    }
+}
+
+private fun extractStoragePath(imageUrl: String?): String? {
+    if (imageUrl.isNullOrBlank()) return null
+    val prefix = "${BuildConfig.SUPABASE_URL}/storage/v1/object/public/$LOST_FOUND_BUCKET/"
+    return imageUrl.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf { it.isNotBlank() }
 }

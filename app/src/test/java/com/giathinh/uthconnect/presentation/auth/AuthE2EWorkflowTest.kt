@@ -128,7 +128,7 @@ class AuthE2EWorkflowTest {
         val signInUseCase = SignInUseCase(auth, session)
         val accessSessionUseCase = AccessStudentSessionUseCase(session)
         val signInWithGoogleUseCase = SignInWithGoogleUseCase(auth, session)
-        val viewModel = AuthViewModel(signInUseCase, accessSessionUseCase, signInWithGoogleUseCase)
+        val viewModel = createTestAuthViewModel(signInUseCase, accessSessionUseCase, signInWithGoogleUseCase)
         return Triple(viewModel, auth, session)
     }
 

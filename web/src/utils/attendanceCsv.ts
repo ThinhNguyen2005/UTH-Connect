@@ -23,7 +23,7 @@ export function escapeCsvCell(
 ): string {
   if (value === null || value === undefined) return '""';
   const str = String(value);
-  const safe = /^[=+\-@]/.test(str.trimStart()) ? `'${str}` : str;
+  const safe = /^[\s\u0000-\u001f]*[=+\-@]/.test(str) ? `'${str}` : str;
   return `"${safe.replace(/"/g, '""')}"`;
 }
 

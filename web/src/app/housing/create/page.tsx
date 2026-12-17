@@ -46,6 +46,12 @@ export default function CreateHousingPostPage() {
       return;
     }
 
+    const parsedPrice = Number(price);
+    if (!Number.isFinite(parsedPrice) || !Number.isInteger(parsedPrice) || parsedPrice <= 0) {
+      setErrorMsg("Vui lòng nhập giá thuê mỗi tháng hợp lệ (số nguyên lớn hơn 0).");
+      return;
+    }
+
     const derivedZaloUrl = buildZaloUrlFromInput(contactPhone);
     if (!derivedZaloUrl) {
       setErrorMsg("Vui lòng nhập số điện thoại liên hệ hợp lệ (8-15 chữ số).");
@@ -66,45 +72,49 @@ export default function CreateHousingPostPage() {
     const resolvedType =
       roomType === "roommate"
         ? "LOOKING_FOR_ROOMMATE"
-        : roomType === "dormitory"
-        ? "ROOM_FOR_RENT"
+        : roomType === "looking_for_room"
+        ? "LOOKING_FOR_ROOM"
         : "ROOM_FOR_RENT";
 
     const hostEmail = user.email || "";
     const studentId = user.studentId || hostEmail.split("@")[0] || "UTH";
 
-    const { error } = await supabaseBrowserClient.from("housing_posts").insert({
-      author_id: user.id,
-      title: title.trim(),
-      description: description.trim(),
-      monthly_rent_vnd: Number(price) || 1000000,
-      type: resolvedType,
-      campus: resolvedCampus,
-      address_label: location.trim() || "Gần cơ sở UTH",
-      host_name: user.name || "Sinh viên UTH",
-      host_student_id: studentId,
-      contact_phone: contactPhone.trim(),
-      contact_zalo_enabled: true,
-      contact_zalo_url: derivedZaloUrl,
-      status: "PENDING",
-    });
+    try {
+      const { error } = await supabaseBrowserClient.from("housing_posts").insert({
+        author_id: user.id,
+        title: title.trim(),
+        description: description.trim(),
+        monthly_rent_vnd: parsedPrice,
+        type: resolvedType,
+        campus: resolvedCampus,
+        address_label: location.trim() || "Gần cơ sở UTH",
+        host_name: user.name || "Sinh viên UTH",
+        host_student_id: studentId,
+        contact_phone: contactPhone.trim(),
+        contact_zalo_enabled: true,
+        contact_zalo_url: derivedZaloUrl,
+        status: "PENDING",
+      });
 
-    setLoading(false);
-
-    if (error) {
-      const msg = error.message || "";
-      if (msg.includes("STUDENT_NOT_VERIFIED")) {
-        setErrorMsg("Tài khoản chưa xác thực MSSV nên chưa thể đăng tin ghép trọ.");
-      } else if (msg.includes("HOUSING_OPEN_LIMIT")) {
-        setErrorMsg("Bạn đã có tối đa 2 tin đang mở hoặc chờ duyệt. Hãy đóng bớt tin trước khi đăng mới.");
-      } else if (msg.includes("HOUSING_ZALO_URL_INVALID")) {
-        setErrorMsg("Link Zalo phải dùng HTTPS thuộc tên miền zalo.me.");
+      if (error) {
+        const msg = error.message || "";
+        if (msg.includes("STUDENT_NOT_VERIFIED")) {
+          setErrorMsg("Tài khoản chưa xác thực MSSV nên chưa thể đăng tin ghép trọ.");
+        } else if (msg.includes("HOUSING_OPEN_LIMIT")) {
+          setErrorMsg("Bạn đã có tối đa 2 tin đang mở hoặc chờ duyệt. Hãy đóng bớt tin trước khi đăng mới.");
+        } else if (msg.includes("HOUSING_ZALO_URL_INVALID")) {
+          setErrorMsg("Link Zalo phải dùng HTTPS thuộc tên miền zalo.me.");
+        } else {
+          setErrorMsg("Không thể tạo bài đăng lúc này. Vui lòng kiểm tra thông tin và thử lại.");
+        }
+        setLoading(false);
       } else {
-        setErrorMsg(`Lỗi khi tạo bài đăng: ${msg}`);
+        router.push("/housing");
+        router.refresh();
       }
-    } else {
-      router.push("/housing");
-      router.refresh();
+    } catch {
+      setErrorMsg("Không thể gửi bài đăng do lỗi kết nối. Vui lòng thử lại.");
+      setLoading(false);
     }
   };
 
@@ -172,7 +182,7 @@ export default function CreateHousingPostPage() {
                 >
                   <option value="roommate">Tìm bạn ở ghép</option>
                   <option value="rental">Cho thuê nguyên phòng</option>
-                  <option value="dormitory">Ký túc xá</option>
+                  <option value="looking_for_room">Tìm phòng trọ</option>
                 </select>
               </div>
 

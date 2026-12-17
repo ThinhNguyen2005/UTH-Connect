@@ -2,7 +2,6 @@ package com.giathinh.uthconnect.presentation.schedule
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.domain.model.Event
 import com.giathinh.uthconnect.domain.model.ServerErrorCode
 import com.giathinh.uthconnect.domain.model.registrationEndsAt
@@ -193,17 +192,7 @@ class ScheduleViewModel @Inject constructor(
                 state.update { it.copy(registrationError = null, registrationErrorCode = null) }
                 viewModelScope.launch {
                     try {
-                        val result = if (BuildConfig.USE_SUPABASE) {
-                            eventRepository.registerCurrentUser(action.id)
-                        } else {
-                            val profile = sessionRepository.session.value.profile
-                            val uid = eventRepository.currentUserId()
-                            if (profile == null || uid.isNullOrBlank()) {
-                                Result.failure(IllegalStateException(ServerErrorCode.AuthRequired.token))
-                            } else {
-                                eventRepository.registerEvent(action.id, uid, profile.studentId, profile.displayName)
-                            }
-                        }
+                        val result = eventRepository.registerCurrentUser(action.id)
                         result.getOrThrow()
                         registeredEventIds = registeredEventIds + action.id
                         state.update { current -> current.copy(events = loadedEvents.mapNotNull(::toScheduleEvent)) }
@@ -230,31 +219,29 @@ class ScheduleViewModel @Inject constructor(
                 state.update {
                     it.copy(selectedEvent = event, ticketQrToken = null, ticketQrFailed = false)
                 }
-                if (BuildConfig.USE_SUPABASE) {
-                    ticketQrJob = viewModelScope.launch {
-                        val result = ticketRepository.issueCheckInToken(action.id)
-                        coroutineContext.ensureActive()
-                        result.fold(
-                            onSuccess = { token ->
-                                state.update { current ->
-                                    if (current.selectedEvent?.id == action.id) {
-                                        current.copy(ticketQrToken = token, ticketQrFailed = false)
-                                    } else {
-                                        current
-                                    }
+                ticketQrJob = viewModelScope.launch {
+                    val result = ticketRepository.issueCheckInToken(action.id)
+                    coroutineContext.ensureActive()
+                    result.fold(
+                        onSuccess = { token ->
+                            state.update { current ->
+                                if (current.selectedEvent?.id == action.id) {
+                                    current.copy(ticketQrToken = token, ticketQrFailed = false)
+                                } else {
+                                    current
                                 }
-                            },
-                            onFailure = {
-                                state.update { current ->
-                                    if (current.selectedEvent?.id == action.id) {
-                                        current.copy(ticketQrToken = null, ticketQrFailed = true)
-                                    } else {
-                                        current
-                                    }
+                            }
+                        },
+                        onFailure = {
+                            state.update { current ->
+                                if (current.selectedEvent?.id == action.id) {
+                                    current.copy(ticketQrToken = null, ticketQrFailed = true)
+                                } else {
+                                    current
                                 }
-                            },
-                        )
-                    }
+                            }
+                        },
+                    )
                 }
             }
 

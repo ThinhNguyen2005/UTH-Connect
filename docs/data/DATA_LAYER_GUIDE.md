@@ -25,14 +25,15 @@ bootstrap tài khoản và nghiệm thu staging ở [`../../supabase/README.md`]
 
 ## Luồng dữ liệu thực tế
 
-- `SupabaseRestClient` là transport REST/GoTrue dùng `HttpURLConnection`,
+- `SupabaseRestClient` là transport REST/GoTrue/Storage dùng Ktor `OkHttp`,
   `kotlinx.serialization`, bearer token và publishable key. Repository gọi
-  PostgREST tables/RPC; không phải Firebase SDK.
-- Hilt modules hiện bind các interface cho Auth, User, Events, Tickets,
-  Attendance Roster, Lost & Found, Schedule, Grades, Notifications và Announcements
-  tới implementation Supabase. Ví dụ: `AuthDataModule`,
-  `EventsDataModule`, `TicketDataModule` và
-  `AttendanceRosterDataModule`.
+  PostgREST tables/RPC và Supabase Storage; không dùng Firebase Firestore/Storage SDK.
+- Hilt modules trong `data/di/` được gom gọn thành 3 module theo miền nghiệp vụ:
+  `CoreDataModule` (Auth, Session, Settings, Utilities, Tuition, TrainingPoint,
+  Network, Notifications, Announcements), `CampusDataModule` (Events, Tickets,
+  Attendance Roster, Timetable, Incidents) và `MarketplaceDataModule` (Books,
+  Housing, Lost & Found, Reels, Student Assistant). Các repository chết chưa dùng
+  (`UserRepository`, `ScheduleRepository`, `StudentGradeRepository`) đã được gỡ bỏ.
 - Auth gồm email/MSSV và Google token exchange. `PreferencesSessionRepository`
   điều phối khôi phục/lưu phiên; `SupabaseRestClient` giữ access credentials trong
   bộ nhớ và có đường lưu refresh token qua `SecureSessionStore` khi chính sách
@@ -50,21 +51,13 @@ bootstrap tài khoản và nghiệm thu staging ở [`../../supabase/README.md`]
 - Đăng ký sự kiện, quản lý sự kiện và check-in dùng RPC được migration định nghĩa.
   Vé QR hiện là mã ổn định có chữ ký server. Scanner kiểm tra quyền, sự kiện,
   đăng ký và chống check-in trùng; QR không tự hết hạn sau 60 giây.
-- Schedule, grades, notifications và profile có Supabase repositories, nhưng
-  việc có implementation không chứng minh dữ liệu production đã được nạp hoặc
-  staging đã nghiệm thu.
-- Phân biệt hai interface liên quan lịch học:
-  `ScheduleRepository` được Hilt bind đến `SupabaseScheduleRepository`, đọc bảng
-  `schedules` theo **thứ trong tuần**. Schema chưa có ngày họp lớp thực tế,
-  nên `getScheduleByDate(date)` hiện kiểm tra cú pháp ngày rồi trả danh sách rỗng;
-  không được suy diễn một buổi học theo tuần thành lịch học của ngày cụ thể.
-  `TimetableRepository` lại được bind đến `LocalAccountTimetableRepository`:
-  `Timetable.sessions` chưa có dữ liệu trường xác thực, còn deadline người dùng
-  tự nhập được lưu trong SharedPreferences trên **thiết bị hiện tại**, tách theo
-  Supabase UUID; chưa đồng bộ đa thiết bị hay lên Supabase.
-- `UtilitiesDataModule` vẫn bind danh mục tiện ích tĩnh, học phí và điểm rèn
-  luyện về repository báo chưa khả dụng, cài đặt về `PreferencesSettingsRepository`.
-  Không mô tả các mục này như đã được tích hợp API học vụ.
+- `TimetableRepository` được bind trong `CampusDataModule` đến
+  `LocalAccountTimetableRepository`: `Timetable.sessions` chưa có dữ liệu trường
+  xác thực, còn deadline người dùng tự nhập được lưu trong SharedPreferences trên
+  **thiết bị hiện tại**, tách theo Supabase UUID; chưa đồng bộ đa thiết bị hay lên Supabase.
+- `CoreDataModule` vẫn bind danh mục tiện ích tĩnh (`StaticUtilityModuleRepository`),
+  học phí và điểm rèn luyện về repository báo chưa khả dụng, cài đặt về
+  `PreferencesSettingsRepository`. Không mô tả các mục này như đã được tích hợp API học vụ.
 - Fake, in-memory, static và Firebase repositories còn trong source tree. Tuy
   nhiên Gradle hiện từ chối `useMockData=true` hoặc `useSupabase=false`; sự tồn tại
   của các class đó không đồng nghĩa mock/Firebase build đang khả dụng.
@@ -93,9 +86,8 @@ Interface Kotlin, Hilt binding và migration mới nhất mới là căn cứ kh
   phải hành vi hợp lệ để giảm yêu cầu về độ bền dữ liệu. Yêu cầu đích: thao tác
   lưu phải có kết quả lỗi tường minh, cập nhật UI sau khi ghi thành công và có
   test cho lỗi I/O, chuyển tài khoản, khởi động lại.
-- `SupabaseScheduleRepository.getScheduleByDate` chỉ là khoảng trống chức năng;
-  muốn lịch theo **ngày** phải có academic calendar/dated meetings đáng tin cậy
-  và kiểm thử học kỳ, kỳ nghỉ, tuần học, trước khi nối dữ liệu vào UI.
+- Khi muốn bổ sung lịch học theo **ngày** từ backend, cần có academic calendar/dated
+  meetings đáng tin cậy và kiểm thử học kỳ, kỳ nghỉ, tuần học trước khi nối vào UI.
 - Firebase Auth/Firestore implementations và demo fixtures còn lưu trong source,
   dù build hiện khóa sang Supabase. Cần quyết định riêng có gỡ bỏ chúng hay khôi
   phục cấu hình demo; tài liệu không khẳng định chúng đang được dùng lúc chạy.

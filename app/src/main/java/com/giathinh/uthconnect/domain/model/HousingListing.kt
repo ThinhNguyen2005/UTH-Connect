@@ -139,11 +139,15 @@ data class HousingListing(
     val latitude: Double,
     val longitude: Double,
     /**
-     * Mét tới `campus`: ưu tiên đường đi thật (OSRM), fallback đường thẳng
-     * haversine qua [CampusReference]; 0 = tin chưa gắn vị trí thật.
-     * Mặc định 0 để chỗ dựng tin (repository/mock) tự tính, không nhập tay.
+     * Khoảng cách đường chim bay (mét, haversine qua [CampusReference]) tới `campus`;
+     * 0 = tin chưa gắn vị trí thật. Dùng làm fallback khi tin cũ chưa có [routedDistanceToCampusM].
      */
     val distanceToCampusM: Int = 0,
+    /**
+     * Quãng đường đi xe thực tế ước tính (mét, từ OSRM) lưu sẵn trong cột `road_distance_m`
+     * lúc đăng/sửa tin; `null` khi tin chưa gắn tọa độ thật hoặc chưa định tuyến được.
+     */
+    val routedDistanceToCampusM: Int? = null,
     /**
      * Default OPEN chỉ để fixture cục bộ không vỡ; nguồn sự thật là DB — server
      * luôn ép tin mới về PENDING (migration 20261114000000), client không gửi status.
@@ -160,4 +164,12 @@ data class HousingListing(
     /** Tin chỉ hiện trên feed khi còn phòng và chưa bị kiểm duyệt ẩn. */
     val isPublishable: Boolean
         get() = status == HousingListingStatus.OPEN && availableSlots > 0
+
+    /**
+     * Khoảng cách hiệu dụng (mét) dùng chung cho danh sách, bộ lọc và sắp xếp:
+     * ưu tiên quãng đường đi xe thực tế [routedDistanceToCampusM] đã lưu trong DB,
+     * chỉ fallback đường chim bay [distanceToCampusM] khi tin chưa có tuyến.
+     */
+    val effectiveDistanceToCampusM: Int
+        get() = routedDistanceToCampusM?.takeIf { it > 0 } ?: distanceToCampusM
 }
