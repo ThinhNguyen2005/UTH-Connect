@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.presentation.incidents
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -77,11 +78,12 @@ internal fun IncidentImage(
         modifier = modifier
             .size(UthDimens.Size.Thumbnail)
             .clip(UthDimens.Radius.SmShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .semantics(mergeDescendants = true) {
                 contentDescription = photoDescription
             }
             .clickable(enabled = !loadFailed) { expanded = true },
-        contentScale = ContentScale.Crop,
+        contentScale = ContentScale.Fit,
         loading = {
             Text(
                 text = stringResource(R.string.incident_photo_loading),

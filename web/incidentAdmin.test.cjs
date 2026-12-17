@@ -29,6 +29,17 @@ function loadTsModule(relativePath, mocks = {}) {
     if (Object.hasOwn(mocks, id)) return mocks[id];
     if (id === "@/utils/incidentListActions") return loadTsModule("src/utils/incidentListActions.ts");
     if (id === "@/utils/incidentWorklist") return emptyIncidentWorklist;
+    if (id === "@/components/ui/FullImageFrame") {
+      return {
+        FullImageFrame: ({ src, alt, fallback, overlay }) =>
+          React.createElement(
+            "div",
+            null,
+            src ? React.createElement("img", { src, alt, className: "object-contain" }) : fallback,
+            overlay
+          ),
+      };
+    }
     return require(id);
   }
   new Function("require", "module", "exports", code)(mockRequire, mod, mod.exports);

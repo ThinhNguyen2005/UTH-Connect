@@ -5,6 +5,7 @@ import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
+import { FullImageFrame } from "@/components/ui/FullImageFrame";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { uploadBookImage, deleteBookImage } from "@/utils/bookImages";
 import type { AppUserIdentity } from "@/providers/auth-provider";
@@ -197,22 +198,21 @@ export default function CreateBookListingPage() {
             </label>
 
             {previewUrl ? (
-              <div className="relative w-full aspect-[16/9] max-h-56 bg-slate-100 rounded-lg overflow-hidden">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={previewUrl}
-                  alt="Ảnh xem trước"
-                  className="w-full h-full object-contain"
-                />
-                <button
-                  type="button"
-                  onClick={removeSelectedFile}
-                  aria-label="Xóa ảnh đã chọn"
-                  className="absolute top-2 right-2 p-1.5 bg-slate-900/70 hover:bg-slate-900 text-white rounded-lg transition active:scale-[0.98]"
-                >
-                  <X className="w-4 h-4 stroke-[1.5]" aria-hidden="true" />
-                </button>
-              </div>
+              <FullImageFrame
+                src={previewUrl}
+                alt="Ảnh xem trước"
+                className="w-full aspect-[16/9] max-h-56 rounded-lg p-1.5"
+                overlay={
+                  <button
+                    type="button"
+                    onClick={removeSelectedFile}
+                    aria-label="Xóa ảnh đã chọn"
+                    className="absolute top-2 right-2 p-1.5 bg-slate-900/70 hover:bg-slate-900 text-white rounded-lg transition active:scale-[0.98]"
+                  >
+                    <X className="w-4 h-4 stroke-[1.5]" aria-hidden="true" />
+                  </button>
+                }
+              />
             ) : (
               <label className="flex flex-col items-center justify-center w-full aspect-[16/9] max-h-48 bg-[#F1F5F9] hover:bg-slate-200/70 rounded-lg cursor-pointer transition">
                 <div className="flex flex-col items-center justify-center p-4 text-center">
