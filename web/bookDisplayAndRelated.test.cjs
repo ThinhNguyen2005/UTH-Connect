@@ -26,7 +26,8 @@ function loadTsModule(relativePath, mocks = {}) {
   return mod.exports;
 }
 
-const { selectRelatedBooks } = loadTsModule("src/utils/relatedBooks.ts");
+const relatedBooksMod = loadTsModule("src/utils/relatedBooks.ts");
+const { selectRelatedBooks } = relatedBooksMod;
 
 function makeBook(overrides) {
   return {
@@ -232,7 +233,7 @@ test("BookDetailPage renders book detail immediately while related book queries 
     "@/components/books/BookListingCard": { BookListingCard: ({ item }) => React.createElement("article", null, item.title) },
     "@/utils/supabase-client": { supabaseBrowserClient: mockSupabase },
     "@/utils/bookImages": { getBookImageUrl: () => null, deleteUnreferencedBookImage: async () => true },
-    "@/utils/relatedBooks": { selectRelatedBooks },
+    "@/utils/relatedBooks": relatedBooksMod,
     "@/utils/zaloUrl": { extractPhoneForTel: () => null, resolveBookZaloUrl: () => null },
     "@/utils/errorMessage": { getErrorMessage: (e, fb) => (e && e.message) || fb },
     "lucide-react": new Proxy({}, { get: () => () => null }),
@@ -385,4 +386,150 @@ test("FullImageFrame zoom dialog moves focus into modal, traps Tab/Shift+Tab, an
   } finally {
     globalThis.document = prevDoc;
   }
+});
+
+test("BookDetailPage filters hidden books at query layer in admin session and falls back cleanly on legacy schema", async () => {
+  function runWithFixture({ hasIsHiddenColumn, rows }) {
+    const states = [];
+    const refs = [];
+    let stateCursor = 0;
+    let refCursor = 0;
+    let effectCallbacks = [];
+    const executedQueries = [];
+
+    const mockReact = {
+      ...React,
+      useState(init) {
+        const i = stateCursor++;
+        if (!(i in states)) states[i] = typeof init === "function" ? init() : init;
+        return [
+          states[i],
+          (val) => {
+            states[i] = typeof val === "function" ? val(states[i]) : val;
+          },
+        ];
+      },
+      useRef(init) {
+        const i = refCursor++;
+        return refs[i] ?? (refs[i] = { current: init });
+      },
+      useCallback(fn) {
+        return fn;
+      },
+      useEffect(fn) {
+        effectCallbacks.push(fn);
+      },
+    };
+    mockReact.default = mockReact;
+
+    const projectRow = (row, cols) => {
+      if (!cols || cols.includes("*")) return { ...row };
+      const out = {};
+      for (const col of cols.split(",").map((c) => c.trim())) {
+        if (col in row) out[col] = row[col];
+      }
+      return out;
+    };
+
+    const mockSupabase = {
+      from() {
+        const q = { cols: "", eqs: [], neqs: [] };
+        const builder = {
+          select(cols) { q.cols = cols; return builder; },
+          eq(col, val) { q.eqs.push([col, val]); return builder; },
+          neq(col, val) { q.neqs.push([col, val]); return builder; },
+          order() { return builder; },
+          async limit(n) {
+            executedQueries.push({ cols: q.cols, eqs: [...q.eqs], neqs: [...q.neqs] });
+            const touchesHidden =
+              q.cols.includes("is_hidden") || q.eqs.some(([c]) => c === "is_hidden");
+            if (!hasIsHiddenColumn && touchesHidden) {
+              return {
+                data: null,
+                error: { code: "42703", message: 'column book_listings.is_hidden does not exist' },
+              };
+            }
+            // Admin RLS allows reading hidden rows unless filtered by query
+            const filtered = rows
+              .filter((r) => q.eqs.every(([c, v]) => r[c] === v))
+              .filter((r) => q.neqs.every(([c, v]) => r[c] !== v))
+              .slice(0, n)
+              .map((r) => projectRow(r, q.cols));
+            return { data: filtered, error: null };
+          },
+          async maybeSingle() {
+            const idEq = q.eqs.find(([c]) => c === "id");
+            const found = rows.find((r) => r.id === idEq?.[1]) ?? null;
+            return { data: found, error: null };
+          },
+        };
+        return builder;
+      },
+    };
+
+    const Page = loadTsModule("src/app/books/[id]/page.tsx", {
+      react: mockReact,
+      "next/link": ({ children, ...props }) => React.createElement("a", props, children),
+      "next/navigation": { useRouter: () => ({ push: () => {}, refresh: () => {} }) },
+      "@refinedev/core": { useGetIdentity: () => ({ data: { id: "admin-1", role: "admin" } }) },
+      "@/components/layout/PortalLayout": { PortalLayout: ({ children }) => children },
+      "@/components/ui/FullImageFrame": { FullImageFrame: () => null },
+      "@/components/books/BookListingCard": { BookListingCard: ({ item }) => React.createElement("article", null, item.title) },
+      "@/utils/supabase-client": { supabaseBrowserClient: mockSupabase },
+      "@/utils/bookImages": { getBookImageUrl: () => null, deleteUnreferencedBookImage: async () => true },
+      "@/utils/relatedBooks": relatedBooksMod,
+      "@/utils/zaloUrl": { extractPhoneForTel: () => null, resolveBookZaloUrl: () => null },
+      "@/utils/errorMessage": { getErrorMessage: (e, fb) => (e && e.message) || fb },
+      "lucide-react": new Proxy({}, { get: () => () => null }),
+    }).default;
+
+    return {
+      async run(bookId) {
+        stateCursor = 0;
+        refCursor = 0;
+        effectCallbacks = [];
+        Page({ params: { id: bookId } });
+        effectCallbacks[0]();
+        await new Promise((r) => setImmediate(r));
+        await new Promise((r) => setImmediate(r));
+        return { relatedBooks: states[1], executedQueries };
+      },
+    };
+  }
+
+  const adminRows = [
+    makeBook({ id: "cur-book", title: "Kiến trúc máy tính", subject: "CNTT", is_hidden: false, contact: "0912345678" }),
+    makeBook({ id: "hidden-same", title: "Sách bị ẩn", subject: "CNTT", is_hidden: true, created_at: "2026-12-16T00:00:00.000Z" }),
+    makeBook({ id: "visible-same", title: "Kỹ thuật lập trình", subject: "CNTT", is_hidden: false, created_at: "2026-12-15T00:00:00.000Z" }),
+    makeBook({ id: "visible-other", title: "Kinh tế lượng", subject: "Kinh tế", is_hidden: false, created_at: "2026-12-14T00:00:00.000Z" }),
+  ];
+
+  // 1. Admin session with is_hidden column: hidden-same must be excluded at query layer
+  const adminResult = await runWithFixture({ hasIsHiddenColumn: true, rows: adminRows }).run("cur-book");
+  assert.equal(adminResult.executedQueries.length, 2);
+  for (const q of adminResult.executedQueries) {
+    assert.equal(
+      q.eqs.some(([c, v]) => c === "is_hidden" && v === false),
+      true,
+      "related queries must filter is_hidden = false"
+    );
+  }
+  assert.deepEqual(
+    adminResult.relatedBooks.map((b) => b.id),
+    ["visible-same", "visible-other"],
+    "hidden book must never appear in admin related recommendations"
+  );
+
+  // 2. Legacy schema without is_hidden column: falls back cleanly without failing
+  const legacyRows = [
+    makeBook({ id: "cur-book", title: "Kiến trúc máy tính", subject: "CNTT", contact: "0912345678" }),
+    makeBook({ id: "legacy-same", title: "Cấu trúc dữ liệu", subject: "CNTT", created_at: "2026-12-15T00:00:00.000Z" }),
+  ];
+  const legacyResult = await runWithFixture({ hasIsHiddenColumn: false, rows: legacyRows }).run("cur-book");
+  assert.equal(legacyResult.executedQueries.length, 4, "should retry both queries without is_hidden on 42703");
+  assert.deepEqual(
+    legacyResult.relatedBooks.map((b) => b.id),
+    ["legacy-same"],
+    "legacy schema fallback must still return related books"
+  );
 });

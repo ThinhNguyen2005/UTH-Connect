@@ -4,6 +4,28 @@ export interface RelatedBookCandidate extends BookListingSummary {
   is_hidden?: boolean;
 }
 
+export const RELATED_BOOK_BASE_COLUMNS =
+  "id,owner_user_id,title,subject,condition,deal_type,price_vnd,description,seller_name,image_path,status,created_at";
+
+export const RELATED_BOOK_COLUMNS_WITH_HIDDEN =
+  `${RELATED_BOOK_BASE_COLUMNS},is_hidden`;
+
+export function isMissingIsHiddenColumnError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const record = error as { code?: unknown; message?: unknown; details?: unknown };
+  const code = typeof record.code === "string" ? record.code : "";
+  const message = typeof record.message === "string" ? record.message : "";
+  const details = typeof record.details === "string" ? record.details : "";
+  const combined = `${message} ${details}`.toLowerCase();
+  if (!combined.includes("is_hidden")) return false;
+  return (
+    code === "42703" ||
+    code === "PGRST204" ||
+    combined.includes("does not exist") ||
+    combined.includes("could not find")
+  );
+}
+
 function normalizeVietnamese(text: string): string {
   return text
     .normalize("NFD")

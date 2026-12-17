@@ -10,7 +10,13 @@ import { FullImageFrame } from "@/components/ui/FullImageFrame";
 import { BookListingCard } from "@/components/books/BookListingCard";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { getBookImageUrl, deleteUnreferencedBookImage } from "@/utils/bookImages";
-import { selectRelatedBooks, type RelatedBookCandidate } from "@/utils/relatedBooks";
+import {
+  isMissingIsHiddenColumnError,
+  RELATED_BOOK_BASE_COLUMNS,
+  RELATED_BOOK_COLUMNS_WITH_HIDDEN,
+  selectRelatedBooks,
+  type RelatedBookCandidate,
+} from "@/utils/relatedBooks";
 import { extractPhoneForTel, resolveBookZaloUrl } from "@/utils/zaloUrl";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import type { BookListingItem, BookListingSummary } from "@/types/books";
@@ -80,31 +86,46 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
   const [editSaving, setEditSaving] = useState(false);
 
   const loadRelatedBooks = useCallback(async (item: BookListingItem, seq: number) => {
-    try {
-      const summaryColumns =
-        "id,owner_user_id,title,subject,condition,deal_type,price_vnd,description,seller_name,image_path,status,created_at";
-      const [sameSubjectRes, recentRes] = await Promise.all([
-        supabaseBrowserClient
-          .from("book_listings")
-          .select(summaryColumns)
-          .eq("status", "AVAILABLE")
-          .eq("subject", item.subject)
-          .neq("id", item.id)
-          .order("created_at", { ascending: false })
-          .limit(8),
-        supabaseBrowserClient
-          .from("book_listings")
-          .select(summaryColumns)
-          .eq("status", "AVAILABLE")
-          .neq("id", item.id)
-          .order("created_at", { ascending: false })
-          .limit(16),
+    const queryPair = async (withHiddenFilter: boolean) => {
+      const cols = withHiddenFilter
+        ? RELATED_BOOK_COLUMNS_WITH_HIDDEN
+        : RELATED_BOOK_BASE_COLUMNS;
+      let sameSubjectQuery = supabaseBrowserClient
+        .from("book_listings")
+        .select(cols)
+        .eq("status", "AVAILABLE")
+        .eq("subject", item.subject)
+        .neq("id", item.id);
+      let recentQuery = supabaseBrowserClient
+        .from("book_listings")
+        .select(cols)
+        .eq("status", "AVAILABLE")
+        .neq("id", item.id);
+
+      if (withHiddenFilter) {
+        sameSubjectQuery = sameSubjectQuery.eq("is_hidden", false);
+        recentQuery = recentQuery.eq("is_hidden", false);
+      }
+
+      return Promise.all([
+        sameSubjectQuery.order("created_at", { ascending: false }).limit(8),
+        recentQuery.order("created_at", { ascending: false }).limit(16),
       ]);
+    };
+
+    try {
+      let [sameSubjectRes, recentRes] = await queryPair(true);
+      if (
+        isMissingIsHiddenColumnError(sameSubjectRes.error) ||
+        isMissingIsHiddenColumnError(recentRes.error)
+      ) {
+        [sameSubjectRes, recentRes] = await queryPair(false);
+      }
 
       if (seq !== loadSeq.current) return;
       const mergedMap = new Map<string, RelatedBookCandidate>();
       for (const row of [...(sameSubjectRes.data ?? []), ...(recentRes.data ?? [])]) {
-        const candidate = row as RelatedBookCandidate;
+        const candidate = row as unknown as RelatedBookCandidate;
         if (!mergedMap.has(candidate.id)) {
           mergedMap.set(candidate.id, candidate);
         }
