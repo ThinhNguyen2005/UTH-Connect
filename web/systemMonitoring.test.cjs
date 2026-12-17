@@ -202,12 +202,12 @@ test('cache coalesces requests and bounds stale sections without extending stale
   assert.equal(analyticsCalls, 1);
   assert.equal(first[0].analytics.state, 'ready');
   analyticsFails = true;
-  const stale = await getMonitoringReport(7, config, 'oidc', 1_061_000);
+  const stale = await getMonitoringReport(7, config, 'oidc', 1_301_000);
   assert.equal(stale.analytics.state, 'ready');
   assert.equal(stale.analytics.stale, true);
-  await getMonitoringReport(7, config, 'oidc', 1_062_000);
+  await getMonitoringReport(7, config, 'oidc', 1_302_000);
   assert.equal(analyticsCalls, 2);
-  const expired = await getMonitoringReport(7, config, 'oidc', 1_302_000);
+  const expired = await getMonitoringReport(7, config, 'oidc', 2_202_000);
   assert.equal(expired.analytics.state, 'quota');
 });
 

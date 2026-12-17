@@ -11,6 +11,11 @@ export type MonitoringGroup = {
   rows: { label: string; value: number }[];
 };
 
+export type MonitoringTrend = {
+  date: string;
+  metrics: MonitoringMetric[];
+};
+
 export type MonitoringSection = {
   state: "ready" | "empty" | "unavailable" | "error" | "quota";
   fetchedAt: string | null;
@@ -18,6 +23,8 @@ export type MonitoringSection = {
   timezone?: string;
   stale?: boolean;
   staleReason?: "error" | "quota" | "unavailable";
+  unavailableReason?: "not_configured" | "missing_export";
+  trend?: MonitoringTrend[];
   limited?: boolean;
   metrics: MonitoringMetric[];
   groups: MonitoringGroup[];

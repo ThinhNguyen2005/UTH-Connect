@@ -6,8 +6,8 @@ import { completedDateRange } from "./config";
 import { loadBigQuerySections } from "./bigquery";
 import type { MonitoringDays, MonitoringReport, MonitoringSection } from "./model";
 
-const CACHE_TTL_MS = 60_000;
-const MAX_STALE_MS = 300_000;
+const CACHE_TTL_MS = 300_000;
+const MAX_STALE_MS = 900_000;
 const MAX_CACHE_ENTRIES = 3;
 const sectionNames = ["analytics", "stability", "performance"] as const;
 type SectionName = typeof sectionNames[number];
