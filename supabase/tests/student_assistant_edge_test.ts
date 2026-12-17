@@ -47,6 +47,8 @@ const room = {
   created_at: "2026-12-13T00:00:00Z",
   owner_phone: "0901234567",
 };
+const fixtureNow = Date.now();
+const hourMs = 60 * 60 * 1_000;
 const event = {
   id: "00000000-0000-4000-8000-000000000151",
   status: "PUBLISHED",
@@ -54,9 +56,9 @@ const event = {
   location: "Cơ sở 1",
   campus: "Cơ sở 1",
   category: "CAREER",
-  start_at: "2026-12-15T03:00:00Z",
-  end_at: "2026-12-15T05:00:00Z",
-  registration_deadline: "2026-12-15T02:00:00Z",
+  start_at: new Date(fixtureNow + 2 * hourMs).toISOString(),
+  end_at: new Date(fixtureNow + 4 * hourMs).toISOString(),
+  registration_deadline: new Date(fixtureNow + hourMs).toISOString(),
   current_registered: 2,
   max_participants: 20,
 };
@@ -106,9 +108,17 @@ function setEnv(values: Record<string, string>) {
   for (const [name, value] of Object.entries(values)) Deno.env.set(name, value);
 }
 
-function makeRequest(token?: string, question = "Tìm phòng trọ", requestId = requestIds[0], groqConsent?: unknown) {
-  const body = { question, locale: "vi", requestId, ...(groqConsent === undefined ? {} : { groqConsent }) };
-  return new Request(`${projectUrl}/functions/v1/student-assistant`, {
+function makeRequest(
+  token?: string,
+  question = "Tìm phòng trọ",
+  requestId = requestIds[0],
+  groqConsent?: unknown,
+  documentCitations?: boolean,
+) {
+  const body = { question, locale: "vi", requestId, groqConsent };
+  const url = new URL(`${projectUrl}/functions/v1/student-assistant`);
+  if (documentCitations !== undefined) url.searchParams.set("documentCitations", documentCitations ? "1" : "0");
+  return new Request(url, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -301,7 +311,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     await assertDeniedBeforeTransport(makeRequest(token), "a malformed account allowlist");
     Deno.env.set("ASSISTANT_ALLOWED_USER_ID", allowedUserId!);
 
-    const positive = await entry.fetch(makeRequest(token));
+    const positive = await entry.fetch(makeRequest(token, "Tìm trọ dưới 1 triệu 9"));
     const positivePayload = await positive.json();
     assert(positive.status === 200, `authenticated request expected 200, received ${positive.status}`);
     assert(positivePayload.items.length === 1 && positivePayload.items[0].id === room.id, "TC302 AI-disabled endpoint returns the deterministic fixture row");
@@ -313,12 +323,33 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     assert(counter && business, "authenticated request should use the limiter and the caller-scoped query");
     assert(counter.headers.get("apikey") === secretKey, "only the limiter RPC uses the admin API key");
     assert(counter.headers.get("authorization") === `Bearer ${secretKey}`, "only the limiter RPC uses admin authorization");
+    assert(new URL(business.url).searchParams.get("monthly_rent_vnd") === "lt.1900000", "spoken housing budget reaches the read-only API as an exclusive price cap");
     assert(business.headers.get("apikey") === publishableKey, "business query uses publishable API key");
     assert(business.headers.get("authorization") === `Bearer ${token}`, "business query forwards caller JWT for RLS");
     assert(!requests.some((item) => item.url.includes("groq.com")), "AI is off when AI_ENABLED is false");
     assert(requests.filter((item) => item.url.includes("consume_student_assistant_request") && JSON.parse(item.body).p_actor === actorId).length === 1, "TC302 counts the enabled actor request once");
     assert(JSON.parse(counter.body).p_actor === actorId, "TC302 request count is scoped to the authenticated actor");
     assert(!requests.some((item) => item.url.includes("reserve_student_assistant_ai_quota")), "TC302 AI-off path does not reserve provider quota");
+
+    Deno.env.delete("ASSISTANT_DOCUMENT_QA_ENABLED");
+    const documentQuestion = "Em muốn nhận giấy xác nhận sinh viên thì đăng ký thế nào?";
+    const beforeDocuments = requests.length;
+    const offDocuments = await entry.fetch(makeRequest(token, documentQuestion, requestIds[24], true, true));
+    assert.equal((await offDocuments.json()).status, "NEEDS_CLARIFICATION", "document Q&A is off by default");
+    Deno.env.set("ASSISTANT_DOCUMENT_QA_ENABLED", "true");
+    const optedInDocuments = await entry.fetch(makeRequest(token, documentQuestion, requestIds[24], true, true));
+    const noApprovedDocuments = await optedInDocuments.json();
+    assert.equal(optedInDocuments.status, 200);
+    assert.equal(noApprovedDocuments.status, "SOURCE_UNAVAILABLE");
+    assert.deepEqual(noApprovedDocuments.citations, []);
+    const oldClient = await entry.fetch(makeRequest(token, documentQuestion, requestIds[24]));
+    assert.equal((await oldClient.json()).status, "NEEDS_CLARIFICATION", "legacy clients keep the old response contract");
+    const publicClient = await publicPilotEntry.fetch(makeRequest(thirdUserToken, documentQuestion, requestIds[24], true, true));
+    assert.equal((await publicClient.json()).status, "NEEDS_CLARIFICATION", "public search does not enable the private document pilot");
+    assert(requests.slice(beforeDocuments).every(({ url }) =>
+      new URL(url).origin === projectUrl && /\/(?:auth\/v1\/user|rpc\/consume_student_assistant_request)$/.test(new URL(url).pathname)),
+      "document questions only use the existing auth and request quota, with no database search or provider transport");
+    Deno.env.delete("ASSISTANT_DOCUMENT_QA_ENABLED");
 
     const secondToken = await signer.token({ sub: secondActorId });
     const beforeSecondAccount = requests.length;

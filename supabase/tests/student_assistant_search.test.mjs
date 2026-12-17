@@ -334,3 +334,77 @@ testCase("TC269", "uses deterministic filters after a model outage", () => {
   const intent = parsed("Tìm phòng trọ dưới 2 triệu");
   assert.deepEqual(search(intent, [room(1, { monthly_rent_vnd: 1_900_000 }), room(2, { monthly_rent_vnd: 2_100_000 })], now).map((x) => x.id), [id(1)]);
 });
+
+test("colloquial Vietnamese rent amounts preserve hard price bounds and avoid headcount collisions", () => {
+  for (const [question, expectedMax] of [
+    ["Tìm trọ dưới 1tr900", 1_900_000],
+    ["Tìm phòng dưới 2tr500", 2_500_000],
+    ["Tìm trọ dưới 1 củ 9", 1_900_000],
+    ["Tìm trọ dưới 1tr 9", 1_900_000],
+    ["Tìm trọ dưới một triệu chín", 1_900_000],
+    ["Tìm trọ dưới 2,01 triệu", 2_010_000],
+    ["Tìm phòng ở ghép dưới 2 triệu 2 bạn nữ", 2_000_000],
+    ["Tìm trọ dưới 2 triệu 1 phòng", 2_000_000],
+  ]) {
+    const intent = parsed(question);
+    assert.ok(intent, question);
+    assert.equal(intent.topic, "HOUSING_SEARCH", question);
+    assert.equal(intent.filters.maxRentVnd, expectedMax, question);
+    assert.equal(intent.filters.maxRentInclusive, false, question);
+    assert.ok(intent.hard.includes("maxRentVnd"), question);
+  }
+
+  const halfUpper = parsed("Tìm trọ từ 1 đến 2 triệu rưỡi");
+  assert.ok(halfUpper);
+  assert.deepEqual([halfUpper.filters.minRentVnd, halfUpper.filters.maxRentVnd], [1_000_000, 2_500_000]);
+
+  const spokenBounds = parsed("Tìm trọ từ 1 triệu 5 đến 2 triệu 5");
+  assert.ok(spokenBounds);
+  assert.deepEqual([spokenBounds.filters.minRentVnd, spokenBounds.filters.maxRentVnd], [1_500_000, 2_500_000]);
+
+  for (const malformed of ["Tìm trọ dưới 1tr90", "Tìm phòng dưới 2tr50", "Tìm sách dưới 80x"]) {
+    assert.equal(parsed(malformed), null, malformed);
+  }
+});
+
+test("colloquial Tìm trọ phrases resolve to HOUSING_SEARCH without misclassifying trợ or trò", () => {
+  for (const question of [
+    "Tìm trọ",
+    "Tìm trọ CS2",
+    "Tìm trọ ở Thủ Đức",
+    "Tìm trọ quanh Võ Oanh",
+    "Tìm trọ có máy lạnh",
+    "Tìm trọ còn 2 chỗ",
+    "Tìm trọ giá dưới 2 triệu",
+    "Cần hỗ trợ tìm trọ CS2",
+    "Trợ giúp tìm phòng ở ghép dưới 2 triệu",
+    "tim tro cs2",
+    "tim tro o thu duc",
+    "tim tro co may lanh",
+    "tim tro con 2 cho",
+    "tim tro 1tr900",
+  ]) {
+    assert.equal(parsed(question)?.topic, "HOUSING_SEARCH", question);
+  }
+
+  for (const nonHousing of [
+    "Tìm trợ giảng dưới 2 triệu",
+    "Tìm trợ công tác sinh viên",
+    "Tìm trợ ở CS2",
+    "Trợ cố vấn học tập",
+    "Trợ tư vấn học vụ",
+    "Tìm trò",
+    "Tìm trò online",
+    "Tìm trò cờ vua",
+    "Tìm trò ô ăn quan",
+    "Tìm trò cổ điển",
+    "tim tro",
+    "tim tro online",
+    "tim tro co vua",
+    "tim tro o an quan",
+    "tim tro co van",
+    "tim tro tu van",
+  ]) {
+    assert.equal(parsed(nonHousing), null, nonHousing);
+  }
+});

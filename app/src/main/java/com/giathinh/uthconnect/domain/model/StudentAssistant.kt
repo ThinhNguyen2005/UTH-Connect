@@ -1,5 +1,7 @@
 package com.giathinh.uthconnect.domain.model
 
+import java.time.LocalDate
+
 data class StudentAssistantRequest(
     val question: String,
     val locale: StudentAssistantLocale,
@@ -21,6 +23,18 @@ data class StudentAssistantResponse(
     val context: String?,
     val appliedFilters: List<StudentAssistantAppliedFilter> = emptyList(),
     val usedGroq: Boolean = false,
+    val citations: List<StudentAssistantCitation> = emptyList(),
+)
+
+data class StudentAssistantCitation(
+    val id: String,
+    val title: String,
+    val url: String,
+    val section: String,
+    val excerpt: String,
+    val verifiedOn: LocalDate,
+    val effectiveFrom: LocalDate?,
+    val version: String? = null,
 )
 
 data class StudentAssistantPart(
@@ -102,7 +116,9 @@ enum class StudentAssistantMessageCode {
     SEARCH_MIXED_RESULTS,
     REQUEST_BLOCKED,
     OUT_OF_SCOPE,
+    REGULATION_SOURCE_MATCH,
     REGULATION_SOURCE_UNAVAILABLE,
+    REGULATION_INSUFFICIENT_EVIDENCE,
     ASSISTANT_HELP,
     EVENT_DETAILS_REQUIRED,
     SEARCH_UNAVAILABLE,

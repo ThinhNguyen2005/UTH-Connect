@@ -59,6 +59,8 @@ internal fun statusLabel(
 
     StudentAssistantMessageCode.ASSISTANT_HELP -> R.string.student_assistant_status_scope
 
+    StudentAssistantMessageCode.REGULATION_SOURCE_MATCH -> R.string.student_assistant_document_answer
+
     else -> statusLabel(status)
 }
 

@@ -34,10 +34,19 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
     UUID.fromString(requestId)
     val mappedParts = parts.orEmpty().map(WirePart::toDomain)
     val mappedItems = items.map(WireItem::toDomain)
-    require(citations.isEmpty() && mappedItems.size + mappedParts.sumOf { it.items.size } <= MAX_RESPONSE_ITEMS)
+    require(mappedItems.size + mappedParts.sumOf { it.items.size } <= MAX_RESPONSE_ITEMS)
     require(context == null || context.length <= MAX_CONTEXT_LENGTH)
     require(actions.distinct().size == actions.size)
     val mappedTopic = topic?.toEnum<StudentAssistantTopic>()
+    val mappedStatus = status.toEnum<StudentAssistantStatus>()
+    val mappedMessage = messageCode.toEnum<StudentAssistantMessageCode>()
+    val mappedCitations = mapValidatedCitations(
+        mappedTopic = mappedTopic,
+        mappedStatus = mappedStatus,
+        mappedMessage = mappedMessage,
+        mappedItems = mappedItems,
+        mappedParts = mappedParts,
+    )
     val mappedFilters = if (mappedTopic == null) {
         require(appliedFilters.isEmpty())
         emptyList()
@@ -52,7 +61,7 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
         require(mappedParts.all { part -> part.items.all { item -> item.topic == part.topic } })
     } else if (topic == null) {
         require(
-            status.toEnum<StudentAssistantStatus>() == StudentAssistantStatus.NEEDS_CLARIFICATION &&
+            mappedStatus == StudentAssistantStatus.NEEDS_CLARIFICATION &&
                 mappedItems.isEmpty(),
         )
     } else {
@@ -60,9 +69,9 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
     }
     return StudentAssistantResponse(
         requestId,
-        status.toEnum(),
+        mappedStatus,
         mappedTopic,
-        messageCode.toEnum(),
+        mappedMessage,
         mappedItems,
         mappedParts,
         actions.map { it.toEnum<StudentAssistantAction>() },
@@ -71,6 +80,7 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
         context,
         mappedFilters,
         usedGroq,
+        mappedCitations,
     )
 }
 
@@ -175,8 +185,8 @@ private fun WireItem.toBookItem(title: String, subject: String?) = StudentAssist
     if (dealType == "EXCHANGE") require(priceVnd == null)
 }
 
-private fun String.requireSafePublicText(): String {
-    require(isNotBlank() && length <= MAX_PUBLIC_TEXT_LENGTH && !UNSAFE_PUBLIC_TEXT.containsMatchIn(this))
+private fun String.requireSafePublicText(maxLength: Int = MAX_PUBLIC_TEXT_LENGTH): String {
+    require(isNotBlank() && length <= maxLength && !UNSAFE_PUBLIC_TEXT.containsMatchIn(this))
     return this
 }
 

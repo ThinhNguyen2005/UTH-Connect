@@ -1,7 +1,6 @@
 package com.giathinh.uthconnect.data.repository
 
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
 @Serializable
@@ -13,13 +12,25 @@ internal data class WireResponse(
     val items: List<WireItem>,
     val topic: String? = null,
     val parts: List<WirePart>? = null,
-    val citations: List<JsonElement> = emptyList(),
+    val citations: List<WireCitation> = emptyList(),
     val actions: List<String> = emptyList(),
     val incomplete: Boolean,
     val degraded: Boolean,
     val context: String? = null,
     val appliedFilters: List<WireAppliedFilter> = emptyList(),
     val usedGroq: Boolean = false,
+)
+
+@Serializable
+internal data class WireCitation(
+    val id: String,
+    val title: String,
+    val url: String,
+    val section: String,
+    val excerpt: String,
+    val verifiedAt: String,
+    val version: String? = null,
+    val effectiveFrom: String? = null,
 )
 
 @Serializable

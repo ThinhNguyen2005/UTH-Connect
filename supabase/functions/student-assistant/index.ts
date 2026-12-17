@@ -1,6 +1,7 @@
 import { fromSupabaseUrl, withSupabase } from "npm:@supabase/server@1";
 import { createStudentAssistantHandler } from "./handler.ts";
 import { createKeywordSupplementer, GROQ_STRUCTURED_MODEL, readProviderConfig } from "./provider.ts";
+import { REVIEWED_DOCUMENT_PASSAGES } from "./reviewed-documents.ts";
 
 const supabaseUrl = (() => {
   const value = Deno.env.get("SUPABASE_PUBLIC_URL") || Deno.env.get("SUPABASE_URL");
@@ -111,6 +112,9 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
     const handleAssistant = createStudentAssistantHandler({
       enabled: pilot ? Deno.env.get("ASSISTANT_ENABLED") !== "false" : Deno.env.get("ASSISTANT_ENABLED") === "true",
       contextSecret: Deno.env.get("ASSISTANT_CONTEXT_SECRET"),
+      ...(approvedUser && !privateAllowlistInvalid && Deno.env.get("ASSISTANT_DOCUMENT_QA_ENABLED") === "true"
+        ? { documents: { load: () => REVIEWED_DOCUMENT_PASSAGES } }
+        : {}),
       allowLegacySupplement: (actorId) => legacyUserIds.includes(actorId.toLowerCase()),
       ...(providerConfig.enabled ? { supplementKeywords: createKeywordSupplementer({
         config: providerConfig,
