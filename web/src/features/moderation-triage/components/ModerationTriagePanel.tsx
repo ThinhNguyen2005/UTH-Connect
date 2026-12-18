@@ -1,6 +1,13 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import {
+  getSessionEpoch,
+  invalidateSessionCaches,
+  isSessionEpochCurrent,
+  subscribeSessionInvalidation,
+  type SessionEpoch,
+} from "@/utils/sessionCacheCoordinator";
 import type {
   ModerationRecommendation,
   ModerationTriageFlag,
@@ -15,7 +22,7 @@ interface ModerationTriagePanelProps {
   disabled?: boolean;
   initialResult?: ModerationTriageResult | null;
   onApplyRejectionReason: (reason: string) => void;
-  onResult?: (result: ModerationTriageResult) => void;
+  onResult?: (result: ModerationTriageResult, epoch?: SessionEpoch) => void;
 }
 
 type PanelState =
@@ -100,6 +107,15 @@ export function ModerationTriagePanel({
   }, [listingId, listingUpdatedAt]);
 
   useEffect(() => {
+    const unsubscribe = subscribeSessionInvalidation(() => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+      setState({ status: "idle", result: null, errorMessage: null });
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
     if (!initialResult) return;
     setState((prev) => {
       if (prev.status === "loading") return prev;
@@ -110,6 +126,8 @@ export function ModerationTriagePanel({
   async function runTriage(forceRefresh: boolean) {
     if (disabled || state.status === "loading") return;
     const requestKey = `${listingId}:${listingUpdatedAt}`;
+    const capturedEpoch = getSessionEpoch();
+    if (!isSessionEpochCurrent(capturedEpoch)) return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -132,7 +150,25 @@ export function ModerationTriagePanel({
         | { error?: string }
         | null;
 
-      if (controller.signal.aborted || activeKeyRef.current !== requestKey) return;
+      if (
+        controller.signal.aborted ||
+        activeKeyRef.current !== requestKey ||
+        !isSessionEpochCurrent(capturedEpoch)
+      ) {
+        return;
+      }
+
+      if (response.status === 401 || response.status === 403) {
+        invalidateSessionCaches(response.status === 401 ? "session-expired" : "permission-revoked");
+        setState({
+          status: "error",
+          result: null,
+          errorMessage: mapTriageErrorCode(
+            payload?.error ?? (response.status === 401 ? "UNAUTHENTICATED" : "FORBIDDEN"),
+          ),
+        });
+        return;
+      }
 
       if (!response.ok || !payload || !("recommendation" in payload)) {
         setState((prev) => ({
@@ -144,12 +180,13 @@ export function ModerationTriagePanel({
       }
 
       setState({ status: "ready", result: payload, errorMessage: null });
-      onResult?.(payload);
+      onResult?.(payload, capturedEpoch);
     } catch (error: unknown) {
       if (
         controller.signal.aborted ||
         (error instanceof Error && error.name === "AbortError") ||
-        activeKeyRef.current !== requestKey
+        activeKeyRef.current !== requestKey ||
+        !isSessionEpochCurrent(capturedEpoch)
       ) {
         return;
       }

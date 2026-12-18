@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { invalidateSessionCaches, syncSessionOwner } from "./sessionCacheCoordinator";
+import { getSessionEpoch, invalidateSessionCaches, syncSessionOwner } from "./sessionCacheCoordinator";
 
 export function createRefineSessionSync(
   queryClient: Pick<QueryClient, "cancelQueries" | "clear" | "getMutationCache">,
@@ -23,10 +23,19 @@ export function createRefineSessionSync(
       }
       if (previous === nextUserId) return;
 
+      const currentEpoch = getSessionEpoch();
+      const preservedScope =
+        nextUserId !== null && currentEpoch.userId === nextUserId
+          ? currentEpoch.authScope
+          : nextUserId
+            ? "user"
+            : "guest";
+
       const current = ++generation;
       invalidateSessionCaches(nextUserId ? "account-switch" : "logout", {
         nextUserId,
-        nextScope: nextUserId ? "user" : "guest",
+        nextScope: preservedScope,
+        broadcast: previous !== null,
       });
       const cancelPromise = queryClient.cancelQueries();
       queryClient.clear();

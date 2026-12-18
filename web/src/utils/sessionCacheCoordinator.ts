@@ -215,6 +215,15 @@ export function syncSessionOwner(
     return currentEpoch;
   }
 
+  if (
+    options?.initialHydration &&
+    currentEpoch.userId === normalizedUserId &&
+    normalizedUserId !== null &&
+    SCOPE_RANK[resolvedScope] < SCOPE_RANK[currentEpoch.authScope]
+  ) {
+    return currentEpoch;
+  }
+
   if (currentEpoch.userId !== normalizedUserId) {
     if (normalizedUserId === null) {
       return invalidateSessionCaches("logout", {
@@ -250,7 +259,7 @@ export function syncSessionOwner(
 }
 
 export function attachCrossTabSessionSync(
-  onRemoteInvalidation: (reason: SessionInvalidationReason) => void,
+  onRemoteInvalidation: (reason: SessionInvalidationReason, meta: { hasUser: boolean }) => void,
 ): () => void {
   if (typeof window === "undefined") {
     return () => undefined;
@@ -260,12 +269,29 @@ export function attachCrossTabSessionSync(
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
     const obj = raw as Record<string, unknown>;
     if (obj.senderId === instanceSenderId) return;
-    invalidateSessionCaches("cross-tab", {
-      nextUserId: null,
-      nextScope: "guest",
-      broadcast: false,
-    });
-    onRemoteInvalidation("cross-tab");
+    const remoteReason =
+      obj.reason === "logout" ||
+      obj.reason === "account-switch" ||
+      obj.reason === "session-expired" ||
+      obj.reason === "permission-revoked" ||
+      obj.reason === "cross-tab"
+        ? obj.reason
+        : "cross-tab";
+    const hasUser = Boolean(obj.hasUser);
+    if (remoteReason === "permission-revoked" && hasUser) {
+      invalidateSessionCaches("permission-revoked", {
+        nextUserId: currentEpoch.userId,
+        nextScope: "user",
+        broadcast: false,
+      });
+    } else {
+      invalidateSessionCaches("cross-tab", {
+        nextUserId: null,
+        nextScope: "guest",
+        broadcast: false,
+      });
+    }
+    onRemoteInvalidation(remoteReason, { hasUser });
   };
 
   let channel: BroadcastChannel | null = null;

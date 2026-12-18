@@ -113,10 +113,18 @@ export const RefineWrapper: React.FC<{ children: React.ReactNode }> = ({
         router.refresh();
       }
     });
-    const detachCrossTab = attachCrossTabSessionSync(() => {
-      setBrowserUserId(null);
+    const detachCrossTab = attachCrossTabSessionSync((_reason, meta) => {
       clearQueryCaches();
-      router.refresh();
+      if (!meta.hasUser) {
+        setBrowserUserId(null);
+        router.refresh();
+        return;
+      }
+      void supabaseBrowserClient.auth.getUser().then(({ data }) => {
+        const uid = data.user && !data.user.is_anonymous ? data.user.id : null;
+        setBrowserUserId(uid);
+        router.refresh();
+      });
     });
     const { data: { subscription } } = supabaseBrowserClient.auth.onAuthStateChange(
       (_event, session) => sync.change(session?.user && !session.user.is_anonymous ? session.user.id : null),

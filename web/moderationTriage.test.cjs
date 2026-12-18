@@ -584,6 +584,7 @@ test("ModerationTriagePanel renders Gemini Decision 2 tag badge without manual o
       "src/features/moderation-triage/components/ModerationTriagePanel.tsx",
       {
         react: mockReact,
+        "@/utils/sessionCacheCoordinator": loadTs("src/utils/sessionCacheCoordinator.ts"),
         "../model": modelMod,
       },
     );
@@ -821,6 +822,9 @@ test("useModerationTriageQueue caps auto background POSTs at 5 per load until ru
       },
     });
 
+    // Also verify recordTriageResult ignores mismatched explicit epoch
+    const epochA = coordinatorMod.getSessionEpoch();
+
     assert.equal(queueMod.MAX_AUTO_TRIAGE_PER_LOAD, 5);
     harness.mount(queueMod.useModerationTriageQueue, {
       visiblePosts: pendingPosts,
@@ -871,6 +875,25 @@ test("useModerationTriageQueue caps auto background POSTs at 5 per load until ru
     // Switching to Account B clears all Account A client triage entries immediately.
     coordinatorMod.syncSessionOwner("admin-b", "admin", { broadcast: false });
     await harness.flushAsync();
+    assert.deepEqual(harness.getResult().triageById, {});
+
+    // Late recordTriageResult passing stale epochA cannot repopulate Account B's triageById.
+    harness.getResult().recordTriageResult(
+      modelMod.buildModerationTriageResult({
+        listingId: pendingPosts[0].id,
+        listingUpdatedAt: updatedAt,
+        model: "gemini-decision-2",
+        answers: makeAnswers(),
+        analyzedImageCount: 0,
+        totalImageCount: 0,
+        skippedImageCount: 0,
+        reportsAnalyzedCount: 0,
+        inputTokens: 10,
+        cached: false,
+        storage: "memory",
+      }),
+      epochA,
+    );
     assert.deepEqual(harness.getResult().triageById, {});
   } finally {
     coordinatorMod.resetSessionCoordinatorForTests();

@@ -89,7 +89,7 @@ export interface UseModerationTriageQueueResult {
   backgroundError: string | null;
   uncachedPendingCount: number;
   runMoreBackgroundTriage: () => void;
-  recordTriageResult: (result: ModerationTriageResult) => void;
+  recordTriageResult: (result: ModerationTriageResult, capturedEpoch?: SessionEpoch) => void;
 }
 
 export function useModerationTriageQueue(params: {
@@ -150,14 +150,17 @@ export function useModerationTriageQueue(params: {
     [params.pendingPosts],
   );
 
-  const recordTriageResult = useCallback((result: ModerationTriageResult) => {
-    const epoch = getSessionEpoch();
-    if (!isSessionEpochCurrent(epoch)) return;
-    failedIdsRef.current.delete(result.listingId);
-    writeClientTriageEntries([result], epoch);
-    triageRef.current = { ...triageRef.current, [result.listingId]: result };
-    setTriageById((prev) => ({ ...prev, [result.listingId]: result }));
-  }, []);
+  const recordTriageResult = useCallback(
+    (result: ModerationTriageResult, capturedEpoch?: SessionEpoch) => {
+      const epoch = capturedEpoch ?? getSessionEpoch();
+      if (!isSessionEpochCurrent(epoch)) return;
+      failedIdsRef.current.delete(result.listingId);
+      writeClientTriageEntries([result], epoch);
+      triageRef.current = { ...triageRef.current, [result.listingId]: result };
+      setTriageById((prev) => ({ ...prev, [result.listingId]: result }));
+    },
+    [],
+  );
 
   // 1. Hydrate existing cached evaluations from Supabase/memory in one batch read.
   useEffect(() => {

@@ -134,3 +134,20 @@ test("session change clears ALL TanStack Query entries (auth + domain caches) to
   assert.equal(client.getQueryData(["books", "list"]), undefined);
   client.clear();
 });
+
+test("staff login preserves admin scope across SIGNED_IN event", async () => {
+  coordinatorMod.resetSessionCoordinatorForTests();
+  const { QueryClient } = require("@tanstack/react-query");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const sync = refineSessionSyncMod.createRefineSessionSync(client, () => {}, () => {});
+
+  // Initial guest hydration, then authProvider.login sets admin scope right before SIGNED_IN fires
+  sync.change(null);
+  coordinatorMod.syncSessionOwner("admin-1", "admin", { broadcast: false });
+  sync.change("admin-1");
+
+  await tick();
+  assert.equal(coordinatorMod.getSessionEpoch().userId, "admin-1");
+  assert.equal(coordinatorMod.getSessionEpoch().authScope, "admin");
+  client.clear();
+});

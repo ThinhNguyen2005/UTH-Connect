@@ -368,9 +368,145 @@ test("Scenario 3 & Cross-Tab: role downgrade and sibling-tab storage event purge
     });
     assert.equal(remoteInvoked, 1);
     assert.equal(clientCache.readClientBriefingCache("reports:::", "reports"), null);
+
+    // Cross-tab permission-revoked with hasUser: true must clear caches while preserving current userId.
+    coordinator.syncSessionOwner("admin-a", "admin", { broadcast: false });
+    clientCache.writeClientBriefingCache("reports:::", sample);
+    listeners.get("storage")({
+      key: "uth_connect_session_event_v1",
+      newValue: JSON.stringify({ senderId: "other-tab-id", reason: "permission-revoked", hasUser: true, ts: Date.now() }),
+    });
+    assert.equal(remoteInvoked, 2);
+    assert.equal(clientCache.readClientBriefingCache("reports:::", "reports"), null);
+    assert.equal(coordinator.getSessionEpoch().userId, "admin-a");
+    assert.equal(coordinator.getSessionEpoch().authScope, "user");
     detach();
   } finally {
     coordinator.resetSessionCoordinatorForTests();
     global.window = originalWindow;
+  }
+});
+
+test("Cold-load admin race: INITIAL_SESSION user hydration never downgrades resolved admin scope", () => {
+  const coordinator = loadTs("src/utils/sessionCacheCoordinator.ts");
+  try {
+    coordinator.resetSessionCoordinatorForTests();
+    let invalidated = 0;
+    const unsub = coordinator.subscribeSessionInvalidation(() => {
+      invalidated += 1;
+    });
+
+    // getIdentity() resolves admin role before onAuthStateChange emits INITIAL_SESSION
+    coordinator.syncSessionOwner("admin-1", "admin", { broadcast: false });
+    const afterHydration = coordinator.syncSessionOwner("admin-1", "user", {
+      initialHydration: true,
+      broadcast: false,
+    });
+
+    assert.equal(afterHydration.authScope, "admin");
+    assert.equal(invalidated, 0);
+    unsub();
+  } finally {
+    coordinator.resetSessionCoordinatorForTests();
+  }
+});
+
+test("ModerationTriagePanel drops late Account A response via capturedEpoch and clears result on 403", async () => {
+  const originalFetch = global.fetch;
+  const coordinator = loadTs("src/utils/sessionCacheCoordinator.ts");
+  const triageModel = loadTs("src/features/moderation-triage/model.ts");
+  const harnessPanel = createHookHarness();
+  const harnessQueue = createHookHarness();
+
+  try {
+    coordinator.resetSessionCoordinatorForTests();
+    coordinator.syncSessionOwner("admin-a", "admin", { initialHydration: true, broadcast: false });
+
+    const queueMod = loadTs("src/features/moderation-triage/useModerationTriageQueue.ts", {
+      react: harnessQueue.reactMock,
+      "@/utils/sessionCacheCoordinator": coordinator,
+      "./model": triageModel,
+      "./components/ModerationTriagePanel": { mapTriageErrorCode: (c) => String(c) },
+    });
+    const { ModerationTriagePanel } = loadTs("src/features/moderation-triage/components/ModerationTriagePanel.tsx", {
+      react: harnessPanel.reactMock,
+      "@/utils/sessionCacheCoordinator": coordinator,
+      "../model": triageModel,
+    });
+
+    let resolvePost;
+    let mode = "late-switch";
+    global.fetch = (url, init = {}) => {
+      if ((init.method || "GET") === "GET") {
+        return Promise.resolve(new Response(JSON.stringify({ items: {} }), { status: 200 }));
+      }
+      if (mode === "forbidden") {
+        return Promise.resolve(new Response(JSON.stringify({ error: "FORBIDDEN" }), { status: 403 }));
+      }
+      return new Promise((resolve) => {
+        resolvePost = resolve;
+      });
+    };
+
+    harnessQueue.mount(queueMod.useModerationTriageQueue, { visiblePosts: [], pendingPosts: [] });
+    const recordFn = harnessQueue.getResult().recordTriageResult;
+
+    harnessPanel.mount(ModerationTriagePanel, {
+      listingId: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      listingUpdatedAt: "2026-12-18T00:00:00Z",
+      listingStatus: "PENDING",
+      onApplyRejectionReason() {},
+      onResult: recordFn,
+    });
+    await harnessPanel.flush();
+
+    findButton(harnessPanel.getResult()).props.onClick();
+
+    // Switch to Account B while Admin A POST is in flight
+    coordinator.syncSessionOwner("admin-b", "admin", { broadcast: false });
+    const latePayload = triageModel.buildModerationTriageResult({
+      listingId: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      listingUpdatedAt: "2026-12-18T00:00:00Z",
+      model: "gemini-decision-2",
+      answers: {
+        scam_or_broker: { type: "noul", noul: 0.9, confidence: 0.9 },
+        sensitive_document_exposure: { type: "noul", noul: 0, confidence: 1 },
+        insufficient_or_unclear_info: { type: "noul", noul: 0, confidence: 1 },
+        image_text_mismatch: { type: "noul", noul: 0, confidence: 1 },
+        inappropriate_or_off_topic: { type: "noul", noul: 0, confidence: 1 },
+        overall_risk: { type: "score", score: 0.9, confidence: 0.95 },
+      },
+      analyzedImageCount: 0,
+      totalImageCount: 0,
+      skippedImageCount: 0,
+      reportsAnalyzedCount: 0,
+      inputTokens: 10,
+      cached: false,
+      storage: "memory",
+    });
+    resolvePost(new Response(JSON.stringify(latePayload), { status: 200 }));
+    await harnessPanel.flush();
+    await harnessQueue.flush();
+    assert.deepEqual(harnessQueue.getResult().triageById, {});
+
+    // 403 revocation during ModerationTriagePanel runTriage must wipe any cached result on panel
+    mode = "forbidden";
+    harnessPanel.mount(ModerationTriagePanel, {
+      listingId: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      listingUpdatedAt: "2026-12-18T00:00:00Z",
+      listingStatus: "PENDING",
+      initialResult: latePayload,
+      onApplyRejectionReason() {},
+      onResult: recordFn,
+    });
+    await harnessPanel.flush();
+    findButton(harnessPanel.getResult()).props.onClick();
+    await harnessPanel.flush();
+    assert.doesNotMatch(renderToStaticMarkup(harnessPanel.getResult()), /Rủi ro cao/);
+  } finally {
+    harnessPanel.unmount();
+    harnessQueue.unmount();
+    coordinator.resetSessionCoordinatorForTests();
+    global.fetch = originalFetch;
   }
 });
