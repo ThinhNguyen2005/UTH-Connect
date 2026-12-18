@@ -632,3 +632,219 @@ test("ModerationTriagePanel renders Gemini Decision 2 tag badge without manual o
   assert.doesNotMatch(readyHtml, /Chỉnh tag kiểm duyệt/);
   assert.doesNotMatch(readyHtml, /Tóm tắt trợ lý/);
 });
+
+test("useModerationTriageQueue caps auto background POSTs at 5 per load until runMoreBackgroundTriage is triggered", async () => {
+  const { modelMod } = createServiceBundle();
+  const originalFetch = global.fetch;
+
+  function createReactHookHarness() {
+    const hooks = [];
+    let hookIndex = 0;
+    let renderScheduled = false;
+    let pendingEffects = [];
+    let currentFn = null;
+    let currentProps = null;
+    let currentResult = null;
+
+    function depsChanged(prevDeps, nextDeps) {
+      if (!prevDeps || !nextDeps || prevDeps.length !== nextDeps.length) return true;
+      for (let i = 0; i < prevDeps.length; i += 1) {
+        if (!Object.is(prevDeps[i], nextDeps[i])) return true;
+      }
+      return false;
+    }
+
+    function renderNow() {
+      renderScheduled = false;
+      hookIndex = 0;
+      pendingEffects = [];
+      currentResult = currentFn(currentProps);
+      const effectsToRun = pendingEffects;
+      pendingEffects = [];
+      for (const entry of effectsToRun) {
+        if (typeof entry.cleanup === "function") {
+          entry.cleanup();
+        }
+        entry.cleanup = entry.effect();
+      }
+    }
+
+    function scheduleRender() {
+      if (renderScheduled || !currentFn) return;
+      renderScheduled = true;
+      Promise.resolve().then(renderNow);
+    }
+
+    const reactMock = {
+      useState(initialValue) {
+        const idx = hookIndex++;
+        if (!(idx in hooks)) {
+          hooks[idx] = {
+            kind: "state",
+            value: typeof initialValue === "function" ? initialValue() : initialValue,
+          };
+        }
+        const slot = hooks[idx];
+        const setter = (next) => {
+          const computed = typeof next === "function" ? next(slot.value) : next;
+          if (!Object.is(slot.value, computed)) {
+            slot.value = computed;
+            scheduleRender();
+          }
+        };
+        return [slot.value, setter];
+      },
+      useRef(initialValue) {
+        const idx = hookIndex++;
+        if (!(idx in hooks)) {
+          hooks[idx] = { kind: "ref", box: { current: initialValue } };
+        }
+        return hooks[idx].box;
+      },
+      useMemo(factory, deps) {
+        const idx = hookIndex++;
+        const existing = hooks[idx];
+        if (!existing || depsChanged(existing.deps, deps)) {
+          hooks[idx] = { kind: "memo", value: factory(), deps };
+        }
+        return hooks[idx].value;
+      },
+      useCallback(fn, deps) {
+        return reactMock.useMemo(() => fn, deps);
+      },
+      useEffect(effect, deps) {
+        const idx = hookIndex++;
+        const existing = hooks[idx];
+        if (!existing) {
+          const entry = { kind: "effect", deps, effect, cleanup: undefined };
+          hooks[idx] = entry;
+          pendingEffects.push(entry);
+        } else if (depsChanged(existing.deps, deps)) {
+          existing.deps = deps;
+          existing.effect = effect;
+          pendingEffects.push(existing);
+        }
+      },
+    };
+
+    async function flushAsync() {
+      for (let i = 0; i < 20; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    }
+
+    return {
+      reactMock,
+      mount(hookFn, props) {
+        currentFn = hookFn;
+        currentProps = props;
+        renderNow();
+      },
+      rerender(props) {
+        currentProps = props;
+        renderNow();
+      },
+      unmount() {
+        for (const entry of hooks) {
+          if (entry && entry.kind === "effect" && typeof entry.cleanup === "function") {
+            entry.cleanup();
+          }
+        }
+      },
+      getResult() {
+        return currentResult;
+      },
+      flushAsync,
+    };
+  }
+
+  const getRequests = [];
+  const postListingIds = [];
+  const updatedAt = "2026-12-18T03:00:00Z";
+  const pendingPosts = Array.from({ length: 8 }, (_, index) => ({
+    id: `3f2504e0-4f89-41d3-9a0c-0305e82c330${index + 1}`,
+    updated_at: updatedAt,
+    status: "PENDING",
+  }));
+
+  global.fetch = async (url, init = {}) => {
+    const method = (init.method || "GET").toUpperCase();
+    if (method === "GET") {
+      getRequests.push(String(url));
+      return new Response(JSON.stringify({ items: {} }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (method === "POST") {
+      const body = JSON.parse(String(init.body || "{}"));
+      postListingIds.push(body.listingId);
+      const result = modelMod.buildModerationTriageResult({
+        listingId: body.listingId,
+        listingUpdatedAt: updatedAt,
+        model: "gemini-decision-2",
+        answers: makeAnswers(),
+        analyzedImageCount: 0,
+        totalImageCount: 0,
+        skippedImageCount: 0,
+        reportsAnalyzedCount: 0,
+        inputTokens: 42,
+        cached: false,
+        storage: "memory",
+      });
+      return new Response(JSON.stringify(result), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    throw new Error(`Unexpected fetch method: ${method}`);
+  };
+
+  const harness = createReactHookHarness();
+  try {
+    const queueMod = loadTs("src/features/moderation-triage/useModerationTriageQueue.ts", {
+      react: harness.reactMock,
+      "./model": modelMod,
+      "./components/ModerationTriagePanel": {
+        mapTriageErrorCode: (code) => code ?? "UNKNOWN",
+      },
+    });
+
+    assert.equal(queueMod.MAX_AUTO_TRIAGE_PER_LOAD, 5);
+    harness.mount(queueMod.useModerationTriageQueue, {
+      visiblePosts: pendingPosts,
+      pendingPosts,
+    });
+    await harness.flushAsync();
+
+    assert.equal(getRequests.length, 1);
+    assert.deepEqual(
+      postListingIds,
+      pendingPosts.slice(0, 5).map((p) => p.id),
+    );
+    assert.equal(harness.getResult().uncachedPendingCount, 3);
+    assert.equal(harness.getResult().backgroundRunning, false);
+
+    // Switching visible tab posts (with same pendingPosts) must not trigger another 5-item auto batch.
+    harness.rerender({
+      visiblePosts: [{ id: "7a112233-4455-4677-8899-aabbccddeeff", updated_at: updatedAt, status: "OPEN" }],
+      pendingPosts,
+    });
+    await harness.flushAsync();
+    assert.equal(postListingIds.length, 5);
+
+    // Clicking "Quét thêm" processes the remaining 3 pending listings.
+    harness.getResult().runMoreBackgroundTriage();
+    await harness.flushAsync();
+
+    assert.deepEqual(
+      postListingIds,
+      pendingPosts.map((p) => p.id),
+    );
+    assert.equal(harness.getResult().uncachedPendingCount, 0);
+    assert.equal(Object.keys(harness.getResult().triageById).length, 8);
+  } finally {
+    harness.unmount();
+    global.fetch = originalFetch;
+  }
+});

@@ -45,24 +45,36 @@ export function useModerationTriageQueue(params: {
     return [...byId.values()];
   }, [params.pendingPosts, params.visiblePosts]);
 
+  const allTrackedPostsRef = useRef<ReadonlyArray<QueuePostRef>>(allTrackedPosts);
+  allTrackedPostsRef.current = allTrackedPosts;
+  const pendingPostsRef = useRef<ReadonlyArray<QueuePostRef>>(params.pendingPosts);
+  pendingPostsRef.current = params.pendingPosts;
+  const lastBatchRunKeyRef = useRef<string | null>(null);
+
   const trackedSignature = useMemo(
     () => allTrackedPosts.map((p) => `${p.id}:${p.updated_at}`).join("|"),
     [allTrackedPosts],
   );
+  const pendingSignature = useMemo(
+    () => params.pendingPosts.map((p) => `${p.id}:${p.updated_at}`).join("|"),
+    [params.pendingPosts],
+  );
 
   const recordTriageResult = useCallback((result: ModerationTriageResult) => {
     failedIdsRef.current.delete(result.listingId);
+    triageRef.current = { ...triageRef.current, [result.listingId]: result };
     setTriageById((prev) => ({ ...prev, [result.listingId]: result }));
   }, []);
 
   // 1. Hydrate existing cached evaluations from Supabase/memory in one batch read.
   useEffect(() => {
-    if (allTrackedPosts.length === 0) {
+    const tracked = allTrackedPostsRef.current;
+    if (tracked.length === 0) {
       setBatchHydrated(true);
       return;
     }
 
-    const idsToFetch = allTrackedPosts
+    const idsToFetch = tracked
       .filter((post) => {
         const cached = triageRef.current[post.id];
         return !cached || !isTriageCacheFresh(cached.listingUpdatedAt, post.updated_at);
@@ -92,6 +104,7 @@ export function useModerationTriageQueue(params: {
         if (controller.signal.aborted) return;
         const items = payload?.items;
         if (items && typeof items === "object") {
+          triageRef.current = { ...triageRef.current, ...items };
           setTriageById((prev) => ({ ...prev, ...items }));
         }
         setBatchHydrated(true);
@@ -105,7 +118,7 @@ export function useModerationTriageQueue(params: {
     return () => {
       controller.abort();
     };
-  }, [trackedSignature, allTrackedPosts]);
+  }, [trackedSignature]);
 
   const uncachedPending = useMemo(
     () =>
@@ -119,13 +132,33 @@ export function useModerationTriageQueue(params: {
     [params.pendingPosts, triageById],
   );
 
-  // 2. Automatically triage up to MAX_AUTO_TRIAGE_PER_LOAD uncached PENDING listings in background.
+  // 2. Automatically triage up to MAX_AUTO_TRIAGE_PER_LOAD uncached PENDING listings per load or manual trigger.
   useEffect(() => {
-    if (!batchHydrated || disabledReasonRef.current || uncachedPending.length === 0) {
+    if (!batchHydrated || disabledReasonRef.current || pendingSignature.length === 0) {
       return;
     }
 
-    const queue = uncachedPending.slice(0, MAX_AUTO_TRIAGE_PER_LOAD);
+    const batchRunKey = `${pendingSignature}#${manualBatchTrigger}`;
+    if (lastBatchRunKeyRef.current === batchRunKey) {
+      return;
+    }
+
+    // Freeze at most 5 IDs for this session/trigger so updating triageById never spawns extra batches.
+    const queue = pendingPostsRef.current
+      .filter((post) => {
+        const existing = triageRef.current[post.id];
+        return (
+          (!existing || !isTriageCacheFresh(existing.listingUpdatedAt, post.updated_at)) &&
+          !failedIdsRef.current.has(post.id)
+        );
+      })
+      .slice(0, MAX_AUTO_TRIAGE_PER_LOAD);
+
+    lastBatchRunKeyRef.current = batchRunKey;
+    if (queue.length === 0) {
+      return;
+    }
+
     const controller = new AbortController();
     let cancelled = false;
 
@@ -172,6 +205,7 @@ export function useModerationTriageQueue(params: {
             continue;
           }
 
+          triageRef.current = { ...triageRef.current, [post.id]: payload };
           setTriageById((prev) => ({ ...prev, [post.id]: payload }));
         } catch (err: unknown) {
           if (cancelled || controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
@@ -193,7 +227,7 @@ export function useModerationTriageQueue(params: {
       cancelled = true;
       controller.abort();
     };
-  }, [batchHydrated, manualBatchTrigger, uncachedPending]);
+  }, [batchHydrated, pendingSignature, manualBatchTrigger]);
 
   const runMoreBackgroundTriage = useCallback(() => {
     disabledReasonRef.current = null;
