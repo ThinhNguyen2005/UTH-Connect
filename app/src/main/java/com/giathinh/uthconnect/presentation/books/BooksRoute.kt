@@ -17,6 +17,11 @@ fun BooksRoute(
 ) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onAction(BooksAction.Resumed) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(initialListingId, uiState.currentUserUid) {
+        if (initialListingId != null && uiState.currentUserUid != null) {
+            viewModel.onAction(BooksAction.OpenDeepLink(initialListingId))
+        }
+    }
     androidx.compose.runtime.key(uiState.currentUserUid) {
         BooksScreen(
             uiState,

@@ -20,6 +20,8 @@ sealed interface BooksAction {
     data class Save(val listing: BookListing) : BooksAction
     data class SetStatus(val listing: BookListing, val status: BookListingStatus) : BooksAction
     data class Delete(val id: String) : BooksAction
+    data class OpenDeepLink(val id: String) : BooksAction
+    data object ClearDeepLink : BooksAction
     data object DismissError : BooksAction
 }
 

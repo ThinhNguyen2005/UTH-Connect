@@ -6,6 +6,7 @@ import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.data.network.NetworkMonitor
 import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
+import com.giathinh.uthconnect.domain.repository.BookListingsQuery
 import com.giathinh.uthconnect.domain.repository.HttpStatusError
 import com.giathinh.uthconnect.domain.usecase.BookListingUseCases
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -14,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,6 +39,7 @@ private object AlwaysOnlineNetworkMonitor : NetworkMonitor {
 }
 
 @HiltViewModel
+@Suppress("TooManyFunctions") // ViewModel coordinates user-scoped feed, query slices, deep link, and mutations.
 class BooksViewModel internal constructor(
     private val listings: BookListingUseCases,
     private val networkMonitor: NetworkMonitor = AlwaysOnlineNetworkMonitor,
@@ -53,7 +56,9 @@ class BooksViewModel internal constructor(
     val uiState = _uiState.asStateFlow()
     private var observation: Job? = null
     private var paginationJob: Job? = null
-    private var hasResumedOnce = false
+    private var activeQuery: BookListingsQuery = BookListingsQuery()
+    private var filterDebounceJob: Job? = null
+    private var deepLinkJob: Job? = null
     private var lastSyncedAtMillis = 0L
     private var wasOffline = false
 
@@ -66,14 +71,18 @@ class BooksViewModel internal constructor(
             listings.observeUserIds().collect { uid ->
                 observation?.cancel()
                 paginationJob?.cancel()
+                filterDebounceJob?.cancel()
+                deepLinkJob?.cancel()
                 mutations.coroutineContext.cancelChildren()
+                val initialState = BooksUiState(currentUserUid = uid, isLoading = uid != null)
                 lastSyncedAtMillis = 0L
-                _uiState.value = BooksUiState(currentUserUid = uid, isLoading = uid != null)
+                activeQuery = initialState.toQuery()
+                _uiState.value = initialState
                 if (uid == null) {
                     _uiState.update { it.copy(loadFailure = BooksFailure.LOAD_FAILED) }
                 } else {
-                    observePaginationState(uid)
-                    observe(uid)
+                    observePaginationState(uid, activeQuery)
+                    observe(uid, activeQuery)
                 }
             }
         }
@@ -94,14 +103,11 @@ class BooksViewModel internal constructor(
             BooksAction.Refresh, BooksAction.Retry -> refresh(announce = true)
 
             BooksAction.Resumed -> {
-                if (!hasResumedOnce) {
-                    hasResumedOnce = true
-                } else {
-                    val stale = lastSyncedAtMillis <= 0L ||
-                        (clockMillis() - lastSyncedAtMillis) >= BOOK_CACHE_STALE_TTL_MS
-                    if (stale || _uiState.value.loadFailure != null) {
-                        refresh(announce = false)
-                    }
+                val state = _uiState.value
+                val stale = lastSyncedAtMillis <= 0L ||
+                    (clockMillis() - lastSyncedAtMillis) >= BOOK_CACHE_STALE_TTL_MS
+                if (stale || state.loadFailure != null) {
+                    refresh(announce = false)
                 }
             }
 
@@ -123,43 +129,40 @@ class BooksViewModel internal constructor(
 
             is BooksAction.Delete -> delete(action.id)
 
+            is BooksAction.OpenDeepLink -> openDeepLink(action.id)
+
+            BooksAction.ClearDeepLink -> {
+                deepLinkJob?.cancel()
+                _uiState.update { it.copy(deepLinkDetail = null) }
+            }
+
             is BooksAction.DismissError -> _uiState.update { it.copy(saveFailure = null) }
         }
     }
 
     private fun updateFilter(action: BooksAction) {
-        _uiState.update { state ->
-            when (action) {
-                BooksAction.ResetFilters -> state.copy(
-                    query = "",
-                    filter = BooksFilter.ALL,
-                    condition = null,
-                    minimumPrice = "",
-                    maximumPrice = "",
-                    sort = BooksSort.NEWEST,
-                    includeSold = false,
-                    onlyMine = false,
-                )
-
-                is BooksAction.Search -> state.copy(query = action.value)
-
-                is BooksAction.SetFilter -> state.copy(filter = action.value)
-
-                is BooksAction.SetCondition -> state.copy(condition = action.value)
-
-                is BooksAction.SetPriceRange -> state.copy(
-                    minimumPrice = action.minimum,
-                    maximumPrice = action.maximum,
-                )
-
-                is BooksAction.SetSort -> state.copy(sort = action.value)
-
-                is BooksAction.IncludeSold -> state.copy(includeSold = action.value)
-
-                is BooksAction.SetOnlyMine -> state.copy(onlyMine = action.value)
-
-                else -> state
+        _uiState.update { it.withFilterAction(action) }
+        val nextQuery = _uiState.value.toQuery()
+        if (nextQuery == activeQuery) return
+        filterDebounceJob?.cancel()
+        val shouldDebounce = (action is BooksAction.Search && action.value.isNotBlank()) ||
+            action is BooksAction.SetPriceRange
+        if (shouldDebounce) {
+            filterDebounceJob = viewModelScope.launch {
+                delay(FILTER_DEBOUNCE_MS)
+                val uid = _uiState.value.currentUserUid ?: return@launch
+                val latestQuery = _uiState.value.toQuery()
+                if (latestQuery != activeQuery) {
+                    activeQuery = latestQuery
+                    observePaginationState(uid, latestQuery)
+                    observe(uid, latestQuery)
+                }
             }
+        } else {
+            val uid = _uiState.value.currentUserUid ?: return
+            activeQuery = nextQuery
+            observePaginationState(uid, nextQuery)
+            observe(uid, nextQuery)
         }
     }
 
@@ -167,20 +170,26 @@ class BooksViewModel internal constructor(
         _uiState.update { it.copy(refreshSucceeded = false) }
     }
 
-    private fun observePaginationState(uid: String) {
+    private fun observePaginationState(uid: String, query: BookListingsQuery) {
         paginationJob?.cancel()
+        lastSyncedAtMillis = 0L
         paginationJob = viewModelScope.launch {
-            listings.paginationState.collect { pagination ->
+            listings.observePaginationState(query).collect { pagination ->
                 if (uid == listings.currentUserId()) {
-                    if (pagination.lastSyncedAtMillis > 0L) {
-                        lastSyncedAtMillis = pagination.lastSyncedAtMillis
-                    }
+                    val previousSyncedAt = lastSyncedAtMillis
+                    lastSyncedAtMillis = pagination.lastSyncedAtMillis
                     _uiState.update {
                         it.copy(
                             hasMore = pagination.hasMore,
                             isLoadingMore = pagination.isLoadingMore,
                             loadMoreFailed = pagination.loadMoreFailed,
                         )
+                    }
+                    val currentState = _uiState.value
+                    val invalidated = previousSyncedAt > 0L && pagination.lastSyncedAtMillis == 0L
+                    val canRefresh = currentState.hasSnapshot && !currentState.isLoading && !currentState.isRefreshing
+                    if (invalidated && canRefresh) {
+                        refresh(announce = false)
                     }
                 }
             }
@@ -190,8 +199,16 @@ class BooksViewModel internal constructor(
     private fun refresh(announce: Boolean = true) {
         val state = _uiState.value
         val uid = state.currentUserUid ?: return
+        filterDebounceJob?.cancel()
+        val targetQuery = state.toQuery()
+        if (targetQuery != activeQuery) {
+            activeQuery = targetQuery
+            observePaginationState(uid, targetQuery)
+            observe(uid, targetQuery, forceRefresh = true, announceRefresh = announce)
+            return
+        }
         if (!state.isLoading && !state.isRefreshing && !state.isLoadingMore) {
-            observe(uid, forceRefresh = true, announceRefresh = announce)
+            observe(uid, activeQuery, forceRefresh = true, announceRefresh = announce)
         }
     }
 
@@ -202,7 +219,7 @@ class BooksViewModel internal constructor(
         if (!state.hasMore || busy) return
         _uiState.update { it.copy(isLoadingMore = true, loadMoreFailed = false) }
         viewModelScope.launch {
-            listings.loadNextPage().fold(
+            listings.loadNextPage(activeQuery).fold(
                 onSuccess = {
                     if (uid == listings.currentUserId()) {
                         _uiState.update { it.copy(isLoadingMore = false, loadMoreFailed = false) }
@@ -227,7 +244,12 @@ class BooksViewModel internal constructor(
         }
     }
 
-    private fun observe(uid: String, forceRefresh: Boolean = false, announceRefresh: Boolean = false) {
+    private fun observe(
+        uid: String,
+        query: BookListingsQuery = activeQuery,
+        forceRefresh: Boolean = false,
+        announceRefresh: Boolean = false,
+    ) {
         observation?.cancel()
         if (forceRefresh) {
             listings.refresh()
@@ -237,7 +259,7 @@ class BooksViewModel internal constructor(
         }
         observation = viewModelScope.launch {
             var firstResponse = true
-            listings.observeListings().catch { throwable ->
+            listings.observeListings(query).catch { throwable ->
                 if (throwable is CancellationException) throw throwable
                 if (uid == listings.currentUserId()) {
                     val failure = throwable.toBooksLoadFailure()
@@ -254,9 +276,6 @@ class BooksViewModel internal constructor(
                 }
             }.collect { values ->
                 if (uid == listings.currentUserId()) {
-                    if (lastSyncedAtMillis == 0L || forceRefresh) {
-                        lastSyncedAtMillis = clockMillis()
-                    }
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -273,6 +292,24 @@ class BooksViewModel internal constructor(
         }
     }
 
+    private fun openDeepLink(id: String) {
+        val state = _uiState.value
+        val expectedUid = state.currentUserUid ?: return
+        val inFeed = state.resolveInitialDetail(id)
+        if (inFeed != null) {
+            deepLinkJob?.cancel()
+            _uiState.update { it.copy(deepLinkDetail = inFeed) }
+            return
+        }
+        deepLinkJob?.cancel()
+        deepLinkJob = viewModelScope.launch {
+            val fetched = listings.getById(id).getOrNull()
+            if (expectedUid != listings.currentUserId()) return@launch
+            val available = fetched?.takeIf { it.status == BookListingStatus.AVAILABLE }
+            _uiState.update { it.copy(deepLinkDetail = available) }
+        }
+    }
+
     private fun setStatus(id: String, status: BookListingStatus) {
         if (id in _uiState.value.mutatingIds) return
         _uiState.update { it.copy(mutatingIds = it.mutatingIds + id, saveFailure = null) }
@@ -285,7 +322,20 @@ class BooksViewModel internal constructor(
                 ) {
                     listings.updateStatus(id, status).fold(
                         onSuccess = {
-                            _uiState.update { it.copy(saveFailure = null) }
+                            _uiState.update { state ->
+                                val updatedDetail = state.deepLinkDetail
+                                    ?.takeIf { it.id == id }
+                                    ?.copy(status = status)
+                                    ?.takeIf { state.includeSold || it.status == BookListingStatus.AVAILABLE }
+                                state.copy(
+                                    saveFailure = null,
+                                    deepLinkDetail = if (state.deepLinkDetail?.id == id) {
+                                        updatedDetail
+                                    } else {
+                                        state.deepLinkDetail
+                                    },
+                                )
+                            }
                         },
                         onFailure = {
                             _uiState.update { it.copy(saveFailure = BooksFailure.UPDATE_STATUS_FAILED) }
@@ -310,7 +360,12 @@ class BooksViewModel internal constructor(
                 ) {
                     listings.delete(id).fold(
                         onSuccess = {
-                            _uiState.update { it.copy(saveFailure = null) }
+                            _uiState.update { state ->
+                                state.copy(
+                                    saveFailure = null,
+                                    deepLinkDetail = state.deepLinkDetail?.takeUnless { it.id == id },
+                                )
+                            }
                         },
                         onFailure = {
                             _uiState.update { it.copy(saveFailure = BooksFailure.DELETE_FAILED) }
@@ -337,7 +392,18 @@ class BooksViewModel internal constructor(
                 ) {
                     listings.save(listing).fold(
                         onSuccess = {
-                            _uiState.update { it.copy(isSaving = false, saveFailure = null, lastSavedId = listing.id) }
+                            _uiState.update { state ->
+                                state.copy(
+                                    isSaving = false,
+                                    saveFailure = null,
+                                    lastSavedId = listing.id,
+                                    deepLinkDetail = if (state.deepLinkDetail?.id == listing.id) {
+                                        listing
+                                    } else {
+                                        state.deepLinkDetail
+                                    },
+                                )
+                            }
                         },
                         onFailure = {
                             _uiState.update { it.copy(isSaving = false, saveFailure = BooksFailure.SAVE_FAILED) }
@@ -350,6 +416,40 @@ class BooksViewModel internal constructor(
             }
         }
     }
+}
+
+private const val FILTER_DEBOUNCE_MS = 300L
+
+private fun BooksUiState.withFilterAction(action: BooksAction): BooksUiState = when (action) {
+    BooksAction.ResetFilters -> copy(
+        query = "",
+        filter = BooksFilter.ALL,
+        condition = null,
+        minimumPrice = "",
+        maximumPrice = "",
+        sort = BooksSort.NEWEST,
+        includeSold = false,
+        onlyMine = false,
+    )
+
+    is BooksAction.Search -> copy(query = action.value)
+
+    is BooksAction.SetFilter -> copy(filter = action.value)
+
+    is BooksAction.SetCondition -> copy(condition = action.value)
+
+    is BooksAction.SetPriceRange -> copy(
+        minimumPrice = action.minimum,
+        maximumPrice = action.maximum,
+    )
+
+    is BooksAction.SetSort -> copy(sort = action.value)
+
+    is BooksAction.IncludeSold -> copy(includeSold = action.value)
+
+    is BooksAction.SetOnlyMine -> copy(onlyMine = action.value)
+
+    else -> this
 }
 
 private fun Throwable.toBooksLoadFailure(): BooksFailure = when (this) {
