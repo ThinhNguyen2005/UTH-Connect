@@ -11,6 +11,7 @@ export type SessionInvalidationReason =
   | "account-switch"
   | "session-expired"
   | "permission-revoked"
+  | "permission-changed"
   | "cross-tab";
 
 export interface SessionInvalidationEvent {
@@ -118,6 +119,7 @@ export function isPrivilegedScope(scope: SessionAuthScope): boolean {
 export function isSessionEpochCurrent(
   captured: SessionEpoch,
   requiredUserId?: string,
+  requiredScope?: SessionAuthScope,
 ): boolean {
   if (captured.userId === null || currentEpoch.userId === null) {
     return false;
@@ -128,7 +130,13 @@ export function isSessionEpochCurrent(
   if (captured.userId !== currentEpoch.userId) {
     return false;
   }
+  if (captured.authScope !== currentEpoch.authScope) {
+    return false;
+  }
   if (requiredUserId !== undefined && currentEpoch.userId !== requiredUserId) {
+    return false;
+  }
+  if (requiredScope !== undefined && currentEpoch.authScope !== requiredScope) {
     return false;
   }
   return true;
@@ -155,7 +163,7 @@ export function invalidateSessionCaches(
   const resolvedUserId =
     reason === "account-switch"
       ? (options?.nextUserId ?? null)
-      : reason === "permission-revoked"
+      : reason === "permission-revoked" || reason === "permission-changed"
         ? (options?.nextUserId !== undefined ? options.nextUserId : previousEpoch.userId)
         : (options?.nextUserId ?? null);
 
@@ -248,11 +256,11 @@ export function syncSessionOwner(
   }
 
   if (normalizedUserId !== null && SCOPE_RANK[resolvedScope] > SCOPE_RANK[currentEpoch.authScope]) {
-    currentEpoch = {
-      generation: currentEpoch.generation,
-      userId: normalizedUserId,
-      authScope: resolvedScope,
-    };
+    return invalidateSessionCaches("permission-changed", {
+      nextUserId: normalizedUserId,
+      nextScope: resolvedScope,
+      broadcast: options?.broadcast,
+    });
   }
 
   return currentEpoch;
@@ -274,12 +282,14 @@ export function attachCrossTabSessionSync(
       obj.reason === "account-switch" ||
       obj.reason === "session-expired" ||
       obj.reason === "permission-revoked" ||
+      obj.reason === "permission-changed" ||
       obj.reason === "cross-tab"
         ? obj.reason
         : "cross-tab";
     const hasUser = Boolean(obj.hasUser);
-    if (remoteReason === "permission-revoked" && hasUser) {
-      invalidateSessionCaches("permission-revoked", {
+    if ((remoteReason === "permission-revoked" || remoteReason === "permission-changed") && hasUser) {
+      // Never trust cross-tab messages to escalate scope; reset to least-privilege "user" until re-verified.
+      invalidateSessionCaches(remoteReason, {
         nextUserId: currentEpoch.userId,
         nextScope: "user",
         broadcast: false,

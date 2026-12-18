@@ -373,13 +373,16 @@ export const authProvider: AuthProvider = {
     try {
       const session = await getUniversitySession();
       if (!session) {
+        syncSessionOwner(null, "guest");
         return {
           authenticated: false,
           logout: true,
           redirectTo: "/login",
         };
       }
-      if (liveRole(session.profile?.role) !== "admin" && !hasVerifiedStudentId(session.profile)) {
+      const role = liveRole(session.profile?.role);
+      syncSessionOwner(session.user.id, role === "admin" ? "admin" : "user");
+      if (role !== "admin" && !hasVerifiedStudentId(session.profile)) {
         return { authenticated: false, redirectTo: verificationPath };
       }
       return { authenticated: true };
@@ -408,20 +411,26 @@ export const authProvider: AuthProvider = {
 
   getPermissions: async (): Promise<AppUserRole | null> => {
     const session = await getUniversitySession();
-    if (!session) return null;
+    if (!session) {
+      syncSessionOwner(null, "guest");
+      return null;
+    }
     const role = liveRole(session.profile?.role);
+    syncSessionOwner(session.user.id, role === "admin" ? "admin" : "user");
     if (role !== "admin" && !hasVerifiedStudentId(session.profile)) return null;
-    syncSessionOwner(session.user.id, role === "admin" ? "admin" : "user", { broadcast: false });
     return role;
   },
 
   getIdentity: async (): Promise<AppUserIdentity | null> => {
     const session = await getUniversitySession();
-    if (!session) return null;
+    if (!session) {
+      syncSessionOwner(null, "guest");
+      return null;
+    }
     const { user, profile } = session;
     const role = liveRole(profile?.role);
+    syncSessionOwner(user.id, role === "admin" ? "admin" : "user");
     if (role !== "admin" && !hasVerifiedStudentId(profile)) return null;
-    syncSessionOwner(user.id, role === "admin" ? "admin" : "user", { broadcast: false });
     return {
       id: user.id,
       email: user.email || "",

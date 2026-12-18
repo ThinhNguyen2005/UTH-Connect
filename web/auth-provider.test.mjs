@@ -186,3 +186,40 @@ test("logout and 403 permission revocation invalidate session caches via coordin
     coordinator.resetSessionCoordinatorForTests();
   }
 });
+
+test("check, getPermissions, and getIdentity invalidate caches on admin downgrade, unverified downgrade, and null session", async () => {
+  coordinator.resetSessionCoordinatorForTests();
+  const reasons = [];
+  const unsubscribe = coordinator.subscribeSessionInvalidation((ev) => reasons.push(ev.reason));
+
+  try {
+    state.user = { id: "admin-x", email: "admin@ut.edu.vn", user_metadata: {} };
+    state.profile = { role: "admin", student_id: "12345678", student_id_verified: true };
+    await authProvider.getIdentity();
+    assert.equal(coordinator.getSessionEpoch().authScope, "admin");
+
+    // Admin downgraded to unverified student during check() must still fire permission-revoked before redirect.
+    state.profile = { role: "student", student_id: null, student_id_verified: false };
+    const checkDowngraded = await authProvider.check();
+    assert.equal(checkDowngraded.authenticated, false);
+    assert.equal(coordinator.getSessionEpoch().authScope, "user");
+    assert.equal(reasons.includes("permission-revoked"), true);
+
+    // Re-elevate and verify getPermissions() triggers permission-revoked on unverified downgrade too.
+    state.profile = { role: "admin", student_id: "12345678", student_id_verified: true };
+    await authProvider.getPermissions();
+    state.profile = { role: "student", student_id: null, student_id_verified: false };
+    assert.equal(await authProvider.getPermissions(), null);
+    assert.equal(coordinator.getSessionEpoch().authScope, "user");
+
+    // Missing session on check()/getIdentity() clears session owner to guest.
+    state.authError = { name: "AuthSessionMissingError" };
+    await authProvider.check();
+    assert.equal(coordinator.getSessionEpoch().userId, null);
+    assert.equal(coordinator.getSessionEpoch().authScope, "guest");
+    assert.equal(reasons.includes("logout"), true);
+  } finally {
+    unsubscribe();
+    coordinator.resetSessionCoordinatorForTests();
+  }
+});

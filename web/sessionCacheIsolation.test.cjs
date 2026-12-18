@@ -510,3 +510,85 @@ test("ModerationTriagePanel drops late Account A response via capturedEpoch and 
     global.fetch = originalFetch;
   }
 });
+
+test("isSessionEpochCurrent checks authScope and syncSessionOwner clears caches on scope escalation", () => {
+  const originalWindow = global.window;
+  const listeners = new Map();
+  global.window = {
+    localStorage: createMemoryStorage(),
+    addEventListener(type, fn) {
+      listeners.set(type, fn);
+    },
+    removeEventListener(type) {
+      listeners.delete(type);
+    },
+  };
+
+  const coordinator = loadTs("src/utils/sessionCacheCoordinator.ts");
+  const briefingModel = loadTs("src/features/admin-briefing/model.ts");
+  const clientCache = loadTs("src/features/admin-briefing/clientCache.ts", {
+    "./model": briefingModel,
+    "@/utils/sessionCacheCoordinator": coordinator,
+  });
+
+  try {
+    coordinator.resetSessionCoordinatorForTests();
+    const reasons = [];
+    const unsub = coordinator.subscribeSessionInvalidation((ev) => reasons.push(ev.reason));
+
+    const userEpoch = coordinator.syncSessionOwner("uid-1", "user", {
+      initialHydration: true,
+      broadcast: false,
+    });
+    assert.equal(coordinator.isSessionEpochCurrent(userEpoch, "uid-1", "user"), true);
+    assert.equal(coordinator.isSessionEpochCurrent(userEpoch, "uid-1", "admin"), false);
+
+    // Manually crafted forged scope matching generation+userId must still fail authScope check.
+    const forgedScopeEpoch = { ...userEpoch, authScope: "admin" };
+    assert.equal(coordinator.isSessionEpochCurrent(forgedScopeEpoch, "uid-1"), false);
+
+    const adminEpoch = coordinator.syncSessionOwner("uid-1", "admin", { broadcast: false });
+    assert.equal(adminEpoch.generation > userEpoch.generation, true);
+    assert.equal(reasons.includes("permission-changed"), true);
+    assert.equal(coordinator.isSessionEpochCurrent(userEpoch, "uid-1"), false);
+
+    const sample = briefingModel.parseAdminBriefingJson(
+      JSON.stringify({
+        headline: "Privileged briefing",
+        summary: "Scope check",
+        highlights: ["1 item"],
+        next_actions: [],
+      }),
+      { scope: "reports", model: "gemini-3.5-flash-lite", inputTokens: 5, outputTokens: 5 },
+    );
+    clientCache.writeClientBriefingCache("reports:::", sample);
+    assert.ok(clientCache.readClientBriefingCache("reports:::", "reports"));
+
+    const techEpoch = coordinator.syncSessionOwner("uid-1", "technical-admin", { broadcast: false });
+    assert.equal(techEpoch.generation > adminEpoch.generation, true);
+    assert.equal(coordinator.isSessionEpochCurrent(adminEpoch, "uid-1"), false);
+    assert.equal(clientCache.readClientBriefingCache("reports:::", "reports"), null);
+
+    // Cross-tab permission-changed with hasUser: true must wipe caches and reset sibling tab scope to "user".
+    clientCache.writeClientBriefingCache("reports:::", sample);
+    const detach = coordinator.attachCrossTabSessionSync(() => {});
+    listeners.get("storage")({
+      key: "uth_connect_session_event_v1",
+      newValue: JSON.stringify({
+        senderId: "other-tab",
+        reason: "permission-changed",
+        hasUser: true,
+        ts: Date.now(),
+      }),
+    });
+    assert.equal(clientCache.readClientBriefingCache("reports:::", "reports"), null);
+    assert.equal(coordinator.getSessionEpoch().userId, "uid-1");
+    assert.equal(coordinator.getSessionEpoch().authScope, "user");
+
+    detach();
+    unsub();
+  } finally {
+    coordinator.resetSessionCoordinatorForTests();
+    global.window = originalWindow;
+  }
+});
