@@ -12,15 +12,21 @@ import com.giathinh.uthconnect.domain.model.BookDealType
 import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
 import com.giathinh.uthconnect.domain.repository.BookListingRepository
+import com.giathinh.uthconnect.domain.repository.BookListingsPaginationState
+import com.giathinh.uthconnect.domain.repository.BookListingsQuery
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -36,14 +42,17 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
+@Suppress("TooManyFunctions") // Repository coordinates session-scoped query slices, single-item lookup, and mutations.
 class SupabaseBookListingRepository internal constructor(
     private val client: SupabaseRestClient,
     private val analytics: AnalyticsTracker,
     private val imageReader: suspend (String) -> Pair<ByteArray, String>,
+    private val clockMillis: () -> Long = System::currentTimeMillis,
 ) : BookListingRepository {
 
     @Inject
@@ -57,162 +66,315 @@ class SupabaseBookListingRepository internal constructor(
         imageReader = { uri -> readAndValidateImage(context, uri) },
     )
 
-    private val revision = MutableStateFlow(0L)
+    private val cache = BookListingCacheStore(clockMillis)
+    private val forceRefreshPending = AtomicBoolean(false)
+    private val defaultQuery = BookListingsQuery()
 
     override fun currentUserId(): String? = runCatching { client.userId }.getOrNull()
 
-    override fun observeUserIds(): Flow<String?> = client.userIds
+    override fun observeUserIds(): Flow<String?> = client.userIds.onEach { uid ->
+        cache.ensureSession(uid)
+    }
 
-    override fun observeListings(): Flow<List<BookListing>> = revision.map {
-        client.table("book_listings?select=*&order=created_at.desc")
-            .jsonArray
-            .map { it.jsonObject.toBookListing() }
+    override fun observePaginationState(): Flow<BookListingsPaginationState> = observePaginationState(defaultQuery)
+
+    override fun observePaginationState(query: BookListingsQuery): Flow<BookListingsPaginationState> = cache.snapshots
+        .map { it.sliceFor(query).pagination }
+        .distinctUntilChanged()
+
+    override fun observeListings(): Flow<List<BookListing>> = observeListings(defaultQuery)
+
+    override fun observeListings(query: BookListingsQuery): Flow<List<BookListing>> = flow {
+        val activeUid = client.userId
+        val generation = cache.ensureSession(activeUid)
+        val sliceState = cache.sliceStateFor(activeUid, query)
+        val elapsedSinceSync = clockMillis() - sliceState.pagination.lastSyncedAtMillis
+        val isStale = sliceState.pagination.lastSyncedAtMillis <= 0L ||
+            elapsedSinceSync >= BookListingCacheStore.DEFAULT_STALE_TTL_MS
+        val forced = forceRefreshPending.getAndSet(false)
+        val shouldFetch = forced || !sliceState.hasLoaded || isStale
+        if (sliceState.hasLoaded && !forced && isStale) {
+            emit(sliceState.items)
+        }
+        if (shouldFetch) {
+            fetchBookPage(
+                client = client,
+                cache = cache,
+                request = BookPageRequest(
+                    userId = activeUid,
+                    generation = generation,
+                    query = query,
+                    isFirstPage = true,
+                    queryPath = BookListingQueryBuilder.buildPagePath(
+                        query = query,
+                        userId = activeUid,
+                        pageProbeLimit = PAGE_PROBE_LIMIT,
+                    ),
+                ),
+            ).getOrThrow()
+        }
+        emitAll(
+            cache.snapshots
+                .map { state -> if (state.ownerUserId == activeUid) state.sliceFor(query).items else emptyList() }
+                .distinctUntilChanged(),
+        )
     }
 
     override fun refresh() {
-        revision.value++
+        forceRefreshPending.set(true)
+    }
+
+    override suspend fun clearCache() {
+        forceRefreshPending.set(false)
+        cache.clearSession()
+    }
+
+    override suspend fun loadNextPage(): Result<Unit> = loadNextPage(BookListingsQuery())
+
+    override suspend fun loadNextPage(query: BookListingsQuery): Result<Unit> = withContext(Dispatchers.IO) {
+        val activeUid = runCatching { client.userId }.getOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("Supabase sign-in required"))
+        val generation = cache.ensureSession(activeUid)
+        val sliceState = cache.sliceStateFor(activeUid, query)
+        if (!sliceState.pagination.hasMore) return@withContext Result.success(Unit)
+        if (BookListingQueryBuilder.usesKeysetPagination(query) && sliceState.cursor == null) {
+            return@withContext Result.success(Unit)
+        }
+
+        val queryPath = BookListingQueryBuilder.buildPagePath(
+            query = query,
+            userId = activeUid,
+            pageProbeLimit = PAGE_PROBE_LIMIT,
+            cursor = sliceState.cursor,
+            offset = sliceState.loadedServerRows,
+        )
+
+        fetchBookPage(
+            client = client,
+            cache = cache,
+            request = BookPageRequest(
+                userId = activeUid,
+                generation = generation,
+                query = query,
+                isFirstPage = false,
+                queryPath = queryPath,
+            ),
+        )
+    }
+
+    override suspend fun getListingById(id: String): Result<BookListing?> = withContext(Dispatchers.IO) {
+        val activeUid = runCatching { client.userId }.getOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("Supabase sign-in required"))
+        val listingId = runCatching { uuid(id) }.getOrNull()
+            ?: return@withContext Result.success(null)
+        val generation = cache.ensureSession(activeUid)
+        cache.getCached(activeUid, listingId)?.let { return@withContext Result.success(it) }
+
+        val seq = cache.allocateMutationSeq()
+        try {
+            val row = client.table("book_listings?select=*&id=eq.${urlEncode(listingId)}")
+                .jsonArray.singleOrNull()?.jsonObject ?: return@withContext Result.success(null)
+            val mapped = row.toBookListing()
+            cache.reconcileMutation(
+                generation = generation,
+                userId = activeUid,
+                mutationSeq = seq,
+                listing = mapped,
+                rawCreatedAtIso = row.string("created_at"),
+                detailOnly = true,
+            )
+            Result.success(mapped)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: SupabaseHttpException) {
+            val authRevoked = error.status == HttpURLConnection.HTTP_UNAUTHORIZED ||
+                error.status == HttpURLConnection.HTTP_FORBIDDEN
+            if (authRevoked) {
+                cache.clearSession()
+            }
+            Result.failure(error)
+        } catch (error: IOException) {
+            Result.failure(error)
+        } catch (error: IllegalStateException) {
+            Result.failure(error)
+        } catch (error: SerializationException) {
+            Result.failure(error)
+        }
     }
 
     override suspend fun saveListing(listing: BookListing): Result<Unit> = withContext(Dispatchers.IO) {
         suspendResult {
             val uid = client.userId
+            val generation = cache.ensureSession(uid)
+            val mutationSeq = cache.allocateMutationSeq()
             val listingId = uuid(listing.id)
+            val cached = cache.getCached(uid, listingId)
 
-            // Verify existing ownership if already exists
-            val existing = client.table("book_listings?select=owner_user_id,image_path&id=eq.${urlEncode(listingId)}")
-                .jsonArray.singleOrNull()?.jsonObject
-
-            if (existing != null) {
-                val ownerId = existing.string("owner_user_id")
-                check(ownerId == uid) { "Only the listing owner can edit it" }
+            val (exists, oldImagePath) = if (cached != null && listing.photoUri == null) {
+                check(cached.ownerUid == uid) { "Only the listing owner can edit it" }
+                true to cached.imagePath
+            } else {
+                val query = "book_listings?select=owner_user_id,image_path&id=eq.${urlEncode(listingId)}"
+                val existing = client.table(query).jsonArray.singleOrNull()?.jsonObject
+                if (existing != null) {
+                    check(existing.string("owner_user_id") == uid) { "Only the listing owner can edit it" }
+                }
+                (existing != null) to existing?.string("image_path")
             }
 
-            val oldImagePath = existing?.string("image_path")
             val newlyUploadedPath = listing.photoUri?.let { uri ->
-                uploadListingPhoto(uid = uid, listingId = listingId, photoUri = uri)
+                val (bytes, mimeType) = imageReader(uri)
+                val extension = imageExtensionFor(mimeType)
+                val objectPath = "$uid/$listingId/${UUID.randomUUID()}.$extension"
+                client.uploadStorageObject(BUCKET_NAME, objectPath, bytes, mimeType)
+                objectPath
             }
             val finalImagePath = newlyUploadedPath ?: listing.imagePath ?: oldImagePath
-            val payload = buildListingPayload(listing, listingId, uid, finalImagePath, existing == null)
+            val payload = buildListingPayload(listing, listingId, uid, finalImagePath, !exists)
 
-            persistListing(
-                isUpdate = existing != null,
-                listingId = listingId,
-                payload = payload,
-                newlyUploadedPath = newlyUploadedPath,
-            )
-
-            if (existing == null) {
-                analytics.track(AnalyticsEvent.BOOK_LISTING_CREATED)
-            }
-
-            // Clean up old photo after DB commit under NonCancellable+timeout; never roll back the new one.
-            if (newlyUploadedPath != null && !oldImagePath.isNullOrBlank() && oldImagePath != newlyUploadedPath) {
-                withContext(NonCancellable) {
-                    withTimeoutOrNull(POST_COMMIT_CLEANUP_TIMEOUT_MS) {
-                        deleteStorageBestEffort(oldImagePath)
-                    }
+            val returnedRow = try {
+                val response = if (exists) {
+                    client.patchTable("book_listings?id=eq.${urlEncode(listingId)}", payload)
+                } else {
+                    client.insertTable("book_listings", payload)
                 }
-            }
-
-            refresh()
-        }
-    }
-
-    private suspend fun uploadListingPhoto(uid: String, listingId: String, photoUri: String): String {
-        val (imageBytes, mimeType) = imageReader(photoUri)
-        val extension = when (mimeType) {
-            "image/png" -> "png"
-            "image/webp" -> "webp"
-            else -> "jpg"
-        }
-        val objectPath = "$uid/$listingId/${UUID.randomUUID()}.$extension"
-        client.uploadStorageObject(BUCKET_NAME, objectPath, imageBytes, mimeType)
-        return objectPath
-    }
-
-    private suspend fun persistListing(
-        isUpdate: Boolean,
-        listingId: String,
-        payload: JsonObject,
-        newlyUploadedPath: String?,
-    ) {
-        try {
-            if (isUpdate) {
-                val response = client.patchTable("book_listings?id=eq.${urlEncode(listingId)}", payload)
-                if (response is JsonArray && response.isEmpty()) {
+                val array = response as? JsonArray
+                if (exists && array != null && array.isEmpty()) {
                     throw SupabaseHttpException(
                         status = HttpURLConnection.HTTP_FORBIDDEN,
                         message = "No permission to update this listing",
                     )
                 }
-            } else {
-                client.insertTable("book_listings", payload)
+                array?.firstOrNull() as? JsonObject ?: response as? JsonObject
+            } catch (rejected: SupabaseHttpException) {
+                if (newlyUploadedPath != null && rejected.isConfirmedClientRejection()) {
+                    withContext(NonCancellable) {
+                        deleteBookStorageBestEffort(client, newlyUploadedPath)
+                    }
+                }
+                throw rejected
             }
-        } catch (rejected: SupabaseHttpException) {
-            // Roll back only on confirmed 4xx rejection; keep the upload when DB outcome is uncertain.
-            if (newlyUploadedPath != null && rejected.isConfirmedClientRejection()) {
+            if (!exists) analytics.track(AnalyticsEvent.BOOK_LISTING_CREATED)
+
+            if (newlyUploadedPath != null && !oldImagePath.isNullOrBlank() && oldImagePath != newlyUploadedPath) {
                 withContext(NonCancellable) {
-                    deleteStorageBestEffort(newlyUploadedPath)
+                    withTimeoutOrNull(POST_COMMIT_CLEANUP_TIMEOUT_MS) {
+                        deleteBookStorageBestEffort(client, oldImagePath)
+                    }
                 }
             }
-            throw rejected
+
+            val fallback = (cached ?: listing.copy(id = listingId, ownerUid = uid)).copy(
+                title = listing.title.trim(),
+                subject = listing.subject.trim(),
+                condition = listing.condition,
+                dealType = listing.dealType,
+                priceVnd = if (listing.dealType == BookDealType.SALE) listing.priceVnd else null,
+                description = listing.description.trim(),
+                sellerName = listing.sellerName.trim(),
+                contact = listing.contact.trim(),
+                imagePath = finalImagePath,
+                photoUrl = buildPublicPhotoUrl(finalImagePath),
+                photoUri = null,
+                status = listing.status,
+            )
+            val reconciled = returnedRow?.toBookListingWithFallback(fallback) ?: fallback
+
+            cache.reconcileMutation(
+                generation = generation,
+                userId = uid,
+                mutationSeq = mutationSeq,
+                listing = reconciled,
+                rawCreatedAtIso = returnedRow?.string("created_at"),
+            )
+            Unit
         }
     }
 
     override suspend fun updateStatus(id: String, status: BookListingStatus): Result<Unit> = withContext(Dispatchers.IO) {
         suspendResult {
+            val uid = client.userId
+            val generation = cache.ensureSession(uid)
+            val mutationSeq = cache.allocateMutationSeq()
             val listingId = uuid(id)
             val payload = buildJsonObject {
                 put("status", status.name)
+                // shortcut: server trigger for updated_at deferred to P06 after DB approval; never used for ordering.
                 put("updated_at", Instant.now().toString())
             }
-            client.patchTable("book_listings?id=eq.${urlEncode(listingId)}", payload)
-            refresh()
+            val response = client.patchTable("book_listings?id=eq.${urlEncode(listingId)}", payload)
+            val rows = response as? JsonArray
+            if (rows != null && rows.isEmpty()) {
+                throw SupabaseHttpException(
+                    status = HttpURLConnection.HTTP_FORBIDDEN,
+                    message = "No permission to update this listing",
+                )
+            }
+            val returnedRow = rows?.firstOrNull() as? JsonObject ?: response as? JsonObject
+            val existingCached = cache.getCached(uid, listingId)
+            val baseFallback = (existingCached ?: emptyStatusFallback(listingId, uid, status))
+                .copy(status = status)
+            val reconciled = returnedRow?.toBookListingWithFallback(baseFallback)
+                ?: existingCached?.copy(status = status)
+            if (reconciled != null) {
+                cache.reconcileMutation(
+                    generation = generation,
+                    userId = uid,
+                    mutationSeq = mutationSeq,
+                    listing = reconciled,
+                    rawCreatedAtIso = returnedRow?.string("created_at"),
+                )
+            }
+            Unit
         }
     }
 
     override suspend fun deleteListing(id: String): Result<Unit> = withContext(Dispatchers.IO) {
         suspendResult {
             val uid = client.userId
+            val generation = cache.ensureSession(uid)
+            val mutationSeq = cache.allocateMutationSeq()
             val listingId = uuid(id)
-            val existing = client.table("book_listings?select=owner_user_id,image_path&id=eq.${urlEncode(listingId)}")
-                .jsonArray.singleOrNull()?.jsonObject
+            val cached = cache.getCached(uid, listingId)
 
-            if (existing != null) {
-                val ownerId = existing.string("owner_user_id")
-                check(ownerId == uid) { "Only the listing owner can delete it" }
-                val imagePath = existing.string("image_path")
-
+            val imagePathToDelete = if (cached != null && cached.imagePath.isNullOrBlank()) {
+                check(cached.ownerUid == uid) { "Only the listing owner can delete it" }
                 client.deleteTable("book_listings?id=eq.${urlEncode(listingId)}")
+                null
+            } else {
+                val query = "book_listings?select=owner_user_id,image_path&id=eq.${urlEncode(listingId)}"
+                val existing = client.table(query).jsonArray.singleOrNull()?.jsonObject
+                if (existing != null) {
+                    check(existing.string("owner_user_id") == uid) { "Only the listing owner can delete it" }
+                    client.deleteTable("book_listings?id=eq.${urlEncode(listingId)}")
+                    existing.string("image_path")
+                } else {
+                    cached?.imagePath
+                }
+            }
 
-                if (!imagePath.isNullOrBlank()) {
-                    withContext(NonCancellable) {
-                        withTimeoutOrNull(POST_COMMIT_CLEANUP_TIMEOUT_MS) {
-                            deleteStorageBestEffort(imagePath)
-                        }
+            if (!imagePathToDelete.isNullOrBlank()) {
+                withContext(NonCancellable) {
+                    withTimeoutOrNull(POST_COMMIT_CLEANUP_TIMEOUT_MS) {
+                        deleteBookStorageBestEffort(client, imagePathToDelete)
                     }
                 }
             }
-            refresh()
-        }
-    }
 
-    private suspend fun deleteStorageBestEffort(path: String) {
-        try {
-            client.deleteStorageObject(BUCKET_NAME, path, ignoreNotFound = true)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (cleanupFailure: SupabaseHttpException) {
-            AppErrorReporter.warn("SupabaseBookListing", "Storage cleanup failed for $path", cleanupFailure)
-        } catch (cleanupFailure: IOException) {
-            AppErrorReporter.warn("SupabaseBookListing", "Storage cleanup failed for $path", cleanupFailure)
-        } catch (cleanupFailure: IllegalStateException) {
-            AppErrorReporter.warn("SupabaseBookListing", "Storage cleanup failed for $path", cleanupFailure)
+            cache.reconcileMutation(
+                generation = generation,
+                userId = uid,
+                mutationSeq = mutationSeq,
+                deleteId = listingId,
+            )
+            Unit
         }
     }
 
     companion object {
         const val BUCKET_NAME = "book_listings"
+        const val PAGE_SIZE = 25
+        private const val PAGE_PROBE_LIMIT = 26
         private const val MAX_PHOTO_BYTES = 5L * 1024 * 1024 // 5 MB
         private const val POST_COMMIT_CLEANUP_TIMEOUT_MS = 5_000L
 
@@ -245,6 +407,7 @@ class SupabaseBookListingRepository internal constructor(
                 put("image_path", JsonNull)
             }
             put("status", listing.status.name)
+            // shortcut: server trigger for updated_at deferred to P06 after DB approval; never used for ordering.
             put("updated_at", Instant.now().toString())
         }
 
@@ -253,15 +416,21 @@ class SupabaseBookListingRepository internal constructor(
             require(bytes.size >= 12) { "File is too small to be a valid image" }
 
             val mimeType = when {
-                // JPEG magic bytes: FF D8 FF
                 bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte() -> "image/jpeg"
 
-                // PNG magic bytes: 89 50 4E 47 0D 0A 1A 0A
-                bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() && bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte() -> "image/png"
+                bytes[0] == 0x89.toByte() &&
+                    bytes[1] == 0x50.toByte() &&
+                    bytes[2] == 0x4E.toByte() &&
+                    bytes[3] == 0x47.toByte() -> "image/png"
 
-                // WebP magic bytes: RIFF....WEBP
-                bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte() &&
-                    bytes[8] == 'W'.code.toByte() && bytes[9] == 'E'.code.toByte() && bytes[10] == 'B'.code.toByte() && bytes[11] == 'P'.code.toByte() -> "image/webp"
+                bytes[0] == 'R'.code.toByte() &&
+                    bytes[1] == 'I'.code.toByte() &&
+                    bytes[2] == 'F'.code.toByte() &&
+                    bytes[3] == 'F'.code.toByte() &&
+                    bytes[8] == 'W'.code.toByte() &&
+                    bytes[9] == 'E'.code.toByte() &&
+                    bytes[10] == 'B'.code.toByte() &&
+                    bytes[11] == 'P'.code.toByte() -> "image/webp"
 
                 else -> error("Invalid image format. Only JPEG, PNG, and WebP are allowed.")
             }
@@ -291,35 +460,171 @@ class SupabaseBookListingRepository internal constructor(
     }
 }
 
+private data class BookPageRequest(
+    val userId: String,
+    val generation: Long,
+    val query: BookListingsQuery,
+    val isFirstPage: Boolean,
+    val queryPath: String,
+)
+
+private suspend fun fetchBookPage(
+    client: SupabaseRestClient,
+    cache: BookListingCacheStore,
+    request: BookPageRequest,
+): Result<Unit> = cache.singleFlightPage(
+    request.generation,
+    request.userId,
+    request.query,
+    request.isFirstPage,
+) { fence ->
+    withContext(Dispatchers.IO) {
+        if (!request.isFirstPage) {
+            cache.setLoadingMore(fence.generation, request.userId, request.query, loading = true, failed = false)
+        }
+        try {
+            val rawRows = client.table(request.queryPath).jsonArray
+            val hasMore = rawRows.size > SupabaseBookListingRepository.PAGE_SIZE
+            val mapped = rawRows.take(SupabaseBookListingRepository.PAGE_SIZE).map { element ->
+                val obj = element.jsonObject
+                CachedBookPageItem(
+                    listing = obj.toBookListing(),
+                    rawCreatedAtIso = obj.string("created_at").orEmpty(),
+                )
+            }
+            cache.applyPage(fence, request.userId, request.query, mapped, hasMore, replace = request.isFirstPage)
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            if (!request.isFirstPage) {
+                cache.setLoadingMore(fence.generation, request.userId, request.query, loading = false, failed = false)
+            }
+            throw cancelled
+        } catch (error: SupabaseHttpException) {
+            val authRevoked =
+                error.status == HttpURLConnection.HTTP_UNAUTHORIZED ||
+                    error.status == HttpURLConnection.HTTP_FORBIDDEN
+            if (authRevoked) {
+                cache.clearSession()
+            } else if (!request.isFirstPage) {
+                cache.setLoadingMore(fence.generation, request.userId, request.query, loading = false, failed = true)
+            }
+            Result.failure(error)
+        } catch (error: IOException) {
+            if (!request.isFirstPage) {
+                cache.setLoadingMore(fence.generation, request.userId, request.query, loading = false, failed = true)
+            }
+            Result.failure(error)
+        } catch (error: IllegalStateException) {
+            if (!request.isFirstPage) {
+                cache.setLoadingMore(fence.generation, request.userId, request.query, loading = false, failed = true)
+            }
+            Result.failure(error)
+        } catch (error: SerializationException) {
+            if (!request.isFirstPage) {
+                cache.setLoadingMore(fence.generation, request.userId, request.query, loading = false, failed = true)
+            }
+            Result.failure(error)
+        }
+    }
+}
+
+private suspend fun deleteBookStorageBestEffort(client: SupabaseRestClient, path: String) {
+    try {
+        client.deleteStorageObject(SupabaseBookListingRepository.BUCKET_NAME, path, ignoreNotFound = true)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (cleanupFailure: SupabaseHttpException) {
+        AppErrorReporter.warn("SupabaseBookListing", "Storage cleanup failed for $path", cleanupFailure)
+    } catch (cleanupFailure: IOException) {
+        AppErrorReporter.warn("SupabaseBookListing", "Storage cleanup failed for $path", cleanupFailure)
+    } catch (cleanupFailure: IllegalStateException) {
+        AppErrorReporter.warn("SupabaseBookListing", "Storage cleanup failed for $path", cleanupFailure)
+    }
+}
+
+private fun imageExtensionFor(mimeType: String): String = when (mimeType) {
+    "image/png" -> "png"
+    "image/webp" -> "webp"
+    else -> "jpg"
+}
+
+private fun emptyStatusFallback(id: String, uid: String, status: BookListingStatus) = BookListing(
+    id = id,
+    title = "",
+    subject = "",
+    condition = BookCondition.GOOD,
+    dealType = BookDealType.SALE,
+    priceVnd = null,
+    description = "",
+    sellerName = "",
+    contact = "",
+    ownerUid = uid,
+    status = status,
+)
+
+private fun buildPublicPhotoUrl(imagePath: String?): String? = imagePath?.takeIf { it.isNotBlank() }?.let {
+    "${BuildConfig.SUPABASE_URL}/storage/v1/object/public/${SupabaseBookListingRepository.BUCKET_NAME}/$it"
+}
+
+private fun JsonObject.parseEpochOrDefault(key: String, defaultValue: Long): Long = string(key)?.let { raw ->
+    runCatching { parseSupabaseTimestamp(raw).toEpochMilli() }.getOrNull()
+} ?: defaultValue
+
+private inline fun <reified T : Enum<T>> JsonObject.parseEnumOrDefault(
+    key: String,
+    fallback: T,
+): T = string(key)?.let { raw ->
+    runCatching { enumValueOf<T>(raw) }.getOrNull()
+} ?: fallback
+
 private fun JsonObject.toBookListing(): BookListing {
     val imagePath = string("image_path")
-    val photoUrl = imagePath?.takeIf { it.isNotBlank() }?.let {
-        "${BuildConfig.SUPABASE_URL}/storage/v1/object/public/${SupabaseBookListingRepository.BUCKET_NAME}/$it"
-    }
-    val createdAtMillis = runCatching {
-        parseSupabaseTimestamp(requireNotNull(string("created_at"))).toEpochMilli()
-    }.getOrDefault(System.currentTimeMillis())
+    val createdAtMillis = parseEpochOrDefault("created_at", System.currentTimeMillis())
+    val updatedAtMillis = parseEpochOrDefault("updated_at", createdAtMillis)
 
     return BookListing(
         id = requireNotNull(string("id")),
         title = string("title").orEmpty(),
         subject = string("subject").orEmpty(),
-        condition = runCatching {
-            BookCondition.valueOf(string("condition").orEmpty())
-        }.getOrDefault(BookCondition.GOOD),
-        dealType = runCatching {
-            BookDealType.valueOf(string("deal_type").orEmpty())
-        }.getOrDefault(BookDealType.SALE),
+        condition = parseEnumOrDefault("condition", BookCondition.GOOD),
+        dealType = parseEnumOrDefault("deal_type", BookDealType.SALE),
         priceVnd = (get("price_vnd") as? JsonPrimitive)?.longOrNull,
         description = string("description").orEmpty(),
         sellerName = string("seller_name").orEmpty(),
         contact = string("contact").orEmpty(),
         ownerUid = string("owner_user_id").orEmpty(),
-        photoUrl = photoUrl,
-        status = runCatching {
-            BookListingStatus.valueOf(string("status").orEmpty())
-        }.getOrDefault(BookListingStatus.AVAILABLE),
+        photoUrl = buildPublicPhotoUrl(imagePath),
+        status = parseEnumOrDefault("status", BookListingStatus.AVAILABLE),
         createdAt = createdAtMillis,
         imagePath = imagePath,
+        updatedAt = updatedAtMillis,
+    )
+}
+
+private fun JsonObject.toBookListingWithFallback(fallback: BookListing): BookListing {
+    val imagePath = if (containsKey("image_path")) string("image_path") else fallback.imagePath
+    val createdAtMillis = parseEpochOrDefault("created_at", fallback.createdAt)
+    val updatedAtMillis = parseEpochOrDefault("updated_at", createdAtMillis)
+    val dealType = parseEnumOrDefault("deal_type", fallback.dealType)
+    val parsedPrice = (get("price_vnd") as? JsonPrimitive)?.longOrNull
+    val resolvedPrice = if (dealType == BookDealType.EXCHANGE) null else parsedPrice ?: fallback.priceVnd
+
+    return BookListing(
+        id = string("id") ?: fallback.id,
+        title = string("title") ?: fallback.title,
+        subject = string("subject") ?: fallback.subject,
+        condition = parseEnumOrDefault("condition", fallback.condition),
+        dealType = dealType,
+        priceVnd = resolvedPrice,
+        description = string("description") ?: fallback.description,
+        sellerName = string("seller_name") ?: fallback.sellerName,
+        contact = string("contact") ?: fallback.contact,
+        ownerUid = string("owner_user_id") ?: fallback.ownerUid,
+        photoUrl = buildPublicPhotoUrl(imagePath),
+        photoUri = null,
+        status = parseEnumOrDefault("status", fallback.status),
+        createdAt = createdAtMillis,
+        imagePath = imagePath,
+        updatedAt = updatedAtMillis,
     )
 }

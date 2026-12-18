@@ -236,6 +236,16 @@ test("BookDetailPage renders book detail immediately while related book queries 
     "@/utils/relatedBooks": relatedBooksMod,
     "@/utils/zaloUrl": { extractPhoneForTel: () => null, resolveBookZaloUrl: () => null },
     "@/utils/errorMessage": { getErrorMessage: (e, fb) => (e && e.message) || fb },
+    "@/features/books/queries": {
+      allocateBookMutationToken: () => 1,
+      BOOK_DETAIL_SELECT: "*, profiles:owner_user_id(display_name, email, student_id)",
+      BOOK_MUTATION_RETURN_COLUMNS: "id",
+      bookKeys: { detail: (uid, id) => ["books", uid, "detail", id] },
+      captureBookSessionEpoch: () => ({ generation: 1, userId: "visitor-1", authScope: "user" }),
+      reconcileBookMutation: async () => true,
+      useOptionalQueryClient: () => null,
+    },
+    "@/utils/sessionCacheCoordinator": { isSessionEpochCurrent: () => true },
     "lucide-react": new Proxy({}, { get: () => () => null }),
   }).default;
 
@@ -480,6 +490,21 @@ test("BookDetailPage filters hidden books at query layer in admin session and fa
       "@/utils/relatedBooks": relatedBooksMod,
       "@/utils/zaloUrl": { extractPhoneForTel: () => null, resolveBookZaloUrl: () => null },
       "@/utils/errorMessage": { getErrorMessage: (e, fb) => (e && e.message) || fb },
+      "@/features/books/queries": {
+        allocateBookMutationToken: () => 1,
+        BOOK_DETAIL_SELECT: "*, profiles:owner_user_id(display_name, email, student_id)",
+        BOOK_MUTATION_RETURN_COLUMNS: "id",
+        bookKeys: { detail: (uid, id) => ["books", uid, "detail", id] },
+        captureBookSessionEpoch: () => ({ generation: 1, userId: "admin-1", authScope: "admin" }),
+        isAuthStatusFailure: () => null,
+        reconcileBookMutation: async () => true,
+        useOptionalQueryClient: () => null,
+      },
+      "@/utils/sessionCacheCoordinator": {
+        invalidateSessionCaches: () => {},
+        isSessionEpochCurrent: () => true,
+        subscribeSessionInvalidation: () => () => {},
+      },
       "lucide-react": new Proxy({}, { get: () => () => null }),
     }).default;
 

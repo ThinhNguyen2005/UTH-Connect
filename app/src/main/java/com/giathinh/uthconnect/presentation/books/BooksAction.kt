@@ -7,6 +7,8 @@ import com.giathinh.uthconnect.domain.model.BookListingStatus
 sealed interface BooksAction {
     data object Refresh : BooksAction
     data object Retry : BooksAction
+    data object Resumed : BooksAction
+    data object LoadMore : BooksAction
     data object ResetFilters : BooksAction
     data class Search(val value: String) : BooksAction
     data class SetFilter(val value: BooksFilter) : BooksAction
@@ -18,6 +20,8 @@ sealed interface BooksAction {
     data class Save(val listing: BookListing) : BooksAction
     data class SetStatus(val listing: BookListing, val status: BookListingStatus) : BooksAction
     data class Delete(val id: String) : BooksAction
+    data class OpenDeepLink(val id: String) : BooksAction
+    data object ClearDeepLink : BooksAction
     data object DismissError : BooksAction
 }
 

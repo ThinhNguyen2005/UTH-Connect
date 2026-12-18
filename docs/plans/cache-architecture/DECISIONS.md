@@ -30,6 +30,25 @@
 - **Decision:** Use TanStack Query v4 signatures (`cacheTime`, `keepPreviousData`, `refetchType: 'active'`, `setQueriesData(filters, updater)`) and Next.js 14 `dynamic = 'force-dynamic'` + `Cache-Control: private, no-store`.
 
 ## ADR-006: Defer PostgreSQL Delta-Sync Migrations Until `P06` Feasibility & Approval
-- **Status:** Accepted (Phase 4)
-- **Context:** Naive `updated_at` cursors drop `DELETE`s and concurrent out-of-order commits under PostgreSQL MVCC; `postgres_changes` has single-thread RLS scaling limits and emits PK-only `DELETE` payloads.
-- **Decision:** Do NOT add `sync_seq`, tombstone tables, triggers, or Realtime subscriptions during `P01`–`P03`. Complete `P06` feasibility analysis (`pg_current_xact_id()` / `xid8`, tombstone TTL, Broadcast trigger) before requesting approval for any DB migration.
+- **Status:** Accepted (`P06` Verified Option A for Pilot)
+- **Context:** Naive `updated_at` or `BIGSERIAL` (`nextval()`) cursors drop `DELETE`s, RLS visibility transitions (`is_hidden`), and slow-committing concurrent transactions under PostgreSQL `READ COMMITTED` MVCC; `postgres_changes` runs single-threaded RLS per subscriber and emits PK-only `DELETE` payloads.
+- **Decision:** Do NOT add `sync_seq`, tombstone tables, triggers, or Realtime subscriptions during the Book Marketplace pilot (`P01`–`P04`). Approve **Option A** (session-scoped memory cache + `Prefer: return=representation` ID patching + keyset/server pagination + `401`/`403` invalidation) for production pilot; treat `P06`'s `xid8` (`pg_current_xact_id()` + `pg_snapshot_xmin()`) + 14-day tombstone + Broadcast wake-up blueprint (`supabase/tests/book_delta_sync_feasibility.test.mjs`) as the approved future path if multi-device delta sync is scheduled later.
+
+## ADR-007: Book Marketplace Deterministic Total Order Tie-Breaker
+- **Status:** Accepted (Phase 4 / Parity)
+- **Context:** Ordering solely by `created_at DESC` or `price_vnd ASC/DESC` produces duplicate/skipped rows across page boundaries (`range(0, 24)` / keyset cursors) whenever multiple listings share identical timestamps or prices (including `NULL` exchange prices).
+- **Decision:** Enforce deterministic total ordering across both Android and Web:
+  - `newest`: `(created_at DESC, id ASC)`
+  - `price_asc`: `(price_vnd ASC NULLS LAST, id ASC)`
+  - `price_desc`: `(price_vnd DESC NULLS LAST, id ASC)`
+- **Consequences:** Keyset cursors `(created_at, id)` on Android and `range(from, to)` offset pagination on Web converge with zero cross-page overlaps under `500+`-row equal-timestamp/equal-price ties.
+
+## ADR-008: Explicit Client Staleness Policy (`30s` TTL), Server-Side Android Query Slices & Race Fences (`P01-R2` / `P02-R2` / `P03-R2`)
+- **Status:** Accepted (Review Rounds 1 & 2 Complete)
+- **Context:** Without delta sync (`ADR-006` Option A), edits performed on another device would remain stale until manual refresh. Review Round 2 also identified: (1) Android client-only search/filter/price-sort & first-page-only deep link limits; (2) Web in-flight list `GET` vs. concurrent mutation races in `queries.ts`; (3) Web async `auth-provider` verification races & two-tab Admin `permission-changed` broadcast loops; and (4) Android ViewModel warm-cache `ON_RESUME` skip & premature `lastSyncedAtMillis` advancement.
+- **Decision:**
+  1. Standardize a **`30_000 ms` (`30s`) freshness TTL** across Web (`staleTime: 30_000`) and Android (`BOOK_CACHE_STALE_TTL_MS = 30_000L` updated strictly from `BookListingCacheStore` server syncs). Android evaluates `BooksAction.Resumed` without skipping the initial `ON_RESUME` (avoiding duplicate cold starts via `!isLoading && !isRefreshing`), auto-refreshes on `NetworkMonitor` reconnect, resets on UID/`401`/`403`, and releases `singleFlightPage` waiters via `try/finally` + `NonCancellable`.
+  2. Support server-side `BookListingsQuery` slices (search, deal, condition, min/max price, `onlyMine`, `includeSold`, `newest` keyset vs. `price_asc`/`price_desc` offset pagination, LRU-8 slice cache) via `BookListingQueryBuilder` + `BookListingCacheStore` (`300ms` Search/Price debounce in `BooksViewModel`) and independent deep-link resolution via `getListingById(id)`.
+  3. Enforce `bookKeys.lists` query cancellation on Web non-structural edits and fence un-aborted in-flight `fetchBookMarketPage` `GET`s with `bookMutationRevision` (`reconciledListings`) so concurrent edits/deletes or search exclusions are never overwritten by older `GET` responses.
+  4. Fence async `auth-provider.ts` checks (`check`, `getPermissions`, `getIdentity`) with `authRevocationFence`, verify `authScope` inside `isSessionEpochCurrent`, bump `generation` on both downgrade (`"permission-revoked"`) and escalation (`"permission-changed"`), and prevent two-tab Admin ping-pong loops via `broadcastSeq` / `eventId` dedupe + `broadcast: false` on local verification updates.
+- **Consequences:** Full Android/Web parity on server-side search/filter/global price sort and deep links; zero two-tab permission ping-pong loops; zero stale `GET` or stale auth verification overwrites.

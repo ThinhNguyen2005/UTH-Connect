@@ -4,13 +4,30 @@ import com.giathinh.uthconnect.domain.model.BookDealType
 import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
 import com.giathinh.uthconnect.domain.repository.BookListingRepository
+import com.giathinh.uthconnect.domain.repository.BookListingsPaginationState
+import com.giathinh.uthconnect.domain.repository.BookListingsQuery
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
+// Cohesive use-case facade exposes query-scoped observation, deep-link detail lookup, and mutations.
+@Suppress("TooManyFunctions")
 class BookListingUseCases @Inject constructor(private val repository: BookListingRepository) {
+    val paginationState: Flow<BookListingsPaginationState> get() = repository.observePaginationState()
+
     fun currentUserId(): String? = repository.currentUserId()
     fun observeUserIds(): Flow<String?> = repository.observeUserIds()
-    fun observeListings(): Flow<List<BookListing>> = repository.observeListings()
+    fun observeListings(
+        query: BookListingsQuery = BookListingsQuery(),
+    ): Flow<List<BookListing>> = repository.observeListings(query)
+
+    fun observePaginationState(
+        query: BookListingsQuery = BookListingsQuery(),
+    ): Flow<BookListingsPaginationState> = repository.observePaginationState(query)
+
+    suspend fun loadNextPage(
+        query: BookListingsQuery = BookListingsQuery(),
+    ): Result<Unit> = repository.loadNextPage(query)
+    suspend fun getById(id: String): Result<BookListing?> = repository.getListingById(id)
     fun refresh() = repository.refresh()
 
     suspend fun save(listing: BookListing): Result<Unit> {

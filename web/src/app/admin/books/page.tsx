@@ -15,6 +15,20 @@ import {
   isBookRangeNotSatisfiableError,
 } from "@/utils/bookAdminPagination";
 import { sanitizePostgrestSearchTerm } from "@/utils/adminUsers";
+import { clearClientBriefingCache } from "@/features/admin-briefing/clientCache";
+import {
+  allocateBookMutationToken,
+  bookKeys,
+  captureBookSessionEpoch,
+  isAuthStatusFailure,
+  reconcileBookMutation,
+  useOptionalQueryClient,
+} from "@/features/books/queries";
+import {
+  invalidateSessionCaches,
+  isSessionEpochCurrent,
+  subscribeSessionInvalidation,
+} from "@/utils/sessionCacheCoordinator";
 import {
   BookOpen,
   Search,
@@ -37,6 +51,9 @@ const CONDITION_LABEL: Record<string, string> = {
 const PAGE_SIZE = 25;
 
 export default function AdminBookManagementPage() {
+  const queryClient = useOptionalQueryClient();
+  const queryClientRef = useRef(queryClient);
+  queryClientRef.current = queryClient;
   const [listings, setListings] = useState<BookListingItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -52,8 +69,19 @@ export default function AdminBookManagementPage() {
   const requestId = useRef(0);
   const [refreshNonce, setRefreshNonce] = useState(0);
 
+  useEffect(() => {
+    return subscribeSessionInvalidation(() => {
+      requestId.current += 1;
+      setListings([]);
+      setTotalCount(0);
+      setStats({ total: 0, available: 0, sold: 0, exchange: 0 });
+      setError(null);
+    });
+  }, []);
+
   const loadData = useCallback(async () => {
     const currentRequest = ++requestId.current;
+    const epoch = captureBookSessionEpoch();
     setLoading(true);
     setError(null);
     try {
@@ -75,9 +103,21 @@ export default function AdminBookManagementPage() {
         .range(from, to).returns<BookListingItem[]>();
 
       if (currentRequest !== requestId.current) return;
+      if (epoch.userId && !isSessionEpochCurrent(epoch)) return;
       if (err) {
+        const authIssue = isAuthStatusFailure(err, status);
+        if (authIssue) {
+          invalidateSessionCaches(authIssue, { broadcast: false });
+          setListings([]);
+          setTotalCount(0);
+          throw new Error(
+            authIssue === "session-expired"
+              ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+              : "Quyền quản trị đã thay đổi hoặc bị thu hồi.",
+          );
+        }
         if (page > 0 && isBookRangeNotSatisfiableError(err, status)) {
-          setPage(0);
+          setPage(getAdjustedBookPage(page, PAGE_SIZE, count) ?? Math.max(0, page - 1));
           return;
         }
         throw err;
@@ -87,8 +127,16 @@ export default function AdminBookManagementPage() {
         setPage(adjustedPage);
         return;
       }
-      setListings(data || []);
+      const nextRows = data || [];
+      setListings(nextRows);
       setTotalCount(count ?? 0);
+      const qc = queryClientRef.current;
+      if (qc && epoch.userId && isSessionEpochCurrent(epoch)) {
+        qc.setQueryData(
+          bookKeys.adminList(epoch.userId, { statusFilter, dealFilter, searchQuery }, page),
+          { items: nextRows, totalCount: count ?? 0 },
+        );
+      }
     } catch (err: unknown) {
       if (currentRequest !== requestId.current) return;
       setError(getErrorMessage(err, "Không thể tải danh sách sách giáo trình."));
@@ -98,14 +146,34 @@ export default function AdminBookManagementPage() {
   }, [statusFilter, dealFilter, searchQuery, page]);
 
   const loadStats = useCallback(async () => {
+    const epoch = captureBookSessionEpoch();
     const [all, available, sold, exchange] = await Promise.all([
       supabaseBrowserClient.from("book_listings").select("id", { count: "exact", head: true }),
       supabaseBrowserClient.from("book_listings").select("id", { count: "exact", head: true }).eq("is_hidden", false).eq("status", "AVAILABLE"),
       supabaseBrowserClient.from("book_listings").select("id", { count: "exact", head: true }).eq("is_hidden", false).eq("status", "SOLD"),
       supabaseBrowserClient.from("book_listings").select("id", { count: "exact", head: true }).eq("deal_type", "EXCHANGE"),
     ]);
-    const statsError = all.error || available.error || sold.error || exchange.error;
-    if (!statsError) setStats({ total: all.count || 0, available: available.count || 0, sold: sold.count || 0, exchange: exchange.count || 0 });
+    if (epoch.userId && !isSessionEpochCurrent(epoch)) return;
+    const failedRes = [all, available, sold, exchange].find((res) => res.error);
+    if (failedRes?.error) {
+      const authIssue = isAuthStatusFailure(failedRes.error, failedRes.status);
+      if (authIssue) {
+        invalidateSessionCaches(authIssue, { broadcast: false });
+        setStats({ total: 0, available: 0, sold: 0, exchange: 0 });
+      }
+      return;
+    }
+    const nextStats = {
+      total: all.count || 0,
+      available: available.count || 0,
+      sold: sold.count || 0,
+      exchange: exchange.count || 0,
+    };
+    setStats(nextStats);
+    const qc = queryClientRef.current;
+    if (qc && epoch.userId) {
+      qc.setQueryData(bookKeys.adminStats(epoch.userId), nextStats);
+    }
   }, []);
 
   useEffect(() => { void loadStats(); }, [loadStats]);
@@ -128,6 +196,8 @@ export default function AdminBookManagementPage() {
   // Admin action: Toggle status
   const handleToggleStatus = async (item: BookListingItem) => {
     if (busyId) return;
+    const epoch = captureBookSessionEpoch();
+    const mutationToken = allocateBookMutationToken(item.id);
     const nextStatus = item.status === "AVAILABLE" ? "SOLD" : "AVAILABLE";
     setBusyId(item.id);
 
@@ -139,6 +209,19 @@ export default function AdminBookManagementPage() {
 
       if (updErr) throw updErr;
 
+      clearClientBriefingCache();
+      if (epoch.userId) {
+        await reconcileBookMutation({
+          queryClient,
+          userId: epoch.userId,
+          epoch,
+          mutationToken,
+          kind: "edit",
+          listingId: item.id,
+          previous: item,
+          updated: { ...item, status: nextStatus },
+        });
+      }
       await loadStats();
       setRefreshNonce((value) => value + 1);
     } catch (err: unknown) {
@@ -150,6 +233,8 @@ export default function AdminBookManagementPage() {
 
   const handleToggleHidden = async (item: BookListingItem) => {
     if (busyId) return;
+    const epoch = captureBookSessionEpoch();
+    const mutationToken = allocateBookMutationToken(item.id);
     const isHidden = !item.is_hidden;
     if (!window.confirm(`${isHidden ? "Ẩn" : "Hiện lại"} tin sách "${item.title}"?`)) return;
     setBusyId(item.id);
@@ -158,6 +243,19 @@ export default function AdminBookManagementPage() {
         p_listing_id: item.id, p_action: isHidden ? "HIDE" : "RESTORE",
       });
       if (rpcError) throw rpcError;
+      clearClientBriefingCache();
+      if (epoch.userId) {
+        await reconcileBookMutation({
+          queryClient,
+          userId: epoch.userId,
+          epoch,
+          mutationToken,
+          kind: isHidden ? "hide" : "restore",
+          listingId: item.id,
+          previous: item,
+          updated: { ...item, is_hidden: isHidden },
+        });
+      }
       await loadStats();
       setRefreshNonce((value) => value + 1);
     } catch (err: unknown) {
@@ -170,6 +268,8 @@ export default function AdminBookManagementPage() {
   // Admin action: Delete listing
   const handleDeleteListing = async (item: BookListingItem) => {
     if (busyId) return;
+    const epoch = captureBookSessionEpoch();
+    const mutationToken = allocateBookMutationToken(item.id);
     const confirmDel = window.confirm(
       `[ADMIN ACTION] Bạn có chắc muốn xóa tin sách "${item.title}" của người bán "${item.seller_name}" không? Thao tác này sẽ xóa vĩnh viễn bài đăng.`
     );
@@ -187,6 +287,18 @@ export default function AdminBookManagementPage() {
       if (delErr) throw delErr;
       if (!data) throw new Error("Tin không còn tồn tại hoặc bạn không có quyền xóa.");
 
+      clearClientBriefingCache();
+      if (epoch.userId) {
+        await reconcileBookMutation({
+          queryClient,
+          userId: epoch.userId,
+          epoch,
+          mutationToken,
+          kind: "delete",
+          listingId: item.id,
+          previous: item,
+        });
+      }
       await loadStats();
       if (listings.length === 1 && page > 0) setPage((current) => current - 1);
       else setRefreshNonce((value) => value + 1);
@@ -328,12 +440,19 @@ export default function AdminBookManagementPage() {
 
         {/* Error message */}
         {error && (
-          <div role="alert" className="bg-red-50 text-red-800 rounded-xl p-4 text-sm font-medium">
-            {error}
+          <div role="alert" aria-live="polite" className="bg-red-50 text-red-800 rounded-xl p-4 text-sm font-medium flex items-center justify-between gap-3">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              className="px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-xs font-semibold shrink-0"
+            >
+              Thử lại
+            </button>
           </div>
         )}
 
-        {loading ? (
+        {loading && filteredListings.length === 0 ? (
           <div role="status" className="bg-white rounded-xl border border-slate-200 shadow-subtle p-12 text-center text-slate-600 space-y-2">
             <Loader2 className="w-6 h-6 animate-spin mx-auto text-slate-500 stroke-[1.5]" aria-hidden="true" />
             <p className="text-sm">Đang tải dữ liệu chợ sách...</p>
@@ -462,7 +581,7 @@ export default function AdminBookManagementPage() {
                       <button
                         type="button"
                         onClick={() => handleToggleStatus(item)}
-                        disabled={busyId === item.id}
+                        disabled={busyId !== null}
                         aria-label={isSold ? `Đổi ${item.title} sang Còn sách` : `Đổi ${item.title} sang Đã bán`}
                         className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
                           isSold
@@ -481,7 +600,7 @@ export default function AdminBookManagementPage() {
                       <button
                         type="button"
                         onClick={() => handleDeleteListing(item)}
-                        disabled={busyId === item.id}
+                        disabled={busyId !== null}
                         aria-label={`Xóa bài đăng ${item.title}`}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold transition"
                       >
@@ -634,7 +753,7 @@ export default function AdminBookManagementPage() {
                               <button
                                 type="button"
                                 onClick={() => handleToggleStatus(item)}
-                                disabled={busyId === item.id}
+                                disabled={busyId !== null}
                                 aria-label={isSold ? `Đổi ${item.title} sang Còn sách` : `Đổi ${item.title} sang Đã bán`}
                                 title={isSold ? "Đổi sang Còn sách" : "Đổi sang Đã bán"}
                                 className={`p-1.5 rounded-lg transition ${
@@ -653,7 +772,7 @@ export default function AdminBookManagementPage() {
                               <button
                                 type="button"
                                 onClick={() => handleDeleteListing(item)}
-                                disabled={busyId === item.id}
+                                disabled={busyId !== null}
                                 aria-label={`Xóa bài đăng ${item.title}`}
                                 title="Xóa bài đăng vi phạm"
                                 className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition"

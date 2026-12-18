@@ -155,6 +155,20 @@ function createAdminBooksHarness(onRangeQuery) {
     "@/utils/bookAdmin": { needsContactReview: () => false },
     "@/utils/bookAdminPagination": pagination,
     "@/utils/adminUsers": { sanitizePostgrestSearchTerm: (s) => s.trim() },
+    "@/features/admin-briefing/clientCache": { clearClientBriefingCache: () => {} },
+    "@/features/books/queries": {
+      allocateBookMutationToken: () => 1,
+      bookKeys: { adminList: (...args) => args, adminStats: (uid) => ["adminStats", uid] },
+      captureBookSessionEpoch: () => ({ generation: 1, userId: "admin-1", authScope: "admin" }),
+      isAuthStatusFailure: (err, status) => (status === 401 || err?.status === 401 ? "session-expired" : status === 403 || err?.status === 403 ? "permission-revoked" : null),
+      reconcileBookMutation: async () => true,
+      useOptionalQueryClient: () => null,
+    },
+    "@/utils/sessionCacheCoordinator": {
+      invalidateSessionCaches: () => {},
+      isSessionEpochCurrent: () => true,
+      subscribeSessionInvalidation: () => () => {},
+    },
   }).default;
 
   const render = () => {
