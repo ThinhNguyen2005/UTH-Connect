@@ -2,12 +2,17 @@ package com.giathinh.uthconnect.data.repository
 
 import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.repository.BookListingsPaginationState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
 
@@ -39,7 +44,9 @@ internal data class BookCacheSnapshot(
  * Thread-safe, session-scoped in-memory entity store and single-flight request deduplicator
  * for Book Marketplace listings.
  */
-internal class BookListingCacheStore {
+internal class BookListingCacheStore(
+    private val clockMillis: () -> Long = System::currentTimeMillis,
+) {
     private val mutex = Mutex()
     private val requestGate = Mutex()
     private val mutationCounter = AtomicLong(0L)
@@ -48,6 +55,7 @@ internal class BookListingCacheStore {
     private var sessionGeneration: Long = 0L
     private var snapshotEpoch: Long = 0L
     private var commitCounter: Long = 0L
+    private var lastSyncedAtMillis: Long = 0L
     private var lastServerCursor: BookKeysetCursor? = null
     private val entities = LinkedHashMap<String, BookListing>()
     private val rawCreatedAtById = LinkedHashMap<String, String>()
@@ -58,8 +66,7 @@ internal class BookListingCacheStore {
     private var hasMore = false
     private var isLoadingMore = false
     private var loadMoreFailed = false
-    private var inFlightFirstPage: InFlightPageFetch? = null
-    private var inFlightNextPage: InFlightPageFetch? = null
+    private val inFlightPages = HashMap<Boolean, InFlightPageFetch>()
 
     private val snapshot = MutableStateFlow(BookCacheSnapshot())
     val snapshots: Flow<BookCacheSnapshot> = snapshot.asStateFlow()
@@ -67,7 +74,7 @@ internal class BookListingCacheStore {
     private class InFlightPageFetch(
         val generation: Long,
         val userId: String,
-        val deferred: CompletableDeferred<Result<Unit>> = CompletableDeferred(),
+        val deferred: CompletableDeferred<Result<Unit>?> = CompletableDeferred(),
     )
 
     suspend fun ensureSession(userId: String?): Long = mutex.withLock {
@@ -75,6 +82,7 @@ internal class BookListingCacheStore {
             ownerUserId = userId
             sessionGeneration += 1L
             snapshotEpoch += 1L
+            lastSyncedAtMillis = 0L
             lastServerCursor = null
             entities.clear()
             rawCreatedAtById.clear()
@@ -94,6 +102,7 @@ internal class BookListingCacheStore {
         ownerUserId = null
         sessionGeneration += 1L
         snapshotEpoch += 1L
+        lastSyncedAtMillis = 0L
         lastServerCursor = null
         entities.clear()
         rawCreatedAtById.clear()
@@ -132,33 +141,43 @@ internal class BookListingCacheStore {
         isFirstPage: Boolean,
         block: suspend (BookFetchFence) -> Result<Unit>,
     ): Result<Unit> {
-        val (flight, isOwner) = requestGate.withLock {
-            val existing = if (isFirstPage) inFlightFirstPage else inFlightNextPage
-            if (existing != null && existing.generation == generation && existing.userId == userId) {
-                existing to false
-            } else {
-                val created = InFlightPageFetch(generation, userId)
-                if (isFirstPage) inFlightFirstPage = created else inFlightNextPage = created
-                created to true
+        while (true) {
+            val (flight, isOwner) = requestGate.withLock {
+                val existing = inFlightPages[isFirstPage]
+                if (existing != null && existing.generation == generation && existing.userId == userId) {
+                    existing to false
+                } else {
+                    InFlightPageFetch(generation, userId).also { inFlightPages[isFirstPage] = it } to true
+                }
+            }
+            if (!isOwner) {
+                val shared = flight.deferred.await()
+                if (shared != null) return shared
+                currentCoroutineContext().ensureActive()
+                continue
+            }
+
+            var terminalResult: Result<Unit>? =
+                Result.failure(IllegalStateException("In-flight page request aborted"))
+            try {
+                val fence = mutex.withLock {
+                    val activeGen =
+                        if (ownerUserId == userId && sessionGeneration == generation) sessionGeneration else -1L
+                    BookFetchFence(activeGen, snapshotEpoch, commitCounter)
+                }
+                return block(fence).also { terminalResult = it }
+            } catch (cancelled: CancellationException) {
+                terminalResult = null
+                throw cancelled
+            } finally {
+                withContext(NonCancellable) {
+                    requestGate.withLock {
+                        if (inFlightPages[isFirstPage] === flight) inFlightPages.remove(isFirstPage)
+                    }
+                }
+                flight.deferred.complete(terminalResult)
             }
         }
-        if (!isOwner) return flight.deferred.await()
-
-        val fence = mutex.withLock {
-            val valid = ownerUserId == userId && sessionGeneration == generation
-            BookFetchFence(
-                generation = if (valid) sessionGeneration else -1L,
-                snapshotEpoch = snapshotEpoch,
-                baselineCommitSeq = commitCounter,
-            )
-        }
-        val result = block(fence)
-        requestGate.withLock {
-            if (isFirstPage && inFlightFirstPage === flight) inFlightFirstPage = null
-            if (!isFirstPage && inFlightNextPage === flight) inFlightNextPage = null
-        }
-        flight.deferred.complete(result)
-        return result
     }
 
     suspend fun applyPage(
@@ -172,6 +191,7 @@ internal class BookListingCacheStore {
         if (!replace && snapshotEpoch != fence.snapshotEpoch) return@withLock false
         if (replace) {
             snapshotEpoch += 1L
+            lastSyncedAtMillis = clockMillis()
             val preservedEntities = entities.filterKeys {
                 (lastCommitSeqById[it] ?: 0L) > fence.baselineCommitSeq
             }
@@ -259,6 +279,7 @@ internal class BookListingCacheStore {
                 hasMore = hasMore,
                 isLoadingMore = isLoadingMore,
                 loadMoreFailed = loadMoreFailed,
+                lastSyncedAtMillis = lastSyncedAtMillis,
             ),
         )
     }

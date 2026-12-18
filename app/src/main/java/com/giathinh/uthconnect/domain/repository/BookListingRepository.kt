@@ -9,6 +9,7 @@ data class BookListingsPaginationState(
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
     val loadMoreFailed: Boolean = false,
+    val lastSyncedAtMillis: Long = 0L,
 )
 
 interface BookListingRepository {

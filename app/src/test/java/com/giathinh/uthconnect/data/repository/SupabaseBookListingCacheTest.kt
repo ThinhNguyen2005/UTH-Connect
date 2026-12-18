@@ -148,7 +148,9 @@ class SupabaseBookListingCacheTest {
 
         val firstPage = repo.observeListings().first()
         assertEquals(25, firstPage.size)
-        assertEquals(BookListingsPaginationState(hasMore = true), repo.observePaginationState().first())
+        val page1State = repo.observePaginationState().first()
+        assertEquals(BookListingsPaginationState(hasMore = true), page1State.copy(lastSyncedAtMillis = 0L))
+        assertTrue(page1State.lastSyncedAtMillis > 0L)
 
         val loadMoreJob1 = async { repo.loadNextPage() }
         page2Started.await()
@@ -430,6 +432,67 @@ class SupabaseBookListingCacheTest {
         assertTrue(repo.observeListings().first().isEmpty())
         assertTrue(repo.loadNextPage().isSuccess)
         assertEquals(listOf(LISTING_2), repo.observeListings().first().map { it.id })
+    }
+
+    @Test
+    fun `singleFlightPage owner cancellation cleans inFlight and lets waiter take over cleanly`() = runTest {
+        val ownerStarted = CompletableDeferred<Unit>()
+        val releaseOwner = CompletableDeferred<Unit>()
+        val calls = AtomicInteger(0)
+        val row = rowJson(LISTING_1, USER_A, "Recovered Book", 45_000, "2026-12-18T10:00:00Z")
+
+        val client = authenticatedClient(USER_A) {
+            if (calls.incrementAndGet() == 1) {
+                ownerStarted.complete(Unit)
+                releaseOwner.await()
+            }
+            RawHttpResponse(200, "[$row]")
+        }
+        val repo = createRepo(client)
+
+        val ownerJob = launch { repo.observeListings().first() }
+        ownerStarted.await()
+        val waiterJob = async { repo.observeListings().first() }
+        testScheduler.runCurrent()
+
+        ownerJob.cancel()
+        releaseOwner.complete(Unit)
+        ownerJob.join()
+
+        val recovered = waiterJob.await()
+        assertEquals(listOf(LISTING_1), recovered.map { it.id })
+        assertEquals(2, calls.get())
+
+        repo.refresh()
+        assertEquals(listOf(LISTING_1), repo.observeListings().first().map { it.id })
+    }
+
+    @Test
+    fun `singleFlightPage clears inFlight on unexpected failure and tracks lastSyncedAtMillis`() = runTest {
+        var now = 10_000L
+        val calls = AtomicInteger(0)
+        val row = rowJson(LISTING_1, USER_A, "Timed Book", 50_000, "2026-12-18T10:00:00Z")
+
+        val client = authenticatedClient(USER_A) {
+            if (calls.incrementAndGet() == 1) error("boom")
+            RawHttpResponse(200, "[$row]")
+        }
+        val repo = SupabaseBookListingRepository(
+            client = client,
+            analytics = NoopAnalyticsTracker,
+            imageReader = { ByteArray(12) to "image/jpeg" },
+            clockMillis = { now },
+        )
+
+        val failure = runCatching { repo.observeListings().first() }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException)
+
+        now = 45_000L
+        assertEquals(listOf(LISTING_1), repo.observeListings().first().map { it.id })
+        assertEquals(45_000L, repo.observePaginationState().first().lastSyncedAtMillis)
+
+        repo.clearCache()
+        assertEquals(0L, repo.observePaginationState().first().lastSyncedAtMillis)
     }
 
     private suspend fun authenticatedClient(

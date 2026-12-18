@@ -22,9 +22,12 @@ Eliminate full-table reloads after mutations and introduce deterministic keyset 
 - `buildListingPayload` and `updateStatus` retain legacy client `updated_at` field (`// shortcut: server trigger for updated_at deferred to P06 after DB approval; never used for ordering.`) to satisfy existing contract `SupabaseBookListingRepositoryTest` and until a Postgres trigger is approved in `P06`. Client timestamps are never used for cache reconciliation or pagination cursor ordering.
 
 ## 5. Verification Evidence
-- `.\gradlew.bat detekt spotlessCheck :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin` -> **PASS (`BUILD SUCCESSFUL`, `901/901` unit tests passed, `0` failures/skipped)**.
-- Post-review P1/P2 remediation (`BookFetchFence`, `lastServerCursor`, `BooksViewModel.refresh` `!isLoadingMore` guard, and `BooksScreen` footer visibility when `visibleListings.isEmpty() && showPaginationFooter`) verified in `SupabaseBookListingCacheTest.kt` (`8/8 PASS`).
-- Verified scenarios in `SupabaseBookListingCacheTest.kt` & `BooksViewModelTest.kt`: Scenarios #1, #2, #4, #5, #6, #7, #8, #9, #10, #11, #14 (client `401`/`403` wipe), #17 (`Job` cancellation).
+- `.\gradlew.bat detekt spotlessCheck :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin` -> **PASS (`BUILD SUCCESSFUL`, `905/905` unit tests passed, `0` failures/skipped)**.
+- Post-review hardening verified:
+  - **P1 #1 (Cancellation Safety):** `BookListingCacheStore.singleFlightPage` uses `try/finally` + `withContext(NonCancellable)` slot cleanup + waiter takeover when an owner coroutine cancels (`SupabaseBookListingCacheTest.kt`).
+  - **P1 #4 & P2 #5 (Fetch Fence & Tail Cursor):** `BookFetchFence` + `lastServerCursor` prevent stale refresh overwrites and preserve keyset cursor when all loaded items are deleted locally.
+  - **P2 #4 (Explicit 30s Staleness Policy):** `lastSyncedAtMillis` tracking + `BooksRoute` `LifecycleEventEffect(ON_RESUME)` (`BooksAction.Resumed`) + `NetworkMonitor` reconnect silent auto-refresh (`BOOK_CACHE_STALE_TTL_MS = 30_000L`, `BooksViewModelTest.kt`).
+- Verified scenarios in `SupabaseBookListingCacheTest.kt` & `BooksViewModelTest.kt`: Scenarios #1, #2, #4, #6, #7, #8, #9, #10, #11, #12 (automated offline/reconnect + resume TTL; live airplane-mode toggle partial), #14 (client `401`/`403` wipe), #17 (`Job` cancellation). Scenario #5 (`price_asc`/`price_desc`) is **`PARTIAL`** on Android (client-window sort over loaded keyset pages).
 - Note: Physical device TalkBack / live Compose UI scroll-retention test was not executed on an emulator/device (`NOT RUN` hardware UI -> `PARTIAL` for Scenario #18).
 
 ## 6. Rollback Strategy

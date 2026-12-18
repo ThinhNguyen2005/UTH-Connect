@@ -251,61 +251,124 @@ function listMatchesSearch(summary: BookListingSummary, searchQuery: string): bo
   );
 }
 
+function searchFilterGroupKey(filters: BookMarketFilters): string {
+  const normalized = normalizeBookMarketFilters(filters);
+  return JSON.stringify([
+    normalized.searchQuery,
+    normalized.selectedSubject,
+    normalized.dealFilter,
+    normalized.conditionFilter,
+    normalized.statusFilter,
+    normalized.activeTab,
+    normalized.sortBy,
+  ]);
+}
+
 function patchCachedListPages(
   queryClient: QueryClient,
   userId: string,
   listingId: string,
   summary: BookListingSummary,
-): boolean {
-  let needsSearchRefetch = false;
-  queryClient.setQueriesData<BookMarketPageResult>(
-    { queryKey: bookKeys.lists(userId) },
-    (existing) => {
+): void {
+  const cachedQueries = queryClient.getQueryCache().findAll({ queryKey: bookKeys.lists(userId) });
+  for (const query of cachedQueries) {
+    const key = query.queryKey as readonly unknown[];
+    const filters = key[3] as BookMarketFilters | undefined;
+    const search = filters?.searchQuery ? sanitizeBookSearchTerm(filters.searchQuery) : "";
+    if (search && !listMatchesSearch(summary, search)) {
+      // Defer to reconcileSearchFiltersAfterEdit so we never reset dataUpdatedAt before evicting/invalidating.
+      continue;
+    }
+    queryClient.setQueryData<BookMarketPageResult>(query.queryKey, (existing) => {
       if (!existing) return existing;
       const idx = existing.items.findIndex((row) => row.id === listingId);
-      if (idx === -1) {
-        needsSearchRefetch = true;
-        return existing;
-      }
+      if (idx === -1) return existing;
       const nextItems = [...existing.items];
       nextItems[idx] = { ...nextItems[idx], ...summary };
       return { ...existing, items: nextItems };
-    },
-  );
-  return needsSearchRefetch;
+    });
+  }
 }
 
 async function reconcileSearchFiltersAfterEdit(
   queryClient: QueryClient,
   userId: string,
   listingId: string,
+  previous: Partial<BookListingItem> | null | undefined,
+  updated: Partial<BookListingItem> & { id: string },
   summary: BookListingSummary,
-  needsSearchRefetch: boolean,
 ): Promise<void> {
   const cachedQueries = queryClient.getQueryCache().findAll({ queryKey: bookKeys.lists(userId) });
+  const groups = new Map<string, { filters: BookMarketFilters; queries: typeof cachedQueries }>();
+
   for (const query of cachedQueries) {
     const key = query.queryKey as readonly unknown[];
     const filters = key[3] as BookMarketFilters | undefined;
-    if (!filters?.searchQuery) continue;
+    if (!filters?.searchQuery || !sanitizeBookSearchTerm(filters.searchQuery)) continue;
+    const groupKey = searchFilterGroupKey(filters);
+    const bucket = groups.get(groupKey);
+    if (bucket) bucket.queries.push(query);
+    else groups.set(groupKey, { filters, queries: [query] });
+  }
 
-    const pageResult = query.state.data as BookMarketPageResult | undefined;
-    const inPage = pageResult?.items.some((row) => row.id === listingId) ?? false;
+  const previousSummary = previous
+    ? toBookSummary({ ...updated, ...previous, id: listingId })
+    : null;
+
+  for (const { filters, queries } of groups.values()) {
     const matchesNow = listMatchesSearch(summary, filters.searchQuery);
-    if (inPage && !matchesNow) {
-      queryClient.setQueryData<BookMarketPageResult>(query.queryKey, (cur) =>
-        cur
-          ? {
-              ...cur,
-              items: cur.items.filter((row) => row.id !== listingId),
-              totalCount: Math.max(0, cur.totalCount - 1),
-            }
-          : cur,
-      );
+    const matchedBefore = previousSummary
+      ? listMatchesSearch(previousSummary, filters.searchQuery)
+      : null;
+    const anyPageHasItem = queries.some((query) => {
+      const data = query.state.data as BookMarketPageResult | undefined;
+      return data?.items.some((row) => row.id === listingId) ?? false;
+    });
+    const isMultiPageGroup =
+      queries.length > 1 ||
+      queries.some((query) => {
+        const pageIndex = (query.queryKey as readonly unknown[])[4];
+        const data = query.state.data as BookMarketPageResult | undefined;
+        return (
+          (typeof pageIndex === "number" && pageIndex > 0) ||
+          (data?.totalCount ?? 0) > BOOK_MARKET_PAGE_SIZE
+        );
+      });
+
+    if (anyPageHasItem && !matchesNow) {
+      for (const query of queries) {
+        queryClient.setQueryData<BookMarketPageResult>(query.queryKey, (cur) =>
+          cur
+            ? {
+                ...cur,
+                items: cur.items.filter((row) => row.id !== listingId),
+                totalCount: Math.max(0, cur.totalCount - 1),
+              }
+            : cur,
+        );
+      }
+      if (isMultiPageGroup) {
+        for (const query of queries) {
+          await queryClient.invalidateQueries({
+            queryKey: query.queryKey,
+            exact: true,
+            refetchType: "active",
+          });
+        }
+      }
+      continue;
     }
-    const needsBackfill =
-      inPage && !matchesNow && (pageResult?.totalCount ?? 0) > BOOK_MARKET_PAGE_SIZE;
-    if ((inPage !== matchesNow && needsSearchRefetch) || needsBackfill) {
-      await queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true, refetchType: "active" });
+
+    const newlyMatched = !anyPageHasItem && matchesNow && matchedBefore !== true;
+    const unobservedEviction = !anyPageHasItem && matchedBefore === true && !matchesNow;
+    if (newlyMatched || unobservedEviction) {
+      for (const query of queries) {
+        await queryClient.invalidateQueries({
+          queryKey: query.queryKey,
+          exact: true,
+          refetchType: "active",
+        });
+      }
     }
   }
 }
@@ -363,8 +426,8 @@ export async function reconcileBookMutation(params: {
           ? { ...prevDetail, ...updated, profiles: prevDetail.profiles ?? updated.profiles }
           : (updated as BookListingItem),
     );
-    const needsSearchRefetch = patchCachedListPages(queryClient, userId, listingId, summary);
-    await reconcileSearchFiltersAfterEdit(queryClient, userId, listingId, summary, needsSearchRefetch);
+    patchCachedListPages(queryClient, userId, listingId, summary);
+    await reconcileSearchFiltersAfterEdit(queryClient, userId, listingId, previous, updated, summary);
     return true;
   }
 

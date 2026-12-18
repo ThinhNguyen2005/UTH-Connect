@@ -50,6 +50,7 @@ class SupabaseBookListingRepository internal constructor(
     private val client: SupabaseRestClient,
     private val analytics: AnalyticsTracker,
     private val imageReader: suspend (String) -> Pair<ByteArray, String>,
+    clockMillis: () -> Long = System::currentTimeMillis,
 ) : BookListingRepository {
 
     @Inject
@@ -63,7 +64,7 @@ class SupabaseBookListingRepository internal constructor(
         imageReader = { uri -> readAndValidateImage(context, uri) },
     )
 
-    private val cache = BookListingCacheStore()
+    private val cache = BookListingCacheStore(clockMillis)
     private val forceRefreshPending = AtomicBoolean(false)
 
     override fun currentUserId(): String? = runCatching { client.userId }.getOrNull()
