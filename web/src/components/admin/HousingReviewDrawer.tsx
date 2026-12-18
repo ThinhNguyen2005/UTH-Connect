@@ -10,6 +10,8 @@ import {
   HOUSING_TYPE_LABELS,
 } from "@/utils/campuses";
 import { getSafeHttpsImages, resolveHousingZaloUrl } from "@/utils/zaloUrl";
+import { ModerationTriagePanel } from "@/features/moderation-triage/components/ModerationTriagePanel";
+import type { ModerationTriageResult } from "@/features/moderation-triage/model";
 
 export type HousingModerationAction = "approve" | "reject" | "hide" | "delete";
 export type HousingReportEntry = { reason: string; created_at: string };
@@ -58,6 +60,8 @@ interface HousingReviewDrawerProps {
   onIntentChange: (intent: HousingModerationAction | null) => void;
   onAction: (action: HousingModerationAction) => void;
   onClose: () => void;
+  triageResult?: ModerationTriageResult | null;
+  onTriageResult?: (result: ModerationTriageResult) => void;
 }
 
 export const HousingReviewDrawer: React.FC<HousingReviewDrawerProps> = ({
@@ -76,6 +80,8 @@ export const HousingReviewDrawer: React.FC<HousingReviewDrawerProps> = ({
   onIntentChange,
   onAction,
   onClose,
+  triageResult = null,
+  onTriageResult,
 }) => {
   const mapDestination = isReferencePoint(post.latitude, post.longitude)
     ? post.address_label
@@ -315,6 +321,20 @@ export const HousingReviewDrawer: React.FC<HousingReviewDrawerProps> = ({
               </a>
             )}
           </section>
+
+          <ModerationTriagePanel
+            key={`${post.id}:${post.updated_at}`}
+            listingId={post.id}
+            listingUpdatedAt={post.updated_at}
+            listingStatus={post.status}
+            disabled={busy}
+            initialResult={triageResult}
+            onResult={onTriageResult}
+            onApplyRejectionReason={(suggested) => {
+              onReasonChange(suggested);
+              onIntentChange("reject");
+            }}
+          />
 
           <section className="bg-white rounded-xl border border-slate-200 p-5 text-sm">
             <h3 className="font-semibold text-slate-900 mb-2 tabular-nums">

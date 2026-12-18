@@ -8,6 +8,7 @@ import { OperationsAccountAnalytics } from "@/components/admin/operations/Operat
 import { OperationsMetricCard } from "@/components/admin/operations/OperationsMetricCard";
 import { OperationsWorkQueue } from "@/components/admin/operations/OperationsWorkQueue";
 import { OperationsEventCapacityList } from "@/components/admin/operations/OperationsEventCapacityList";
+import { AdminBriefingCard } from "@/features/admin-briefing/components/AdminBriefingCard";
 import {
   loadOperationsDashboard,
   type OperationsDashboardSnapshot,
@@ -188,6 +189,12 @@ export default function AdminDashboardPage() {
               : "Một số nguồn dữ liệu chưa tải được. Các mục này hiển thị là chưa có số liệu, không được tính là 0."}
           </div>
         )}
+
+        <AdminBriefingCard
+          scope="operations"
+          range={snapshot?.range ?? range}
+          disabled={loading || accessDenied || authorizationUnavailable}
+        />
 
         <section aria-labelledby="operations-snapshot-heading">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">

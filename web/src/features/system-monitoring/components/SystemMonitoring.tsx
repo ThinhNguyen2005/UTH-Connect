@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useGetIdentity } from "@refinedev/core";
 import { AlertCircle, CheckCircle2, Clock3, ExternalLink, RefreshCw } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
+import { AdminBriefingCard } from "@/features/admin-briefing/components/AdminBriefingCard";
 import type {
   MonitoringDays,
   MonitoringMetric,
@@ -399,6 +400,7 @@ export function SystemMonitoring() {
 
       {visibleState === "ready" && currentReport && (
         <>
+          <AdminBriefingCard scope="monitoring" days={currentReport.days} />
           <section id="monitoring-overview" aria-labelledby="monitoring-overview-title" className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>

@@ -200,6 +200,7 @@ test("report page unlocks after failure, prevents double export and only downloa
     react: { ...React, useEffect() {}, useState(initial) { const i = cursor++; if (!(i in states)) states[i] = initial; return [states[i], value => { states[i] = typeof value === "function" ? value(states[i]) : value; }]; }, useRef(initial) { const i = refCursor++; return refs[i] ?? (refs[i] = { current: initial }); } },
     "@/components/layout/AdminLayout": { AdminLayout: () => null },
     "@/components/reports/AttendanceReport": { default: Attendance, __esModule: true },
+    "@/features/admin-briefing/components/AdminBriefingCard": { AdminBriefingCard: () => null },
     "@/utils/supabase-client": { supabaseBrowserClient: {} },
     "@/utils/adminReports": { ...reports, buildAttendanceReport() { calls++; return new Promise((ok, fail) => { resolve = ok; reject = fail; }); } },
     "@/utils/downloadReportCsv": { downloadReportCsv() { downloads++; } },
