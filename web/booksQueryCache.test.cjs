@@ -533,3 +533,149 @@ test("reconcileBookMutation handles start-matching, stop-matching, multi-filter,
   uLy();
   qc.clear();
 });
+
+test("fetchBookMarketPage fences stale in-flight GET against concurrent edit and delete mutations", async () => {
+  const epoch = sessionCoordinator.syncSessionOwner("uid-a", "user", {
+    initialHydration: true,
+    broadcast: false,
+  });
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const defaultFilters = { ...queries.DEFAULT_BOOK_MARKET_FILTERS };
+
+  const staleEditedBook = makeBook({ id: "b-edit", title: "Tiêu đề cũ", price_vnd: 45000 });
+  const staleDeletedBook = makeBook({ id: "b-del", title: "Sách sắp xóa", price_vnd: 30000 });
+  const untouchedBook = makeBook({ id: "b-keep", title: "Sách giữ nguyên", price_vnd: 20000 });
+
+  let resolveStaleGet;
+  const staleGetGate = new Promise((resolve) => {
+    resolveStaleGet = resolve;
+  });
+  let fetchMode = "stale";
+  const fakeClient = {
+    from() {
+      const builder = {
+        select: () => builder,
+        eq: () => builder,
+        or: () => builder,
+        order: () => builder,
+        range: () => builder,
+        returns: async () => {
+          if (fetchMode === "stale") {
+            await staleGetGate;
+            return {
+              data: [staleEditedBook, staleDeletedBook, untouchedBook],
+              error: null,
+              count: 3,
+              status: 200,
+            };
+          }
+          return {
+            data: [{ ...staleEditedBook, title: "Từ server mới nhất" }, untouchedBook],
+            error: null,
+            count: 2,
+            status: 200,
+          };
+        },
+      };
+      return builder;
+    },
+  };
+
+  // Start slow list GET BEFORE mutations happen
+  const inFlightPromise = queries.fetchBookMarketPage(fakeClient, "uid-a", defaultFilters, 0, epoch);
+
+  // Run edit + delete while slow GET is still in-flight
+  await queries.reconcileBookMutation({
+    queryClient: qc,
+    userId: "uid-a",
+    epoch,
+    mutationToken: queries.allocateBookMutationToken("b-edit"),
+    kind: "edit",
+    listingId: "b-edit",
+    previous: staleEditedBook,
+    updated: { ...staleEditedBook, title: "Tiêu đề mới sau sửa" },
+  });
+  await queries.reconcileBookMutation({
+    queryClient: qc,
+    userId: "uid-a",
+    epoch,
+    mutationToken: queries.allocateBookMutationToken("b-del"),
+    kind: "delete",
+    listingId: "b-del",
+  });
+
+  // Stale GET completes late: must NOT revert title or resurrect deleted item
+  resolveStaleGet();
+  const staleResolved = await inFlightPromise;
+  assert.deepEqual(
+    staleResolved.items.map((x) => [x.id, x.title]),
+    [
+      ["b-edit", "Tiêu đề mới sau sửa"],
+      ["b-keep", "Sách giữ nguyên"],
+    ],
+  );
+  assert.equal(staleResolved.totalCount, 2);
+
+  // Fresh GET started AFTER mutations receives server state verbatim
+  fetchMode = "fresh";
+  const freshResolved = await queries.fetchBookMarketPage(fakeClient, "uid-a", defaultFilters, 0, epoch);
+  assert.deepEqual(
+    freshResolved.items.map((x) => [x.id, x.title]),
+    [
+      ["b-edit", "Từ server mới nhất"],
+      ["b-keep", "Sách giữ nguyên"],
+    ],
+  );
+  assert.equal(freshResolved.totalCount, 2);
+
+  // Search-filtered stale GET evicts edited item that no longer matches searchQuery
+  let resolveSearchGet;
+  const searchGetGate = new Promise((resolve) => {
+    resolveSearchGet = resolve;
+  });
+  const searchClient = {
+    from() {
+      const builder = {
+        select: () => builder,
+        eq: () => builder,
+        or: () => builder,
+        order: () => builder,
+        range: () => builder,
+        returns: async () => {
+          await searchGetGate;
+          return {
+            data: [{ ...staleEditedBook, title: "Tiêu đề cũ" }],
+            error: null,
+            count: 1,
+            status: 200,
+          };
+        },
+      };
+      return builder;
+    },
+  };
+  const searchPromise = queries.fetchBookMarketPage(
+    searchClient,
+    "uid-a",
+    { ...defaultFilters, searchQuery: "Tiêu đề cũ" },
+    0,
+    epoch,
+  );
+  await queries.reconcileBookMutation({
+    queryClient: qc,
+    userId: "uid-a",
+    epoch,
+    mutationToken: queries.allocateBookMutationToken("b-edit"),
+    kind: "edit",
+    listingId: "b-edit",
+    previous: staleEditedBook,
+    updated: { ...staleEditedBook, title: "Không còn khớp" },
+  });
+  resolveSearchGet();
+  const searchResolved = await searchPromise;
+  assert.deepEqual(searchResolved.items, []);
+  assert.equal(searchResolved.totalCount, 0);
+  qc.clear();
+});

@@ -186,10 +186,33 @@ export function isAuthStatusFailure(
 }
 
 let mutationCounter = 0;
+let bookMutationRevision = 0;
 const latestMutationTokenById = new Map<string, number>();
+interface ReconciledListingRecord {
+  rev: number;
+  userId: string;
+  deleted: boolean;
+  summary: BookListingSummary | null;
+}
+const reconciledListings = new Map<string, ReconciledListingRecord>();
+const MAX_RECONCILED_CACHE_ENTRIES = 256;
+
+function recordReconciledListing(
+  listingId: string,
+  entry: Omit<ReconciledListingRecord, "rev">,
+): void {
+  reconciledListings.delete(listingId);
+  reconciledListings.set(listingId, { ...entry, rev: ++bookMutationRevision });
+  while (reconciledListings.size > MAX_RECONCILED_CACHE_ENTRIES) {
+    const oldestKey = reconciledListings.keys().next().value;
+    if (oldestKey === undefined) break;
+    reconciledListings.delete(oldestKey);
+  }
+}
 
 subscribeSessionInvalidation(() => {
   latestMutationTokenById.clear();
+  reconciledListings.clear();
 });
 
 export function allocateBookMutationToken(listingId: string): number {
@@ -205,7 +228,9 @@ export function isLatestBookMutationToken(listingId: string, token: number): boo
 
 export function resetBookMutationTokensForTests(): void {
   mutationCounter = 0;
+  bookMutationRevision = 0;
   latestMutationTokenById.clear();
+  reconciledListings.clear();
 }
 
 export function isNonStructuralBookEdit(
@@ -393,6 +418,12 @@ export async function reconcileBookMutation(params: {
   if (kind === "delete" || kind === "hide") {
     await queryClient.cancelQueries({ queryKey: bookKeys.all(userId) });
     if (!isStillAuthorized()) return false;
+    const summary = kind === "hide" && updated ? toBookSummary(updated) : null;
+    recordReconciledListing(listingId, {
+      userId,
+      deleted: kind === "delete" || !summary,
+      summary,
+    });
     if (kind === "delete") {
       queryClient.removeQueries({ queryKey: bookKeys.detail(userId, listingId), exact: true });
     }
@@ -416,8 +447,12 @@ export async function reconcileBookMutation(params: {
 
   if (kind === "edit" && updated && isNonStructuralBookEdit(previous, updated)) {
     const summary = toBookSummary(updated);
-    await queryClient.cancelQueries({ queryKey: bookKeys.detail(userId, listingId), exact: true });
+    await Promise.all([
+      queryClient.cancelQueries({ queryKey: bookKeys.detail(userId, listingId), exact: true }),
+      queryClient.cancelQueries({ queryKey: bookKeys.lists(userId) }),
+    ]);
     if (!isStillAuthorized()) return false;
+    recordReconciledListing(listingId, { userId, deleted: false, summary });
 
     queryClient.setQueryData<BookListingItem | null>(
       bookKeys.detail(userId, listingId),
@@ -434,6 +469,11 @@ export async function reconcileBookMutation(params: {
   await queryClient.cancelQueries({ queryKey: bookKeys.all(userId) });
   if (!isStillAuthorized()) return false;
   if (updated) {
+    recordReconciledListing(listingId, {
+      userId,
+      deleted: false,
+      summary: toBookSummary(updated),
+    });
     queryClient.setQueryData<BookListingItem | null>(
       bookKeys.detail(userId, listingId),
       (prevDetail) =>
@@ -527,6 +567,7 @@ export async function fetchBookMarketPage(
   }
 
   const { from, to } = getBookPageRange(page, BOOK_MARKET_PAGE_SIZE);
+  const startMutationRev = bookMutationRevision;
   const { data, error, count, status } = await query
     .range(from, to)
     .returns<BookListingSummary[]>();
@@ -553,19 +594,80 @@ export async function fetchBookMarketPage(
     throw new Error(error.message || "Không tải được danh sách sách.");
   }
 
-  const adjusted = getAdjustedBookPage(page, BOOK_MARKET_PAGE_SIZE, count);
+  const reconciled = reconcileFetchedPageItems(
+    data ?? [],
+    count ?? 0,
+    filters,
+    userId,
+    startMutationRev,
+  );
+  const adjusted = getAdjustedBookPage(page, BOOK_MARKET_PAGE_SIZE, reconciled.totalCount);
   if (adjusted !== null) {
     return {
-      items: data ?? [],
-      totalCount: count ?? 0,
+      items: reconciled.items,
+      totalCount: reconciled.totalCount,
       page: adjusted,
       adjustedPage: adjusted,
     };
   }
 
   return {
-    items: data ?? [],
-    totalCount: count ?? 0,
+    items: reconciled.items,
+    totalCount: reconciled.totalCount,
     page,
   };
+}
+
+function matchesFetchedFilters(
+  summary: BookListingSummary,
+  filters: ReturnType<typeof normalizeBookMarketFilters>,
+  userId: string | null,
+): boolean {
+  if (filters.activeTab === "mine" && userId && summary.owner_user_id !== userId) return false;
+  if (filters.statusFilter !== "ALL" && summary.status !== filters.statusFilter) return false;
+  if (filters.dealFilter !== "ALL" && summary.deal_type !== filters.dealFilter) return false;
+  if (filters.conditionFilter !== "ALL" && summary.condition !== filters.conditionFilter) return false;
+  if (filters.selectedSubject !== "Tất cả") {
+    const keywords = getSubjectFilterKeywords(filters.selectedSubject);
+    const subjectLower = summary.subject.toLowerCase();
+    if (keywords.length > 0 && !keywords.some((kw) => subjectLower.includes(kw.toLowerCase()))) {
+      return false;
+    }
+  }
+  if (filters.searchQuery && !listMatchesSearch(summary, filters.searchQuery)) {
+    return false;
+  }
+  return true;
+}
+
+function reconcileFetchedPageItems(
+  items: BookListingSummary[],
+  totalCount: number,
+  filters: ReturnType<typeof normalizeBookMarketFilters>,
+  userId: string | null,
+  startMutationRev: number,
+): { items: BookListingSummary[]; totalCount: number } {
+  if (bookMutationRevision === startMutationRev || reconciledListings.size === 0) {
+    return { items, totalCount };
+  }
+  let removed = 0;
+  const nextItems: BookListingSummary[] = [];
+  for (const item of items) {
+    const entry = reconciledListings.get(item.id);
+    if (!entry || entry.rev <= startMutationRev || (userId !== null && entry.userId !== userId)) {
+      nextItems.push(item);
+      continue;
+    }
+    if (entry.deleted) {
+      removed += 1;
+      continue;
+    }
+    const merged = entry.summary ? { ...item, ...entry.summary } : item;
+    if (!matchesFetchedFilters(merged, filters, userId)) {
+      removed += 1;
+      continue;
+    }
+    nextItems.push(merged);
+  }
+  return { items: nextItems, totalCount: Math.max(0, totalCount - removed) };
 }

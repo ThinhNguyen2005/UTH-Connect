@@ -15,11 +15,11 @@ Migrate `/books`, `/books/[id]`, `/books/create`, and `/admin/books` to session-
 - **Tests:** `web/booksQueryCache.test.cjs`, `web/booksPaginationConsistency.test.cjs`, `web/booksSsr.test.cjs`, `web/bookAdminPagination.test.cjs`, `web/bookDisplayAndRelated.test.cjs`
 
 ## 3. Verification Evidence
-- `web`: `npm run typecheck` (`0` errors), `npm run lint` (`No ESLint warnings or errors`), `npm test` (`302/302 PASS`), `npm run build` (`36/36` routes compiled).
-- Post-review P1/P2/P3 remediation verified:
+- `web`: `npm run typecheck` (`0` errors), `npm run lint` (`No ESLint warnings or errors`), `npm test` (`305/305 PASS`), `npm run build` (`36/36` routes compiled, Middleware `88.3 kB`).
+- Post-review Rounds 1 & 2 (`P03-R2`) remediation verified:
   - `/books/[id]` removes `user?.id`/`queryClient` from `loadBook` deps, syncs edit form from cached detail & edit click, clears/displays `401`/`403` auth errors via `isAuthStatusFailure` + `subscribeSessionInvalidation`.
   - `BookMarket` debounces `searchQuery` (`300ms`) and protects `myCountQuery` with epoch + `401`/`403` invalidation.
-  - `queries.ts` (`reconcileSearchFiltersAfterEdit`) groups cached queries by `searchFilterGroupKey`, avoids premature `setQueryData` before invalidation, handles stop-matching evictions, start-matching refetches, multi-filter isolation, page 2/3 shifts, and inactive `staleTime` reopen invalidation (`booksQueryCache.test.cjs`), plus `416` previous-page step-back (`admin/books` aligns `busyId !== null`, `loadStats` auth wipe, and previous-page `416` clamp).
+  - `queries.ts`: `reconcileSearchFiltersAfterEdit` handles stop-matching evictions, start-matching refetches, multi-filter isolation, page 2/3 shifts, and inactive `staleTime` reopen invalidation; non-structural edits cancel both `bookKeys.detail` and `bookKeys.lists`; and `bookMutationRevision` (`reconciledListings`) fences un-aborted stale `fetchBookMarketPage` `GET`s so older list responses cannot overwrite newer edits, resurrect deleted items, or keep search-excluded rows (`booksQueryCache.test.cjs`), alongside `admin/books` `416` previous-page clamp and `loadStats` auth wipe.
 - Verified Scenarios #1, #2, #3, #4, #5 (Web `PASS`), #6, #7, #8, #9, #10, #11, #14 (`401`/`403`), #17 (remount cache hit), #18 (ARIA live-region & keyboard attributes on controls).
 
 ## 4. Rollback Strategy

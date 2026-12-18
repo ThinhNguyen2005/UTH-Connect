@@ -145,18 +145,23 @@ fun BooksScreen(
     }
     val visibleListings = remember(uiState) { uiState.visibleListings }
 
-    LaunchedEffect(visibleListings, details?.id) {
+    LaunchedEffect(visibleListings, uiState.deepLinkDetail, details?.id) {
         val open = details ?: return@LaunchedEffect
         details = uiState.reconcileOpenDetail(open.id, visibleListings)
     }
 
-    LaunchedEffect(initialListingId, uiState.isLoading, uiState.loadFailure, uiState.listings) {
+    LaunchedEffect(initialListingId, uiState.deepLinkDetail, uiState.isLoading, uiState.loadFailure, uiState.listings) {
         if (initialDetailHandled) return@LaunchedEffect
-        if (initialListingId == null) return@LaunchedEffect
-        if (uiState.isLoading) return@LaunchedEffect
-        if (uiState.loadFailure != null) return@LaunchedEffect
-        initialDetailHandled = true
-        details = uiState.resolveInitialDetail(initialListingId)
+        val resolved = uiState.deepLinkDetail ?: run {
+            if (initialListingId == null || uiState.isLoading || uiState.loadFailure != null) {
+                return@LaunchedEffect
+            }
+            uiState.resolveInitialDetail(initialListingId)
+        }
+        if (resolved != null) {
+            initialDetailHandled = true
+            details = resolved
+        }
     }
 
     LaunchedEffect(uiState.isSaving, uiState.saveFailure, uiState.lastSavedId, savePending) {
@@ -330,7 +335,10 @@ fun BooksScreen(
         val uriHandler = LocalUriHandler.current
         BookDetailBottomSheet(
             listing = listing,
-            onDismiss = { details = null },
+            onDismiss = {
+                details = null
+                onAction(BooksAction.ClearDeepLink)
+            },
             onCopyContact = {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 clipboard?.setPrimaryClip(ClipData.newPlainText("book_contact", listing.contact))

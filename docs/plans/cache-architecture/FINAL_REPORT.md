@@ -2,7 +2,7 @@
 
 - **Ngày lập:** 2026-12-18 (UTC+7)
 - **Mốc nền (`Baseline`):** `origin/main` @ `c456af7e` (sau PR `#223`)
-- **Phạm vi:** Cách ly cache theo phiên & quyền (`P01` / PR `#224` @ `7a69d72e`) và Thí điểm Chợ sách giáo trình (`public.book_listings`) trên Android & Web (`P02`–`P06` / PR `#225`, nhánh `feat/book-marketplace-cache-pilot`)
+- **Phạm vi:** Cách ly cache theo phiên & quyền (`P01` + `P01-R2` / PR `#224` @ `76f80d1d`) và Thí điểm Chợ sách giáo trình (`public.book_listings`) trên Android & Web (`P02`–`P06` + `P02-R2`..`P04-R2` / PR `#225`, nhánh `feat/book-marketplace-cache-pilot`)
 - **Trạng thái cơ sở dữ liệu Production (`bvxilfcctwmgmrwrncvd`):** Chỉ đọc (read-only); **0 thay đổi dữ liệu hoặc migration được áp dụng lên production**.
 
 ---
@@ -39,28 +39,28 @@ Trước khi tái cấu trúc, cả lớp bảo mật phiên lẫn Chợ sách �
 ## 3. Kiến trúc đã triển khai (`Final Architecture`)
 
 ```text
-[Tài khoản & Quyền: SessionCacheCoordinator]
-   ├── sessionGeneration + userId + authScope (user | admin | technical-admin)
-   ├── BroadcastChannel("uth_connect_session_sync_v1") + localStorage fallback
+[Tài khoản & Quyền: SessionCacheCoordinator + auth-provider fence]
+   ├── sessionGeneration + userId + authScope (guest | user | admin | technical-admin)
+   ├── authRevocationFence chặn check()/getPermissions()/getIdentity() cũ ghi đè sau đổi tài khoản/hạ quyền
+   ├── BroadcastChannel("uth_connect_session_sync_v1") + eventId dedupe (không vòng lặp 2 tab Admin)
    └── Xóa QueryClient + memoryStore + triage + briefing đồng thời khi logout / 401 / 403 / hạ quyền
          │
          ├──► Web Book Pilot (Next.js 14 force-dynamic + @tanstack/react-query v4.36.1)
          │      ├── SSR trang đầu: 25 tin/trang, count: exact, order(created_at DESC, id ASC)
          │      ├── bookKeys scoped theo userId + filters (searchQuery debounce 300ms) + page
-         │      ├── Mutation return=representation -> reconcileBookMutation (patch by id vs refetchType:"active")
-         │      ├── Per-listing sequence token chống response đến muộn / lệch pha
+         │      ├── Mutation return=representation -> reconcileBookMutation + hủy bookKeys.lists khi sửa
+         │      ├── bookMutationRevision (reconciledListings) chặn GET cũ đè sửa/xóa hoặc tái hiện tin lệch lọc
          │      └── PGRST103 / 416 -> tự lùi trang liền kề (getAdjustedBookPage ?? page - 1)
          │
          └──► Android Book Pilot (Kotlin Coroutines + StateFlow + Compose)
-                ├── BookListingCacheStore: LinkedHashMap<id, BookListing> + singleFlightPage (try/finally + NonCancellable)
-                ├── Staleness Policy 30s (lastSyncedAtMillis): BooksRoute ON_RESUME + NetworkMonitor reconnect tự làm mới ngầm
-                ├── BookFetchFence(generation, snapshotEpoch, baselineCommitSeq) chặn refresh cũ đè edit/create/delete mới
-                ├── lastServerCursor bảo toàn cursor ngay cả khi toàn bộ 25 tin đã tải bị xóa cục bộ
-                ├── Keyset Pagination: limit=26 (PAGE_SIZE=25 + probe) theo (created_at DESC, id ASC)
+                ├── BookListingCacheStore: entitiesById + tối đa 8 LRU querySlices + singleFlightPage (try/finally + NonCancellable)
+                ├── BookListingQueryBuilder: đẩy search, deal, condition, min/max price, onlyMine, price_asc/desc lên PostgreSQL
+                ├── Staleness Policy 30s (chỉ nhận lastSyncedAtMillis từ server sync): ON_RESUME (gồm remount ấm) + NetworkMonitor
+                ├── Deep link độc lập trang đầu: BooksRoute OpenDeepLink -> getListingById(id) khi tin nằm ở trang 2+
+                ├── BookFetchFence + lastServerCursor bảo vệ đồng thời mutation/refresh/pagination
                 └── Compose: items(key = { it.id }), rememberLazyGridState(), footer >= 48dp, banner lỗi không xóa list
-```
 
-*(Chi tiết kiến trúc & 7 quyết định kỹ thuật tại [ARCHITECTURE.md](./ARCHITECTURE.md) và [DECISIONS.md](./DECISIONS.md)).*
+*(Chi tiết kiến trúc & 8 quyết định kỹ thuật tại [ARCHITECTURE.md](./ARCHITECTURE.md) và [DECISIONS.md](./DECISIONS.md)).*
 
 ---
 
@@ -77,9 +77,9 @@ Trước khi tái cấu trúc, cả lớp bảo mật phiên lẫn Chợ sách �
 | **Số dòng DB truyền qua mạng** | `2,502` | `52` | **`-97.9%`** | Đo trực tiếp (Local) |
 | **Dung lượng JSON payload** | `1,112,045 B` (`~1.06 MiB`) | `23,108 B` (`~22.6 KiB`) | **`-97.9%`** | Đo trực tiếp (Local) |
 | **Tỷ lệ trúng cache (`Cache Hit`)** | `0%` (`0.00`) | `67%` (`0.67`) | **`+67 đ%`** | Đo trực tiếp (Local) |
-| **Thời gian tới nội dung hiển thị (CPU cục bộ)** | `3.096 ms` | `2.752 ms` | **`-11.1%`** (cache + QueryObserver) | Đo trực tiếp (Local, `0 ms` RTT) |
-| **Độ trễ Mutation -> UI (trung bình/lần sửa)** | `0.797 ms` | `1.197 ms` | `+0.400 ms` chi phí quét nhóm bộ lọc an toàn | Đo trực tiếp (Local) |
-| **Độ trễ làm mới (`Refresh`)** | `0.526 ms` | `0.988 ms` | `0.988 ms` (`25` dòng trong QueryCache) | Đo trực tiếp (Local) |
+| **Thời gian tới nội dung hiển thị (CPU cục bộ)** | `1.117 ms` | `3.290 ms` | Chi phí khởi tạo `QueryObserver` & key slice | Đo trực tiếp (Local, `0 ms` RTT) |
+| **Độ trễ Mutation -> UI (trung bình/lần sửa)** | `0.550 ms` | `0.565 ms` | `+0.015 ms` quét nhóm bộ lọc + ghi revision fence | Đo trực tiếp (Local) |
+| **Độ trễ làm mới (`Refresh`)** | `0.387 ms` | `0.537 ms` | `0.537 ms` (`25` dòng trong QueryCache) | Đo trực tiếp (Local) |
 | **Dữ liệu cache giữ trong RAM** | `222,397 B` (`~217 KiB`) | `11,089 B` (`~10.8 KiB`) | **`-95.0%`** | Đo trực tiếp (JSON bytes) |
 | **Request trùng lặp (mount đồng thời)** | `1` | `0` | **`-100%`** | Đo trực tiếp (Local) |
 | **Số lần phát state UI / Realtime** | `5` / `0` | `5` / `0` | Render có khóa `item.id`, DOM giới hạn `25` thẻ; `0` kênh Realtime | Đo trực tiếp; DOM repaint *Chưa đo* |
@@ -105,10 +105,10 @@ Trước khi tái cấu trúc, cả lớp bảo mật phiên lẫn Chợ sách �
 
 - **Cách ly tuyệt đối theo tài khoản & vai trò:**
   - `sessionCacheIsolation.test.cjs` xác minh: Account B **không thể đọc** briefing hay cache từ Account A; hạ quyền Admin xuống Student hoặc dính `401`/`403` lập tức vô hiệu hóa cache; `SessionEpoch` từ chối mọi response hoàn thành trễ sau khi phiên chuyển đổi; dọn khóa legacy khỏi `localStorage`.
-  - Vá bổ sung trên PR `#224` (`fd0c8290` -> `7a69d72e`): bảo vệ `ModerationTriagePanel` bằng `SessionEpoch`, đóng drawer & xóa sạch state ở `/admin/moderation` khi mất phiên, ngăn race `initialHydration`, bắt buộc `isSessionEpochCurrent()` kiểm tra cả `authScope` (`guest | user | admin | technical-admin`), kích hoạt invalidation `"permission-changed"` ngay cả khi nâng quyền trong `syncSessionOwner()`, và gọi `syncSessionOwner` trong `auth-provider.ts` trước khi redirect tài khoản chưa xác thực MSSV.
+  - Vá bổ sung trên PR `#224` (`7a69d72e` -> `76f80d1d`): bảo vệ `ModerationTriagePanel` bằng `SessionEpoch`, xóa state `/admin/moderation` khi mất phiên, bắt buộc `isSessionEpochCurrent()` kiểm tra cả `authScope`, bổ sung `authRevocationFence` chặn `check()`/`getPermissions()`/`getIdentity()` của phiên cũ ghi đè sau đổi tài khoản/hạ quyền trong `auth-provider.ts`, và thêm `broadcastSeq`/`eventId` deduplication + `broadcast: false` trên xác minh cục bộ để triệt tiêu vòng lặp đồng bộ giữa hai tab Admin đồng thời (`auth-provider.test.mjs`, `sessionCacheIsolation.test.cjs`).
 - **Bảo mật dữ liệu Chợ sách trên Web & Android:**
-  - `booksQueryCache.test.cjs`: xác nhận response của Account A về trễ sau khi Account B đăng nhập bị vứt bỏ; lỗi `401`/`403` ở `fetchBookMarketPage`, `myCountQuery`, `/books/[id]` và `/admin/books` (`loadData` & `loadStats`) đều gọi `invalidateSessionCaches`.
-  - `SupabaseBookListingCacheTest.kt`: xác nhận chuyển session từ User A sang User B nâng `sessionGeneration`, hủy tác động của response cũ từ A và xóa trắng cache ngay khi gặp `403`.
+  - `booksQueryCache.test.cjs`: xác nhận response của Account A về trễ sau khi Account B đăng nhập bị vứt bỏ; lỗi `401`/`403` ở `fetchBookMarketPage`, `myCountQuery`, `/books/[id]` và `/admin/books` (`loadData` & `loadStats`) đều gọi `invalidateSessionCaches`; `bookMutationRevision` (`reconciledListings`) chặn `GET` đang chạy ghi đè edit/delete mới hơn.
+  - `SupabaseBookListingCacheTest.kt`: xác nhận chuyển session từ User A sang User B nâng `sessionGeneration`, hủy tác động của response cũ từ A và xóa trắng cache ngay khi gặp `403` (kể cả qua `getListingById`).
   - Vệ sinh tìm kiếm (`sanitizeBookSearchTerm`): tách dấu phẩy/ngoặc khỏi chuỗi lọc PostgREST `.or(...)` đồng bộ cả phía server query lẫn phía client matching `listMatchesSearch`.
 
 ---
@@ -119,10 +119,11 @@ Trước khi tái cấu trúc, cả lớp bảo mật phiên lẫn Chợ sách �
 | :--- | :--- | :--- | :--- |
 | **Cô lập theo phiên** | `sessionGeneration` + `ownerUserId` trong `BookListingCacheStore` | `SessionEpoch` (`generation`, `userId`, `authScope`) + `bookKeys` theo `userId` | **Tương đồng cao** |
 | **Cập nhật theo `id` sau Mutation** | `Prefer: return=representation` -> `reconcileMutation` (`0` GET tải lại) | `.select(BOOK_MUTATION_RETURN_COLUMNS)` -> `reconcileBookMutation` (`0` GET khi không đổi cấu trúc) | **Tương đồng cao** |
-| **Chống response lệch pha** | `mutationSeq` tăng đơn điệu + `BookFetchFence` (`baselineCommitSeq`, `snapshotEpoch`) | `allocateBookMutationToken(id)` + `invalidateQueries` ở server | **Tương đồng cao** |
-| **Kích thước trang & khóa sắp xếp mặc định** | Keyset `25` tin, `(created_at DESC, id ASC)` | Offset/Range `25` tin, `(created_at DESC, id ASC)` | **Tương đồng 100%** |
-| **Khác biệt có chủ đích (Sắp xếp giá toàn cục)** | Tải dần từ server theo `newest`; lọc từ khóa & sắp xếp giá `price_asc`/`price_desc` chạy trên **tập bản ghi đã nạp** vào RAM | Lọc từ khóa (`searchQuery` debounce 300ms) & sắp xếp giá **chạy hoàn toàn trên server PostgreSQL** và làm mới trang đang mở khi đổi giá | **Khác biệt độ chính xác (`Scenario #5`: Web `PASS`, Android `PARTIAL`)** |
-| **Chống dữ liệu cũ từ thiết bị khác** | TTL `30s` (`lastSyncedAtMillis`): `ON_RESUME` tự refresh ngầm khi quá hạn `>= 30s`, `NetworkMonitor` `false -> true` tự refresh, kéo làm mới bỏ qua TTL | `staleTime: 30_000 ms`: tự refetch khi mount lại quá `30s`, nút Làm mới bỏ qua `staleTime`, đồng bộ cross-tab khi đổi phiên | **Tương đồng chính sách `30s` (`ADR-008`)** |
+| **Chống response lệch pha** | `mutationSeq` đơn điệu + `BookFetchFence` (`baselineCommitSeq`, `snapshotEpoch`) | `allocateBookMutationToken(id)` + hủy `bookKeys.lists` + `bookMutationRevision` chặn stale `GET` | **Tương đồng cao** |
+| **Kích thước trang & khóa sắp xếp mặc định** | Keyset `25` tin (`limit=26`), `(created_at DESC, id ASC)` | Offset/Range `25` tin, `(created_at DESC, id ASC)` | **Tương đồng 100%** |
+| **Tìm kiếm, lọc & sắp xếp giá toàn cục (`Scenario #5`, `#6`)** | `BookListingQueryBuilder` đẩy `search`, `deal`, `condition`, `min/max price`, `onlyMine`, `includeSold`, `price_asc`/`price_desc` (offset `id ASC`) trực tiếp lên PostgreSQL (`debounce 300ms`) + LRU-8 slices | Lọc, tìm kiếm (`searchQuery` debounce `300ms`) và sắp xếp giá chạy hoàn toàn trên PostgreSQL + `refetchType: "active"` | **Tương đồng 100% (`Scenario #5` & `#6`: `PASS` cả hai nền tảng)** |
+| **Deep link ngoài trang đầu (`initialListingId`)** | `BooksRoute` + `BooksViewModel.OpenDeepLink` gọi `getListingById(id)` độc lập trang 1 | Trang `/books/[id]` truy vấn trực tiếp theo `id` (warm cache hit nếu đã nạp) | **Tương đồng 100%** |
+| **Chống dữ liệu cũ từ thiết bị khác** | TTL `30s` (cập nhật `lastSyncedAtMillis` **chỉ** từ server sync, đánh giá ngay cả lần `ON_RESUME` đầu khi ViewModel mới gắn warm cache quá TTL) + `NetworkMonitor` | `staleTime: 30_000 ms`: tự refetch khi mount lại quá `30s`, nút Làm mới bỏ qua `staleTime`, đồng bộ cross-tab khi đổi phiên | **Tương đồng chính sách `30s` (`ADR-008`)** |
 | **Phân trang lùi trang khi co đuôi** | `lastServerCursor` giữ nguyên cursor dù toàn bộ trang 1 bị xóa cục bộ | `PGRST103` / `416` lùi về trang kề trước (`getAdjustedBookPage ?? Math.max(0, page - 1)`) | **Tương đồng hành vi an toàn** |
 
 ---
@@ -131,21 +132,21 @@ Trước khi tái cấu trúc, cả lớp bảo mật phiên lẫn Chợ sách �
 
 Tóm tắt từ [VERIFICATION_MATRIX.md](./VERIFICATION_MATRIX.md) (trạng thái phản ánh đúng bằng chứng chạy máy, không tô hồng):
 
-- **`PASS` (12 kịch bản):**
-  - `#1` Đăng xuất A / đăng nhập B (`sessionCacheIsolation`, `SupabaseBookListingCacheTest`, `booksQueryCache`)
-  - `#2` Request cũ của A về sau khi B đăng nhập (`SessionEpoch`, `sessionGeneration`)
-  - `#3` Thu hồi / thay đổi quyền quản trị trong phiên (`authScope` check trong `isSessionEpochCurrent`, `"permission-changed"` & `"permission-revoked"`, `adminBriefing`, `moderationTriage`, `auth-provider`)
-  - `#4` Sửa tin không đổi bộ lọc/thứ tự -> `0` lần tải lại toàn bảng (`SupabaseBookListingCacheTest`, `booksQueryCache`)
-  - `#6` Sửa tiêu đề/mô tả/tên người bán làm **bắt đầu khớp** hoặc **ngừng khớp** bộ lọc tìm kiếm (`booksQueryCache`: nhiều bộ lọc, trang 2/3, backfill slot 25, query không active mở lại trong vùng `staleTime`)
+- **`PASS` (13 kịch bản):**
+  - `#1` Đăng xuất A / đăng nhập B (`sessionCacheIsolation`, `SupabaseBookListingCacheTest`, `BooksViewModelTest`, `booksQueryCache`)
+  - `#2` Request cũ của A về sau khi B đăng nhập (`SessionEpoch`, `authRevocationFence`, `sessionGeneration`)
+  - `#3` Thu hồi / thay đổi quyền quản trị trong phiên (`authScope` check, `authRevocationFence`, chống vòng lặp 2 tab Admin + `eventId` dedupe, `"permission-changed"` & `"permission-revoked"`, `adminBriefing`, `moderationTriage`, `auth-provider`)
+  - `#4` Sửa tin không đổi bộ lọc/thứ tự -> `0` lần tải lại toàn bảng (`SupabaseBookListingCacheTest`, `booksQueryCache` + `bookMutationRevision` stale-GET fence)
+  - `#5` Đổi giá làm tin dịch chuyển trang (**Cả Web và Android `PASS`:** truy vấn sắp xếp giá toàn cục trực tiếp trên PostgreSQL + vô hiệu hóa lát cắt phân trang tự làm mới ngầm)
+  - `#6` Sửa tiêu đề/mô tả/tên người bán hoặc bộ lọc khiến tin bắt đầu/ngừng khớp (**Cả Web và Android `PASS`:** Web `reconcileSearchFiltersAfterEdit` + stale-GET search eviction; Android `BookListingQueryBuilder` + slice isolation)
   - `#7` Xóa hoặc ẩn tin (`SupabaseBookListingCacheTest`, `booksQueryCache`, PGlite `book_delta_sync_feasibility`)
   - `#8` Nhiều mutation hoàn tất lệch thứ tự (`mutationSeq`, `allocateBookMutationToken`)
   - `#9` Làm mới lỗi khi đã có cache hợp lệ -> giữ dữ liệu cũ + báo lỗi không phá hủy (`BooksViewModelTest`, `booksQueryCache`)
-  - `#10` Bấm Lưu / Làm mới liên tiếp & hủy coroutine giữa chừng -> chặn trùng lặp và giải phóng waiter an toàn bằng `try/finally` + `NonCancellable` (`BooksViewModelTest`, `SupabaseBookListingCacheTest`, `booksQueryCache`)
-  - `#11` Phân trang chạy song song với mutation (`BookFetchFence`, `lastServerCursor`, `booksPaginationConsistency` 500 tin)
+  - `#10` Bấm Lưu / Làm mới liên tiếp, hủy coroutine, warm-cache `ON_RESUME` đầu tiên & server-only `lastSyncedAtMillis` (`BooksViewModelTest`, `SupabaseBookListingCacheTest`, `booksQueryCache`)
+  - `#11` Phân trang chạy song song với mutation & deep link trang 2+ (`BookFetchFence`, `lastServerCursor`, `getListingById`, `bookMutationRevision`, `booksPaginationConsistency` 500 tin)
   - `#15` Giao dịch DB commit lệch thứ tự cấp sequence (`PGlite`: chứng minh `nextval` sót dòng, `xid8` / `snapshot_xmin` bảo toàn)
   - `#16` Áp dụng response đồng bộ bị gián đoạn giữa chừng (`PGlite`: cursor chỉ tiến sau commit nguyên tử -> replay an toàn)
-- **`PARTIAL` (6 kịch bản — 1 giới hạn tương đồng nền tảng + 5 kiểm thử thiết bị thật / Staging):**
-  - `#5` Đổi giá làm tin dịch chuyển trang (**Web: `PASS`** sắp xếp giá toàn cục trên PostgreSQL & refetch trang đang mở; **Android: `PARTIAL`** đối với sắp xếp giá toàn cục do mới sort tập keyset đã nạp vào RAM)
+- **`PARTIAL` (5 kịch bản — kiểm thử thiết bị thật / Staging & `ADR-006`):**
   - `#12` Mất mạng & có lại (đã kiểm thử giả lập `IOException`/`503`, `NetworkMonitor` `false -> true` auto-refresh và `ON_RESUME` 30s TTL; chưa test bật/tắt Airplane Mode vật lý)
   - `#13` Nhiều thiết bị cùng sửa 1 bản ghi (đã kiểm chứng SQL ở PGlite; chưa bật optimistic `version` `409` trên prod vì theo `ADR-006`)
   - `#14` Bản ghi mất quyền đọc do RLS thay đổi (client `401`/`403` và PGlite `is_hidden` đã pass; đẩy realtime cho tab đang mở thuộc Option B)
@@ -169,9 +170,10 @@ Sau khi hoàn tất khắc phục toàn bộ các điểm Review Zero-Trust:
   - **P1 (`BookListingCacheStore.singleFlightPage` cancellation):** Hủy coroutine owner gây treo `CompletableDeferred` & rò `inFlight` -> Đã đóng bằng `try/finally` + `withContext(NonCancellable)` + cơ chế waiter nhận quyền chạy tiếp khi `await()` nhận `null`.
   - **P1 (`queries.ts` search-filter reconciliation):** `isNonStructuralBookEdit` không so sánh `title`/`description`/`seller_name` dẫn tới query đang active/inactive/trang 2-3 lệch khi bắt đầu hoặc ngừng khớp -> Đã đóng trong `reconcileSearchFiltersAfterEdit` + test đủ 5 tình huống.
   - **P2 (Staleness policy đa thiết bị trên Android):** Android chưa có cơ chế tự làm mới khi rời/quay lại màn hình hoặc có mạng lại -> Đã đóng (`BOOK_CACHE_STALE_TTL_MS = 30_000L`, `BooksRoute` `ON_RESUME`, `NetworkMonitor` reconnect).
-  - **P2 (`sessionCacheCoordinator` & `auth-provider`):** `isSessionEpochCurrent` chưa kiểm tra `authScope` & `syncSessionOwner` nâng scope chưa tăng `generation` -> Đã đóng trên PR `#224` (`7a69d72e`).
+  - **P2 (`sessionCacheCoordinator` & `auth-provider` — Round 1 & Round 2 `P01-R2`):** Kiểm tra `authScope`, nâng scope tăng `generation`, thêm `authRevocationFence` khóa race `check()`/`getPermissions()`/`getIdentity()`, và `broadcastSeq`/`eventId` chống vòng lặp 2 tab Admin -> Đã đóng hoàn toàn trên PR `#224` (`76f80d1d`).
+  - **P1/P2 (`P02-R2` Android server-side query, deep link & `lastSyncedAtMillis`/warm resume):** Chuyển tìm kiếm/lọc/sắp xếp giá lên PostgreSQL qua `BookListingQueryBuilder` + LRU-8 slices, tải chi tiết deep link độc lập qua `getListingById`, chỉ cập nhật `lastSyncedAtMillis` khi server sync thật sự thành công, và bỏ `hasResumedOnce` để warm stale cache làm mới ngay lần resume đầu -> Đã đóng hoàn toàn.
+  - **P1 (`P03-R2` Web stale `GET` đè mutation):** Hủy `bookKeys.lists` khi sửa và thêm `bookMutationRevision` (`reconciledListings`) đối soát trước khi trả kết quả `fetchBookMarketPage` -> Đã đóng hoàn toàn.
 - **Tồn đọng còn lại (`OPEN` — Không chặn Dev/Staging):**
-  - **P2 (Khác biệt tương đồng Android/Web — Global Price Sort):** Android sắp xếp giá trên tập đã tải vào RAM (`PARTIAL` cho kịch bản `#5`), nên tin giá thấp ở cuối danh sách server 500 tin sẽ chưa đứng đầu trước khi người dùng tải tới trang cuối. Chấp nhận cho Pilot (`ADR-007`/`ADR-008`), cần RPC/Composite Keyset nếu mở rộng toàn bộ danh mục.
   - **P2 (Ngoài phạm vi pilot):** Các module `Housing`, `Events`, `Notifications` chưa chuyển sang mô hình ID-keyed/TanStack pilot (`DECISIONS.md` chỉ áp dụng phạm vi Book Pilot).
   - **P3 (Tồn đọng thiết bị & DB tương lai):** Schema production `public.book_listings` chưa triển khai cột `is_hidden` (được xử lý fallback an toàn ở web); kiểm thử TalkBack/GPU Profiler thực tế và 2-device concurrent conflict chưa thực hiện.
 
@@ -182,7 +184,7 @@ Sau khi hoàn tất khắc phục toàn bộ các điểm Review Zero-Trust:
 | Hạng mục / Đánh đổi | Lý do & Giới hạn hiện tại | Điều kiện nâng cấp |
 | :--- | :--- | :--- |
 | **`// shortcut: server trigger for updated_at deferred to P06 after DB approval; never used for ordering.`** (`SupabaseBookListingRepository.kt`, `BookMarket.tsx`, `books/[id]/page.tsx`) | Giữ nguyên trường `updated_at` tương thích contract test `SupabaseBookListingRepositoryTest` và schema prod chưa có trigger DB `before update`. Tuyệt đối không dùng client timestamp để xếp hạng hay tạo cursor. | Khi phê duyệt SQL migration giai đoạn mở rộng (`P06` Option B), chuyển sang server trigger `NOW()` và khóa cột `updated_at` khỏi payload client. |
-| **Android client-window sorting (`price_asc` / `price_desc`)** | Tải tuần tự từng trang `25` tin theo `created_at DESC, id ASC`; sắp xếp giá trên tập đã tải vào RAM để tránh thêm RPC mới trong pilot. | Bổ sung RPC/Query Server-side `order=price_vnd` có Keyset composite cursor `(price_vnd, created_at, id)` nếu tập dữ liệu Android vượt ngưỡng tải 3–4 trang thường xuyên. |
+| **Android client-window sorting (`price_asc` / `price_desc`)** | **Đã giải quyết ở `P02-R2`:** chuyển sang truy vấn PostgREST theo `price_vnd.asc.nullslast,id.asc` / `price_vnd.desc.nullslast,id.asc` (offset pagination với probe `limit=26`), giữ keyset cursor cho `newest`. | Có thể cân nhắc composite keyset `(price_vnd, id)` nếu phân trang giá sâu nhiều chục trang. |
 | **Không cài `androidx.room` (`ADR-004`)** | Cache giữ trong `Mutex` RAM gắn `sessionGeneration`, ưu tiên độ sạch bảo mật phiên và không giữ dữ liệu cá nhân/SĐT sinh viên trên đĩa khi chưa có yêu cầu offline-first. | Chỉ kích hoạt Room + mã hóa SQLCipher/wipe-on-logout nếu Product chốt yêu cầu đọc offline sau khi kill app. |
 | **Column `is_hidden` trên prod DB** | DB `bvxilfcctwmgmrwrncvd` chưa có cột `is_hidden` (`16` cột, `0` trigger); Web student query bỏ qua `is_hidden` ở `.select(...)` còn Admin/Related fallback sang query base columns khi gặp PostgreSQL `42703`. | Deploy migration `add_is_hidden_book_listings` đồng bộ trước khi dùng tính năng Ẩn/Hiện trên prod. |
 
@@ -199,14 +201,14 @@ Sau khi hoàn tất khắc phục toàn bộ các điểm Review Zero-Trust:
 
 Toàn bộ lệnh dưới đây đã chạy trực tiếp sau chỉnh sửa mã nguồn cuối cùng và đạt `exit code = 0`:
 
-1. **GitHub PR `#224` (`fix/cache-session-isolation` @ `7a69d72e`):**
-   - `gh pr checks 224` -> **ALL PASS**: `Build & Unit Test`, `Detekt & Spotless Check`, `PR validation`, `Typecheck, Lint, Test & Build`, `Unit Test Results`, `Vercel`, `Vercel Preview Comments` (`292/292` test Web cục bộ).
+1. **GitHub PR `#224` (`fix/cache-session-isolation` @ `76f80d1d`):**
+   - `gh pr checks 224` -> **ALL PASS**: `Build & Unit Test`, `Detekt & Spotless Check`, `PR validation`, `Typecheck, Lint, Test & Build`, `Unit Test Results`, `Vercel`, `Vercel Preview Comments` (`294/294` test Web cục bộ).
 2. **Android (`wt-cache-book-pilot`):**
-   - `.\gradlew.bat detekt spotlessCheck :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin` -> **`BUILD SUCCESSFUL`**, **`905/905` tests passed**, `0` failures, `0` errors, `0` skipped (`SupabaseBookListingCacheTest`: `10/10 PASS`; `BookListingCacheBenchmarkTest`: `1/1 PASS`).
+   - `.\gradlew.bat spotlessApply detekt spotlessCheck :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin` -> **`BUILD SUCCESSFUL`**, **`913/913` tests passed**, `0` failures, `0` errors, `0` skipped across `111` XML suites (`SupabaseBookListingCacheTest`: `13/13 PASS`; `BooksViewModelTest`: `22/22 PASS`; `BookListingCacheBenchmarkTest`: `1/1 PASS`).
 3. **Web (`wt-cache-book-pilot/web`):**
    - `npm run typecheck` -> **`0` errors**
    - `npm run lint` -> **`No ESLint warnings or errors`**
-   - `npm test` -> **`302/302 PASS`** (`0` fail, `0` skipped)
+   - `npm test` -> **`305/305 PASS`** (`0` fail, `0` skipped)
    - `npm run build` -> **`36/36` routes built**, `Middleware 88.3 kB`
 4. **Kiến trúc & Chất lượng Repo:**
    - `node scripts/architecture-check.mjs` -> **PASS**
@@ -232,6 +234,6 @@ Toàn bộ lệnh dưới đây đã chạy trực tiếp sau chỉnh sửa mã 
 
 | Môi trường | Quyết định | Điều kiện / Ràng buộc đi kèm |
 | :--- | :---: | :--- |
-| **Development** | **`GO`** | Đã pass `100%` bộ kiểm thử tự động (`905/905` Android, `302/302` Web, `36/36` Next build, Detekt/Spotless, PGlite `2/2`). Sẵn sàng review PR `#224` & PR `#225`. |
-| **Staging** | **`GO` (Có điều kiện kiểm thử thủ công)** | Cần hoàn tất: (1) Merge PR `#224` vào `main` trước hoặc giữ thứ tự stacked PR `#225`; (2) Thực hiện QA trên máy thật cho 6 kịch bản `PARTIAL` (`#5` giới hạn global sort Android, `#12` mất mạng vật lý, `#13` xung đột 2 thiết bị, `#14` RLS đổi live, `#17` xoay màn hình/kill process, `#18` TalkBack/VoiceOver & đo GPU/Heap profiler); (3) Áp dụng migration `is_hidden` nếu test ẩn tin Admin trên Staging DB. |
+| **Development** | **`GO`** | Đã pass `100%` bộ kiểm thử tự động (`913/913` Android, `305/305` Web, `36/36` Next build, Detekt/Spotless, PGlite `2/2`). Sẵn sàng review & merge PR `#224` -> retarget/merge PR `#225`. |
+| **Staging** | **`GO` (Có điều kiện kiểm thử thủ công)** | Cần hoàn tất: (1) Merge PR `#224` vào `main` trước, sau đó retarget/rebase PR `#225`; (2) Thực hiện QA trên máy thật cho 5 kịch bản `PARTIAL` (`#12` mất mạng vật lý, `#13` xung đột 2 thiết bị, `#14` RLS đổi live, `#17` xoay màn hình/kill process, `#18` TalkBack/VoiceOver & đo GPU/Heap profiler); (3) Áp dụng migration `is_hidden` nếu test ẩn tin Admin trên Staging DB. |
 | **Production** | **`NO-GO` (Tạm dừng chờ 3 cổng bắt buộc)** | Chưa cho phép triển khai thẳng lên Production cho tới khi: **(1)** Hợp nhất PR `#224` & Pilot PR có phê duyệt code review của con người; **(2)** Hoàn tất checklist Staging phía trên với bằng chứng telemetry mạng `eu-central-1` thực tế; **(3)** Product/Infra chốt lịch triển khai cột `is_hidden` (hoặc giữ nguyên luồng không ẩn) trên `bvxilfcctwmgmrwrncvd`. |

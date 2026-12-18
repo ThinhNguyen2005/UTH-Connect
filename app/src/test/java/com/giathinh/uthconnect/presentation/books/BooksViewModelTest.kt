@@ -7,6 +7,8 @@ import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
 import com.giathinh.uthconnect.domain.repository.BookListingRepository
 import com.giathinh.uthconnect.domain.repository.BookListingsPaginationState
+import com.giathinh.uthconnect.domain.repository.BookListingsQuery
+import com.giathinh.uthconnect.domain.repository.BookListingsSortOrder
 import com.giathinh.uthconnect.domain.repository.HttpStatusError
 import com.giathinh.uthconnect.domain.usecase.BookListingUseCases
 import com.giathinh.uthconnect.testing.MainDispatcherRule
@@ -32,7 +34,7 @@ class BooksViewModelTest {
         val book = fixtureBook()
         val gate = CompletableDeferred<Unit>()
         var calls = 0
-        val repository = object : BookListingRepository by FailingSaveRepository {
+        val repository = object : FailingSaveRepository() {
             override fun observeListings() = flow {
                 when (++calls) {
                     1 -> emit(listOf(book))
@@ -70,7 +72,7 @@ class BooksViewModelTest {
     @Test
     fun `unauthorized response with cached UID reports expired session and clears snapshot`() {
         val book = fixtureBook()
-        val repository = object : BookListingRepository by FailingSaveRepository {
+        val repository = object : FailingSaveRepository() {
             override fun currentUserId() = "student-1"
             override fun observeListings() = flow {
                 emit(listOf(book))
@@ -89,7 +91,7 @@ class BooksViewModelTest {
     @Test
     fun `forbidden response with valid UID reports permission failure and clears snapshot`() {
         val book = fixtureBook()
-        val repository = object : BookListingRepository by FailingSaveRepository {
+        val repository = object : FailingSaveRepository() {
             override fun currentUserId() = "student-1"
             override fun observeListings() = flow {
                 emit(listOf(book))
@@ -111,7 +113,7 @@ class BooksViewModelTest {
         val uid = MutableStateFlow<String?>("student-1")
         var saves = 0
         val book = fixtureBook()
-        val repository = object : BookListingRepository by FailingSaveRepository {
+        val repository = object : FailingSaveRepository() {
             override fun currentUserId() = uid.value
             override fun observeUserIds() = uid
             override fun observeListings() = flowOf(listOf(book))
@@ -136,7 +138,7 @@ class BooksViewModelTest {
     fun `account switch discards old rows before next load finishes`() {
         val uid = MutableStateFlow<String?>("first")
         val gate = CompletableDeferred<Unit>()
-        val repository = object : BookListingRepository by FailingSaveRepository {
+        val repository = object : FailingSaveRepository() {
             override fun currentUserId() = uid.value
             override fun observeUserIds() = uid
             override fun observeListings() = flow {
@@ -157,7 +159,7 @@ class BooksViewModelTest {
     @Test
     fun `identical refresh result is announced once and background updates are silent`() {
         val rows = MutableStateFlow(listOf(fixtureBook()))
-        val repository = object : BookListingRepository by FailingSaveRepository {
+        val repository = object : FailingSaveRepository() {
             override fun observeListings() = rows
         }
         val model = BooksViewModel(BookListingUseCases(repository))
@@ -177,7 +179,7 @@ class BooksViewModelTest {
 
     @Test
     fun `failed save reports error and clears saving state`() {
-        val viewModel = BooksViewModel(BookListingUseCases(FailingSaveRepository))
+        val viewModel = BooksViewModel(BookListingUseCases(FailingSaveRepository()))
 
         viewModel.onAction(
             BooksAction.Save(
@@ -266,7 +268,7 @@ class BooksViewModelTest {
 
     @Test
     fun `DismissError clears saveFailure`() {
-        val viewModel = BooksViewModel(BookListingUseCases(FailingSaveRepository))
+        val viewModel = BooksViewModel(BookListingUseCases(FailingSaveRepository()))
 
         viewModel.onAction(
             BooksAction.Save(
@@ -330,7 +332,7 @@ class BooksViewModelTest {
 
     @Test
     fun `setOnlyMine and resetFilters update filter state`() {
-        val viewModel = BooksViewModel(BookListingUseCases(FailingSaveRepository))
+        val viewModel = BooksViewModel(BookListingUseCases(FailingSaveRepository()))
 
         viewModel.onAction(BooksAction.SetOnlyMine(true))
         viewModel.onAction(BooksAction.SetCondition(BookCondition.NEW))
@@ -348,7 +350,7 @@ class BooksViewModelTest {
         var loadMoreCalls = 0
         val book = fixtureBook()
         val pagination = MutableStateFlow(BookListingsPaginationState(hasMore = true))
-        val repository = object : BookListingRepository by FailingSaveRepository {
+        val repository = object : FailingSaveRepository() {
             override fun observeListings() = flowOf(listOf(book))
             override fun observePaginationState() = pagination
             override suspend fun loadNextPage(): Result<Unit> {
@@ -393,9 +395,12 @@ class BooksViewModelTest {
         var observeCalls = 0
         var refreshCalls = 0
         val book = fixtureBook()
-        val repository = object : BookListingRepository by FailingSaveRepository {
+        val pagination = MutableStateFlow(BookListingsPaginationState())
+        val repository = object : FailingSaveRepository() {
+            override fun observePaginationState(): Flow<BookListingsPaginationState> = pagination
             override fun observeListings() = flow {
                 observeCalls++
+                pagination.value = BookListingsPaginationState(lastSyncedAtMillis = now)
                 emit(listOf(book.copy(title = "Sync $observeCalls")))
             }
             override fun refresh() {
@@ -414,7 +419,7 @@ class BooksViewModelTest {
         assertEquals(1, observeCalls)
         assertEquals(0, refreshCalls)
 
-        // First ON_RESUME during initial composition is ignored; within 30s stays fresh
+        // Warm fresh cache within 30s stays fresh on both first and subsequent ON_RESUME
         model.onAction(BooksAction.Resumed)
         now = 25_000L
         model.onAction(BooksAction.Resumed)
@@ -431,11 +436,171 @@ class BooksViewModelTest {
     }
 
     @Test
+    fun `first resume refreshes immediately when new ViewModel mounts over stale warm cache`() {
+        var now = 40_000L
+        var observeCalls = 0
+        var refreshCalls = 0
+        val book = fixtureBook()
+        val pagination = MutableStateFlow(BookListingsPaginationState(lastSyncedAtMillis = 5_000L))
+        val repository = object : FailingSaveRepository() {
+            override fun observePaginationState(): Flow<BookListingsPaginationState> = pagination
+            override fun observeListings() = flow {
+                observeCalls++
+                if (observeCalls > 1) {
+                    pagination.value = BookListingsPaginationState(lastSyncedAtMillis = now)
+                }
+                emit(listOf(book.copy(title = "Warm $observeCalls")))
+            }
+            override fun refresh() {
+                refreshCalls++
+            }
+        }
+        val model = BooksViewModel(
+            listings = BookListingUseCases(repository),
+            networkMonitor = object : NetworkMonitor {
+                override val isOnline = MutableStateFlow(true)
+            },
+            clockMillis = { now },
+        )
+
+        assertEquals(1, observeCalls)
+        model.onAction(BooksAction.Resumed)
+        assertEquals(2, observeCalls)
+        assertEquals(1, refreshCalls)
+        assertEquals("Warm 2", model.uiState.value.listings.first().title)
+    }
+
+    @Test
+    fun `local cache emit without server sync does not advance lastSyncedAtMillis`() {
+        var now = 1_000L
+        var observeCalls = 0
+        val cacheStream = MutableStateFlow(listOf(fixtureBook().copy(title = "Cached 1")))
+        val pagination = MutableStateFlow(BookListingsPaginationState(lastSyncedAtMillis = 1_000L))
+        val repository = object : FailingSaveRepository() {
+            override fun observePaginationState(): Flow<BookListingsPaginationState> = pagination
+            override fun observeListings() = flow {
+                observeCalls++
+                cacheStream.collect { emit(it) }
+            }
+        }
+        val model = BooksViewModel(
+            listings = BookListingUseCases(repository),
+            networkMonitor = object : NetworkMonitor {
+                override val isOnline = MutableStateFlow(true)
+            },
+            clockMillis = { now },
+        )
+
+        now = 40_000L
+        cacheStream.value = listOf(fixtureBook().copy(title = "Local Patch"))
+        model.onAction(BooksAction.Resumed)
+        assertEquals(2, observeCalls)
+    }
+
+    @Test
+    fun `open deep link resolves page 2 listing via getById and ignores sold listing`() {
+        val page1 = fixtureBook().copy(id = "book-1", title = "Trang 1")
+        val page2Available = fixtureBook().copy(
+            id = "book-p2",
+            title = "Trang 2",
+            status = BookListingStatus.AVAILABLE,
+        )
+        val page2Sold = fixtureBook().copy(
+            id = "book-sold",
+            title = "Đã bán",
+            status = BookListingStatus.SOLD,
+        )
+        val repository = object : FailingSaveRepository() {
+            override fun observeListings() = flowOf(listOf(page1))
+            override suspend fun getListingById(id: String): Result<BookListing?> = when (id) {
+                "book-p2" -> Result.success(page2Available)
+                "book-sold" -> Result.success(page2Sold)
+                else -> Result.success(null)
+            }
+        }
+        val model = BooksViewModel(
+            listings = BookListingUseCases(repository),
+            networkMonitor = object : NetworkMonitor {
+                override val isOnline = MutableStateFlow(true)
+            },
+            clockMillis = { 1_000L },
+        )
+
+        model.onAction(BooksAction.OpenDeepLink("book-p2"))
+        assertEquals(page2Available, model.uiState.value.deepLinkDetail)
+
+        model.onAction(BooksAction.ClearDeepLink)
+        assertNull(model.uiState.value.deepLinkDetail)
+
+        model.onAction(BooksAction.OpenDeepLink("book-sold"))
+        assertNull(model.uiState.value.deepLinkDetail)
+    }
+
+    @Test
+    fun `discrete sort and filter actions pass updated BookListingsQuery to repository`() {
+        val queries = mutableListOf<BookListingsQuery>()
+        val repository = object : FailingSaveRepository() {
+            override fun observeListings(query: BookListingsQuery): Flow<List<BookListing>> {
+                queries += query
+                return flowOf(emptyList())
+            }
+        }
+        val model = BooksViewModel(
+            listings = BookListingUseCases(repository),
+            networkMonitor = object : NetworkMonitor {
+                override val isOnline = MutableStateFlow(true)
+            },
+            clockMillis = { 1_000L },
+        )
+
+        model.onAction(BooksAction.SetSort(BooksSort.PRICE_LOW))
+        model.onAction(BooksAction.SetFilter(BooksFilter.SALE))
+        assertEquals(3, queries.size)
+        assertEquals(BookListingsSortOrder.PRICE_LOW, queries[1].sortOrder)
+        assertEquals(BookDealType.SALE, queries[2].dealType)
+    }
+
+    @Test
+    fun `paginated slice invalidation triggers silent background refresh`() {
+        var observeCalls = 0
+        var refreshCalls = 0
+        val book = fixtureBook()
+        val pagination = MutableStateFlow(BookListingsPaginationState(hasMore = true, lastSyncedAtMillis = 1_000L))
+        val repository = object : FailingSaveRepository() {
+            override fun observePaginationState(query: BookListingsQuery) = pagination
+            override fun observeListings(query: BookListingsQuery) = flow {
+                observeCalls++
+                if (observeCalls > 1) {
+                    pagination.value = BookListingsPaginationState(hasMore = true, lastSyncedAtMillis = 2_000L)
+                }
+                emit(listOf(book.copy(title = "Sync $observeCalls")))
+            }
+            override fun refresh() {
+                refreshCalls++
+            }
+        }
+        val model = BooksViewModel(
+            listings = BookListingUseCases(repository),
+            networkMonitor = object : NetworkMonitor {
+                override val isOnline = MutableStateFlow(true)
+            },
+            clockMillis = { 1_000L },
+        )
+
+        assertEquals(1, observeCalls)
+        // Cross-page mutation invalidates paginated slice (lastSyncedAtMillis -> 0L)
+        pagination.value = BookListingsPaginationState(hasMore = true, lastSyncedAtMillis = 0L)
+        assertEquals(2, observeCalls)
+        assertEquals(1, refreshCalls)
+        assertFalse(model.uiState.value.refreshSucceeded)
+    }
+
+    @Test
     fun `network recovery triggers silent refresh while preserving cached listings`() {
         var observeCalls = 0
         var refreshCalls = 0
         val book = fixtureBook()
-        val repository = object : BookListingRepository by FailingSaveRepository {
+        val repository = object : FailingSaveRepository() {
             override fun observeListings() = flow {
                 observeCalls++
                 emit(listOf(book.copy(title = "Net $observeCalls")))
@@ -464,8 +629,8 @@ class BooksViewModelTest {
         assertFalse(model.uiState.value.refreshSucceeded)
     }
 
-    private object FailingSaveRepository : BookListingRepository {
-        override fun currentUserId() = "student-1"
+    private open class FailingSaveRepository : BookListingRepository {
+        override fun currentUserId(): String? = "student-1"
         override fun observeListings(): Flow<List<BookListing>> = flowOf(emptyList())
         override suspend fun saveListing(listing: BookListing) = Result.failure<Unit>(IllegalStateException("offline"))
         override suspend fun updateStatus(id: String, status: BookListingStatus) = Result.success(Unit)

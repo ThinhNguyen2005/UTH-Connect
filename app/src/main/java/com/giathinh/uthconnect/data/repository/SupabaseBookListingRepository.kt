@@ -13,6 +13,7 @@ import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
 import com.giathinh.uthconnect.domain.repository.BookListingRepository
 import com.giathinh.uthconnect.domain.repository.BookListingsPaginationState
+import com.giathinh.uthconnect.domain.repository.BookListingsQuery
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -46,11 +47,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
+@Suppress("TooManyFunctions") // Repository coordinates session-scoped query slices, single-item lookup, and mutations.
 class SupabaseBookListingRepository internal constructor(
     private val client: SupabaseRestClient,
     private val analytics: AnalyticsTracker,
     private val imageReader: suspend (String) -> Pair<ByteArray, String>,
-    clockMillis: () -> Long = System::currentTimeMillis,
+    private val clockMillis: () -> Long = System::currentTimeMillis,
 ) : BookListingRepository {
 
     @Inject
@@ -66,6 +68,7 @@ class SupabaseBookListingRepository internal constructor(
 
     private val cache = BookListingCacheStore(clockMillis)
     private val forceRefreshPending = AtomicBoolean(false)
+    private val defaultQuery = BookListingsQuery()
 
     override fun currentUserId(): String? = runCatching { client.userId }.getOrNull()
 
@@ -73,29 +76,46 @@ class SupabaseBookListingRepository internal constructor(
         cache.ensureSession(uid)
     }
 
-    override fun observePaginationState(): Flow<BookListingsPaginationState> = cache.snapshots
-        .map { it.pagination }
+    override fun observePaginationState(): Flow<BookListingsPaginationState> = observePaginationState(defaultQuery)
+
+    override fun observePaginationState(query: BookListingsQuery): Flow<BookListingsPaginationState> = cache.snapshots
+        .map { it.sliceFor(query).pagination }
         .distinctUntilChanged()
 
-    override fun observeListings(): Flow<List<BookListing>> = flow {
+    override fun observeListings(): Flow<List<BookListing>> = observeListings(defaultQuery)
+
+    override fun observeListings(query: BookListingsQuery): Flow<List<BookListing>> = flow {
         val activeUid = client.userId
         val generation = cache.ensureSession(activeUid)
-        val (hasLoaded, _) = cache.stateFor(activeUid)
-        if (forceRefreshPending.getAndSet(false) || !hasLoaded) {
+        val sliceState = cache.sliceStateFor(activeUid, query)
+        val elapsedSinceSync = clockMillis() - sliceState.pagination.lastSyncedAtMillis
+        val isStale = sliceState.pagination.lastSyncedAtMillis <= 0L ||
+            elapsedSinceSync >= BookListingCacheStore.DEFAULT_STALE_TTL_MS
+        val forced = forceRefreshPending.getAndSet(false)
+        val shouldFetch = forced || !sliceState.hasLoaded || isStale
+        if (sliceState.hasLoaded && !forced && isStale) {
+            emit(sliceState.items)
+        }
+        if (shouldFetch) {
             fetchBookPage(
                 client = client,
                 cache = cache,
                 request = BookPageRequest(
                     userId = activeUid,
                     generation = generation,
+                    query = query,
                     isFirstPage = true,
-                    queryPath = FIRST_PAGE_QUERY,
+                    queryPath = BookListingQueryBuilder.buildPagePath(
+                        query = query,
+                        userId = activeUid,
+                        pageProbeLimit = PAGE_PROBE_LIMIT,
+                    ),
                 ),
             ).getOrThrow()
         }
         emitAll(
             cache.snapshots
-                .map { state -> if (state.ownerUserId == activeUid) state.items else emptyList() }
+                .map { state -> if (state.ownerUserId == activeUid) state.sliceFor(query).items else emptyList() }
                 .distinctUntilChanged(),
         )
     }
@@ -109,17 +129,25 @@ class SupabaseBookListingRepository internal constructor(
         cache.clearSession()
     }
 
-    override suspend fun loadNextPage(): Result<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun loadNextPage(): Result<Unit> = loadNextPage(BookListingsQuery())
+
+    override suspend fun loadNextPage(query: BookListingsQuery): Result<Unit> = withContext(Dispatchers.IO) {
         val activeUid = runCatching { client.userId }.getOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase sign-in required"))
         val generation = cache.ensureSession(activeUid)
-        val (_, cursor) = cache.stateFor(activeUid)
-        if (cursor == null) return@withContext Result.success(Unit)
+        val sliceState = cache.sliceStateFor(activeUid, query)
+        if (!sliceState.pagination.hasMore) return@withContext Result.success(Unit)
+        if (BookListingQueryBuilder.usesKeysetPagination(query) && sliceState.cursor == null) {
+            return@withContext Result.success(Unit)
+        }
 
-        val filter = "or=(created_at.lt.${urlEncode(cursor.createdAtIso)}," +
-            "and(created_at.eq.${urlEncode(cursor.createdAtIso)},id.gt.${urlEncode(cursor.id)}))"
-        val queryPath = "book_listings?select=*&order=created_at.desc,id.asc&" +
-            "$filter&limit=$PAGE_PROBE_LIMIT"
+        val queryPath = BookListingQueryBuilder.buildPagePath(
+            query = query,
+            userId = activeUid,
+            pageProbeLimit = PAGE_PROBE_LIMIT,
+            cursor = sliceState.cursor,
+            offset = sliceState.loadedServerRows,
+        )
 
         fetchBookPage(
             client = client,
@@ -127,10 +155,51 @@ class SupabaseBookListingRepository internal constructor(
             request = BookPageRequest(
                 userId = activeUid,
                 generation = generation,
+                query = query,
                 isFirstPage = false,
                 queryPath = queryPath,
             ),
         )
+    }
+
+    override suspend fun getListingById(id: String): Result<BookListing?> = withContext(Dispatchers.IO) {
+        val activeUid = runCatching { client.userId }.getOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("Supabase sign-in required"))
+        val listingId = runCatching { uuid(id) }.getOrNull()
+            ?: return@withContext Result.success(null)
+        val generation = cache.ensureSession(activeUid)
+        cache.getCached(activeUid, listingId)?.let { return@withContext Result.success(it) }
+
+        val seq = cache.allocateMutationSeq()
+        try {
+            val row = client.table("book_listings?select=*&id=eq.${urlEncode(listingId)}")
+                .jsonArray.singleOrNull()?.jsonObject ?: return@withContext Result.success(null)
+            val mapped = row.toBookListing()
+            cache.reconcileMutation(
+                generation = generation,
+                userId = activeUid,
+                mutationSeq = seq,
+                listing = mapped,
+                rawCreatedAtIso = row.string("created_at"),
+                detailOnly = true,
+            )
+            Result.success(mapped)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: SupabaseHttpException) {
+            val authRevoked = error.status == HttpURLConnection.HTTP_UNAUTHORIZED ||
+                error.status == HttpURLConnection.HTTP_FORBIDDEN
+            if (authRevoked) {
+                cache.clearSession()
+            }
+            Result.failure(error)
+        } catch (error: IOException) {
+            Result.failure(error)
+        } catch (error: IllegalStateException) {
+            Result.failure(error)
+        } catch (error: SerializationException) {
+            Result.failure(error)
+        }
     }
 
     override suspend fun saveListing(listing: BookListing): Result<Unit> = withContext(Dispatchers.IO) {
@@ -306,8 +375,6 @@ class SupabaseBookListingRepository internal constructor(
         const val BUCKET_NAME = "book_listings"
         const val PAGE_SIZE = 25
         private const val PAGE_PROBE_LIMIT = 26
-        private const val FIRST_PAGE_QUERY =
-            "book_listings?select=*&order=created_at.desc,id.asc&limit=$PAGE_PROBE_LIMIT"
         private const val MAX_PHOTO_BYTES = 5L * 1024 * 1024 // 5 MB
         private const val POST_COMMIT_CLEANUP_TIMEOUT_MS = 5_000L
 
@@ -396,6 +463,7 @@ class SupabaseBookListingRepository internal constructor(
 private data class BookPageRequest(
     val userId: String,
     val generation: Long,
+    val query: BookListingsQuery,
     val isFirstPage: Boolean,
     val queryPath: String,
 )
@@ -404,10 +472,15 @@ private suspend fun fetchBookPage(
     client: SupabaseRestClient,
     cache: BookListingCacheStore,
     request: BookPageRequest,
-): Result<Unit> = cache.singleFlightPage(request.generation, request.userId, request.isFirstPage) { fence ->
+): Result<Unit> = cache.singleFlightPage(
+    request.generation,
+    request.userId,
+    request.query,
+    request.isFirstPage,
+) { fence ->
     withContext(Dispatchers.IO) {
         if (!request.isFirstPage) {
-            cache.setLoadingMore(fence.generation, request.userId, loading = true, failed = false)
+            cache.setLoadingMore(fence.generation, request.userId, request.query, loading = true, failed = false)
         }
         try {
             val rawRows = client.table(request.queryPath).jsonArray
@@ -419,11 +492,11 @@ private suspend fun fetchBookPage(
                     rawCreatedAtIso = obj.string("created_at").orEmpty(),
                 )
             }
-            cache.applyPage(fence, request.userId, mapped, hasMore, replace = request.isFirstPage)
+            cache.applyPage(fence, request.userId, request.query, mapped, hasMore, replace = request.isFirstPage)
             Result.success(Unit)
         } catch (cancelled: CancellationException) {
             if (!request.isFirstPage) {
-                cache.setLoadingMore(fence.generation, request.userId, loading = false, failed = false)
+                cache.setLoadingMore(fence.generation, request.userId, request.query, loading = false, failed = false)
             }
             throw cancelled
         } catch (error: SupabaseHttpException) {
@@ -433,22 +506,22 @@ private suspend fun fetchBookPage(
             if (authRevoked) {
                 cache.clearSession()
             } else if (!request.isFirstPage) {
-                cache.setLoadingMore(fence.generation, request.userId, loading = false, failed = true)
+                cache.setLoadingMore(fence.generation, request.userId, request.query, loading = false, failed = true)
             }
             Result.failure(error)
         } catch (error: IOException) {
             if (!request.isFirstPage) {
-                cache.setLoadingMore(fence.generation, request.userId, loading = false, failed = true)
+                cache.setLoadingMore(fence.generation, request.userId, request.query, loading = false, failed = true)
             }
             Result.failure(error)
         } catch (error: IllegalStateException) {
             if (!request.isFirstPage) {
-                cache.setLoadingMore(fence.generation, request.userId, loading = false, failed = true)
+                cache.setLoadingMore(fence.generation, request.userId, request.query, loading = false, failed = true)
             }
             Result.failure(error)
         } catch (error: SerializationException) {
             if (!request.isFirstPage) {
-                cache.setLoadingMore(fence.generation, request.userId, loading = false, failed = true)
+                cache.setLoadingMore(fence.generation, request.userId, request.query, loading = false, failed = true)
             }
             Result.failure(error)
         }

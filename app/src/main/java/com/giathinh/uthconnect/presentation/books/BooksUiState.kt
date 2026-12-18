@@ -4,6 +4,8 @@ import com.giathinh.uthconnect.domain.model.BookCondition
 import com.giathinh.uthconnect.domain.model.BookDealType
 import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
+import com.giathinh.uthconnect.domain.repository.BookListingsQuery
+import com.giathinh.uthconnect.domain.repository.BookListingsSortOrder
 
 enum class BooksFailure {
     LOAD_FAILED,
@@ -39,6 +41,7 @@ data class BooksUiState(
     val loadFailure: BooksFailure? = null,
     val saveFailure: BooksFailure? = null,
     val lastSavedId: String? = null,
+    val deepLinkDetail: BookListing? = null,
 ) {
     /** Backwards-compatibility property for existing code and tests. */
     val failure: BooksFailure? get() = loadFailure ?: saveFailure
@@ -94,4 +97,24 @@ data class BooksUiState(
         openListingId: String,
         visible: List<BookListing> = visibleListings,
     ): BookListing? = visible.firstOrNull { it.id == openListingId }
+        ?: deepLinkDetail?.takeIf { it.id == openListingId }
+
+    fun toQuery(): BookListingsQuery = BookListingsQuery(
+        searchQuery = query.trim(),
+        dealType = when (filter) {
+            BooksFilter.ALL -> null
+            BooksFilter.SALE -> BookDealType.SALE
+            BooksFilter.EXCHANGE -> BookDealType.EXCHANGE
+        },
+        condition = condition,
+        minPriceVnd = minimumPrice.trim().toLongOrNull(),
+        maxPriceVnd = maximumPrice.trim().toLongOrNull(),
+        sortOrder = when (sort) {
+            BooksSort.NEWEST -> BookListingsSortOrder.NEWEST
+            BooksSort.PRICE_LOW -> BookListingsSortOrder.PRICE_LOW
+            BooksSort.PRICE_HIGH -> BookListingsSortOrder.PRICE_HIGH
+        },
+        includeSold = includeSold,
+        onlyMine = onlyMine,
+    )
 }

@@ -7,7 +7,8 @@
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                    Layer 0: Session & Security Epoch                     │
-│  Web: sessionCacheCoordinator (generation, userId, authScope, x-tab)    │
+│  Web: sessionCacheCoordinator (generation, userId, authScope, eventId)  │
+│       + auth-provider authRevocationFence across async checks           │
 │  Android: SupabaseRestClient.userIds -> Repository clears & cancels     │
 │  Rule: Every read/write checks active epoch; late promises drop silent. │
 └───────────────────────────────────┬─────────────────────────────────────┘
@@ -16,13 +17,14 @@
           ▼                                                    ▼
 ┌───────────────────────────────────────┐    ┌───────────────────────────────────────┐
 │  Android Pilot (Book Marketplace)     │    │  Web Pilot (TanStack Query v4 + RSC)    │
-│  - Map<id, BookListing> entity store  │    │  - bookKeys factory (epoch-scoped)      │
-│  - Cursor/Keyset pagination           │    │  - Server-paginated list/admin queries  │
-│    (created_at, id) + filter hash     │    │  - Mutation response patch for edits    │
+│  - Entities map + LRU-8 query slices  │    │  - bookKeys factory (epoch-scoped)      │
+│  - BookListingQueryBuilder (keyset/   │    │  - Server-paginated list/admin queries  │
+│    offset, search, filter, price sort)│    │  - bookMutationRevision stale-GET fence │
+│  - getListingById (page-2+ deep link) │    │  - Mutation response patch for edits    │
 │  - Prefer: return=representation      │    │    not affecting membership/order       │
-│  - Per-id mutation serialization      │    │  - Targeted active invalidation when    │
-│  - Compose key={it.id}, keep scroll   │    │    price/status/hidden/deal/delete shift│
-└───────────────────────────────────────┘    └───────────────────────────────────────┘
+│  - Compose key={it.id}, keep scroll   │    │  - Targeted active invalidation when    │
+└───────────────────────────────────────┘    │    price/status/hidden/deal/delete shift│
+                                             └───────────────────────────────────────┘
           │                                                    │
           └─────────────────────────┬──────────────────────────┘
                                     ▼
@@ -72,7 +74,7 @@ Because Option A uses session-scoped RAM caches without WebSocket subscriptions 
 
 | Trigger Event | Android Behavior (`BooksRoute` / `BooksViewModel` / `BookListingCacheStore`) | Web Behavior (`BookMarket` / `TanStack Query v4`) |
 | :--- | :--- | :--- |
-| **Screen revisit / Background -> Foreground** | `LifecycleEventEffect(Lifecycle.Event.ON_RESUME)` dispatches `BooksAction.Resumed` (ignores initial mount). Refetches silently (`announce = false`) iff `now - lastSyncedAtMillis >= 30_000 ms` or `loadFailure != null`. | `staleTime = 30_000 ms`; remounting after `30s` triggers background refetch while preserving cached page UI (`keepPreviousData: true`). |
+| **Screen revisit / Background -> Foreground** | `LifecycleEventEffect(Lifecycle.Event.ON_RESUME)` dispatches `BooksAction.Resumed` (evaluates `lastSyncedAtMillis` strictly from server pagination sync even on initial mount/warm remount). Refetches silently (`announce = false`) iff `now - lastSyncedAtMillis >= 30_000 ms` or `loadFailure != null`, skipping only while already busy loading/refreshing. | `staleTime = 30_000 ms`; remounting after `30s` triggers background refetch while preserving cached page UI (`keepPreviousData: true`). |
 | **Network loss -> Recovery** | `NetworkMonitor.isOnline.distinctUntilChanged()` triggers silent refresh on `false -> true` transition while retaining cached snapshot. | Browser reconnect / next mount or active retry reloads stale queries; cached snapshot remains intact during outage. |
 | **Manual Pull-to-Refresh / Button** | `BooksAction.Refresh` / `Retry` bypasses the `30s` TTL (`forceRefresh = true`, guarded by `!isLoading && !isRefreshing && !isLoadingMore`). | `listQuery.refetch()` bypasses `staleTime` (guarded by `!listQuery.isFetching`). |
 | **Session change / Scope escalation / `401`/`403`** | `observeUserIds()` / `ensureSession` / `401`/`403` bumps `sessionGeneration`, wipes RAM cache immediately, and cancels active mutations. | `invalidateSessionCaches` / `permission-changed` / `permission-revoked` bumps `generation`, enforces `isSessionEpochCurrent` on `generation + userId + authScope`, clears `QueryClient`, and resets sibling tabs. |

@@ -6,6 +6,8 @@ import com.giathinh.uthconnect.domain.model.BookDealType
 import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
 import com.giathinh.uthconnect.domain.repository.BookListingsPaginationState
+import com.giathinh.uthconnect.domain.repository.BookListingsQuery
+import com.giathinh.uthconnect.domain.repository.BookListingsSortOrder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -14,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -493,6 +496,115 @@ class SupabaseBookListingCacheTest {
 
         repo.clearCache()
         assertEquals(0L, repo.observePaginationState().first().lastSyncedAtMillis)
+    }
+
+    @Test
+    fun `server query sorts all 500 listings globally by lowest price and scopes search slices`() = runTest {
+        val requests = CopyOnWriteArrayList<String>()
+        val itemNewestTop = rowJson(LISTING_1, USER_A, "Sách mới đắt", 90_000, "2026-12-18T12:00:00Z")
+        val itemRank400Cheap = rowJson(LISTING_2, USER_A, "Giáo trình Toan Giải tích", 10_000, "2026-12-01T08:00:00Z")
+
+        val client = authenticatedClient(USER_A) { request ->
+            requests.add("${request.method} ${request.path}")
+            when {
+                request.path.contains("order=price_vnd.asc.nullslast") -> {
+                    RawHttpResponse(200, "[$itemRank400Cheap,$itemNewestTop]")
+                }
+
+                request.path.contains("title.ilike.*Toan*") && request.path.contains("owner_user_id=eq.$USER_A") -> {
+                    RawHttpResponse(200, "[$itemRank400Cheap]")
+                }
+
+                else -> RawHttpResponse(200, "[$itemNewestTop]")
+            }
+        }
+        val repo = createRepo(client)
+
+        val defaultPage = repo.observeListings(BookListingsQuery()).first()
+        assertEquals(listOf(LISTING_1), defaultPage.map { it.id })
+
+        val priceSorted = repo.observeListings(
+            BookListingsQuery(sortOrder = BookListingsSortOrder.PRICE_LOW),
+        ).first()
+        assertEquals(listOf(LISTING_2, LISTING_1), priceSorted.map { it.id })
+
+        val filtered = repo.observeListings(
+            BookListingsQuery(
+                searchQuery = "Toan",
+                onlyMine = true,
+                minPriceVnd = 5_000L,
+                dealType = BookDealType.SALE,
+            ),
+        ).first()
+        assertEquals(listOf(LISTING_2), filtered.map { it.id })
+        assertTrue(requests.any { it.contains("order=price_vnd.asc.nullslast") })
+        assertTrue(requests.any { it.contains("deal_type=eq.SALE") && it.contains("price_vnd=gte.5000") })
+    }
+
+    @Test
+    fun `getListingById serves cached item without GET and fetches page 2 deep link directly`() = runTest {
+        val requests = CopyOnWriteArrayList<String>()
+        val page1Row = rowJson(LISTING_1, USER_A, "Trang 1", 40_000, "2026-12-18T10:00:00Z")
+        val page2Row = rowJson(LISTING_2, USER_B, "Trang 2 Deep Link", 15_000, "2026-12-18T08:00:00Z")
+
+        val client = authenticatedClient(USER_A) { request ->
+            requests.add(request.path)
+            when {
+                request.path.contains("id=eq.$LISTING_2") -> RawHttpResponse(200, "[$page2Row]")
+                else -> RawHttpResponse(200, "[$page1Row]")
+            }
+        }
+        val repo = createRepo(client)
+
+        repo.observeListings(BookListingsQuery()).first()
+        assertEquals(1, requests.size)
+
+        val warmHit = repo.getListingById(LISTING_1).getOrThrow()
+        assertEquals(LISTING_1, warmHit?.id)
+        assertEquals(1, requests.size)
+
+        val remoteDeepLink = repo.getListingById(LISTING_2).getOrThrow()
+        assertEquals(LISTING_2, remoteDeepLink?.id)
+        assertEquals("Trang 2 Deep Link", remoteDeepLink?.title)
+        assertEquals(2, requests.size)
+        assertTrue(requests[1].contains("id=eq.$LISTING_2"))
+
+        client.attachSession(USER_B, "t2", "r2", 3600L)
+        repo.clearCache()
+        assertNull(repo.observeListings(BookListingsQuery()).first().firstOrNull { it.id == LISTING_2 })
+    }
+
+    @Test
+    fun `failed refresh after warm stale TTL does not advance lastSyncedAtMillis`() = runTest {
+        var now = 1_000L
+        val calls = AtomicInteger(0)
+        val row = rowJson(LISTING_1, USER_A, "Cached Book", 50_000, "2026-12-18T10:00:00Z")
+
+        val client = authenticatedClient(USER_A) {
+            if (calls.incrementAndGet() == 1) {
+                RawHttpResponse(200, "[$row]")
+            } else {
+                RawHttpResponse(503, """{"message":"unavailable"}""")
+            }
+        }
+        val repo = SupabaseBookListingRepository(
+            client = client,
+            analytics = NoopAnalyticsTracker,
+            imageReader = { ByteArray(12) to "image/jpeg" },
+            clockMillis = { now },
+        )
+
+        repo.observeListings(BookListingsQuery()).first()
+        assertEquals(1_000L, repo.observePaginationState(BookListingsQuery()).first().lastSyncedAtMillis)
+
+        now = 45_000L
+        val result = runCatching {
+            repo.refresh()
+            repo.observeListings(BookListingsQuery()).first()
+        }
+        // Failed background refresh throws explicit HTTP error and preserves old lastSyncedAtMillis
+        assertTrue(result.exceptionOrNull() is SupabaseHttpException)
+        assertEquals(1_000L, repo.observePaginationState(BookListingsQuery()).first().lastSyncedAtMillis)
     }
 
     private suspend fun authenticatedClient(
