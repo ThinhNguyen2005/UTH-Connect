@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.presentation.books
 
+import com.giathinh.uthconnect.data.network.NetworkMonitor
 import com.giathinh.uthconnect.domain.model.BookCondition
 import com.giathinh.uthconnect.domain.model.BookDealType
 import com.giathinh.uthconnect.domain.model.BookListing
@@ -384,6 +385,83 @@ class BooksViewModelTest {
             sort = BooksSort.PRICE_LOW,
         )
         assertEquals(listOf("book-a", "book-b"), state.visibleListings.map { it.id })
+    }
+
+    @Test
+    fun `resumed action respects 30s staleness TTL and performs silent refresh only when stale`() {
+        var now = 1_000L
+        var observeCalls = 0
+        var refreshCalls = 0
+        val book = fixtureBook()
+        val repository = object : BookListingRepository by FailingSaveRepository {
+            override fun observeListings() = flow {
+                observeCalls++
+                emit(listOf(book.copy(title = "Sync $observeCalls")))
+            }
+            override fun refresh() {
+                refreshCalls++
+            }
+        }
+        val online = MutableStateFlow(true)
+        val model = BooksViewModel(
+            listings = BookListingUseCases(repository),
+            networkMonitor = object : NetworkMonitor {
+                override val isOnline = online
+            },
+            clockMillis = { now },
+        )
+
+        assertEquals(1, observeCalls)
+        assertEquals(0, refreshCalls)
+
+        // First ON_RESUME during initial composition is ignored; within 30s stays fresh
+        model.onAction(BooksAction.Resumed)
+        now = 25_000L
+        model.onAction(BooksAction.Resumed)
+        assertEquals(1, observeCalls)
+        assertEquals(0, refreshCalls)
+
+        // Elapsed >= 30s triggers silent background refresh (no refreshSucceeded toast)
+        now = 32_000L
+        model.onAction(BooksAction.Resumed)
+        assertEquals(2, observeCalls)
+        assertEquals(1, refreshCalls)
+        assertEquals("Sync 2", model.uiState.value.listings.first().title)
+        assertFalse(model.uiState.value.refreshSucceeded)
+    }
+
+    @Test
+    fun `network recovery triggers silent refresh while preserving cached listings`() {
+        var observeCalls = 0
+        var refreshCalls = 0
+        val book = fixtureBook()
+        val repository = object : BookListingRepository by FailingSaveRepository {
+            override fun observeListings() = flow {
+                observeCalls++
+                emit(listOf(book.copy(title = "Net $observeCalls")))
+            }
+            override fun refresh() {
+                refreshCalls++
+            }
+        }
+        val online = MutableStateFlow(true)
+        val model = BooksViewModel(
+            listings = BookListingUseCases(repository),
+            networkMonitor = object : NetworkMonitor {
+                override val isOnline = online
+            },
+            clockMillis = { 1_000L },
+        )
+        assertEquals(1, observeCalls)
+
+        online.value = false
+        assertEquals(listOf("Net 1"), model.uiState.value.listings.map { it.title })
+
+        online.value = true
+        assertEquals(2, observeCalls)
+        assertEquals(1, refreshCalls)
+        assertEquals("Net 2", model.uiState.value.listings.first().title)
+        assertFalse(model.uiState.value.refreshSucceeded)
     }
 
     private object FailingSaveRepository : BookListingRepository {

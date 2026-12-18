@@ -3,6 +3,7 @@ package com.giathinh.uthconnect.presentation.books
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.core.util.AppErrorReporter
+import com.giathinh.uthconnect.data.network.NetworkMonitor
 import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
 import com.giathinh.uthconnect.domain.repository.HttpStatusError
@@ -13,9 +14,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.net.ConnectException
@@ -26,15 +30,32 @@ import javax.inject.Inject
 
 private const val LAST_SERVER_ERROR_STATUS = 599
 private const val LOG_TAG = "BooksViewModel"
+internal const val BOOK_CACHE_STALE_TTL_MS = 30_000L
+
+private object AlwaysOnlineNetworkMonitor : NetworkMonitor {
+    override val isOnline: Flow<Boolean> = flowOf(true)
+}
 
 @HiltViewModel
-class BooksViewModel @Inject constructor(
+class BooksViewModel internal constructor(
     private val listings: BookListingUseCases,
+    private val networkMonitor: NetworkMonitor = AlwaysOnlineNetworkMonitor,
+    private val clockMillis: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
+
+    @Inject
+    constructor(
+        listings: BookListingUseCases,
+        networkMonitor: NetworkMonitor,
+    ) : this(listings, networkMonitor, System::currentTimeMillis)
+
     private val _uiState = MutableStateFlow(BooksUiState())
     val uiState = _uiState.asStateFlow()
     private var observation: Job? = null
     private var paginationJob: Job? = null
+    private var hasResumedOnce = false
+    private var lastSyncedAtMillis = 0L
+    private var wasOffline = false
 
     private val mutations = CoroutineScope(
         viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job]),
@@ -46,6 +67,7 @@ class BooksViewModel @Inject constructor(
                 observation?.cancel()
                 paginationJob?.cancel()
                 mutations.coroutineContext.cancelChildren()
+                lastSyncedAtMillis = 0L
                 _uiState.value = BooksUiState(currentUserUid = uid, isLoading = uid != null)
                 if (uid == null) {
                     _uiState.update { it.copy(loadFailure = BooksFailure.LOAD_FAILED) }
@@ -55,11 +77,33 @@ class BooksViewModel @Inject constructor(
                 }
             }
         }
+        viewModelScope.launch {
+            networkMonitor.isOnline.distinctUntilChanged().collect { online ->
+                if (!online) {
+                    wasOffline = true
+                } else if (wasOffline) {
+                    wasOffline = false
+                    refresh(announce = false)
+                }
+            }
+        }
     }
 
     fun onAction(action: BooksAction) {
         when (action) {
-            BooksAction.Refresh, BooksAction.Retry -> refresh()
+            BooksAction.Refresh, BooksAction.Retry -> refresh(announce = true)
+
+            BooksAction.Resumed -> {
+                if (!hasResumedOnce) {
+                    hasResumedOnce = true
+                } else {
+                    val stale = lastSyncedAtMillis <= 0L ||
+                        (clockMillis() - lastSyncedAtMillis) >= BOOK_CACHE_STALE_TTL_MS
+                    if (stale || _uiState.value.loadFailure != null) {
+                        refresh(announce = false)
+                    }
+                }
+            }
 
             BooksAction.LoadMore -> loadMore()
 
@@ -128,6 +172,9 @@ class BooksViewModel @Inject constructor(
         paginationJob = viewModelScope.launch {
             listings.paginationState.collect { pagination ->
                 if (uid == listings.currentUserId()) {
+                    if (pagination.lastSyncedAtMillis > 0L) {
+                        lastSyncedAtMillis = pagination.lastSyncedAtMillis
+                    }
                     _uiState.update {
                         it.copy(
                             hasMore = pagination.hasMore,
@@ -140,11 +187,11 @@ class BooksViewModel @Inject constructor(
         }
     }
 
-    private fun refresh() {
+    private fun refresh(announce: Boolean = true) {
         val state = _uiState.value
         val uid = state.currentUserUid ?: return
         if (!state.isLoading && !state.isRefreshing && !state.isLoadingMore) {
-            observe(uid, announceRefresh = true)
+            observe(uid, forceRefresh = true, announceRefresh = announce)
         }
     }
 
@@ -180,13 +227,13 @@ class BooksViewModel @Inject constructor(
         }
     }
 
-    private fun observe(uid: String, announceRefresh: Boolean = false) {
+    private fun observe(uid: String, forceRefresh: Boolean = false, announceRefresh: Boolean = false) {
         observation?.cancel()
-        if (announceRefresh) {
+        if (forceRefresh) {
             listings.refresh()
         }
         _uiState.update {
-            it.copy(isLoading = !it.hasSnapshot, isRefreshing = announceRefresh, loadFailure = null)
+            it.copy(isLoading = !it.hasSnapshot, isRefreshing = forceRefresh, loadFailure = null)
         }
         observation = viewModelScope.launch {
             var firstResponse = true
@@ -207,6 +254,9 @@ class BooksViewModel @Inject constructor(
                 }
             }.collect { values ->
                 if (uid == listings.currentUserId()) {
+                    if (lastSyncedAtMillis == 0L || forceRefresh) {
+                        lastSyncedAtMillis = clockMillis()
+                    }
                     _uiState.update {
                         it.copy(
                             isLoading = false,

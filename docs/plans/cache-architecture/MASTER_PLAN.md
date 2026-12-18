@@ -38,9 +38,9 @@ P01 (Security & Session Isolation — Independent Security PR)
 
 | Phase | Plan File | PR Boundary | Status | Blocking Dependency |
 | :--- | :--- | :--- | :--- | :--- |
-| **P01** | [P01-session-isolation.md](./phases/P01-session-isolation.md) | Independent Security PR [#224](https://github.com/ThinhNguyen2005/UTH-Connect/pull/224) (`fix/cache-session-isolation` @ `fd0c8290`) | `VERIFIED & CI GREEN (AWAITING MERGE)` | None |
-| **P02** | [P02-android-book-cache.md](./phases/P02-android-book-cache.md) | Stacked Pilot PR (`feat/book-marketplace-cache-pilot`) | `VERIFIED (DETEKT + SPOTLESS + 901/901 UNIT TESTS)` | `P01` (`PR #224`) |
-| **P03** | [P03-web-book-cache.md](./phases/P03-web-book-cache.md) | Stacked Pilot PR (`feat/book-marketplace-cache-pilot`) | `VERIFIED (TSC + LINT + 299/299 UNIT + 36/36 BUILD)` | `P01` (`PR #224`) |
+| **P01** | [P01-session-isolation.md](./phases/P01-session-isolation.md) | Independent Security PR [#224](https://github.com/ThinhNguyen2005/UTH-Connect/pull/224) (`fix/cache-session-isolation` @ `7a69d72e`) | `VERIFIED & CI GREEN (AWAITING MERGE)` | None |
+| **P02** | [P02-android-book-cache.md](./phases/P02-android-book-cache.md) | Stacked Pilot PR [#225](https://github.com/ThinhNguyen2005/UTH-Connect/pull/225) (`feat/book-marketplace-cache-pilot`) | `VERIFIED (DETEKT + SPOTLESS + 905/905 UNIT TESTS)` | `P01` (`PR #224`) |
+| **P03** | [P03-web-book-cache.md](./phases/P03-web-book-cache.md) | Stacked Pilot PR [#225](https://github.com/ThinhNguyen2005/UTH-Connect/pull/225) (`feat/book-marketplace-cache-pilot`) | `VERIFIED (TSC + LINT + 302/302 UNIT + 36/36 BUILD)` | `P01` (`PR #224`) |
 | **P04** | [P04-pagination-consistency.md](./phases/P04-pagination-consistency.md) | Shared verification inside Pilot PR | `VERIFIED` | `P02` + `P03` |
 | **P05** | [P05-performance-verification.md](./phases/P05-performance-verification.md) | Benchmark harness & metrics (`BENCHMARK_RESULTS.md`) | `VERIFIED (MEASURED LOCAL NODE + JVM HARNESSES)` | `P02` + `P03` + `P04` |
 | **P06** | [P06-delta-sync-feasibility.md](./phases/P06-delta-sync-feasibility.md) | Feasibility ADR + PGlite (`ADR-006`: Option A selected; no prod SQL) | `VERIFIED (PGLITE 2/2 PASS; OPTION B DEFERRED)` | `P05` + Product decision |

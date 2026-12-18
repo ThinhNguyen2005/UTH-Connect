@@ -387,10 +387,10 @@ test("reconcileBookMutation sanitizes search punctuation and invalidates multi-p
       refetched += 1;
       return { items: multiItems.slice(1), totalCount: 30, page: 0 };
     },
+    initialData: { items: multiItems, totalCount: 31, page: 0 },
     staleTime: 60_000,
   });
   const unsub = obs.subscribe(() => {});
-  qc.setQueryData(multiKey, { items: multiItems, totalCount: 31, page: 0 });
 
   await queries.reconcileBookMutation({
     queryClient: qc,
@@ -406,5 +406,130 @@ test("reconcileBookMutation sanitizes search punctuation and invalidates multi-p
   assert.equal(refetched, 1, "Evicting 1 item from page 0 when totalCount > 25 must backfill slot 25");
 
   unsub();
+  qc.clear();
+});
+
+test("reconcileBookMutation handles start-matching, stop-matching, multi-filter, page 2/3, and inactive staleTime reopen", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const epoch = sessionCoordinator.syncSessionOwner("uid-a", "user", {
+    initialHydration: true,
+    broadcast: false,
+  });
+
+  const targetBefore = makeBook({
+    id: "book-swap",
+    title: "Toán rời rạc cơ bản",
+    description: "Tài liệu học tập",
+    seller_name: "Minh",
+  });
+  const targetAfter = {
+    ...targetBefore,
+    title: "Vật lý đại cương A1",
+    description: "Ôn thi giữa kỳ",
+    seller_name: "Hoàng",
+  };
+
+  const allKey = queries.bookKeys.list("uid-a", queries.DEFAULT_BOOK_MARKET_FILTERS, 0);
+  const toanP0Key = queries.bookKeys.list("uid-a", { ...queries.DEFAULT_BOOK_MARKET_FILTERS, searchQuery: "Toán" }, 0);
+  const toanP1Key = queries.bookKeys.list("uid-a", { ...queries.DEFAULT_BOOK_MARKET_FILTERS, searchQuery: "Toán" }, 1);
+  const toanP2Key = queries.bookKeys.list("uid-a", { ...queries.DEFAULT_BOOK_MARKET_FILTERS, searchQuery: "Toán" }, 2);
+  const lyP0Key = queries.bookKeys.list("uid-a", { ...queries.DEFAULT_BOOK_MARKET_FILTERS, searchQuery: "Vật lý" }, 0);
+  const lyP1Key = queries.bookKeys.list("uid-a", { ...queries.DEFAULT_BOOK_MARKET_FILTERS, searchQuery: "Vật lý" }, 1);
+  const hoaKey = queries.bookKeys.list("uid-a", { ...queries.DEFAULT_BOOK_MARKET_FILTERS, searchQuery: "Hóa học" }, 0);
+
+  let allFetches = 0;
+  let toanP0Fetches = 0;
+  let lyP0Fetches = 0;
+  let hoaFetches = 0;
+
+  const obsAll = new QueryObserver(qc, {
+    queryKey: allKey,
+    queryFn: async () => {
+      allFetches += 1;
+      return { items: [targetAfter], totalCount: 1, page: 0 };
+    },
+    initialData: { items: [targetBefore], totalCount: 1, page: 0 },
+    staleTime: 60_000,
+  });
+  const obsToan = new QueryObserver(qc, {
+    queryKey: toanP0Key,
+    queryFn: async () => {
+      toanP0Fetches += 1;
+      return { items: [], totalCount: 51, page: 0 };
+    },
+    initialData: { items: Array.from({ length: 25 }, (_, i) => makeBook({ id: `t-${i}`, title: `Toán ${i}` })), totalCount: 52, page: 0 },
+    staleTime: 60_000,
+  });
+  // Put targetBefore on inactive Toán page 1 (second page) and also populate inactive Toán page 2 (third page), Lý pages 0/1, Hóa page 0.
+  qc.setQueryData(toanP1Key, {
+    items: [targetBefore, ...Array.from({ length: 24 }, (_, i) => makeBook({ id: `t2-${i}`, title: `Toán 2-${i}` }))],
+    totalCount: 52,
+    page: 1,
+  });
+  qc.setQueryData(toanP2Key, {
+    items: [makeBook({ id: "t3-0", title: "Toán 3-0" }), makeBook({ id: "t3-1", title: "Toán 3-1" })],
+    totalCount: 52,
+    page: 2,
+  });
+  qc.setQueryData(lyP0Key, { items: [makeBook({ id: "l-0", title: "Vật lý cũ" })], totalCount: 26, page: 0 });
+  qc.setQueryData(lyP1Key, { items: [makeBook({ id: "l-1", title: "Vật lý trang 2" })], totalCount: 26, page: 1 });
+  const obsHoa = new QueryObserver(qc, {
+    queryKey: hoaKey,
+    queryFn: async () => {
+      hoaFetches += 1;
+      return { items: [makeBook({ id: "h-0", title: "Hóa học" })], totalCount: 1, page: 0 };
+    },
+    initialData: { items: [makeBook({ id: "h-0", title: "Hóa học" })], totalCount: 1, page: 0 },
+    staleTime: 60_000,
+  });
+
+  const uAll = obsAll.subscribe(() => {});
+  const uToan = obsToan.subscribe(() => {});
+  const uHoa = obsHoa.subscribe(() => {});
+
+  await queries.reconcileBookMutation({
+    queryClient: qc,
+    userId: "uid-a",
+    epoch,
+    mutationToken: queries.allocateBookMutationToken("book-swap"),
+    kind: "edit",
+    listingId: "book-swap",
+    previous: targetBefore,
+    updated: targetAfter,
+  });
+  await new Promise((r) => setTimeout(r, 25));
+
+  // Unfiltered list patched in-place with 0 GETs; unrelated Hóa filter untouched with 0 GETs.
+  assert.equal(allFetches, 0);
+  assert.equal(obsAll.getCurrentResult().data.items[0].title, "Vật lý đại cương A1");
+  assert.equal(hoaFetches, 0);
+  assert.equal(qc.getQueryState(hoaKey).isInvalidated, false);
+
+  // Stop-matching filter (Toán): removed immediately from page 1 AND all cached pages (0, 1, 2) marked invalid / active refetched.
+  assert.equal(qc.getQueryData(toanP1Key).items.some((x) => x.id === "book-swap"), false);
+  assert.equal(toanP0Fetches, 1);
+  assert.equal(qc.getQueryState(toanP1Key).isInvalidated, true);
+  assert.equal(qc.getQueryState(toanP2Key).isInvalidated, true);
+
+  // Start-matching filter (Vật lý, inactive in cache): marked invalid and refetches immediately when reopened within staleTime!
+  assert.equal(qc.getQueryState(lyP0Key).isInvalidated, true);
+  assert.equal(qc.getQueryState(lyP1Key).isInvalidated, true);
+  const obsLyReopened = new QueryObserver(qc, {
+    queryKey: lyP0Key,
+    queryFn: async () => {
+      lyP0Fetches += 1;
+      return { items: [targetAfter, makeBook({ id: "l-0", title: "Vật lý cũ" })], totalCount: 27, page: 0 };
+    },
+    staleTime: 60_000,
+  });
+  const uLy = obsLyReopened.subscribe(() => {});
+  await new Promise((r) => setTimeout(r, 25));
+  assert.equal(lyP0Fetches, 1, "Reopening invalidated search filter within staleTime must refetch from server");
+  assert.equal(obsLyReopened.getCurrentResult().data.items.some((x) => x.id === "book-swap"), true);
+
+  uAll();
+  uToan();
+  uHoa();
+  uLy();
   qc.clear();
 });

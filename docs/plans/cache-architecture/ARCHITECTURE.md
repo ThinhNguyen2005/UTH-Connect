@@ -63,3 +63,16 @@ After a confirmed server mutation returns an authoritative `BookListing` row:
   - Runs single-threaded and checks RLS per subscriber per change (`100` subscribers × `1` INSERT = `100` DB auth checks).
   - `DELETE` events on RLS tables skip RLS and emit **only the primary key** in `old`, even under `REPLICA IDENTITY FULL`.
   - WebSocket disconnects drop events; therefore Realtime is treated strictly as an **invalidation/wake-up trigger** paired with reconnect reconciliation (or Realtime Broadcast at scale), evaluated in `P06`.
+
+---
+
+## 4. Explicit Staleness Policy & Multi-Device Sync Triggers (`ADR-008`)
+
+Because Option A uses session-scoped RAM caches without WebSocket subscriptions during the Book Marketplace pilot, stale cross-device reads are bounded by a **`30s` freshness TTL** and explicit invalidation/refetch triggers:
+
+| Trigger Event | Android Behavior (`BooksRoute` / `BooksViewModel` / `BookListingCacheStore`) | Web Behavior (`BookMarket` / `TanStack Query v4`) |
+| :--- | :--- | :--- |
+| **Screen revisit / Background -> Foreground** | `LifecycleEventEffect(Lifecycle.Event.ON_RESUME)` dispatches `BooksAction.Resumed` (ignores initial mount). Refetches silently (`announce = false`) iff `now - lastSyncedAtMillis >= 30_000 ms` or `loadFailure != null`. | `staleTime = 30_000 ms`; remounting after `30s` triggers background refetch while preserving cached page UI (`keepPreviousData: true`). |
+| **Network loss -> Recovery** | `NetworkMonitor.isOnline.distinctUntilChanged()` triggers silent refresh on `false -> true` transition while retaining cached snapshot. | Browser reconnect / next mount or active retry reloads stale queries; cached snapshot remains intact during outage. |
+| **Manual Pull-to-Refresh / Button** | `BooksAction.Refresh` / `Retry` bypasses the `30s` TTL (`forceRefresh = true`, guarded by `!isLoading && !isRefreshing && !isLoadingMore`). | `listQuery.refetch()` bypasses `staleTime` (guarded by `!listQuery.isFetching`). |
+| **Session change / Scope escalation / `401`/`403`** | `observeUserIds()` / `ensureSession` / `401`/`403` bumps `sessionGeneration`, wipes RAM cache immediately, and cancels active mutations. | `invalidateSessionCaches` / `permission-changed` / `permission-revoked` bumps `generation`, enforces `isSessionEpochCurrent` on `generation + userId + authScope`, clears `QueryClient`, and resets sibling tabs. |

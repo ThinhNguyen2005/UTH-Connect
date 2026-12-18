@@ -42,3 +42,12 @@
   - `price_asc`: `(price_vnd ASC NULLS LAST, id ASC)`
   - `price_desc`: `(price_vnd DESC NULLS LAST, id ASC)`
 - **Consequences:** Keyset cursors `(created_at, id)` on Android and `range(from, to)` offset pagination on Web converge with zero cross-page overlaps under `500+`-row equal-timestamp/equal-price ties.
+
+## ADR-008: Explicit Client Staleness Policy (`30s` TTL + Resume/Reconnect Triggers) & Permission-Change Isolation
+- **Status:** Accepted (P1/P2 Hardening)
+- **Context:** Without delta sync (`ADR-006` Option A), edits performed on another device would remain stale in Android RAM until manual pull-to-refresh or app restart. Separately, upgrading `authScope` in place without bumping `generation` risks stale low-privilege queries lingering under higher privileges.
+- **Decision:**
+  1. Standardize a **`30_000 ms` (`30s`) freshness TTL** across Web (`staleTime: 30_000`) and Android (`BOOK_CACHE_STALE_TTL_MS = 30_000L` tracked via `lastSyncedAtMillis`). Android silently refreshes via `Lifecycle.Event.ON_RESUME` only when stale (`>= 30s`) or previously failed, on `NetworkMonitor` offline -> online recovery, unconditionally on user Refresh/Retry, and resets immediately on UID change/`401`/`403`. Single-flight cancellation uses `try`/`finally` + `NonCancellable` slot cleanup so cancelled owners release waiters instead of wedging `inFlight`.
+  2. Treat any `authScope` change (both downgrade `"permission-revoked"` and escalation `"permission-changed"`) as an explicit invalidation event in `sessionCacheCoordinator.ts` (`generation += 1`, synchronous subscriber clear, `auth-provider.ts` sync prior to unverified redirects), and verify `authScope` inside `isSessionEpochCurrent`.
+  3. Record Android `price_asc` / `price_desc` as a **loaded-window sort** (deferring global server-side price keyset RPCs outside pilot scope; see `VERIFICATION_MATRIX.md` Scenario #5 `PARTIAL`).
+- **Consequences:** Android sees cross-device changes automatically on resume/reconnect while avoiding redundant reloads within 30s; global price sorting parity across unloaded Android pages remains an explicit, documented P2 gap for post-pilot work.
