@@ -22,7 +22,10 @@ async function strings(locale) {
     "student_assistant_topic_housing",
     "student_assistant_topic_book",
     "student_assistant_refine_relax_price_query",
+    "student_assistant_refine_relax_price_campus_query",
     "student_assistant_refine_all_campuses_housing_query",
+    "student_assistant_refine_all_campuses_housing_budget_query",
+    "student_assistant_refine_all_campuses_housing_budget_inclusive_query",
     "student_assistant_refine_all_campuses_event_query",
     "student_assistant_refine_next_week_events_query",
   ];
@@ -73,8 +76,11 @@ test("localized suggestions from Android strings resolve through the real handle
     const s = localeStrings[locale];
     const refinementCases = [
       ["housing_relax_price", s.student_assistant_refine_relax_price_query.replace("%1$s", s.student_assistant_topic_housing).replace("%2$d", "2500000"), "HOUSING_SEARCH"],
+      ["housing_relax_price_campus", s.student_assistant_refine_relax_price_campus_query.replace("%1$s", "CS2").replace("%2$d", "2500000"), "HOUSING_SEARCH"],
       ["book_relax_price", s.student_assistant_refine_relax_price_query.replace("%1$s", s.student_assistant_topic_book).replace("%2$d", "150000"), "BOOK_SEARCH"],
       ["housing_all_campuses", s.student_assistant_refine_all_campuses_housing_query, "HOUSING_SEARCH"],
+      ["housing_all_campuses_budget", s.student_assistant_refine_all_campuses_housing_budget_query.replace("%1$d", "2000000"), "HOUSING_SEARCH"],
+      ["housing_all_campuses_budget_inc", s.student_assistant_refine_all_campuses_housing_budget_inclusive_query.replace("%1$d", "2000000"), "HOUSING_SEARCH"],
       ["event_all_campuses", s.student_assistant_refine_all_campuses_event_query, "EVENT_SEARCH"],
       ["event_next_week", s.student_assistant_refine_next_week_events_query, "EVENT_SEARCH"],
     ];

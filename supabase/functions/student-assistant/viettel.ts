@@ -37,12 +37,12 @@ function normalizeForSensitivity(value: string): string {
     .replace(/\s+/g, " ");
 }
 
-function hasSensitiveData(question: string): boolean {
+function hasSensitiveData(question: string, allowPublicDocCodes = false): boolean {
   const normalized = normalizeForSensitivity(question);
   return (
     /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i.test(question) ||
     /(?<!\d)(?:\+?84|0)(?:[\s().-]*\d){8,10}(?!\d)/.test(question) ||
-    /\b\d{8,12}\b/.test(question) ||
+    (!allowPublicDocCodes && /\b\d{8,12}\b/.test(question)) ||
     /\b(?:password|passcode|mat khau|token|bearer|secret|credential)\b/.test(normalized) ||
     /\b(?:bearer\s+[a-z0-9._~-]+|sk-[a-z0-9_-]{8,}|eyJ[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+)\b/i.test(question)
   );
@@ -156,9 +156,12 @@ export function createViettelQueryEmbedder(deps: {
   consumeQuota: (cap: number) => Promise<boolean>;
   fetcher?: typeof fetch;
   timeoutMs?: number;
+  maxInputLength?: number;
+  trustedPublicCorpus?: boolean;
 }): ViettelQueryEmbedder {
   const fetcher = deps.fetcher ?? fetch;
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const maxLength = deps.maxInputLength ?? MAX_QUESTION_LENGTH;
 
   return async (question: string, parentSignal: AbortSignal): Promise<EmbeddedQuery | null> => {
     const { config } = deps;
@@ -175,7 +178,7 @@ export function createViettelQueryEmbedder(deps: {
     }
 
     const cleaned = question.normalize("NFC").replace(/\s+/g, " ").trim();
-    if (!cleaned || cleaned.length > MAX_QUESTION_LENGTH || hasSensitiveData(cleaned)) {
+    if (!cleaned || cleaned.length > maxLength || hasSensitiveData(cleaned, deps.trustedPublicCorpus === true)) {
       return null;
     }
 

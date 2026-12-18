@@ -217,6 +217,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     }
     if (url.pathname.endsWith("/rpc/finish_student_assistant_ai_quota")) return new Response(null, { status: 204 });
     if (url.pathname.endsWith("/rpc/consume_student_assistant_embedding_quota")) return Response.json(true);
+    if (url.pathname.endsWith("/rpc/record_student_assistant_knowledge_gap")) return Response.json(true);
     if (url.pathname.endsWith("/rpc/search_uth_regulation_passages")) return Response.json(ragRows);
     if (url.pathname.endsWith("/housing_posts")) return Response.json([room]);
     if (url.pathname.endsWith("/events")) return Response.json([event]);

@@ -293,6 +293,17 @@ function filterIsStrict(text: string, term: RegExp): boolean {
   return /\b(?:chi|only|bat buoc|must|required)\b/.test(text.slice(Math.max(0, match.index - 32), match.index));
 }
 
+const HOUSING_PLACE_PREF_PREFIX = /\b(?:uu tien|prefer|preferred|optional)(?:\s+(?:tim|thue|kiem))?(?:\s+(?:phong(?:\s+tro)?|tro|nha tro|o ghep|cho o|rooms?|roommate|housing))?(?:\s+(?:o|tai|gan|quanh|khu(?:\s+vuc)?|ben|near|at|in|around))?\s*$/;
+const HOUSING_PLACE_PREF_SUFFIX = /^(?:\s+(?:thu duc|vo oanh|to ky|binh thanh|quan 12))?\s+(?:thi tot|neu co thi tot|neu duoc|neu co the|good to have|if possible)\b/;
+
+function housingPlaceIsPreferred(text: string, term: RegExp): boolean {
+  const match = term.exec(text);
+  if (!match || match.index === undefined) return false;
+  const prefix = text.slice(Math.max(0, match.index - 48), match.index);
+  const suffix = text.slice(match.index + match[0].length, match.index + match[0].length + 40);
+  return HOUSING_PLACE_PREF_PREFIX.test(prefix) || HOUSING_PLACE_PREF_SUFFIX.test(suffix);
+}
+
 function filterIsPreferred(text: string, term: RegExp): boolean {
   const match = term.exec(text);
   if (!match || match.index === undefined) return false;
@@ -414,11 +425,16 @@ export function parseIntentResult(text: string, now: number, previous?: Intent):
     (isHard ? hard : soft).push(key);
   };
   const campusTerm = /\b(?:cs\s*[1-3]|co so (?:[1-3]|mot|hai|ba)|campus\s*[1-3]|vo oanh|to ky)\b/;
-  if (campus) set("campus", campus, filterIsStrict(q, campusTerm));
+  const isCampusHard = topic === "HOUSING_SEARCH" ? !housingPlaceIsPreferred(q, campusTerm) : filterIsStrict(q, campusTerm);
+  if (campusesFound.length > 1 && isCampusHard) return fail("CLARIFY_CONFLICTING_CAMPUS");
+  if (campus) set("campus", campus, isCampusHard);
   const location = locationFrom(q);
   const locationTerm = /\b(?:vo oanh|to ky|thu duc)\b/;
-  if (location) set("location", location, filterIsStrict(q, locationTerm));
-  if (/\b(?:gan|near)\b/.test(q) && campus && !strict && !location) set("location", `campus:${campus}`, false);
+  const isLocationHard = topic === "HOUSING_SEARCH" && !campus
+    ? !housingPlaceIsPreferred(q, locationTerm)
+    : filterIsStrict(q, locationTerm);
+  if (location) set("location", location, isLocationHard);
+  if (/\b(?:gan|near)\b/.test(q) && campus && !isCampusHard && !location) set("location", `campus:${campus}`, false);
 
   if (topic === "HOUSING_SEARCH") {
     const money = extractMoney(effectiveText, "housing");

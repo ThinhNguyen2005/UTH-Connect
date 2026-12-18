@@ -136,8 +136,11 @@
     <string name="student_assistant_clear_context">Clear context</string>
     <string name="student_assistant_refine_relax_price">Raise cap to VND %1$s</string>
     <string name="student_assistant_refine_relax_price_query">Find %1$s under %2$d VND</string>
+    <string name="student_assistant_refine_relax_price_campus_query">Find housing near %1$s under %2$d VND</string>
     <string name="student_assistant_refine_all_campuses">All campuses</string>
     <string name="student_assistant_refine_all_campuses_housing_query">Find housing</string>
+    <string name="student_assistant_refine_all_campuses_housing_budget_query">Find housing under %1$d VND</string>
+    <string name="student_assistant_refine_all_campuses_housing_budget_inclusive_query">Find housing at most %1$d VND</string>
     <string name="student_assistant_refine_all_campuses_event_query">Upcoming events</string>
     <string name="student_assistant_refine_next_week_events">Events next week</string>
     <string name="student_assistant_refine_next_week_events_query">Find events next week</string>

@@ -148,7 +148,7 @@ test('synthetic identities, stale fixtures, read-only snapshots, mock provider, 
   const elapsedMs = performance.now() - startedAt
   assert.ok(elapsedMs < 8_000, `offline synthetic end-to-end run exceeded 8 seconds: ${elapsedMs}ms`)
   assert.equal(providerCalls, 2)
-  assert.equal(mock.calls.length, 4)
+  assert.equal(mock.calls.length, 2)
   assert.ok(mock.calls.every((call) => call.operations.length === 1 && call.operations[0] === 'select'))
   assert.equal(JSON.stringify(rows), snapshot)
 

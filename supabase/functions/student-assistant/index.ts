@@ -232,6 +232,15 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
           return "unavailable";
         }
       },
+      recordKnowledgeGap: async (gap, signal) => {
+        await context.supabaseAdmin
+          .rpc("record_student_assistant_knowledge_gap", {
+            p_sample_query: gap.sampleQuery,
+            p_failure_reason: gap.failureReason,
+            p_detected_cohort: gap.detectedCohort,
+          })
+          .abortSignal(signal);
+      },
     });
     return handleAssistant(request, context);
   }),

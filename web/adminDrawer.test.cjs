@@ -360,6 +360,7 @@ test("AdminLayout: mobile drawer hiển thị đúng điều hướng cho cả 3
   );
   assert.match(adminHtml, /UTH Admin Console/);
   assert.match(adminHtml, /Thành viên và quyền/);
+  assert.match(adminHtml, /Tri thức UTH Buddy/);
   assert.match(adminHtml, /Giám sát hệ thống/);
 
   const orgHtml = renderToStaticMarkup(
@@ -368,6 +369,7 @@ test("AdminLayout: mobile drawer hiển thị đúng điều hướng cho cả 3
   assert.match(orgHtml, /UTH Organizer Desk/);
   assert.match(orgHtml, /Sự kiện/);
   assert.doesNotMatch(orgHtml, /Thành viên và quyền/);
+  assert.doesNotMatch(orgHtml, /Tri thức UTH Buddy/);
 
   const lecHtml = renderToStaticMarkup(
     loadAdminLayoutWithDomHarness({ role: "lecturer", initialOpen: true }).tree
@@ -375,6 +377,7 @@ test("AdminLayout: mobile drawer hiển thị đúng điều hướng cho cả 3
   assert.match(lecHtml, /UTH Lecturer Desk/);
   assert.match(lecHtml, /Thông báo/);
   assert.doesNotMatch(lecHtml, /href="\/admin\/events"/);
+  assert.doesNotMatch(lecHtml, /Tri thức UTH Buddy/);
   assert.doesNotMatch(lecHtml, /Giám sát hệ thống/);
 });
 

@@ -12,6 +12,7 @@ import {
   Bell,
   Calendar,
   FileSpreadsheet,
+  FileCheck2,
   Wrench,
   Activity,
   LogOut,
@@ -143,6 +144,11 @@ export const AdminLayout: React.FC<{
       name: "Báo cáo sự cố",
       href: "/admin/incidents",
       icon: Wrench,
+    },
+    {
+      name: "Tri thức UTH Buddy",
+      href: "/admin/knowledge",
+      icon: FileCheck2,
     },
     {
       name: "Xuất báo cáo",

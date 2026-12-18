@@ -50,6 +50,7 @@ const TOPIC_ANCHOR_GUARDS: ReadonlyArray<readonly [RegExp, RegExp]> = [
   [/\b(?:chuyen truong|doi nganh hoc)\b/, /\b(?:chuyen truong|doi nganh hoc)\b/],
   [/\b(?:cung luc hai chuong trinh|song nganh)\b/, /\b(?:cung luc hai chuong trinh|song nganh)\b/],
   [/\b(?:phuc khao|hoan thi)\b/, /\b(?:phuc khao|hoan thi)\b/],
+  [/\b(?:hoc ky he|summer semester)\b/, /\b(?:hoc ky he|summer)\b/],
 ];
 
 const COHORT_K2026_PLUS = /\b(?:k20(?:2[6-9]|3\d)|k(?:2[6-9]|3\d)|khoa\s+(?:tuyen sinh\s+)?(?:tu\s+)?(?:nam\s+)?(?:20(?:2[6-9]|3\d)|2[6-9]|3\d)|(?:tan sinh vien|sinh vien nam nhat|nhap hoc|trung tuyen|tuyen sinh)(?:\s+(?:tu|khoa|nam))*\s+20(?:2[6-9]|3\d)|thong tu 56|tt\s*56)\b/;

@@ -50,7 +50,7 @@ testCase("TC005", "hard campus requirement excludes other campuses", () => {
   assert.deepEqual(search(intent, [room(1), room(2, { campus: "CS2_THU_DUC" })], now).map((x) => x.id), [id(1)]);
 });
 testCase("TC006", "allows and labels a different campus for a near-campus preference", () => {
-  const intent = parsed("Tìm phòng trọ gần CS1");
+  const intent = parsed("Tìm phòng trọ ưu tiên gần CS1");
   const result = search(intent, [room(1, { campus: "CS2_THU_DUC" })], now);
   assert.equal(result[0].matchType, "ALTERNATIVE");
   assert.ok(result[0].differences.includes("CAMPUS"));
@@ -311,11 +311,11 @@ testCase("TC194", "deduplicates repeated result pages", () => {
   assert.equal(search(parsed("Tìm sách"), [row, row], now).length, 1);
 });
 testCase("TC195", "ranks exact campus matches before soft alternatives", () => {
-  const result = search(parsed("Tìm phòng trọ gần CS1"), [room(1, { campus: "CS2_THU_DUC" }), room(2)], now);
+  const result = search(parsed("Tìm phòng trọ ưu tiên gần CS1"), [room(1, { campus: "CS2_THU_DUC" }), room(2)], now);
   assert.deepEqual(result.map((x) => x.id), [id(2), id(1)]);
 });
 testCase("TC196", "labels a result missing a soft campus requirement", () => {
-  const [result] = search(parsed("Tìm phòng trọ gần CS1"), [room(1, { campus: "CS2_THU_DUC" })], now);
+  const [result] = search(parsed("Tìm phòng trọ ưu tiên gần CS1"), [room(1, { campus: "CS2_THU_DUC" })], now);
   assert.equal(result.matchType, "ALTERNATIVE");
   assert.ok(result.differences.includes("CAMPUS"));
 });
@@ -466,4 +466,62 @@ test("supports English housing prompts, English price follow-ups, and next-week 
   assert.equal("ongoingOnly" in nextWeek.filters, false, "explicit date window clears prior ongoingOnly constraint");
   assert.equal(nextWeek.hard.includes("ongoingOnly"), false);
   assert.ok(typeof nextWeek.filters.fromDate === "string");
+});
+
+test("treats named housing campus or standalone area as hard by default without leaking cross-city campuses", () => {
+  const liveLikeRows = [
+    room(1, { campus: "CS1_QUANG_TRUNG", monthly_rent_vnd: 1_500_000, address_label: "Hẻm 69 Nguyễn Gia Trí, Bình Thạnh" }),
+    room(2, { campus: "CS3_TO_KY", monthly_rent_vnd: 1_250_000, address_label: "86/14 Tô Ký, Quận 12" }),
+    room(3, { campus: "CS2_THU_DUC", monthly_rent_vnd: 2_100_000, address_label: "18 Đường số 10, An Khánh, TP. Thủ Đức" }),
+  ];
+
+  for (const question of [
+    "Tìm phòng gần CS2 dưới 2 triệu",
+    "Find a room near Campus 2 under VND 2 million",
+    "Tìm phòng ưu tiên ban công gần CS2 dưới 2 triệu",
+    "Tìm phòng gần CS2 dưới 2 triệu có ban công thì tốt",
+  ]) {
+    const intent = parsed(question);
+    assert.ok(intent, question);
+    assert.equal(intent.filters.campus, "CS2_THU_DUC", question);
+    assert.ok(intent.hard.includes("campus"), `${question} must keep campus hard`);
+    assert.deepEqual(search(intent, liveLikeRows, now), [], `${question} must not leak CS1/CS3 rooms`);
+  }
+
+  const standaloneArea = parsed("Tìm phòng trọ tại Thủ Đức dưới 2 triệu");
+  assert.ok(standaloneArea);
+  assert.equal(standaloneArea.filters.campus, undefined);
+  assert.ok(standaloneArea.hard.includes("location"));
+  assert.deepEqual(search(standaloneArea, liveLikeRows, now), []);
+
+  const cs1Street = parsed("Tìm phòng trọ tại Võ Oanh");
+  assert.ok(cs1Street);
+  assert.ok(cs1Street.hard.includes("campus"));
+  assert.ok(cs1Street.soft.includes("location"));
+  const cs1Ranked = search(cs1Street, [
+    liveLikeRows[0],
+    liveLikeRows[1],
+    room(4, { campus: "CS1_QUANG_TRUNG", monthly_rent_vnd: 1_800_000, address_label: "138/12 Võ Oanh, Bình Thạnh" }),
+  ], now);
+  assert.deepEqual(cs1Ranked.map((item) => item.id), [id(4), id(1)], "ranks Võ Oanh street ahead of nearby CS1 street while excluding CS3");
+  assert.equal(cs1Ranked[0].matchType, "EXACT_MATCH");
+  assert.equal(cs1Ranked[1].matchType, "ALTERNATIVE");
+  assert.deepEqual(cs1Ranked[1].differences, ["LOCATION"]);
+});
+
+test("relaxes housing campus only when explicitly phrased as a preference", () => {
+  const cs3Room = room(1, { campus: "CS3_TO_KY", monthly_rent_vnd: 1_250_000, address_label: "Tô Ký" });
+  for (const question of [
+    "Tìm phòng ưu tiên gần CS2 dưới 2 triệu",
+    "Tìm phòng gần CS2 thì tốt dưới 2 triệu",
+    "Prefer rooms near Campus 2 under 2 million VND",
+  ]) {
+    const intent = parsed(question);
+    assert.ok(intent, question);
+    assert.ok(intent.soft.includes("campus"), `${question} should keep campus soft`);
+    const results = search(intent, [cs3Room], now);
+    assert.equal(results.length, 1, question);
+    assert.equal(results[0].matchType, "ALTERNATIVE", question);
+    assert.ok(results[0].differences.includes("CAMPUS"), question);
+  }
 });

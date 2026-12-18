@@ -391,6 +391,7 @@ Không suy đoán khoảng cách chính xác khi chưa có dữ liệu khoảng 
 | Không quá 2 triệu | Giá nhỏ hơn hoặc bằng 2 triệu |
 | Từ 2 đến 3 triệu | Bao gồm hai cận |
 | Khoảng 2 triệu | Ưu tiên giá gần 2 triệu |
+| Phòng gần CS2 / trọ CS1 | Mặc định giữ đúng cơ sở (không gợi ý chéo sang cơ sở khác quận xa) |
 | Chỉ ở CS1 | Không mở rộng sang cơ sở khác |
 | Ưu tiên gần CS1 | Có thể đề xuất khu vực khác |
 | Bắt buộc có máy lạnh | Không bỏ điều kiện máy lạnh |
