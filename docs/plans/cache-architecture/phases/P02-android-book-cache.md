@@ -1,43 +1,30 @@
 # P02 — Android Book Marketplace Pilot
 
+- **Status:** `IMPLEMENTED & VERIFIED (UNIT + DETEKT + SPOTLESS)`
+
 ## 1. Scope
-Eliminate full-table reloads after mutations and introduce deterministic keyset pagination, server-authoritative `id` reconciliation, scroll preservation, and session-scoped entity caching in the Android Book Marketplace (`presentation/books` & `SupabaseBookListingRepository`).
+Eliminate full-table reloads after mutations and introduce deterministic keyset pagination, server-authoritative `id` reconciliation, scroll preservation, and session-scoped entity caching in the Android Book Marketplace (`BookListingCacheStore`, `SupabaseBookListingRepository`, `BooksViewModel`, `BooksScreen`).
 
 ## 2. Dependencies
-- `P01` completed & reviewed.
-- Verified stack (`gradle/libs.versions.toml`): Kotlin `2.4.21`, Compose BOM `2026.09.00`, `supabase-kt` `3.8.0`, Ktor `3.6.1`. (`androidx.room` intentionally omitted per `ADR-004`).
+- `P01` completed & CI verified (`PR #224`).
+- Verified stack (`gradle/libs.versions.toml`): Kotlin `2.4.21`, Compose BOM `2026.09.00`, `supabase-kt` `3.8.0`, Ktor `3.6.1` (`androidx.room` intentionally omitted per `ADR-004`).
 
-## 3. Affected Files (Planned)
-- `app/src/main/java/com/giathinh/uthconnect/domain/model/BookListing.kt` (add `updatedAt` epoch ms from server)
-- `app/src/main/java/com/giathinh/uthconnect/domain/repository/BookListingRepository.kt` (cursor/page API + server-confirmed `Result<BookListing>`)
-- `app/src/main/java/com/giathinh/uthconnect/data/repository/SupabaseBookListingRepository.kt`
-- `app/src/main/java/com/giathinh/uthconnect/presentation/books/BooksUiState.kt`, `BooksViewModel.kt`, `BooksScreen.kt`
-- Unit & UI tests (`BooksViewModelTest.kt`, `SupabaseBookListingRepositoryTest.kt`)
+## 3. Actual Affected Files
+- `app/src/main/java/com/giathinh/uthconnect/domain/model/BookListing.kt` (added server `updatedAt: Long = createdAt`)
+- `app/src/main/java/com/giathinh/uthconnect/domain/repository/BookListingRepository.kt` (added `BookListingsPaginationState`, `observePaginationState()`, `loadNextPage()`, `clearCache()` with backwards-compatible default methods)
+- `app/src/main/java/com/giathinh/uthconnect/domain/usecase/BookListingUseCases.kt` (added `paginationState` and `loadNextPage()`)
+- **New:** `app/src/main/java/com/giathinh/uthconnect/data/repository/BookListingCacheStore.kt` (thread-safe `Mutex` + `MutableStateFlow` entity map keyed by `id`, session generation counter, per-id atomic mutation sequence guard, single-flight page request deduplicator)
+- `app/src/main/java/com/giathinh/uthconnect/data/repository/SupabaseBookListingRepository.kt` (keyset pagination `limit=26` -> `PAGE_SIZE=25`, `Prefer: return=representation` reconciliation with minimal mock fallback, automatic session wipe via `client.userIds` and `401`/`403`, IO error snapshot preservation)
+- `app/src/main/java/com/giathinh/uthconnect/presentation/books/{BooksUiState, BooksAction, BooksViewModel, BooksScreen}.kt` + `res/values/strings.xml` + `res/values-en/strings.xml` (deterministic `.thenBy { it.id }` sorts, `LoadMore` action, `rememberLazyGridState()`, pagination footer `>= 48dp`, `LiveRegionMode.Polite` refresh-failure banner)
+- **Tests:** `SupabaseBookListingCacheTest.kt`, `BookListingCacheBenchmarkTest.kt`, `BooksViewModelTest.kt`
 
-## 4. Risks
-- Breaking existing UI/unit test fakes implementing `BookListingRepository` if interface changes without default adapters.
-- Out-of-order `PATCH` responses on the same listing ID overwriting newer saves if per-id sequence tracking is omitted.
-- Removing client `updated_at = Instant.now()` before verifying Postgres `updated_at` trigger behavior if updates don't bump server timestamp automatically.
+## 4. Risks & Shortcuts Documented
+- `buildListingPayload` and `updateStatus` retain legacy client `updated_at` field (`// shortcut: server trigger for updated_at deferred to P06 after DB approval; never used for ordering.`) to satisfy existing contract `SupabaseBookListingRepositoryTest` and until a Postgres trigger is approved in `P06`. Client timestamps are never used for cache reconciliation or pagination cursor ordering.
 
-## 5. Implementation Steps
-1. Read server-returned JSON row from `SupabaseRestClient.patchTable` / `insertTable` (`Prefer: return=representation`) instead of calling `refresh()`.
-2. Remove client-clock `Instant.now()` write; parse authoritative server `created_at` and `updated_at`.
-3. Maintain an in-memory `LinkedHashMap<String, BookListing>` in repository scoped by active `client.userId`, cleared immediately on user switch/logout.
-4. Implement deterministic keyset pagination `(created_at, id)` (`limit = 25`) with non-destructive refresh failure (keep snapshot + surface error).
-5. Enforce per-listing mutation serialization / sequence tokens so concurrent or repeated Save clicks cannot apply stale responses out of order.
-6. Verify `BooksScreen` `LazyVerticalGrid(key = { it.id })` keeps scroll position on refresh/load-more and shows skeleton only when `!uiState.hasSnapshot`.
+## 5. Verification Evidence
+- `.\gradlew.bat detekt spotlessCheck :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin` -> **PASS (`BUILD SUCCESSFUL`)**.
+- Verified scenarios in `SupabaseBookListingCacheTest.kt` & `BooksViewModelTest.kt`: Scenarios #1, #2, #4, #5, #6, #7, #8, #9, #10, #11, #14 (client `401`/`403` wipe), #17 (`Job` cancellation).
+- Note: Physical device TalkBack / live Compose UI scroll-retention test was not executed on an emulator/device (`NOT RUN` hardware UI -> `PARTIAL` for Scenario #18).
 
-## 6. Acceptance Criteria
-- Editing 1 listing sends `1 PATCH` returning `1` row and `0` full-table `GET`s.
-- Repeated Save/Refresh taps deduplicate safely; network failures keep cached grid intact.
-- TalkBack & Compose semantics preserve loading/refreshing/error accessibility announcements.
-
-## 7. Test Cases
-- Repository unit tests with fake `SupabaseRestClient`: mutation reconciliation, out-of-order sequence rejection, user switch cache purge, HTTP `401`/`403` wipe, keyset pagination cursor advancement.
-- `BooksViewModelTest`: Scenarios #1, #2, #4, #5, #6, #7, #8, #9, #10, #17, #18.
-
-## 8. Rollback Strategy
-Revert Android Book Pilot PR commit; backend schema remains backward compatible.
-
-## 9. Verification Evidence
-- *NOT RUN — awaiting `P01` completion and planner authorization.*
+## 6. Rollback Strategy
+Revert Android pilot commit on `feat/book-marketplace-cache-pilot`; PostgREST endpoints and `public.book_listings` table remain unchanged.

@@ -838,6 +838,9 @@
     <string name="books_create">Post a book</string>
     <string name="books_refresh">Refresh book listings</string>
     <string name="books_refreshing">Refreshing book listings…</string>
+    <string name="books_load_more">Load more books</string>
+    <string name="books_loading_more">Loading more…</string>
+    <string name="books_load_more_error">Could not load more. Tap to retry.</string>
     <string name="books_loading">Loading listings…</string>
     <string name="books_error_title">Could not load listings</string>
     <string name="books_error_body">Try loading the listings again.</string>

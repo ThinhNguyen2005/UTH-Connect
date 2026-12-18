@@ -5,6 +5,7 @@ import com.giathinh.uthconnect.domain.model.BookDealType
 import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
 import com.giathinh.uthconnect.domain.repository.BookListingRepository
+import com.giathinh.uthconnect.domain.repository.BookListingsPaginationState
 import com.giathinh.uthconnect.domain.repository.HttpStatusError
 import com.giathinh.uthconnect.domain.usecase.BookListingUseCases
 import com.giathinh.uthconnect.testing.MainDispatcherRule
@@ -338,6 +339,51 @@ class BooksViewModelTest {
         viewModel.onAction(BooksAction.ResetFilters)
         assertFalse(viewModel.uiState.value.onlyMine)
         assertEquals(0, viewModel.uiState.value.activeFilterCount)
+    }
+
+    @Test
+    fun `loadMore deduplicates rapid clicks and preserves cached snapshot on failure`() {
+        val gate = CompletableDeferred<Unit>()
+        var loadMoreCalls = 0
+        val book = fixtureBook()
+        val pagination = MutableStateFlow(BookListingsPaginationState(hasMore = true))
+        val repository = object : BookListingRepository by FailingSaveRepository {
+            override fun observeListings() = flowOf(listOf(book))
+            override fun observePaginationState() = pagination
+            override suspend fun loadNextPage(): Result<Unit> {
+                loadMoreCalls++
+                gate.await()
+                pagination.value = BookListingsPaginationState(
+                    hasMore = true,
+                    isLoadingMore = false,
+                    loadMoreFailed = true,
+                )
+                return Result.failure(UnknownHostException("offline"))
+            }
+        }
+        val model = BooksViewModel(BookListingUseCases(repository))
+
+        repeat(3) { model.onAction(BooksAction.LoadMore) }
+        assertEquals(1, loadMoreCalls)
+        assertTrue(model.uiState.value.isLoadingMore)
+
+        gate.complete(Unit)
+        assertFalse(model.uiState.value.isLoadingMore)
+        assertTrue(model.uiState.value.loadMoreFailed)
+        assertEquals(listOf(book), model.uiState.value.listings)
+    }
+
+    @Test
+    fun `visibleListings applies deterministic id tie-breaker when createdAt or priceVnd matches`() {
+        val state = BooksUiState(
+            isLoading = false,
+            listings = listOf(
+                fixtureBook().copy(id = "book-b", priceVnd = 50_000, createdAt = 100L),
+                fixtureBook().copy(id = "book-a", priceVnd = 50_000, createdAt = 100L),
+            ),
+            sort = BooksSort.PRICE_LOW,
+        )
+        assertEquals(listOf("book-a", "book-b"), state.visibleListings.map { it.id })
     }
 
     private object FailingSaveRepository : BookListingRepository {

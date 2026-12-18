@@ -3,11 +3,20 @@
 import { getErrorMessage } from "@/utils/errorMessage";
 import React, { useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useGetIdentity } from "@refinedev/core";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import { FullImageFrame } from "@/components/ui/FullImageFrame";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { uploadBookImage, deleteBookImage } from "@/utils/bookImages";
+import {
+  allocateBookMutationToken,
+  BOOK_MUTATION_RETURN_COLUMNS,
+  captureBookSessionEpoch,
+  reconcileBookMutation,
+  useOptionalQueryClient,
+} from "@/features/books/queries";
+import type { BookListingItem } from "@/types/books";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import {
   ArrowLeft,
@@ -18,6 +27,8 @@ import {
 } from "lucide-react";
 
 export default function CreateBookListingPage() {
+  const router = useRouter();
+  const queryClient = useOptionalQueryClient();
   const inFlight = useRef(false);
   const { data: user } = useGetIdentity<AppUserIdentity>();
 
@@ -114,19 +125,21 @@ export default function CreateBookListingPage() {
     }
 
     inFlight.current = true;
+    const epoch = captureBookSessionEpoch(user.id);
     setLoading(true);
     let uploadedImagePath: string | null = null;
 
     try {
       const listingId = crypto.randomUUID();
+      const mutationToken = allocateBookMutationToken(listingId);
 
       // 1. Upload ảnh nếu có
       if (selectedFile) {
         uploadedImagePath = await uploadBookImage(selectedFile, user.id, listingId);
       }
 
-      // 2. Insert vào bảng public.book_listings
-      const { error: insertError } = await supabaseBrowserClient
+      // 2. Insert vào bảng public.book_listings and return authoritative server row
+      const { data: insertedRow, error: insertError } = await supabaseBrowserClient
         .from("book_listings")
         .insert({
           id: listingId,
@@ -141,7 +154,9 @@ export default function CreateBookListingPage() {
           contact: cleanContact,
           image_path: uploadedImagePath,
           status: "AVAILABLE",
-        });
+        })
+        .select(BOOK_MUTATION_RETURN_COLUMNS)
+        .maybeSingle();
 
       if (insertError) {
         // SQL constraint and validation errors confirm that the insert did not commit.
@@ -151,8 +166,18 @@ export default function CreateBookListingPage() {
         throw insertError;
       }
 
-      // Thành công: chuyển hướng về danh sách sách
-      window.location.assign("/books");
+      await reconcileBookMutation({
+        queryClient,
+        userId: user.id,
+        epoch,
+        mutationToken,
+        kind: "create",
+        listingId,
+        updated: (insertedRow as BookListingItem | null) ?? undefined,
+      });
+
+      // Keep warm TanStack Query session caches intact across route transition.
+      router.push("/books");
     } catch (err: unknown) {
       setErrorMsg(getErrorMessage(err, "Không thể đăng bài. Vui lòng kiểm tra lại thông tin."));
       setLoading(false);

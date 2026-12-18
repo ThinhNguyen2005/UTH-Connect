@@ -4,13 +4,17 @@ import com.giathinh.uthconnect.domain.model.BookDealType
 import com.giathinh.uthconnect.domain.model.BookListing
 import com.giathinh.uthconnect.domain.model.BookListingStatus
 import com.giathinh.uthconnect.domain.repository.BookListingRepository
+import com.giathinh.uthconnect.domain.repository.BookListingsPaginationState
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
 class BookListingUseCases @Inject constructor(private val repository: BookListingRepository) {
+    val paginationState: Flow<BookListingsPaginationState> get() = repository.observePaginationState()
+
     fun currentUserId(): String? = repository.currentUserId()
     fun observeUserIds(): Flow<String?> = repository.observeUserIds()
     fun observeListings(): Flow<List<BookListing>> = repository.observeListings()
+    suspend fun loadNextPage(): Result<Unit> = repository.loadNextPage()
     fun refresh() = repository.refresh()
 
     suspend fun save(listing: BookListing): Result<Unit> {

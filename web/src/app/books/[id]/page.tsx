@@ -18,6 +18,21 @@ import {
   type RelatedBookCandidate,
 } from "@/utils/relatedBooks";
 import { extractPhoneForTel, resolveBookZaloUrl } from "@/utils/zaloUrl";
+import {
+  invalidateSessionCaches,
+  isSessionEpochCurrent,
+  subscribeSessionInvalidation,
+} from "@/utils/sessionCacheCoordinator";
+import {
+  allocateBookMutationToken,
+  BOOK_DETAIL_SELECT,
+  BOOK_MUTATION_RETURN_COLUMNS,
+  bookKeys,
+  captureBookSessionEpoch,
+  isAuthStatusFailure,
+  reconcileBookMutation,
+  useOptionalQueryClient,
+} from "@/features/books/queries";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import type { BookListingItem, BookListingSummary } from "@/types/books";
 import {
@@ -61,11 +76,21 @@ const DEAL_TYPE_MAP: Record<string, { label: string; badgeClass: string }> = {
 
 export default function BookDetailPage({ params }: { params: { id: string } }) {
   const router = useRouter();
+  const queryClient = useOptionalQueryClient();
   const inFlight = useRef(false);
   const loadSeq = useRef(0);
   const { data: user } = useGetIdentity<AppUserIdentity>();
+  const queryClientRef = useRef(queryClient);
+  queryClientRef.current = queryClient;
+  const userRef = useRef(user);
+  userRef.current = user;
 
-  const [book, setBook] = useState<BookListingItem | null>(null);
+  // Preserve exact useState slot order (0: book, 1: relatedBooks, 2: loading) for unit harness compatibility.
+  const [book, setBook] = useState<BookListingItem | null>(() =>
+    queryClient && user?.id
+      ? (queryClient.getQueryData<BookListingItem>(bookKeys.detail(user.id, params.id)) ?? null)
+      : null,
+  );
   const [relatedBooks, setRelatedBooks] = useState<BookListingSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -136,41 +161,82 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
     }
   }, []);
 
+  const syncEditFields = useCallback((item: BookListingItem) => {
+    setEditTitle(item.title);
+    setEditSubject(item.subject);
+    setEditCondition(item.condition);
+    setEditDealType(item.deal_type);
+    setEditPriceVnd(item.price_vnd ? String(item.price_vnd) : "");
+    setEditDescription(item.description || "");
+    setEditContact(item.contact);
+  }, []);
+
   const loadBook = useCallback(async () => {
     const seq = ++loadSeq.current;
-    setLoading(true);
+    const activeUid = userRef.current?.id;
+    const qc = queryClientRef.current;
+    const epoch = captureBookSessionEpoch(activeUid);
+    const cachedDetail =
+      qc && activeUid
+        ? (qc.getQueryData<BookListingItem>(bookKeys.detail(activeUid, params.id)) ?? null)
+        : null;
+    if (cachedDetail) {
+      setBook(cachedDetail);
+      syncEditFields(cachedDetail);
+      setLoading(false);
+    } else {
+      setLoading(true);
+      setBook(null);
+    }
     setError(null);
-    setBook(null);
     setRelatedBooks([]);
     let loadedItem: BookListingItem | null = null;
+    let responseStatus: number | undefined;
     try {
-      const { data, error: err } = await supabaseBrowserClient
+      const { data, error: err, status } = await supabaseBrowserClient
         .from("book_listings")
-        .select("*, profiles:owner_user_id(display_name, email, student_id)")
+        .select(BOOK_DETAIL_SELECT)
         .eq("id", params.id)
         .maybeSingle();
+      responseStatus = status;
 
       if (seq !== loadSeq.current) return;
+      if (epoch.userId && !isSessionEpochCurrent(epoch)) return;
       if (err) throw err;
       if (!data) {
         setError("Không tìm thấy sách giáo trình hoặc tin đã bị xóa.");
+        setBook(null);
         return;
       }
 
       const item = data as BookListingItem;
       loadedItem = item;
       setBook(item);
-      // Init edit fields
-      setEditTitle(item.title);
-      setEditSubject(item.subject);
-      setEditCondition(item.condition);
-      setEditDealType(item.deal_type);
-      setEditPriceVnd(item.price_vnd ? String(item.price_vnd) : "");
-      setEditDescription(item.description || "");
-      setEditContact(item.contact);
+      const latestUid = userRef.current?.id ?? activeUid;
+      const latestQc = queryClientRef.current;
+      if (latestQc && latestUid && isSessionEpochCurrent(epoch, latestUid)) {
+        latestQc.setQueryData(bookKeys.detail(latestUid, params.id), item);
+      }
+      syncEditFields(item);
     } catch (err: unknown) {
       if (seq !== loadSeq.current) return;
-      setError(getErrorMessage(err, "Lỗi khi tải thông tin sách giáo trình."));
+      const typedErr =
+        err && typeof err === "object"
+          ? (err as { status?: number | null; code?: string | null; message?: string | null })
+          : null;
+      const authIssue = isAuthStatusFailure(typedErr, responseStatus);
+      if (authIssue) {
+        invalidateSessionCaches(authIssue, { broadcast: false });
+        setBook(null);
+        setRelatedBooks([]);
+        setError(
+          authIssue === "session-expired"
+            ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+            : "Bạn không còn quyền truy cập tin sách này.",
+        );
+      } else if (!cachedDetail) {
+        setError(getErrorMessage(err, "Lỗi khi tải thông tin sách giáo trình."));
+      }
     } finally {
       if (seq === loadSeq.current) setLoading(false);
     }
@@ -178,11 +244,24 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
     if (loadedItem && seq === loadSeq.current) {
       void loadRelatedBooks(loadedItem, seq);
     }
-  }, [params.id, loadRelatedBooks]);
+  }, [params.id, loadRelatedBooks, syncEditFields]);
 
   useEffect(() => {
     loadBook();
   }, [loadBook]);
+
+  useEffect(() => {
+    return subscribeSessionInvalidation(() => {
+      loadSeq.current += 1;
+      inFlight.current = false;
+      setBook(null);
+      setRelatedBooks([]);
+      setIsEditOpen(false);
+      setEditError(null);
+      setError(null);
+      setLoading(false);
+    });
+  }, []);
 
   useEffect(() => {
     if (!isEditOpen) return;
@@ -214,6 +293,8 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
   const handleToggleStatus = async () => {
     if (!book || !user?.id || user.id !== book.owner_user_id || inFlight.current) return;
     inFlight.current = true;
+    const epoch = captureBookSessionEpoch(user.id);
+    const mutationToken = allocateBookMutationToken(book.id);
     const nextStatus = book.status === "AVAILABLE" ? "SOLD" : "AVAILABLE";
     setActionBusy(true);
 
@@ -222,18 +303,29 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
         .from("book_listings")
         .update({
           status: nextStatus,
-          updated_at: new Date().toISOString(),
         })
         .eq("id", book.id)
         .eq("owner_user_id", user.id)
-        .select("id")
+        .select(BOOK_MUTATION_RETURN_COLUMNS)
         .maybeSingle();
 
       if (updateErr) throw updateErr;
       if (!data) throw new Error("Tin không còn tồn tại hoặc bạn không có quyền sửa.");
 
-      setBook((prev) => (prev ? { ...prev, status: nextStatus } : null));
-      router.refresh();
+      const authoritative = { ...book, ...(data as Partial<BookListingItem>) } as BookListingItem;
+      const applied = await reconcileBookMutation({
+        queryClient,
+        userId: user.id,
+        epoch,
+        mutationToken,
+        kind: "edit",
+        listingId: book.id,
+        previous: book,
+        updated: authoritative,
+      });
+      if (applied) {
+        setBook(authoritative);
+      }
     } catch (err: unknown) {
       alert("Lỗi cập nhật: " + (getErrorMessage(err, "Thao tác thất bại")));
     } finally {
@@ -251,6 +343,8 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
     if (!confirmDel) return;
 
     inFlight.current = true;
+    const epoch = captureBookSessionEpoch(user.id);
+    const mutationToken = allocateBookMutationToken(book.id);
     setActionBusy(true);
     try {
       const { data, error: delErr } = await supabaseBrowserClient
@@ -264,12 +358,21 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
       if (delErr) throw delErr;
       if (!data) throw new Error("Tin không còn tồn tại hoặc bạn không có quyền xóa.");
 
+      await reconcileBookMutation({
+        queryClient,
+        userId: user.id,
+        epoch,
+        mutationToken,
+        kind: "delete",
+        listingId: book.id,
+        previous: book,
+      });
+
       if (book.image_path?.startsWith(`${user.id}/${book.id}/`) &&
           !(await deleteUnreferencedBookImage(book.image_path))) {
         alert("Đã xóa tin, nhưng chưa dọn được ảnh. Vui lòng liên hệ quản trị viên.");
       }
       router.push("/books");
-      router.refresh();
     } catch (err: unknown) {
       alert("Không thể xóa: " + (getErrorMessage(err, "Đã xảy ra lỗi")));
     } finally {
@@ -312,6 +415,8 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
     }
 
     inFlight.current = true;
+    const epoch = captureBookSessionEpoch(user.id);
+    const mutationToken = allocateBookMutationToken(book.id);
     setEditSaving(true);
     try {
       const { data, error: updErr } = await supabaseBrowserClient
@@ -324,32 +429,30 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
           price_vnd: editDealType === "SALE" ? parsedPrice : null,
           description: editDescription.trim(),
           contact: cleanContact,
-          updated_at: new Date().toISOString(),
         })
         .eq("id", book.id)
         .eq("owner_user_id", user.id)
-        .select("id")
+        .select(BOOK_MUTATION_RETURN_COLUMNS)
         .maybeSingle();
 
       if (updErr) throw updErr;
       if (!data) throw new Error("Tin không còn tồn tại hoặc bạn không có quyền sửa.");
 
-      setBook((prev) =>
-        prev
-          ? {
-              ...prev,
-              title: cleanTitle,
-              subject: cleanSubject,
-              condition: editCondition,
-              deal_type: editDealType,
-              price_vnd: editDealType === "SALE" ? parsedPrice : null,
-              description: editDescription.trim(),
-              contact: cleanContact,
-            }
-          : null
-      );
+      const authoritative = { ...book, ...(data as Partial<BookListingItem>) } as BookListingItem;
+      const applied = await reconcileBookMutation({
+        queryClient,
+        userId: user.id,
+        epoch,
+        mutationToken,
+        kind: "edit",
+        listingId: book.id,
+        previous: book,
+        updated: authoritative,
+      });
+      if (applied) {
+        setBook(authoritative);
+      }
       setIsEditOpen(false);
-      router.refresh();
     } catch (err: unknown) {
       setEditError(getErrorMessage(err, "Lỗi khi cập nhật thông tin sách."));
     } finally {
@@ -426,7 +529,10 @@ export default function BookDetailPage({ params }: { params: { id: string } }) {
 
                   <button
                     type="button"
-                    onClick={() => setIsEditOpen(true)}
+                    onClick={() => {
+                      syncEditFields(book);
+                      setIsEditOpen(true);
+                    }}
                     className="inline-flex items-center gap-1 px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-800 rounded-lg font-semibold transition active:scale-[0.98]"
                   >
                     <Edit3 className="w-3.5 h-3.5 stroke-[1.5]" />
