@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
@@ -22,8 +23,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -67,7 +70,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -248,9 +253,18 @@ fun BooksScreen(
                 )
             }
             if (uiState.hasSnapshot && uiState.loadFailure != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Xs)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                ) {
                     Text(stringResource(uiState.loadFailure.booksLoadFailureLabel()), modifier = Modifier.weight(1f))
-                    TextButton(onClick = { onAction(BooksAction.Retry) }) {
+                    TextButton(
+                        onClick = { onAction(BooksAction.Retry) },
+                        modifier = Modifier.defaultMinSize(minHeight = UthDimens.Size.MinTouchTarget),
+                    ) {
                         Text(stringResource(R.string.common_retry))
                     }
                 }
@@ -393,7 +407,9 @@ private fun BooksFeedBody(
         BOOKS_GRID_COLUMNS
     }
     val loadingLabel = stringResource(R.string.books_loading)
-    val progress = if (uiState.isLoading) rememberUthSkeletonProgress() else null
+    val showSkeleton = uiState.isLoading && !uiState.hasSnapshot
+    val progress = if (showSkeleton) rememberUthSkeletonProgress() else null
+    val gridState = rememberLazyGridState()
     when {
         !uiState.hasSnapshot && uiState.loadFailure != null -> {
             val isAuthRequired = uiState.currentUserUid == null
@@ -415,7 +431,7 @@ private fun BooksFeedBody(
             )
         }
 
-        !uiState.isLoading && visibleListings.isEmpty() -> UthEmptyState(
+        !showSkeleton && visibleListings.isEmpty() && !uiState.showPaginationFooter -> UthEmptyState(
             title = stringResource(
                 if (uiState.listings.isEmpty()) R.string.books_empty_title else R.string.books_no_results_title,
             ),
@@ -429,10 +445,11 @@ private fun BooksFeedBody(
         )
 
         else -> LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Fixed(columns),
-            userScrollEnabled = !uiState.isLoading,
+            userScrollEnabled = !showSkeleton,
             modifier = modifier.testTag(BOOKS_GRID_TAG).semantics {
-                if (uiState.isLoading) contentDescription = loadingLabel
+                if (showSkeleton) contentDescription = loadingLabel
             },
             contentPadding = PaddingValues(
                 start = UthDimens.Spacing.Md,
@@ -443,7 +460,7 @@ private fun BooksFeedBody(
             horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
             verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
         ) {
-            if (uiState.isLoading) {
+            if (showSkeleton) {
                 items(BOOKS_SKELETON_ITEMS) { BookSkeletonCard(progress) }
             }
             items(items = visibleListings, key = { it.id }) { listing ->
@@ -456,6 +473,47 @@ private fun BooksFeedBody(
                     onDelete = { onDelete(listing) },
                     onSetStatus = { status -> onAction(BooksAction.SetStatus(listing, status)) },
                 )
+            }
+            if (!showSkeleton && visibleListings.isEmpty()) {
+                item(key = "books_empty_with_more", span = { GridItemSpan(maxLineSpan) }) {
+                    val hasActiveFilters = uiState.listings.isNotEmpty()
+                    UthEmptyState(
+                        title = stringResource(
+                            if (hasActiveFilters) R.string.books_no_results_title else R.string.books_empty_title,
+                        ),
+                        body = stringResource(
+                            if (hasActiveFilters) R.string.books_no_results_body else R.string.books_empty_body,
+                        ),
+                        icon = Icons.Filled.Search,
+                        actionLabel = if (hasActiveFilters) stringResource(R.string.books_clear_filters) else null,
+                        onAction = if (hasActiveFilters) ({ onAction(BooksAction.ResetFilters) }) else null,
+                    )
+                }
+            }
+            if (uiState.showPaginationFooter) {
+                item(key = "books_pagination_footer", span = { GridItemSpan(maxLineSpan) }) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = UthDimens.Spacing.Sm),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(
+                            onClick = { onAction(BooksAction.LoadMore) },
+                            enabled = !uiState.isLoadingMore,
+                            modifier = Modifier.defaultMinSize(minHeight = UthDimens.Size.ButtonHeight),
+                        ) {
+                            Text(
+                                text = when {
+                                    uiState.isLoadingMore -> stringResource(R.string.books_loading_more)
+                                    uiState.loadMoreFailed -> stringResource(R.string.books_load_more_error)
+                                    else -> stringResource(R.string.books_load_more)
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
     }

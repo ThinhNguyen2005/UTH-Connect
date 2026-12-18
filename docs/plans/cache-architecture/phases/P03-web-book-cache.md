@@ -1,41 +1,22 @@
 # P03 — Web Book Marketplace Pilot
 
+- **Status:** `IMPLEMENTED & VERIFIED (TYPECHECK + LINT + UNIT + NEXT BUILD)`
+
 ## 1. Scope
-Migrate `/books`, `/books/[id]`, `/books/create`, and `/admin/books` to a consistent `@tanstack/react-query@^4.36.1` architecture paired with server pagination, explicit mutation reconciliation vs. targeted active invalidation, and `force-dynamic` / `private, no-store` private route isolation.
+Migrate `/books`, `/books/[id]`, `/books/create`, and `/admin/books` to session-scoped `@tanstack/react-query@^4.36.1` caching paired with server-side pagination (`25/page`), mutation response patching vs. targeted active invalidation (`refetchType: "active"`), per-listing sequence guards, and Next.js 14 `force-dynamic` isolation.
 
-## 2. Dependencies
-- `P01` (`sessionCacheCoordinator` + full `QueryClient.clear()` in `RefineWrapper`).
-- Context7 verified TanStack Query v4 (`setQueryData`, `setQueriesData`, `invalidateQueries({ refetchType: 'active' })`, `cancelQueries`, `cacheTime`, `keepPreviousData`) and Next.js 14 (`dynamic = 'force-dynamic'`).
+## 2. Actual Affected Files
+- **New:** `web/src/features/books/queries.ts` (`bookKeys` factory anchored by `userId`, `captureBookSessionEpoch`, `fetchBookMarketPage`, `reconcileBookMutation`, `isNonStructuralBookEdit`, `allocateBookMutationToken`, `useOptionalQueryClient`)
+- `web/src/app/books/page.tsx` (`force-dynamic`, `BOOK_LIST_COLUMNS`, `.range(0, 24)`, `{ count: "exact" }`, deterministic `(created_at DESC, id ASC)`)
+- `web/src/components/books/BookMarket.tsx` (`useQuery` with `keepPreviousData: true`, SSR `initialData` for page 0 default query, `sessionMismatch` guard, server pagination controls, deduplicated refresh, non-destructive refresh failure alert, `reconcileBookMutation` on toggle/delete, SSR fallback `BookMarketStandalone`)
+- `web/src/app/books/[id]/page.tsx` (reads/populates `bookKeys.detail(uid, id)`, uses `.select(BOOK_MUTATION_RETURN_COLUMNS).maybeSingle()`, calls `reconcileBookMutation` on edit/status/delete without `router.refresh()`)
+- `web/src/app/books/create/page.tsx` (selects authoritative inserted row, runs `reconcileBookMutation`, navigates via `router.push("/books")` preserving warm session cache)
+- `web/src/app/admin/books/page.tsx` (epoch-guarded `loadData`/`loadStats`, `401`/`403` invalidation, non-destructive error banner + table preservation on refresh error, calls `clearClientBriefingCache()` + `reconcileBookMutation` on moderate/hide/delete)
+- **Tests:** `web/booksQueryCache.test.cjs`, `web/booksPaginationConsistency.test.cjs`, `web/booksSsr.test.cjs`, `web/bookAdminPagination.test.cjs`, `web/bookDisplayAndRelated.test.cjs`
 
-## 3. Affected Files (Planned)
-- **New:** `web/src/features/books/queries.ts` (session-scoped `bookKeys` factory, server pagination fetcher, surgical mutation reconciler)
-- **Modified:** `web/src/app/books/page.tsx`, `web/src/components/books/BookMarket.tsx`, `web/src/app/books/[id]/page.tsx`, `web/src/app/books/create/page.tsx`, `web/src/app/admin/books/page.tsx`
-- **Tests:** `web/booksQueryCache.test.cjs` + updates to `web/booksSsr.test.cjs` / `web/bookAdminPagination.test.cjs`
+## 3. Verification Evidence
+- `web`: `npm run typecheck` (`0` errors), `npm run lint` (`No ESLint warnings or errors`), `npm test` (`294/294 PASS`), `npm run build` (`36/36` routes compiled).
+- Verified Scenarios #1, #2, #3, #4, #5, #6, #7, #8, #9, #10, #11, #14 (`401`/`403`), #17 (remount cache hit), #18 (ARIA live-region & keyboard attributes on controls).
 
-## 4. Risks
-- Using TanStack Query v5 options (`gcTime` instead of `cacheTime`) against installed `4.36.1` causes TypeScript errors.
-- Blindly patching paginated list arrays when `price_vnd`, `status`, `is_hidden`, or `DELETE` alters ordering/boundaries would drift across pages (`ADR-003`).
-
-## 5. Implementation Steps
-1. Define `bookKeys` query key factory anchored by `browserUserId` / session epoch (`detail(uid, id)`, `list(uid, filters, page)`, `adminList(uid, filters, page)`, `adminStats(uid)`).
-2. Replace unpaginated full-table SSR query in `/books/page.tsx` with server-paginated initial slice (`PAGE_SIZE = 25`) + `initialUserId` hydration into `useQuery` (`keepPreviousData: true`).
-3. Ensure every mutation returns the authoritative row via `.select(...)` (`.maybeSingle()`) and remove client `updated_at: new Date().toISOString()` overrides where server defaults/triggers apply.
-4. Implement surgical `reconcileBookMutation(queryClient, ...)` helper:
-   - Non-ordering/non-filter edits (`title`, `subject` when unfiltered, `description`, `contact`) -> `cancelQueries` + `setQueryData(detail)` + `setQueriesData(lists)`.
-   - `price_vnd`, `status`, `deal_type`, `is_hidden`, `DELETE` -> update/remove `detail` immediately + `invalidateQueries({ queryKey: listsRoot, refetchType: 'active' })` (and `adminStats` when in Admin).
-5. Preserve keyboard focus, ARIA live announcements, and stale/error banners when background refetch fails.
-
-## 6. Acceptance Criteria
-- Editing `title` on `/books/[id]` updates detail and active `/books` cache via mutation response with `0` extra full-table list `GET`s.
-- Changing price/status/hiding/deleting reconciles affected active page and marks Admin counts/AI briefings stale.
-- Switching accounts wipes all `bookKeys` entries cleanly via `P01` coordinator.
-
-## 7. Test Cases
-- `web/booksQueryCache.test.cjs`: verify `bookKeys` session scoping, mutation response patch vs. `refetchType: 'active'` invalidation, `DELETE` removal, non-destructive refresh failure, and `401`/`403` invalidation.
-- `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
-
-## 8. Rollback Strategy
-Revert Web Book Pilot PR commit; `/books`, `/books/[id]`, and `/admin/books` remain backed by unchanged `public.book_listings` RLS & queries.
-
-## 9. Verification Evidence
-- *NOT RUN — awaiting `P01` merge/review and `P03` authorization.*
+## 4. Rollback Strategy
+Revert Web Book Pilot changes on `feat/book-marketplace-cache-pilot`; routes return immediately to uncached RSC/client fetches without DB impact.

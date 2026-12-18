@@ -34,6 +34,7 @@ class BooksViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(BooksUiState())
     val uiState = _uiState.asStateFlow()
     private var observation: Job? = null
+    private var paginationJob: Job? = null
 
     private val mutations = CoroutineScope(
         viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job]),
@@ -43,11 +44,13 @@ class BooksViewModel @Inject constructor(
         viewModelScope.launch {
             listings.observeUserIds().collect { uid ->
                 observation?.cancel()
+                paginationJob?.cancel()
                 mutations.coroutineContext.cancelChildren()
                 _uiState.value = BooksUiState(currentUserUid = uid, isLoading = uid != null)
                 if (uid == null) {
                     _uiState.update { it.copy(loadFailure = BooksFailure.LOAD_FAILED) }
                 } else {
+                    observePaginationState(uid)
                     observe(uid)
                 }
             }
@@ -58,32 +61,17 @@ class BooksViewModel @Inject constructor(
         when (action) {
             BooksAction.Refresh, BooksAction.Retry -> refresh()
 
-            BooksAction.ResetFilters -> _uiState.update {
-                it.copy(
-                    query = "",
-                    filter = BooksFilter.ALL,
-                    condition = null,
-                    minimumPrice = "",
-                    maximumPrice = "",
-                    sort = BooksSort.NEWEST,
-                    includeSold = false,
-                    onlyMine = false,
-                )
-            }
+            BooksAction.LoadMore -> loadMore()
 
-            is BooksAction.Search -> _uiState.update { it.copy(query = action.value) }
-
-            is BooksAction.SetFilter -> _uiState.update { it.copy(filter = action.value) }
-
-            is BooksAction.SetCondition -> _uiState.update { it.copy(condition = action.value) }
-
-            is BooksAction.SetPriceRange -> _uiState.update { it.copy(minimumPrice = action.minimum, maximumPrice = action.maximum) }
-
-            is BooksAction.SetSort -> _uiState.update { it.copy(sort = action.value) }
-
-            is BooksAction.IncludeSold -> _uiState.update { it.copy(includeSold = action.value) }
-
-            is BooksAction.SetOnlyMine -> _uiState.update { it.copy(onlyMine = action.value) }
+            BooksAction.ResetFilters,
+            is BooksAction.Search,
+            is BooksAction.SetFilter,
+            is BooksAction.SetCondition,
+            is BooksAction.SetPriceRange,
+            is BooksAction.SetSort,
+            is BooksAction.IncludeSold,
+            is BooksAction.SetOnlyMine,
+            -> updateFilter(action)
 
             is BooksAction.Save -> save(action.listing)
 
@@ -95,18 +83,108 @@ class BooksViewModel @Inject constructor(
         }
     }
 
+    private fun updateFilter(action: BooksAction) {
+        _uiState.update { state ->
+            when (action) {
+                BooksAction.ResetFilters -> state.copy(
+                    query = "",
+                    filter = BooksFilter.ALL,
+                    condition = null,
+                    minimumPrice = "",
+                    maximumPrice = "",
+                    sort = BooksSort.NEWEST,
+                    includeSold = false,
+                    onlyMine = false,
+                )
+
+                is BooksAction.Search -> state.copy(query = action.value)
+
+                is BooksAction.SetFilter -> state.copy(filter = action.value)
+
+                is BooksAction.SetCondition -> state.copy(condition = action.value)
+
+                is BooksAction.SetPriceRange -> state.copy(
+                    minimumPrice = action.minimum,
+                    maximumPrice = action.maximum,
+                )
+
+                is BooksAction.SetSort -> state.copy(sort = action.value)
+
+                is BooksAction.IncludeSold -> state.copy(includeSold = action.value)
+
+                is BooksAction.SetOnlyMine -> state.copy(onlyMine = action.value)
+
+                else -> state
+            }
+        }
+    }
+
     fun consumeRefreshSuccess() {
         _uiState.update { it.copy(refreshSucceeded = false) }
+    }
+
+    private fun observePaginationState(uid: String) {
+        paginationJob?.cancel()
+        paginationJob = viewModelScope.launch {
+            listings.paginationState.collect { pagination ->
+                if (uid == listings.currentUserId()) {
+                    _uiState.update {
+                        it.copy(
+                            hasMore = pagination.hasMore,
+                            isLoadingMore = pagination.isLoadingMore,
+                            loadMoreFailed = pagination.loadMoreFailed,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun refresh() {
         val state = _uiState.value
         val uid = state.currentUserUid ?: return
-        if (!state.isLoading && !state.isRefreshing) observe(uid, announceRefresh = true)
+        if (!state.isLoading && !state.isRefreshing && !state.isLoadingMore) {
+            observe(uid, announceRefresh = true)
+        }
+    }
+
+    private fun loadMore() {
+        val state = _uiState.value
+        val uid = state.currentUserUid ?: return
+        val busy = state.isLoading || state.isRefreshing || state.isLoadingMore
+        if (!state.hasMore || busy) return
+        _uiState.update { it.copy(isLoadingMore = true, loadMoreFailed = false) }
+        viewModelScope.launch {
+            listings.loadNextPage().fold(
+                onSuccess = {
+                    if (uid == listings.currentUserId()) {
+                        _uiState.update { it.copy(isLoadingMore = false, loadMoreFailed = false) }
+                    }
+                },
+                onFailure = { throwable ->
+                    if (uid == listings.currentUserId()) {
+                        val failure = throwable.toBooksLoadFailure()
+                        _uiState.update {
+                            val snapshot = if (
+                                failure == BooksFailure.LOAD_UNAUTHENTICATED || failure == BooksFailure.LOAD_FORBIDDEN
+                            ) {
+                                it.copy(hasSnapshot = false, listings = emptyList(), loadFailure = failure)
+                            } else {
+                                it
+                            }
+                            snapshot.copy(isLoadingMore = false, loadMoreFailed = true)
+                        }
+                    }
+                },
+            )
+        }
     }
 
     private fun observe(uid: String, announceRefresh: Boolean = false) {
         observation?.cancel()
+        if (announceRefresh) {
+            listings.refresh()
+        }
         _uiState.update {
             it.copy(isLoading = !it.hasSnapshot, isRefreshing = announceRefresh, loadFailure = null)
         }
@@ -115,7 +193,7 @@ class BooksViewModel @Inject constructor(
             listings.observeListings().catch { throwable ->
                 if (throwable is CancellationException) throw throwable
                 if (uid == listings.currentUserId()) {
-                    val failure = loadFailure(throwable)
+                    val failure = throwable.toBooksLoadFailure()
                     _uiState.update {
                         val snapshot = if (
                             failure == BooksFailure.LOAD_UNAUTHENTICATED || failure == BooksFailure.LOAD_FORBIDDEN
@@ -143,19 +221,6 @@ class BooksViewModel @Inject constructor(
                 }
             }
         }
-    }
-
-    private fun loadFailure(error: Throwable): BooksFailure = when (error) {
-        is UnknownHostException, is NoRouteToHostException, is ConnectException -> BooksFailure.LOAD_NETWORK
-
-        is HttpStatusError -> when (error.status) {
-            HttpURLConnection.HTTP_UNAUTHORIZED -> BooksFailure.LOAD_UNAUTHENTICATED
-            HttpURLConnection.HTTP_FORBIDDEN -> BooksFailure.LOAD_FORBIDDEN
-            in HttpURLConnection.HTTP_INTERNAL_ERROR..LAST_SERVER_ERROR_STATUS -> BooksFailure.LOAD_SERVER
-            else -> BooksFailure.LOAD_FAILED
-        }
-
-        else -> BooksFailure.LOAD_FAILED
     }
 
     private fun setStatus(id: String, status: BookListingStatus) {
@@ -235,4 +300,17 @@ class BooksViewModel @Inject constructor(
             }
         }
     }
+}
+
+private fun Throwable.toBooksLoadFailure(): BooksFailure = when (this) {
+    is UnknownHostException, is NoRouteToHostException, is ConnectException -> BooksFailure.LOAD_NETWORK
+
+    is HttpStatusError -> when (status) {
+        HttpURLConnection.HTTP_UNAUTHORIZED -> BooksFailure.LOAD_UNAUTHENTICATED
+        HttpURLConnection.HTTP_FORBIDDEN -> BooksFailure.LOAD_FORBIDDEN
+        in HttpURLConnection.HTTP_INTERNAL_ERROR..LAST_SERVER_ERROR_STATUS -> BooksFailure.LOAD_SERVER
+        else -> BooksFailure.LOAD_FAILED
+    }
+
+    else -> BooksFailure.LOAD_FAILED
 }

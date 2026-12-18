@@ -859,6 +859,9 @@
     <string name="books_create">Đăng sách</string>
     <string name="books_refresh">Làm mới Chợ sách</string>
     <string name="books_refreshing">Đang làm mới Chợ sách…</string>
+    <string name="books_load_more">Tải thêm sách</string>
+    <string name="books_loading_more">Đang tải thêm…</string>
+    <string name="books_load_more_error">Không tải thêm được. Bấm để thử lại.</string>
     <string name="books_loading">Đang tải bài đăng…</string>
     <string name="books_error_title">Không tải được bài đăng</string>
     <string name="books_error_body">Hãy thử tải lại.</string>

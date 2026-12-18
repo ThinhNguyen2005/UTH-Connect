@@ -20,6 +20,9 @@ data class BooksUiState(
     val isLoading: Boolean = true,
     val hasSnapshot: Boolean = false,
     val isRefreshing: Boolean = false,
+    val hasMore: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val loadMoreFailed: Boolean = false,
     val isSaving: Boolean = false,
     val mutatingIds: Set<String> = emptySet(),
     val currentUserUid: String? = null,
@@ -49,6 +52,9 @@ data class BooksUiState(
             includeSold,
         ).count { it }
 
+    val showPaginationFooter: Boolean
+        get() = hasSnapshot && (hasMore || isLoadingMore || loadMoreFailed)
+
     val visibleListings: List<BookListing>
         get() = listings.filter { listing ->
             (!onlyMine || (currentUserUid != null && listing.ownerUid == currentUserUid)) &&
@@ -66,9 +72,17 @@ data class BooksUiState(
                     )
         }.let { matches ->
             when (sort) {
-                BooksSort.NEWEST -> matches.sortedByDescending { it.createdAt }
-                BooksSort.PRICE_LOW -> matches.sortedBy { it.priceVnd ?: Long.MAX_VALUE }
-                BooksSort.PRICE_HIGH -> matches.sortedByDescending { it.priceVnd ?: Long.MIN_VALUE }
+                BooksSort.NEWEST -> matches.sortedWith(
+                    compareByDescending<BookListing> { it.createdAt }.thenBy { it.id },
+                )
+
+                BooksSort.PRICE_LOW -> matches.sortedWith(
+                    compareBy<BookListing> { it.priceVnd ?: Long.MAX_VALUE }.thenBy { it.id },
+                )
+
+                BooksSort.PRICE_HIGH -> matches.sortedWith(
+                    compareByDescending<BookListing> { it.priceVnd ?: Long.MIN_VALUE }.thenBy { it.id },
+                )
             }
         }
 

@@ -1,33 +1,19 @@
 # P04 — Cross-Platform Pagination & Filter Boundary Consistency
 
+- **Status:** `IMPLEMENTED & VERIFIED`
+
 ## 1. Scope
-Verify and harden behavioral parity between Android keyset pagination (`P02`) and Web server pagination (`P03`) under concurrent edits, price sorting switches, filter exclusions, deletions, and page-boundary shifts (`Scenario #5`, `#6`, `#7`, `#11`).
+Enforce behavioral parity between Android keyset pagination (`P02`) and Web server pagination (`P03`) under equal-timestamp/equal-price ties, cross-page price edits, filter exclusions, deletions, and concurrent page navigation (`Scenario #5`, `#6`, `#7`, `#11`).
 
-## 2. Dependencies
-- `P02` (Android keyset pagination) and `P03` (Web server pagination & TanStack Query reconciliation).
+## 2. Implementation Summary
+1. **Deterministic Total Ordering (`ADR-007`):**
+   - `newest`: `(created_at DESC, id ASC)` on Android (`SupabaseBookListingRepository` + `BooksUiState`) and Web (`books/page.tsx` + `fetchBookMarketPage` + `admin/books/page.tsx`).
+   - `price_asc`: `(price_vnd ASC NULLS LAST, id ASC)` on Web; `compareBy<BookListing> { it.priceVnd ?: Long.MAX_VALUE }.thenBy { it.id }` on Android.
+   - `price_desc`: `(price_vnd DESC NULLS LAST, id ASC)` on Web; `compareByDescending<BookListing> { it.priceVnd ?: Long.MIN_VALUE }.thenBy { it.id }` on Android.
+2. **Authoritative Re-Ordering & Eviction:**
+   - Android (`BookListingCacheStore`) deduplicates keyset appends by `id` (`entities[id] = ...`) and re-sorts deterministically so deleting on Page 1 while Page 2 is in flight produces zero duplicate or orphaned rows.
+   - Web (`reconcileBookMutation` + `fetchBookMarketPage`) patches non-structural edits directly, evicts items dropping out of active `searchQuery` filters immediately, invalidates active lists (`refetchType: "active"`) when `price_vnd`/`status`/`deal_type`/`condition`/`subject`/`is_hidden`/`DELETE` alters membership/page boundaries, and clamps out-of-bounds pages cleanly on `PGRST103` / HTTP `416`.
 
-## 3. Affected Files (Planned)
-- `supabase/functions/` or PostgREST query helpers on Android (`SupabaseBookListingRepository.kt`) and Web (`web/src/features/books/queries.ts`, `web/src/utils/bookAdminPagination.ts`)
-- Cross-platform scenario tests (`web/booksPaginationConsistency.test.cjs` and Android `BooksPaginationTest.kt`)
-
-## 4. Risks
-- Tie-breaking instability on identical `created_at` or equal `price_vnd` causing duplicated/skipped rows between page 1 and page 2 under offset/keyset transitions.
-- Stale page-2 fetch landing after a user changes `sortBy` or deletes an item on page 1.
-
-## 5. Implementation Steps
-1. Enforce deterministic total order on all paginated queries: `(created_at DESC, id ASC)` for `newest`, `(price_vnd ASC NULLS LAST, id ASC)` for `price_asc`, `(price_vnd DESC NULLS LAST, id ASC)` for `price_desc`.
-2. Ensure cursor/page fetches attach a filter-epoch token; reject stale page appends if filters, sort, or session changed mid-flight.
-3. Verify `DELETE` / `HIDE` on page N shifts cleanly without blank tail gaps or Range-Not-Satisfiable `416` crashes (`getAdjustedBookPage`).
-
-## 6. Acceptance Criteria
-- Concurrent pagination + mutation never duplicates rows by `id` or leaves dead items from another filter.
-- Changing price across page boundary reconciles cleanly to the new server page.
-
-## 7. Test Cases
-- Automated tests covering tie-breaking with identical `created_at`/`price_vnd`, concurrent page-2 load during page-1 delete, and price-band migration across pages.
-
-## 8. Rollback Strategy
-Revert pagination-hardening commit; existing single-page clamps remain safe.
-
-## 9. Verification Evidence
-- *NOT RUN — awaiting `P02` and `P03`.*
+## 3. Verification Evidence
+- `web/booksPaginationConsistency.test.cjs` (`500`-item tie-breaking, cross-page `price_vnd` migration, `PGRST103`/`416` clamp on tail deletion) -> **PASS**.
+- `app/.../SupabaseBookListingCacheTest.kt` & `BooksViewModelTest.kt` (keyset tie-break, concurrent `loadNextPage` + `deleteListing`, `id` tie-break sorts) -> **PASS**.

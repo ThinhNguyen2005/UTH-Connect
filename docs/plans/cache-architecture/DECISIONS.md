@@ -30,6 +30,15 @@
 - **Decision:** Use TanStack Query v4 signatures (`cacheTime`, `keepPreviousData`, `refetchType: 'active'`, `setQueriesData(filters, updater)`) and Next.js 14 `dynamic = 'force-dynamic'` + `Cache-Control: private, no-store`.
 
 ## ADR-006: Defer PostgreSQL Delta-Sync Migrations Until `P06` Feasibility & Approval
-- **Status:** Accepted (Phase 4)
-- **Context:** Naive `updated_at` cursors drop `DELETE`s and concurrent out-of-order commits under PostgreSQL MVCC; `postgres_changes` has single-thread RLS scaling limits and emits PK-only `DELETE` payloads.
-- **Decision:** Do NOT add `sync_seq`, tombstone tables, triggers, or Realtime subscriptions during `P01`–`P03`. Complete `P06` feasibility analysis (`pg_current_xact_id()` / `xid8`, tombstone TTL, Broadcast trigger) before requesting approval for any DB migration.
+- **Status:** Accepted (`P06` Verified Option A for Pilot)
+- **Context:** Naive `updated_at` or `BIGSERIAL` (`nextval()`) cursors drop `DELETE`s, RLS visibility transitions (`is_hidden`), and slow-committing concurrent transactions under PostgreSQL `READ COMMITTED` MVCC; `postgres_changes` runs single-threaded RLS per subscriber and emits PK-only `DELETE` payloads.
+- **Decision:** Do NOT add `sync_seq`, tombstone tables, triggers, or Realtime subscriptions during the Book Marketplace pilot (`P01`–`P04`). Approve **Option A** (session-scoped memory cache + `Prefer: return=representation` ID patching + keyset/server pagination + `401`/`403` invalidation) for production pilot; treat `P06`'s `xid8` (`pg_current_xact_id()` + `pg_snapshot_xmin()`) + 14-day tombstone + Broadcast wake-up blueprint (`supabase/tests/book_delta_sync_feasibility.test.mjs`) as the approved future path if multi-device delta sync is scheduled later.
+
+## ADR-007: Book Marketplace Deterministic Total Order Tie-Breaker
+- **Status:** Accepted (Phase 4 / Parity)
+- **Context:** Ordering solely by `created_at DESC` or `price_vnd ASC/DESC` produces duplicate/skipped rows across page boundaries (`range(0, 24)` / keyset cursors) whenever multiple listings share identical timestamps or prices (including `NULL` exchange prices).
+- **Decision:** Enforce deterministic total ordering across both Android and Web:
+  - `newest`: `(created_at DESC, id ASC)`
+  - `price_asc`: `(price_vnd ASC NULLS LAST, id ASC)`
+  - `price_desc`: `(price_vnd DESC NULLS LAST, id ASC)`
+- **Consequences:** Keyset cursors `(created_at, id)` on Android and `range(from, to)` offset pagination on Web converge with zero cross-page overlaps under `500+`-row equal-timestamp/equal-price ties.

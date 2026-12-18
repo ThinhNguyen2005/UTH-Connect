@@ -20,4 +20,5 @@ data class BookListing(
     val status: BookListingStatus = BookListingStatus.AVAILABLE,
     val createdAt: Long = System.currentTimeMillis(),
     val imagePath: String? = null,
+    val updatedAt: Long = createdAt,
 )
