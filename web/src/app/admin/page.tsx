@@ -28,6 +28,10 @@ function hasMetricError(metric: OperationsMetricResult): boolean {
   return metric.status === "error";
 }
 
+function metricSignaturePart(metric: OperationsMetricResult): string {
+  return metric.status === "available" ? String(metric.value) : metric.status;
+}
+
 function isCompleteSnapshot(snapshot: OperationsDashboardSnapshot): boolean {
   return snapshot.authorization === "admin" &&
     Object.values(snapshot.metrics).every((metric) => metric.status === "available") &&
@@ -193,6 +197,19 @@ export default function AdminDashboardPage() {
         <AdminBriefingCard
           scope="operations"
           range={snapshot?.range ?? range}
+          dataSignature={
+            snapshot
+              ? [
+                  snapshot.range.from,
+                  snapshot.range.to,
+                  metricSignaturePart(snapshot.metrics.accounts),
+                  metricSignaturePart(snapshot.metrics.pendingVerification),
+                  metricSignaturePart(snapshot.metrics.upcomingEvents),
+                  metricSignaturePart(snapshot.metrics.unresolvedIncidents),
+                  snapshot.queues.map((q) => `${q.label}:${q.count ?? "na"}`).join(","),
+                ].join("|")
+              : undefined
+          }
           disabled={loading || accessDenied || authorizationUnavailable}
         />
 

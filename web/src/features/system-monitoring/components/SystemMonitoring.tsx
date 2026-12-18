@@ -400,7 +400,19 @@ export function SystemMonitoring() {
 
       {visibleState === "ready" && currentReport && (
         <>
-          <AdminBriefingCard scope="monitoring" days={currentReport.days} />
+          <AdminBriefingCard
+            scope="monitoring"
+            days={currentReport.days}
+            dataSignature={[
+              currentReport.days,
+              currentReport.analytics.state,
+              currentReport.analytics.fetchedAt ?? "",
+              currentReport.stability.state,
+              currentReport.stability.fetchedAt ?? "",
+              currentReport.performance.state,
+              currentReport.performance.fetchedAt ?? "",
+            ].join("|")}
+          />
           <section id="monitoring-overview" aria-labelledby="monitoring-overview-title" className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>

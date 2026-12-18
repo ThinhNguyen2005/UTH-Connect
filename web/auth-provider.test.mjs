@@ -16,6 +16,7 @@ registerHooks({
       "@/utils/uth-auth": sourceUrl("src/utils/uth-auth.ts"),
       "@/utils/student-verification": sourceUrl("src/utils/student-verification.ts"),
       "@/utils/roles": sourceUrl("src/utils/roles.ts"),
+      "@/utils/sessionCacheCoordinator": sourceUrl("src/utils/sessionCacheCoordinator.ts"),
       "@refinedev/core": "data:text/javascript,export const AuthProvider={}",
     };
     if (aliases[specifier]) return { url: aliases[specifier], shortCircuit: true };
@@ -49,6 +50,7 @@ beforeEach(() => {
 globalThis.__authProviderTestClient = {
   auth: {
     getUser: async () => ({ data: { user: state.user }, error: state.authError }),
+    signOut: async () => ({ error: null }),
   },
   from: (table) => ({
     select: () => ({
@@ -63,6 +65,7 @@ globalThis.__authProviderTestClient = {
 };
 
 const { authProvider } = await import(`${sourceUrl("src/providers/auth-provider.ts")}?auth-provider-test`);
+const coordinator = await import(sourceUrl("src/utils/sessionCacheCoordinator.ts"));
 
 test("missing Auth session redirects to login", async () => {
   state.authError = { name: "AuthSessionMissingError" };
@@ -150,4 +153,36 @@ test("verified account B checks B's profile and returns B's live permission", as
     ["profiles", "user-b"],
     ["profiles", "user-b"],
   ]);
+});
+
+test("logout and 403 permission revocation invalidate session caches via coordinator", async () => {
+  coordinator.resetSessionCoordinatorForTests();
+  const events = [];
+  const unsubscribe = coordinator.subscribeSessionInvalidation((ev) => events.push(ev.reason));
+
+  try {
+    state.user = { id: "admin-a", email: "admin@ut.edu.vn", user_metadata: {} };
+    state.profile = { role: "admin", student_id: null, student_id_verified: true };
+    assert.equal(await authProvider.getPermissions(), "admin");
+    assert.equal(coordinator.getSessionEpoch().authScope, "admin");
+
+    await authProvider.logout();
+    assert.equal(coordinator.getSessionEpoch().userId, null);
+    assert.ok(events.includes("logout"));
+
+    // Live role downgrade on same user also triggers permission-revoked invalidation.
+    state.profile = { role: "admin", student_id: null, student_id_verified: true };
+    await authProvider.getPermissions();
+    state.profile = { role: "student", student_id: "12345678", student_id_verified: true };
+    assert.equal(await authProvider.getPermissions(), "student");
+    assert.ok(events.includes("permission-revoked"));
+
+    // 403 via onError triggers permission-revoked without forcing logout.
+    const onErrorRes = await authProvider.onError(Object.assign(new Error("forbidden"), { status: 403 }));
+    assert.equal(onErrorRes.logout, undefined);
+    assert.equal(events.filter((r) => r === "permission-revoked").length, 2);
+  } finally {
+    unsubscribe();
+    coordinator.resetSessionCoordinatorForTests();
+  }
 });

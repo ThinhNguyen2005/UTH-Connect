@@ -806,10 +806,15 @@ test("useModerationTriageQueue caps auto background POSTs at 5 per load until ru
     throw new Error(`Unexpected fetch method: ${method}`);
   };
 
+  const coordinatorMod = loadTs("src/utils/sessionCacheCoordinator.ts");
+  coordinatorMod.resetSessionCoordinatorForTests();
+  coordinatorMod.syncSessionOwner("admin-a", "admin", { initialHydration: true, broadcast: false });
+
   const harness = createReactHookHarness();
   try {
     const queueMod = loadTs("src/features/moderation-triage/useModerationTriageQueue.ts", {
       react: harness.reactMock,
+      "@/utils/sessionCacheCoordinator": coordinatorMod,
       "./model": modelMod,
       "./components/ModerationTriagePanel": {
         mapTriageErrorCode: (code) => code ?? "UNKNOWN",
@@ -862,7 +867,13 @@ test("useModerationTriageQueue caps auto background POSTs at 5 per load until ru
     await harness.flushAsync();
     assert.equal(getRequests.length, getCountBeforeRemount);
     assert.equal(postListingIds.length, 8);
+
+    // Switching to Account B clears all Account A client triage entries immediately.
+    coordinatorMod.syncSessionOwner("admin-b", "admin", { broadcast: false });
+    await harness.flushAsync();
+    assert.deepEqual(harness.getResult().triageById, {});
   } finally {
+    coordinatorMod.resetSessionCoordinatorForTests();
     harness.unmount();
     global.fetch = originalFetch;
   }

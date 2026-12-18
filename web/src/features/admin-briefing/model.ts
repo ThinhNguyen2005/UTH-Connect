@@ -63,6 +63,7 @@ export interface AdminBriefingResult {
   outputTokens: number | null;
   generatedAt: string;
   cached: boolean;
+  stale?: boolean;
 }
 
 const VALID_SCOPES = new Set<string>(["operations", "monitoring", "reports"]);

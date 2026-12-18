@@ -1,4 +1,12 @@
 import {
+  getSessionEpoch,
+  isSessionEpochCurrent,
+  purgeLegacyPrivilegedBrowserStorage,
+  subscribeSessionInvalidation,
+  type SessionAuthScope,
+  type SessionEpoch,
+} from "@/utils/sessionCacheCoordinator";
+import {
   ALLOWED_ACTION_TARGETS,
   type AdminBriefingAction,
   type AdminBriefingPriority,
@@ -12,21 +20,27 @@ export const CLIENT_BRIEFING_TTL_MS = 30 * 60 * 1000;
 export const MAX_CLIENT_BRIEFING_ENTRIES = 20;
 
 interface StoredBriefingEntry {
+  generation: number;
+  userId: string;
+  authScope: SessionAuthScope;
+  inputSignature: string | null;
   expiresAtMs: number;
   data: AdminBriefingResult;
+}
+
+export interface ClientBriefingCacheOptions {
+  nowMs?: number;
+  epoch?: SessionEpoch;
+  inputSignature?: string | null;
 }
 
 const VALID_PRIORITIES = new Set<string>(["high", "medium", "low"]);
 const memoryStore = new Map<string, StoredBriefingEntry>();
 
-function getBrowserStorage(): Storage | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage ?? null;
-  } catch {
-    return null;
-  }
-}
+// Ensure logout, account switch, permission revocation, and cross-tab events clear memory synchronously.
+subscribeSessionInvalidation(() => {
+  memoryStore.clear();
+});
 
 function trimNonEmptyString(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -112,146 +126,88 @@ export function sanitizeStoredBriefing(
   };
 }
 
-function setMemoryEntry(contextKey: string, entry: StoredBriefingEntry): void {
-  if (memoryStore.has(contextKey)) {
-    memoryStore.delete(contextKey);
+function buildScopedKey(epoch: SessionEpoch, contextKey: string): string {
+  return `${epoch.generation}:${epoch.userId}:${contextKey}`;
+}
+
+function setMemoryEntry(scopedKey: string, entry: StoredBriefingEntry): void {
+  if (memoryStore.has(scopedKey)) {
+    memoryStore.delete(scopedKey);
   } else if (memoryStore.size >= MAX_CLIENT_BRIEFING_ENTRIES) {
     const oldestKey = memoryStore.keys().next().value;
     if (typeof oldestKey === "string") {
       memoryStore.delete(oldestKey);
     }
   }
-  memoryStore.set(contextKey, entry);
-}
-
-function readStorageEntries(nowMs: number): Record<string, { expiresAtMs: number; data: unknown }> {
-  const storage = getBrowserStorage();
-  if (!storage) return {};
-
-  let rawText: string | null = null;
-  try {
-    rawText = storage.getItem(ADMIN_BRIEFING_STORAGE_KEY);
-  } catch {
-    return {};
-  }
-  if (!rawText) return {};
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    try {
-      storage.removeItem(ADMIN_BRIEFING_STORAGE_KEY);
-    } catch {
-      // Ignore storage cleanup error
-    }
-    return {};
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-
-  const pruned: Record<string, { expiresAtMs: number; data: unknown }> = {};
-  let changed = false;
-  for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      changed = true;
-      continue;
-    }
-    const record = value as Record<string, unknown>;
-    if (
-      typeof record.expiresAtMs !== "number" ||
-      !Number.isFinite(record.expiresAtMs) ||
-      record.expiresAtMs <= nowMs
-    ) {
-      changed = true;
-      continue;
-    }
-    pruned[key] = { expiresAtMs: record.expiresAtMs, data: record.data };
-  }
-
-  if (changed) {
-    try {
-      if (Object.keys(pruned).length === 0) {
-        storage.removeItem(ADMIN_BRIEFING_STORAGE_KEY);
-      } else {
-        storage.setItem(ADMIN_BRIEFING_STORAGE_KEY, JSON.stringify(pruned));
-      }
-    } catch {
-      // Ignore storage write error
-    }
-  }
-
-  return pruned;
+  memoryStore.set(scopedKey, entry);
 }
 
 export function readClientBriefingCache(
   contextKey: string,
   expectedScope: AdminBriefingScope,
-  nowMs = Date.now(),
+  options: number | ClientBriefingCacheOptions = {},
 ): AdminBriefingResult | null {
-  const mem = memoryStore.get(contextKey);
-  if (mem) {
-    if (mem.expiresAtMs > nowMs && mem.data.scope === expectedScope) {
-      setMemoryEntry(contextKey, mem);
-      return { ...mem.data, cached: true };
-    }
-    memoryStore.delete(contextKey);
-  }
-
-  const stored = readStorageEntries(nowMs);
-  const candidate = stored[contextKey];
-  if (!candidate || candidate.expiresAtMs <= nowMs) {
+  purgeLegacyPrivilegedBrowserStorage();
+  const resolved = typeof options === "number" ? { nowMs: options } : options;
+  const nowMs = resolved.nowMs ?? Date.now();
+  const epoch = resolved.epoch ?? getSessionEpoch();
+  if (!isSessionEpochCurrent(epoch) || !epoch.userId) {
     return null;
   }
 
-  const sanitized = sanitizeStoredBriefing(candidate.data, expectedScope);
-  if (!sanitized) {
+  const scopedKey = buildScopedKey(epoch, contextKey);
+  const mem = memoryStore.get(scopedKey);
+  if (!mem) {
+    return null;
+  }
+  if (
+    mem.expiresAtMs <= nowMs ||
+    mem.generation !== epoch.generation ||
+    mem.userId !== epoch.userId ||
+    mem.data.scope !== expectedScope
+  ) {
+    memoryStore.delete(scopedKey);
     return null;
   }
 
-  setMemoryEntry(contextKey, { expiresAtMs: candidate.expiresAtMs, data: sanitized });
-  return { ...sanitized, cached: true };
+  setMemoryEntry(scopedKey, mem);
+  const stale =
+    resolved.inputSignature !== undefined &&
+    mem.inputSignature !== null &&
+    resolved.inputSignature !== mem.inputSignature;
+  return { ...mem.data, cached: true, ...(stale ? { stale: true } : {}) };
 }
 
 export function writeClientBriefingCache(
   contextKey: string,
   data: AdminBriefingResult,
-  nowMs = Date.now(),
-): void {
+  options: number | ClientBriefingCacheOptions = {},
+): boolean {
+  purgeLegacyPrivilegedBrowserStorage();
+  const resolved = typeof options === "number" ? { nowMs: options } : options;
+  const nowMs = resolved.nowMs ?? Date.now();
+  const epoch = resolved.epoch ?? getSessionEpoch();
+  // Fail closed when unauthenticated or writing from a stale pre-switch session epoch.
+  if (!isSessionEpochCurrent(epoch) || !epoch.userId) {
+    return false;
+  }
+
   const sanitized = sanitizeStoredBriefing(data, data.scope);
-  if (!sanitized) return;
+  if (!sanitized) return false;
 
   const entry: StoredBriefingEntry = {
+    generation: epoch.generation,
+    userId: epoch.userId,
+    authScope: epoch.authScope,
+    inputSignature: resolved.inputSignature ?? null,
     expiresAtMs: nowMs + CLIENT_BRIEFING_TTL_MS,
     data: sanitized,
   };
-  setMemoryEntry(contextKey, entry);
-
-  const storage = getBrowserStorage();
-  if (!storage) return;
-
-  const current = readStorageEntries(nowMs);
-  delete current[contextKey];
-  const entries = Object.entries(current);
-  while (entries.length >= MAX_CLIENT_BRIEFING_ENTRIES) {
-    entries.shift();
-  }
-  const next: Record<string, { expiresAtMs: number; data: unknown }> = Object.fromEntries(entries);
-  next[contextKey] = entry;
-
-  try {
-    storage.setItem(ADMIN_BRIEFING_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore quota/security storage errors while preserving memory mirror
-  }
+  setMemoryEntry(buildScopedKey(epoch, contextKey), entry);
+  return true;
 }
 
 export function clearClientBriefingCache(): void {
   memoryStore.clear();
-  const storage = getBrowserStorage();
-  if (!storage) return;
-  try {
-    storage.removeItem(ADMIN_BRIEFING_STORAGE_KEY);
-  } catch {
-    // Ignore storage cleanup error
-  }
+  purgeLegacyPrivilegedBrowserStorage();
 }

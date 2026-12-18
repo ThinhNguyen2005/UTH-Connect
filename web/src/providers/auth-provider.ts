@@ -18,6 +18,10 @@ import {
 
 import type { AppUserRole } from "@/utils/roles";
 import { getPostLoginRedirect, normalizeRole } from "@/utils/roles";
+import {
+  invalidateSessionCaches,
+  syncSessionOwner,
+} from "@/utils/sessionCacheCoordinator";
 
 export type { AppUserRole };
 
@@ -179,6 +183,7 @@ export const authProvider: AuthProvider = {
           };
         }
         const isVerified = hasVerifiedStudentId(profile);
+        syncSessionOwner(data.user.id, role === "admin" ? "admin" : "user", { broadcast: false });
         const defaultRedirect = getPostLoginRedirect(role, isVerified, verificationPath);
         return {
           success: true,
@@ -342,13 +347,7 @@ export const authProvider: AuthProvider = {
 
   logout: async () => {
     loggingOut = true;
-    if (typeof window !== "undefined") {
-      try {
-        window.localStorage.removeItem("uth_admin_briefing_cache_v1");
-      } catch {
-        // Ignore storage cleanup errors on restricted browsers
-      }
-    }
+    invalidateSessionCaches("logout");
     if (!pendingLogout) {
       pendingLogout = (async () => {
         try {
@@ -397,13 +396,22 @@ export const authProvider: AuthProvider = {
     }
   },
 
-  onError: async (error) => resolveAuthProviderError(error),
+  onError: async (error) => {
+    const resolved = resolveAuthProviderError(error);
+    if (resolved.logout) {
+      invalidateSessionCaches("session-expired");
+    } else if (resolved.error instanceof Error && resolved.error.name === "ForbiddenError") {
+      invalidateSessionCaches("permission-revoked");
+    }
+    return resolved;
+  },
 
   getPermissions: async (): Promise<AppUserRole | null> => {
     const session = await getUniversitySession();
     if (!session) return null;
     const role = liveRole(session.profile?.role);
     if (role !== "admin" && !hasVerifiedStudentId(session.profile)) return null;
+    syncSessionOwner(session.user.id, role === "admin" ? "admin" : "user", { broadcast: false });
     return role;
   },
 
@@ -413,6 +421,7 @@ export const authProvider: AuthProvider = {
     const { user, profile } = session;
     const role = liveRole(profile?.role);
     if (role !== "admin" && !hasVerifiedStudentId(profile)) return null;
+    syncSessionOwner(user.id, role === "admin" ? "admin" : "user", { broadcast: false });
     return {
       id: user.id,
       email: user.email || "",

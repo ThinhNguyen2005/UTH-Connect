@@ -10,6 +10,10 @@ import { accessControlProvider } from "@/providers/access-control-provider";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { BrowserSessionContext } from "@/utils/browserSession";
 import { createRefineSessionSync } from "@/utils/refineSessionSync";
+import {
+  attachCrossTabSessionSync,
+  subscribeSessionInvalidation,
+} from "@/utils/sessionCacheCoordinator";
 
 function buildGoUrl(config: GoConfig): string {
   const base = config.to ?? "";
@@ -97,12 +101,30 @@ export const RefineWrapper: React.FC<{ children: React.ReactNode }> = ({
   );
 
   useEffect(() => {
+    const clearQueryCaches = () => {
+      void queryClient.cancelQueries();
+      queryClient.clear();
+      queryClient.getMutationCache().clear();
+    };
     const sync = createRefineSessionSync(queryClient, () => router.refresh(), setBrowserUserId);
+    const unsubscribeInvalidation = subscribeSessionInvalidation(({ reason }) => {
+      clearQueryCaches();
+      if (reason === "permission-revoked" || reason === "session-expired") {
+        router.refresh();
+      }
+    });
+    const detachCrossTab = attachCrossTabSessionSync(() => {
+      setBrowserUserId(null);
+      clearQueryCaches();
+      router.refresh();
+    });
     const { data: { subscription } } = supabaseBrowserClient.auth.onAuthStateChange(
       (_event, session) => sync.change(session?.user && !session.user.is_anonymous ? session.user.id : null),
     );
     return () => {
       sync.dispose();
+      unsubscribeInvalidation();
+      detachCrossTab();
       subscription.unsubscribe();
     };
   }, [queryClient, router]);

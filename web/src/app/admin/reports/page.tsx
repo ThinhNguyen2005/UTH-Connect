@@ -105,7 +105,11 @@ export default function AdminReportsPage() {
       )}
 
       <div className="mb-6">
-        <AdminBriefingCard scope="reports" disabled={loadError} />
+        <AdminBriefingCard
+          scope="reports"
+          dataSignature={loading ? undefined : `${events.length}:${reload}`}
+          disabled={loadError}
+        />
       </div>
 
       {/* Tabs */}
