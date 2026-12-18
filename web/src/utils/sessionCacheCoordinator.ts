@@ -46,6 +46,8 @@ const instanceSenderId =
     ? crypto.randomUUID()
     : `tab_${Math.random().toString(36).slice(2)}_${Date.now()}`;
 
+let broadcastSeq = 0;
+
 function getBrowserStorage(): Storage | null {
   if (typeof window === "undefined") return null;
   try {
@@ -73,6 +75,7 @@ function broadcastCrossTabInvalidation(
   // Payload contains only non-sensitive metadata (never tokens, emails, or admin payloads).
   const payload = {
     senderId: instanceSenderId,
+    eventId: `${instanceSenderId}:${++broadcastSeq}`,
     reason,
     hasUser: nextUserId !== null,
     ts: Date.now(),
@@ -256,10 +259,11 @@ export function syncSessionOwner(
   }
 
   if (normalizedUserId !== null && SCOPE_RANK[resolvedScope] > SCOPE_RANK[currentEpoch.authScope]) {
+    // Default broadcast=false on scope verification/escalation so sibling Admin tabs never ping-pong resets.
     return invalidateSessionCaches("permission-changed", {
       nextUserId: normalizedUserId,
       nextScope: resolvedScope,
-      broadcast: options?.broadcast,
+      broadcast: options?.broadcast ?? false,
     });
   }
 
@@ -273,10 +277,20 @@ export function attachCrossTabSessionSync(
     return () => undefined;
   }
 
+  const seenEventIds = new Set<string>();
+
   const handlePayload = (raw: unknown) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
     const obj = raw as Record<string, unknown>;
     if (obj.senderId === instanceSenderId) return;
+    if (typeof obj.eventId === "string" && obj.eventId.length > 0) {
+      if (seenEventIds.has(obj.eventId)) return;
+      if (seenEventIds.size >= 64) {
+        const oldest = seenEventIds.values().next().value;
+        if (oldest !== undefined) seenEventIds.delete(oldest);
+      }
+      seenEventIds.add(obj.eventId);
+    }
     const remoteReason =
       obj.reason === "logout" ||
       obj.reason === "account-switch" ||

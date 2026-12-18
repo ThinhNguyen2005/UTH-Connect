@@ -223,3 +223,48 @@ test("check, getPermissions, and getIdentity invalidate caches on admin downgrad
     coordinator.resetSessionCoordinatorForTests();
   }
 });
+
+test("async check/getPermissions/getIdentity fence drops late Admin A response after account switch or downgrade", async () => {
+  coordinator.resetSessionCoordinatorForTests();
+  const baseGetUser = globalThis.__authProviderTestClient.auth.getUser;
+  let releaseStaleA;
+  let holdNext = false;
+
+  globalThis.__authProviderTestClient.auth.getUser = async () => {
+    if (holdNext) {
+      holdNext = false;
+      await new Promise((resolve) => {
+        releaseStaleA = resolve;
+      });
+    }
+    return baseGetUser();
+  };
+
+  try {
+    // 1. Account switch mid-request: Admin A starts check/getPermissions, B logs in before A settles.
+    coordinator.syncSessionOwner("admin-a", "admin", { initialHydration: true, broadcast: false });
+    state.user = { id: "admin-a", email: "a@ut.edu.vn", user_metadata: {} };
+    state.profile = { role: "admin", student_id: "12345678", student_id_verified: true };
+    holdNext = true;
+    const stalePermA = authProvider.getPermissions();
+
+    coordinator.syncSessionOwner("user-b", "user", { broadcast: false });
+    releaseStaleA();
+    assert.equal(await stalePermA, null);
+    assert.equal(coordinator.getSessionEpoch().userId, "user-b");
+    assert.equal(coordinator.getSessionEpoch().authScope, "user");
+
+    // 2. Role downgrade mid-request: Admin A starts getIdentity, then gets downgraded before resolve.
+    coordinator.syncSessionOwner("admin-a", "admin", { broadcast: false });
+    holdNext = true;
+    const staleIdA = authProvider.getIdentity();
+    coordinator.syncSessionOwner("admin-a", "user", { broadcast: false });
+    releaseStaleA();
+    assert.equal(await staleIdA, null);
+    assert.equal(coordinator.getSessionEpoch().userId, "admin-a");
+    assert.equal(coordinator.getSessionEpoch().authScope, "user");
+  } finally {
+    globalThis.__authProviderTestClient.auth.getUser = baseGetUser;
+    coordinator.resetSessionCoordinatorForTests();
+  }
+});

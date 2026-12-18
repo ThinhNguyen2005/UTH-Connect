@@ -592,3 +592,87 @@ test("isSessionEpochCurrent checks authScope and syncSessionOwner clears caches 
     global.window = originalWindow;
   }
 });
+
+test("two-tab Admin simulation deduplicates BroadcastChannel+storage events and avoids permission ping-pong loops", () => {
+  const originalWindow = global.window;
+  const originalBroadcastChannel = global.BroadcastChannel;
+  const storageListeners = new Set();
+  const channelListeners = new Set();
+
+  class MockBroadcastChannel {
+    constructor() {
+      channelListeners.add(this);
+      this.onmessage = null;
+    }
+    postMessage(data) {
+      for (const peer of [...channelListeners]) {
+        if (peer !== this && typeof peer.onmessage === "function") {
+          peer.onmessage({ data });
+        }
+      }
+    }
+    close() {
+      channelListeners.delete(this);
+    }
+  }
+
+  const sharedStorage = {
+    setItem(key, value) {
+      for (const listener of [...storageListeners]) {
+        listener({ key, newValue: value });
+      }
+    },
+    removeItem() {},
+  };
+
+  global.BroadcastChannel = MockBroadcastChannel;
+  global.window = {
+    localStorage: sharedStorage,
+    addEventListener(type, fn) {
+      if (type === "storage") storageListeners.add(fn);
+    },
+    removeEventListener(type, fn) {
+      if (type === "storage") storageListeners.delete(fn);
+    },
+  };
+
+  const tabA = loadTs("src/utils/sessionCacheCoordinator.ts");
+  const tabB = loadTs("src/utils/sessionCacheCoordinator.ts");
+
+  try {
+    tabA.resetSessionCoordinatorForTests();
+    tabB.resetSessionCoordinatorForTests();
+
+    let remoteA = 0;
+    let remoteB = 0;
+    const detachA = tabA.attachCrossTabSessionSync(() => {
+      remoteA += 1;
+    });
+    const detachB = tabB.attachCrossTabSessionSync(() => {
+      remoteB += 1;
+      // Sibling tab re-verifies admin from server after remote invalidation -> must NOT ping-pong back to A!
+      tabB.syncSessionOwner("admin-1", "admin");
+    });
+
+    // 1. Two Admin tabs hydrating/escalating concurrently -> 0 cross-tab ping-pong events.
+    tabA.syncSessionOwner("admin-1", "user", { initialHydration: true, broadcast: false });
+    tabB.syncSessionOwner("admin-1", "user", { initialHydration: true, broadcast: false });
+    tabA.syncSessionOwner("admin-1", "admin");
+    tabB.syncSessionOwner("admin-1", "admin");
+    assert.equal(remoteA, 0);
+    assert.equal(remoteB, 0);
+
+    // 2. Explicit broadcast (downgrade or explicit permission-changed) fires on peer B ONCE despite both BroadcastChannel & storage firing.
+    tabA.syncSessionOwner("admin-1", "user");
+    assert.equal(remoteB, 1);
+    assert.equal(remoteA, 0);
+
+    detachA();
+    detachB();
+  } finally {
+    tabA.resetSessionCoordinatorForTests();
+    tabB.resetSessionCoordinatorForTests();
+    global.window = originalWindow;
+    global.BroadcastChannel = originalBroadcastChannel;
+  }
+});
