@@ -12,6 +12,7 @@ import {
 import { getSafeHttpsImages, resolveHousingZaloUrl } from "@/utils/zaloUrl";
 import { ModerationTriagePanel } from "@/features/moderation-triage/components/ModerationTriagePanel";
 import type { ModerationTriageResult } from "@/features/moderation-triage/model";
+import type { SessionEpoch } from "@/utils/sessionCacheCoordinator";
 
 export type HousingModerationAction = "approve" | "reject" | "hide" | "delete";
 export type HousingReportEntry = { reason: string; created_at: string };
@@ -61,7 +62,7 @@ interface HousingReviewDrawerProps {
   onAction: (action: HousingModerationAction) => void;
   onClose: () => void;
   triageResult?: ModerationTriageResult | null;
-  onTriageResult?: (result: ModerationTriageResult) => void;
+  onTriageResult?: (result: ModerationTriageResult, epoch?: SessionEpoch) => void;
 }
 
 export const HousingReviewDrawer: React.FC<HousingReviewDrawerProps> = ({

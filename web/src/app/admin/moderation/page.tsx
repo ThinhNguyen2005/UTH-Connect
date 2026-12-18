@@ -16,6 +16,7 @@ import { restoreFocus } from "@/utils/modalFocus";
 import { HOUSING_CAMPUS_LABELS as CAMPUS_LABEL } from "@/utils/campuses";
 import { isTriageCacheFresh, type ModerationTriageResult } from "@/features/moderation-triage/model";
 import { useModerationTriageQueue } from "@/features/moderation-triage/useModerationTriageQueue";
+import { subscribeSessionInvalidation } from "@/utils/sessionCacheCoordinator";
 import type { HousingModerationItem } from "@/types/housing";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -69,6 +70,26 @@ export default function AdminModerationPage() {
     syncTab();
     window.addEventListener("popstate", syncTab);
     return () => window.removeEventListener("popstate", syncTab);
+  }, []);
+
+  useEffect(() => {
+    return subscribeSessionInvalidation(() => {
+      if (drawer.current?.open) drawer.current.close();
+      setSelected(null);
+      setReports([]);
+      setReportError("");
+      setIntent(null);
+      setReason("");
+      setToast("");
+      setPosts([]);
+      setAllCount(0);
+      setPendingPosts([]);
+      setPendingCount(0);
+      setOpenPosts([]);
+      setOpenCount(0);
+      setReportedPosts([]);
+      setReportedCount(0);
+    });
   }, []);
 
   const fetchPosts = useCallback(async () => {

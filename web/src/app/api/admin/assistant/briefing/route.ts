@@ -139,6 +139,8 @@ export async function POST(request: NextRequest) {
       cacheKey,
       contextData,
       config,
+      actorId: auth.user.id,
+      actorScope: scope === "monitoring" ? "technical-admin" : "admin",
       force,
     });
     return jsonResponse(briefing, 200);

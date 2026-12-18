@@ -2,6 +2,13 @@
 
 import Link from "next/link";
 import React, { useEffect, useRef, useState } from "react";
+import { useBrowserSessionUserId } from "@/utils/browserSession";
+import {
+  getSessionEpoch,
+  invalidateSessionCaches,
+  isSessionEpochCurrent,
+  subscribeSessionInvalidation,
+} from "@/utils/sessionCacheCoordinator";
 import type {
   AdminBriefingAction,
   AdminBriefingPriority,
@@ -14,6 +21,7 @@ interface AdminBriefingCardProps {
   scope: AdminBriefingScope;
   days?: 7 | 30 | 90;
   range?: { from: string; to: string };
+  dataSignature?: string;
   disabled?: boolean;
 }
 
@@ -74,8 +82,10 @@ export function AdminBriefingCard({
   scope,
   days,
   range,
+  dataSignature,
   disabled = false,
 }: AdminBriefingCardProps) {
+  const browserUserId = useBrowserSessionUserId();
   const [state, setState] = useState<BriefingState>({
     status: "idle",
     data: null,
@@ -86,10 +96,25 @@ export function AdminBriefingCard({
   const activeKeyRef = useRef(contextKey);
 
   useEffect(() => {
+    const unsubscribe = subscribeSessionInvalidation(() => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+      setState({ status: "idle", data: null, errorMessage: null });
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
     activeKeyRef.current = contextKey;
     abortRef.current?.abort();
     abortRef.current = null;
-    const cached = readClientBriefingCache(contextKey, scope);
+    const epoch = getSessionEpoch();
+    const cached = isSessionEpochCurrent(epoch)
+      ? readClientBriefingCache(contextKey, scope, {
+          epoch,
+          inputSignature: dataSignature ?? null,
+        })
+      : null;
     if (cached) {
       setState({ status: "ready", data: cached, errorMessage: null });
     } else {
@@ -99,10 +124,20 @@ export function AdminBriefingCard({
       abortRef.current?.abort();
       abortRef.current = null;
     };
-  }, [contextKey, scope]);
+  }, [contextKey, scope, browserUserId, dataSignature]);
 
   async function requestBriefing(force: boolean) {
     if (disabled || state.status === "loading") return;
+    const capturedEpoch = getSessionEpoch();
+    if (!capturedEpoch.userId || !isSessionEpochCurrent(capturedEpoch)) {
+      setState({
+        status: "error",
+        data: null,
+        errorMessage: mapBriefingErrorCode("UNAUTHENTICATED"),
+      });
+      return;
+    }
+
     const requestKey = contextKey;
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -126,7 +161,34 @@ export function AdminBriefingCard({
         | { error?: string }
         | null;
 
-      if (controller.signal.aborted || activeKeyRef.current !== requestKey) return;
+      // Drop late responses even when Promise resolution ignores AbortSignal.
+      if (
+        controller.signal.aborted ||
+        activeKeyRef.current !== requestKey ||
+        !isSessionEpochCurrent(capturedEpoch)
+      ) {
+        return;
+      }
+
+      if (response.status === 401) {
+        invalidateSessionCaches("session-expired");
+        setState({
+          status: "error",
+          data: null,
+          errorMessage: mapBriefingErrorCode(payload?.error ?? "UNAUTHENTICATED"),
+        });
+        return;
+      }
+
+      if (response.status === 403) {
+        invalidateSessionCaches("permission-revoked");
+        setState({
+          status: "error",
+          data: null,
+          errorMessage: mapBriefingErrorCode(payload?.error ?? "FORBIDDEN"),
+        });
+        return;
+      }
 
       if (!response.ok || !payload || !("headline" in payload)) {
         setState((prev) => ({
@@ -137,13 +199,17 @@ export function AdminBriefingCard({
         return;
       }
 
-      writeClientBriefingCache(requestKey, payload);
-      setState({ status: "ready", data: payload, errorMessage: null });
+      writeClientBriefingCache(requestKey, payload, {
+        epoch: capturedEpoch,
+        inputSignature: dataSignature ?? null,
+      });
+      setState({ status: "ready", data: { ...payload, stale: false }, errorMessage: null });
     } catch (err: unknown) {
       if (
         controller.signal.aborted ||
         (err instanceof Error && err.name === "AbortError") ||
-        activeKeyRef.current !== requestKey
+        activeKeyRef.current !== requestKey ||
+        !isSessionEpochCurrent(capturedEpoch)
       ) {
         return;
       }
@@ -193,11 +259,20 @@ export function AdminBriefingCard({
 
       {data && (
         <div className="space-y-4 border-t border-slate-100 pt-3">
+          {data.stale && (
+            <p role="status" className="rounded-lg bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-900">
+              Dữ liệu đầu vào đã thay đổi — bấm &ldquo;Cập nhật tóm tắt&rdquo; để làm mới phân tích AI.
+            </p>
+          )}
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-semibold text-slate-900">{data.headline}</p>
-              <span className="text-xs text-slate-500 tabular-nums">
-                {data.cached ? "Đã lưu cache" : "Vừa tổng hợp"}
+              <span className="text-xs text-slate-600 tabular-nums">
+                {data.stale
+                  ? "Bản cũ theo bộ lọc trước"
+                  : data.cached
+                    ? "Đã lưu cache phiên"
+                    : "Vừa tổng hợp"}
                 {timeLabel ? ` · ${timeLabel}` : ""} · {data.model}
               </span>
             </div>
@@ -238,7 +313,7 @@ export function AdminBriefingCard({
                       </div>
                       <Link
                         href={action.href}
-                        className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-100"
+                        className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-100"
                       >
                         {action.actionLabel}
                       </Link>

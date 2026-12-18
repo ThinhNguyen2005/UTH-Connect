@@ -65,6 +65,7 @@ async function renderPage(file, rows = [post], states = {}) {
     if (name === '@/features/moderation-triage/components/ModerationTriagePanel') return { ModerationTriagePanel: () => null };
     if (name === '@/features/moderation-triage/model') return { isTriageCacheFresh: () => false };
     if (name === '@/features/moderation-triage/useModerationTriageQueue') return { useModerationTriageQueue: () => ({ triageById: {}, activeListingId: null, backgroundRunning: false, backgroundError: null, uncachedPendingCount: 0, runMoreBackgroundTriage: () => {}, recordTriageResult: () => {} }) };
+    if (name === '@/utils/sessionCacheCoordinator') return { subscribeSessionInvalidation: () => () => {} };
     if (name.includes('/layout/')) return new Proxy({}, { get: () => ({ children }) => children });
     if (name === 'next/navigation') return { useRouter: () => ({ refresh() {} }) };
     if (name === 'next/link') return ({ children, ...props }) => React.createElement('a', props, children);

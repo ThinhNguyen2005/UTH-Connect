@@ -368,9 +368,13 @@ test("generateAdminBriefing caches 5 minutes with store:false and collectReports
 
 test("AdminBriefingCard renders idle prompt and ready briefing with validated navigation links", () => {
   const modelMod = loadTs("src/features/admin-briefing/model.ts");
+  const coordinatorMod = loadTs("src/utils/sessionCacheCoordinator.ts");
+  coordinatorMod.resetSessionCoordinatorForTests();
+  coordinatorMod.syncSessionOwner("admin-a", "admin", { initialHydration: true, broadcast: false });
 
   const clientCacheMod = loadTs("src/features/admin-briefing/clientCache.ts", {
     "./model": modelMod,
+    "@/utils/sessionCacheCoordinator": coordinatorMod,
   });
 
   function renderCard(state) {
@@ -385,6 +389,8 @@ test("AdminBriefingCard renders idle prompt and ready briefing with validated na
       {
         react: mockReact,
         "next/link": ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children),
+        "@/utils/browserSession": { useBrowserSessionUserId: () => "admin-a" },
+        "@/utils/sessionCacheCoordinator": coordinatorMod,
         "../model": modelMod,
         "../clientCache": clientCacheMod,
       },
@@ -437,15 +443,20 @@ function createMemoryStorage() {
   };
 }
 
-test("clientBriefingCache persists across reloads, sanitizes stored hrefs, and expires after 30m TTL", () => {
+test("clientBriefingCache isolates by session epoch in memory, scrubs legacy localStorage, and detects stale data", () => {
   const modelMod = loadTs("src/features/admin-briefing/model.ts");
+  const coordinatorMod = loadTs("src/utils/sessionCacheCoordinator.ts");
   const originalWindow = global.window;
   const storage = createMemoryStorage();
   global.window = { localStorage: storage };
 
   try {
-    const cacheWriter = loadTs("src/features/admin-briefing/clientCache.ts", {
+    coordinatorMod.resetSessionCoordinatorForTests();
+    coordinatorMod.syncSessionOwner("admin-a", "admin", { initialHydration: true, broadcast: false });
+
+    const clientCache = loadTs("src/features/admin-briefing/clientCache.ts", {
       "./model": modelMod,
+      "@/utils/sessionCacheCoordinator": coordinatorMod,
     });
     const sample = modelMod.parseAdminBriefingJson(
       JSON.stringify({
@@ -466,40 +477,121 @@ test("clientBriefingCache persists across reloads, sanitizes stored hrefs, and e
 
     const contextKey = "operations::2026-11-18:2026-12-18";
     const t0 = 1_000_000;
-    cacheWriter.writeClientBriefingCache(contextKey, sample, t0);
+    const epochA = coordinatorMod.getSessionEpoch();
+    storage.setItem(clientCache.ADMIN_BRIEFING_STORAGE_KEY, JSON.stringify({ legacy: true }));
 
-    // Tamper stored href in localStorage to ensure read validates and reconstructs allowlisted href.
-    const storedRaw = JSON.parse(storage.getItem(cacheWriter.ADMIN_BRIEFING_STORAGE_KEY));
-    storedRaw[contextKey].data.nextActions[0].href = "https://evil.example/redirect";
-    storage.setItem(cacheWriter.ADMIN_BRIEFING_STORAGE_KEY, JSON.stringify(storedRaw));
+    assert.equal(
+      clientCache.writeClientBriefingCache(contextKey, sample, {
+        nowMs: t0,
+        epoch: epochA,
+        inputSignature: "sig-v1",
+      }),
+      true,
+    );
 
-    const freshReader = loadTs("src/features/admin-briefing/clientCache.ts", {
-      "./model": modelMod,
+    // Privileged admin briefing must NEVER be written to localStorage and legacy key is scrubbed.
+    assert.equal(storage.getItem(clientCache.ADMIN_BRIEFING_STORAGE_KEY), null);
+
+    const restored = clientCache.readClientBriefingCache(contextKey, "operations", {
+      nowMs: t0 + 10_000,
+      inputSignature: "sig-v1",
     });
-    const restored = freshReader.readClientBriefingCache(contextKey, "operations", t0 + 10_000);
     assert.ok(restored);
     assert.equal(restored.cached, true);
+    assert.equal(Boolean(restored.stale), false);
     assert.equal(restored.nextActions[0].href, "/admin/users?verification=PENDING");
 
+    // Underlying dataset signature change marks briefing stale rather than silently serving fresh state.
+    const staleEntry = clientCache.readClientBriefingCache(contextKey, "operations", {
+      nowMs: t0 + 10_000,
+      inputSignature: "sig-v2",
+    });
+    assert.ok(staleEntry);
+    assert.equal(staleEntry.stale, true);
+
     // Scope mismatch or expiry returns null.
-    assert.equal(freshReader.readClientBriefingCache(contextKey, "reports", t0 + 10_000), null);
+    assert.equal(clientCache.readClientBriefingCache(contextKey, "reports", t0 + 10_000), null);
     assert.equal(
-      freshReader.readClientBriefingCache(
+      clientCache.readClientBriefingCache(
         contextKey,
         "operations",
-        t0 + freshReader.CLIENT_BRIEFING_TTL_MS + 1,
+        t0 + clientCache.CLIENT_BRIEFING_TTL_MS + 1,
       ),
       null,
     );
 
-    // Corrupted JSON is cleared cleanly without throwing.
-    freshReader.clearClientBriefingCache();
-    storage.setItem(freshReader.ADMIN_BRIEFING_STORAGE_KEY, "{broken-json");
-    assert.equal(freshReader.readClientBriefingCache(contextKey, "operations", t0), null);
-    assert.equal(storage.getItem(freshReader.ADMIN_BRIEFING_STORAGE_KEY), null);
+    // Switching from Account A to Account B clears memory cache and rejects late Account A writes.
+    coordinatorMod.writeClientBriefingCache_check = null;
+    clientCache.writeClientBriefingCache(contextKey, sample, { nowMs: t0, epoch: epochA });
+    coordinatorMod.syncSessionOwner("admin-b", "admin", { broadcast: false });
+    assert.equal(clientCache.readClientBriefingCache(contextKey, "operations", t0 + 1000), null);
+    assert.equal(
+      clientCache.writeClientBriefingCache(contextKey, sample, { nowMs: t0 + 1000, epoch: epochA }),
+      false,
+    );
+    assert.equal(clientCache.readClientBriefingCache(contextKey, "operations", t0 + 2000), null);
   } finally {
+    coordinatorMod.resetSessionCoordinatorForTests();
     global.window = originalWindow;
   }
+});
+
+test("generateAdminBriefing busts server cache when actor or contextData changes", async () => {
+  const { serviceMod } = createBriefingBundle();
+  serviceMod.clearAdminBriefingCache();
+
+  let runnerCalls = 0;
+  const config = {
+    apiKey: "test-gemini-api-key-1234567890",
+    model: "gemini-decision-2",
+    summaryModel: "gemini-3.5-flash-lite",
+    supabaseUrl: null,
+  };
+  const nowTime = new Date("2026-12-18T04:00:00Z");
+  const runner = async () => {
+    runnerCalls += 1;
+    return {
+      output_text: JSON.stringify({
+        headline: `Tóm tắt #${runnerCalls}`,
+        summary: "Số liệu hợp lệ.",
+        highlights: ["Điểm chính"],
+        next_actions: [],
+      }),
+      usage: { total_input_tokens: 50, total_output_tokens: 20 },
+    };
+  };
+
+  await serviceMod.generateAdminBriefing({
+    scope: "reports",
+    cacheKey: "default",
+    contextData: { counts: { totalBooks: 10 } },
+    actorId: "admin-a",
+    actorScope: "admin",
+    config,
+    briefingRunner: runner,
+    now: () => nowTime,
+  });
+  await serviceMod.generateAdminBriefing({
+    scope: "reports",
+    cacheKey: "default",
+    contextData: { counts: { totalBooks: 11 } },
+    actorId: "admin-a",
+    actorScope: "admin",
+    config,
+    briefingRunner: runner,
+    now: () => new Date("2026-12-18T04:01:00Z"),
+  });
+  await serviceMod.generateAdminBriefing({
+    scope: "reports",
+    cacheKey: "default",
+    contextData: { counts: { totalBooks: 11 } },
+    actorId: "admin-b",
+    actorScope: "admin",
+    config,
+    briefingRunner: runner,
+    now: () => new Date("2026-12-18T04:01:30Z"),
+  });
+  assert.equal(runnerCalls, 3);
 });
 
 test("AdminBriefingCard restores cached analysis immediately on remount without duplicate fetch", async () => {
@@ -613,14 +705,21 @@ test("AdminBriefingCard restores cached analysis immediately on remount without 
     });
   };
 
+  const coordinatorMod = loadTs("src/utils/sessionCacheCoordinator.ts");
+  coordinatorMod.resetSessionCoordinatorForTests();
+  coordinatorMod.syncSessionOwner("admin-a", "admin", { initialHydration: true, broadcast: false });
+
   const clientCacheMod = loadTs("src/features/admin-briefing/clientCache.ts", {
     "./model": modelMod,
+    "@/utils/sessionCacheCoordinator": coordinatorMod,
   });
   const { AdminBriefingCard } = loadTs(
     "src/features/admin-briefing/components/AdminBriefingCard.tsx",
     {
       react: mockReact,
       "next/link": ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children),
+      "@/utils/browserSession": { useBrowserSessionUserId: () => coordinatorMod.getSessionEpoch().userId },
+      "@/utils/sessionCacheCoordinator": coordinatorMod,
       "../model": modelMod,
       "../clientCache": clientCacheMod,
     },
@@ -660,7 +759,7 @@ test("AdminBriefingCard restores cached analysis immediately on remount without 
     assert.equal(fetchPayloads[0].force, false);
     assert.match(renderToStaticMarkup(lastElement), /Tóm tắt lần đầu/);
 
-    // Simulate navigating away and returning (full unmount -> remount with empty React state).
+    // Navigating away from /admin/reports and returning clears component state; remount restores from scoped memory cache.
     unmountCard();
     currentComponent = AdminBriefingCard;
     currentProps = { scope: "reports" };
@@ -669,7 +768,7 @@ test("AdminBriefingCard restores cached analysis immediately on remount without 
 
     const remountHtml = renderToStaticMarkup(lastElement);
     assert.match(remountHtml, /Tóm tắt lần đầu/);
-    assert.match(remountHtml, /Đã lưu cache/);
+    assert.match(remountHtml, /Đã lưu cache phiên/);
     assert.equal(fetchPayloads.length, 1);
 
     // Clicking refresh calls API with force: true and updates cache.
@@ -678,8 +777,21 @@ test("AdminBriefingCard restores cached analysis immediately on remount without 
     assert.equal(fetchPayloads.length, 2);
     assert.equal(fetchPayloads[1].force, true);
     assert.match(renderToStaticMarkup(lastElement), /Bản cập nhật mới nhất/);
+
+    // Permission revocation (HTTP 403) drops previously cached confidential summary immediately.
+    global.fetch = async () =>
+      new Response(JSON.stringify({ error: "FORBIDDEN" }), {
+        status: 403,
+        headers: { "Content-Type": "application/json" },
+      });
+    findButton(lastElement).props.onClick();
+    await flush();
+    const revokedHtml = renderToStaticMarkup(lastElement);
+    assert.doesNotMatch(revokedHtml, /Bản cập nhật mới nhất/);
+    assert.match(revokedHtml, /Phiên quản trị không đủ quyền cho mục này/);
   } finally {
     unmountCard();
+    coordinatorMod.resetSessionCoordinatorForTests();
     global.fetch = originalFetch;
     global.window = originalWindow;
   }

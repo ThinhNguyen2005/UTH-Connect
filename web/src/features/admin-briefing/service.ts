@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { GoogleGenAI } from "@google/genai";
 import type { ModerationTriageConfig } from "@/features/moderation-triage/config";
 import { readMonitoringConfig } from "@/features/system-monitoring/config";
@@ -280,6 +281,8 @@ export async function generateAdminBriefing(params: {
   cacheKey: string;
   contextData: Record<string, unknown>;
   config: ModerationTriageConfig;
+  actorId?: string;
+  actorScope?: "admin" | "technical-admin";
   force?: boolean;
   briefingRunner?: (req: BriefingRequest) => Promise<BriefingResponse>;
   now?: () => Date;
@@ -290,7 +293,18 @@ export async function generateAdminBriefing(params: {
 
   const nowDate = params.now ? params.now() : new Date();
   const nowMs = nowDate.getTime();
-  const fullCacheKey = `${params.scope}:${params.cacheKey}:${params.config.summaryModel}`;
+  const inputFingerprint = createHash("sha256")
+    .update(JSON.stringify(params.contextData))
+    .digest("hex")
+    .slice(0, 16);
+  const fullCacheKey = [
+    params.scope,
+    params.actorScope ?? "admin",
+    params.actorId ?? "default-admin",
+    params.cacheKey,
+    params.config.summaryModel,
+    inputFingerprint,
+  ].join(":");
 
   if (!params.force) {
     const cached = briefingCache.get(fullCacheKey);

@@ -18,6 +18,14 @@ import {
 
 import type { AppUserRole } from "@/utils/roles";
 import { getPostLoginRedirect, normalizeRole } from "@/utils/roles";
+import {
+  getSessionEpoch,
+  invalidateSessionCaches,
+  subscribeSessionInvalidation,
+  syncSessionOwner,
+  type SessionAuthScope,
+  type SessionEpoch,
+} from "@/utils/sessionCacheCoordinator";
 
 export type { AppUserRole };
 
@@ -66,6 +74,59 @@ function liveRole(role: string | undefined): AppUserRole {
 
 let loggingOut = false;
 let pendingLogout: Promise<{ success: boolean; redirectTo: string }> | null = null;
+let authRevocationFence = 0;
+
+subscribeSessionInvalidation((event) => {
+  if (event.reason !== "permission-changed") {
+    authRevocationFence += 1;
+  }
+});
+
+interface AuthVerificationFence {
+  readonly revocationFence: number;
+  readonly epoch: SessionEpoch;
+}
+
+function captureAuthFence(): AuthVerificationFence {
+  return { revocationFence: authRevocationFence, epoch: getSessionEpoch() };
+}
+
+function canCommitAuthVerification(
+  captured: AuthVerificationFence,
+  resolvedUserId: string | null,
+): boolean {
+  if (pendingLogout !== null) return false;
+  const live = getSessionEpoch();
+  const invalidatedDuringCall = captured.revocationFence !== authRevocationFence;
+
+  if (resolvedUserId === null) {
+    return (
+      !invalidatedDuringCall &&
+      live.generation === captured.epoch.generation &&
+      live.userId === captured.epoch.userId
+    );
+  }
+
+  if (captured.epoch.userId === null && live.userId === resolvedUserId) {
+    return true;
+  }
+  if (invalidatedDuringCall) return false;
+  if (captured.epoch.userId !== null && live.userId !== captured.epoch.userId) return false;
+  return true;
+}
+
+function syncVerifiedSession(
+  captured: AuthVerificationFence,
+  userId: string | null,
+  scope: SessionAuthScope,
+): boolean {
+  if (!canCommitAuthVerification(captured, userId)) return false;
+  const live = getSessionEpoch();
+  if (live.userId !== userId || live.authScope !== scope) {
+    syncSessionOwner(userId, scope);
+  }
+  return true;
+}
 
 export function isLoggingOut(): boolean {
   return loggingOut;
@@ -75,6 +136,7 @@ export const authProvider: AuthProvider = {
   login: async ({ email, password, providerName, redirectTo }) => {
     loggingOut = false;
     pendingLogout = null;
+    authRevocationFence += 1;
     try {
       if (providerName === "google") {
         const callbackUrl = new URL(`${window.location.origin}/auth/callback`);
@@ -179,6 +241,7 @@ export const authProvider: AuthProvider = {
           };
         }
         const isVerified = hasVerifiedStudentId(profile);
+        syncSessionOwner(data.user.id, role === "admin" ? "admin" : "user", { broadcast: false });
         const defaultRedirect = getPostLoginRedirect(role, isVerified, verificationPath);
         return {
           success: true,
@@ -342,13 +405,8 @@ export const authProvider: AuthProvider = {
 
   logout: async () => {
     loggingOut = true;
-    if (typeof window !== "undefined") {
-      try {
-        window.localStorage.removeItem("uth_admin_briefing_cache_v1");
-      } catch {
-        // Ignore storage cleanup errors on restricted browsers
-      }
-    }
+    authRevocationFence += 1;
+    invalidateSessionCaches("logout");
     if (!pendingLogout) {
       pendingLogout = (async () => {
         try {
@@ -371,16 +429,25 @@ export const authProvider: AuthProvider = {
   },
 
   check: async () => {
+    const fence = captureAuthFence();
     try {
       const session = await getUniversitySession();
       if (!session) {
+        if (!syncVerifiedSession(fence, null, "guest")) {
+          return { authenticated: false };
+        }
         return {
           authenticated: false,
           logout: true,
           redirectTo: "/login",
         };
       }
-      if (liveRole(session.profile?.role) !== "admin" && !hasVerifiedStudentId(session.profile)) {
+      const role = liveRole(session.profile?.role);
+      const nextScope: SessionAuthScope = role === "admin" ? "admin" : "user";
+      if (!syncVerifiedSession(fence, session.user.id, nextScope)) {
+        return { authenticated: false };
+      }
+      if (role !== "admin" && !hasVerifiedStudentId(session.profile)) {
         return { authenticated: false, redirectTo: verificationPath };
       }
       return { authenticated: true };
@@ -397,21 +464,41 @@ export const authProvider: AuthProvider = {
     }
   },
 
-  onError: async (error) => resolveAuthProviderError(error),
+  onError: async (error) => {
+    const resolved = resolveAuthProviderError(error);
+    if (resolved.logout) {
+      invalidateSessionCaches("session-expired");
+    } else if (resolved.error instanceof Error && resolved.error.name === "ForbiddenError") {
+      invalidateSessionCaches("permission-revoked");
+    }
+    return resolved;
+  },
 
   getPermissions: async (): Promise<AppUserRole | null> => {
+    const fence = captureAuthFence();
     const session = await getUniversitySession();
-    if (!session) return null;
+    if (!session) {
+      syncVerifiedSession(fence, null, "guest");
+      return null;
+    }
     const role = liveRole(session.profile?.role);
+    const nextScope: SessionAuthScope = role === "admin" ? "admin" : "user";
+    if (!syncVerifiedSession(fence, session.user.id, nextScope)) return null;
     if (role !== "admin" && !hasVerifiedStudentId(session.profile)) return null;
     return role;
   },
 
   getIdentity: async (): Promise<AppUserIdentity | null> => {
+    const fence = captureAuthFence();
     const session = await getUniversitySession();
-    if (!session) return null;
+    if (!session) {
+      syncVerifiedSession(fence, null, "guest");
+      return null;
+    }
     const { user, profile } = session;
     const role = liveRole(profile?.role);
+    const nextScope: SessionAuthScope = role === "admin" ? "admin" : "user";
+    if (!syncVerifiedSession(fence, user.id, nextScope)) return null;
     if (role !== "admin" && !hasVerifiedStudentId(profile)) return null;
     return {
       id: user.id,
