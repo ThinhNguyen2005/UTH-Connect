@@ -1,15 +1,19 @@
 # Execution Checkpoint — UTH Connect Cache Architecture
 
 - **Updated:** 2026-12-18 (UTC+7)
-- **Active Branch / Worktree:** `fix/cache-session-isolation` (`wt-cache-p1-security`, forked from `origin/main` @ `c456af7e`)
-- **Completed Phases:** `P01-session-isolation` (local verification 100% green; opening independent security PR)
-- **Verified Production DB:** `bvxilfcctwmgmrwrncvd` inspected read-only (`book_listings`: 16 columns, 4 indexes, 0 triggers, 4 RLS policies, `row_count = 7`; zero modifications executed).
+- **Branches:**
+  - Independent Security PR: `fix/cache-session-isolation` -> PR [#224](https://github.com/ThinhNguyen2005/UTH-Connect/pull/224) @ `fd0c8290` (**ALL CI CHECKS GREEN**, unmerged per approval boundary)
+  - Stacked Book Pilot PR: `feat/book-marketplace-cache-pilot` (based on `fix/cache-session-isolation`)
+- **Completed Phases:** `P01`, `P02`, `P03`, `P04`, `P05`, `P06` + Zero-Trust Review P1/P2/P3 Remediation + `FINAL_REPORT.md`
+- **Verified Production DB:** `bvxilfcctwmgmrwrncvd` inspected read-only (`book_listings`: 16 columns, 4 indexes, 0 triggers, 4 RLS policies, `row_count = 7`; zero modifications executed; `is_hidden` column is NOT yet deployed on prod).
 
-## Verified `P01` Results
-- `web`: `npm run typecheck` PASS, `npm run lint` PASS (`0` warnings/errors), `npm test` **`287/287 PASS`**, `npm run build` PASS (`36/36` routes).
-- Repo: `node scripts/architecture-check.mjs` PASS, `scripts/architecture-check.test.mjs` + `scripts/agent-quality.test.mjs` **`11/11 PASS`**.
-- Scenarios updated in `VERIFICATION_MATRIX.md`: Scenario #3 `PASS`; Scenarios #1, #2, #14 `PARTIAL` (Web Admin/Auth done, Book Marketplace pilots pending `P02`–`P03`/`P06`).
+## Verified Gate Results (Latest Post-Edit Run)
+- **PR #224 CI (`fd0c8290`):** `Build & Unit Test` PASS, `Detekt & Spotless Check` PASS, `PR validation` PASS, `Typecheck, Lint, Test & Build` PASS, `Unit Test Results` PASS, `Vercel` PASS.
+- **Android (`wt-cache-book-pilot`):** `.\gradlew.bat detekt spotlessCheck :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin` -> **`BUILD SUCCESSFUL`**, **`901/901` tests passed** (`0` failures/errors/skipped).
+- **Web (`wt-cache-book-pilot/web`):** `npm run typecheck` (`0` errors), `npm run lint` (`0` warnings/errors), `npm test` (**`299/299 PASS`**), `npm run build` (**`36/36` routes compiled cleanly**, Middleware `88.3 kB`).
+- **Repo:** `node scripts/architecture-check.mjs` PASS, `scripts/architecture-check.test.mjs` + `scripts/agent-quality.test.mjs` **`11/11 PASS`**, `node scripts/agent-quality.mjs dslop` exit `0`.
+- **Benchmarks (`500` listings) & PGlite:** `scripts/benchmark_book_cache_500.mjs` (`-42.9%` HTTP, `-97.9%` rows/payload, `-95.0%` retained bytes), `BookListingCacheBenchmarkTest` (`-50%` HTTP, `-98.6%` rows), `book_delta_sync_feasibility.test.mjs` **`2/2 PASS`**.
 
-## Next Action
-1. Push `fix/cache-session-isolation` and open independent Security PR against `main`; verify CI passes.
-2. Hand back via `enter_plan_mode` before starting **Phase 2 (`P02-android-book-cache`)** and **Phase 3 (`P03-web-book-cache`)**.
+## Next Action (Human Release Authorization Required)
+1. Review & merge PR #224 (`fix/cache-session-isolation`) into `main`.
+2. Rebase/retarget stacked Pilot PR (`feat/book-marketplace-cache-pilot`) onto `main` and merge after staging checks (including physical-device TalkBack, Compose layout profiler, and multi-device sync tests).
