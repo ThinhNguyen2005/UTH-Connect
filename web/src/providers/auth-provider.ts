@@ -342,6 +342,13 @@ export const authProvider: AuthProvider = {
 
   logout: async () => {
     loggingOut = true;
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem("uth_admin_briefing_cache_v1");
+      } catch {
+        // Ignore storage cleanup errors on restricted browsers
+      }
+    }
     if (!pendingLogout) {
       pendingLogout = (async () => {
         try {

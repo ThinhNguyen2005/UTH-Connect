@@ -8,6 +8,7 @@ import type {
   AdminBriefingResult,
   AdminBriefingScope,
 } from "../model";
+import { readClientBriefingCache, writeClientBriefingCache } from "../clientCache";
 
 interface AdminBriefingCardProps {
   scope: AdminBriefingScope;
@@ -59,6 +60,16 @@ export function mapBriefingErrorCode(code: unknown): string {
   }
 }
 
+function formatBriefingTime(iso: string): string {
+  try {
+    const parsed = new Date(iso);
+    if (!Number.isFinite(parsed.getTime())) return "";
+    return new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit" }).format(parsed);
+  } catch {
+    return "";
+  }
+}
+
 export function AdminBriefingCard({
   scope,
   days,
@@ -78,12 +89,17 @@ export function AdminBriefingCard({
     activeKeyRef.current = contextKey;
     abortRef.current?.abort();
     abortRef.current = null;
-    setState({ status: "idle", data: null, errorMessage: null });
+    const cached = readClientBriefingCache(contextKey, scope);
+    if (cached) {
+      setState({ status: "ready", data: cached, errorMessage: null });
+    } else {
+      setState({ status: "idle", data: null, errorMessage: null });
+    }
     return () => {
       abortRef.current?.abort();
       abortRef.current = null;
     };
-  }, [contextKey]);
+  }, [contextKey, scope]);
 
   async function requestBriefing(force: boolean) {
     if (disabled || state.status === "loading") return;
@@ -121,6 +137,7 @@ export function AdminBriefingCard({
         return;
       }
 
+      writeClientBriefingCache(requestKey, payload);
       setState({ status: "ready", data: payload, errorMessage: null });
     } catch (err: unknown) {
       if (
@@ -140,6 +157,7 @@ export function AdminBriefingCard({
 
   const copy = SCOPE_COPY[scope];
   const data = state.data;
+  const timeLabel = data ? formatBriefingTime(data.generatedAt) : "";
 
   return (
     <section
@@ -179,7 +197,8 @@ export function AdminBriefingCard({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-semibold text-slate-900">{data.headline}</p>
               <span className="text-xs text-slate-500 tabular-nums">
-                {data.cached ? "Cache 5 phút" : "Vừa tổng hợp"} · {data.model}
+                {data.cached ? "Đã lưu cache" : "Vừa tổng hợp"}
+                {timeLabel ? ` · ${timeLabel}` : ""} · {data.model}
               </span>
             </div>
             <p className="text-sm leading-6 text-slate-700">{data.summary}</p>

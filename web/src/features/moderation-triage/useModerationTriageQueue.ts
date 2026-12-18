@@ -5,6 +5,30 @@ import { isTriageCacheFresh, type ModerationTriageResult } from "./model";
 import { mapTriageErrorCode } from "./components/ModerationTriagePanel";
 
 export const MAX_AUTO_TRIAGE_PER_LOAD = 5;
+const MAX_CLIENT_TRIAGE_CACHE_ENTRIES = 200;
+const clientTriageCache = new Map<string, ModerationTriageResult>();
+
+function writeClientTriageEntries(entries: Iterable<ModerationTriageResult>): void {
+  for (const item of entries) {
+    if (clientTriageCache.has(item.listingId)) {
+      clientTriageCache.delete(item.listingId);
+    } else if (clientTriageCache.size >= MAX_CLIENT_TRIAGE_CACHE_ENTRIES) {
+      const oldestKey = clientTriageCache.keys().next().value;
+      if (typeof oldestKey === "string") {
+        clientTriageCache.delete(oldestKey);
+      }
+    }
+    clientTriageCache.set(item.listingId, item);
+  }
+}
+
+function readClientTriageSnapshot(): Record<string, ModerationTriageResult> {
+  return Object.fromEntries(clientTriageCache.entries());
+}
+
+export function clearClientTriageCache(): void {
+  clientTriageCache.clear();
+}
 
 export interface QueuePostRef {
   id: string;
@@ -26,7 +50,9 @@ export function useModerationTriageQueue(params: {
   visiblePosts: ReadonlyArray<QueuePostRef>;
   pendingPosts: ReadonlyArray<QueuePostRef>;
 }): UseModerationTriageQueueResult {
-  const [triageById, setTriageById] = useState<Record<string, ModerationTriageResult>>({});
+  const [triageById, setTriageById] = useState<Record<string, ModerationTriageResult>>(() =>
+    readClientTriageSnapshot(),
+  );
   const [activeListingId, setActiveListingId] = useState<string | null>(null);
   const [backgroundRunning, setBackgroundRunning] = useState(false);
   const [backgroundError, setBackgroundError] = useState<string | null>(null);
@@ -62,6 +88,7 @@ export function useModerationTriageQueue(params: {
 
   const recordTriageResult = useCallback((result: ModerationTriageResult) => {
     failedIdsRef.current.delete(result.listingId);
+    writeClientTriageEntries([result]);
     triageRef.current = { ...triageRef.current, [result.listingId]: result };
     setTriageById((prev) => ({ ...prev, [result.listingId]: result }));
   }, []);
@@ -104,6 +131,7 @@ export function useModerationTriageQueue(params: {
         if (controller.signal.aborted) return;
         const items = payload?.items;
         if (items && typeof items === "object") {
+          writeClientTriageEntries(Object.values(items));
           triageRef.current = { ...triageRef.current, ...items };
           setTriageById((prev) => ({ ...prev, ...items }));
         }
@@ -205,6 +233,7 @@ export function useModerationTriageQueue(params: {
             continue;
           }
 
+          writeClientTriageEntries([payload]);
           triageRef.current = { ...triageRef.current, [post.id]: payload };
           setTriageById((prev) => ({ ...prev, [post.id]: payload }));
         } catch (err: unknown) {
