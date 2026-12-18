@@ -750,6 +750,12 @@ test("useModerationTriageQueue caps auto background POSTs at 5 per load until ru
             entry.cleanup();
           }
         }
+        hooks.length = 0;
+        hookIndex = 0;
+        pendingEffects = [];
+        currentFn = null;
+        currentProps = null;
+        currentResult = null;
       },
       getResult() {
         return currentResult;
@@ -843,6 +849,19 @@ test("useModerationTriageQueue caps auto background POSTs at 5 per load until ru
     );
     assert.equal(harness.getResult().uncachedPendingCount, 0);
     assert.equal(Object.keys(harness.getResult().triageById).length, 8);
+
+    // Navigating away from /admin/moderation and returning must restore all 8 cached tags immediately
+    // with zero duplicate GET or POST requests.
+    const getCountBeforeRemount = getRequests.length;
+    harness.unmount();
+    harness.mount(queueMod.useModerationTriageQueue, {
+      visiblePosts: pendingPosts,
+      pendingPosts,
+    });
+    assert.equal(Object.keys(harness.getResult().triageById).length, 8);
+    await harness.flushAsync();
+    assert.equal(getRequests.length, getCountBeforeRemount);
+    assert.equal(postListingIds.length, 8);
   } finally {
     harness.unmount();
     global.fetch = originalFetch;

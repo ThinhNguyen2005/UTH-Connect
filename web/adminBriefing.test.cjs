@@ -369,6 +369,10 @@ test("generateAdminBriefing caches 5 minutes with store:false and collectReports
 test("AdminBriefingCard renders idle prompt and ready briefing with validated navigation links", () => {
   const modelMod = loadTs("src/features/admin-briefing/model.ts");
 
+  const clientCacheMod = loadTs("src/features/admin-briefing/clientCache.ts", {
+    "./model": modelMod,
+  });
+
   function renderCard(state) {
     const mockReact = {
       ...React,
@@ -382,6 +386,7 @@ test("AdminBriefingCard renders idle prompt and ready briefing with validated na
         react: mockReact,
         "next/link": ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children),
         "../model": modelMod,
+        "../clientCache": clientCacheMod,
       },
     );
     return renderToStaticMarkup(
@@ -415,4 +420,267 @@ test("AdminBriefingCard renders idle prompt and ready briefing with validated na
   assert.match(readyHtml, /Việc Admin nên làm tiếp theo/);
   assert.match(readyHtml, /href="\/admin\/users\?verification=PENDING"/);
   assert.match(readyHtml, /Duyệt xác thực MSSV/);
+});
+
+function createMemoryStorage() {
+  const store = new Map();
+  return {
+    getItem(key) {
+      return store.has(key) ? store.get(key) : null;
+    },
+    setItem(key, value) {
+      store.set(key, String(value));
+    },
+    removeItem(key) {
+      store.delete(key);
+    },
+  };
+}
+
+test("clientBriefingCache persists across reloads, sanitizes stored hrefs, and expires after 30m TTL", () => {
+  const modelMod = loadTs("src/features/admin-briefing/model.ts");
+  const originalWindow = global.window;
+  const storage = createMemoryStorage();
+  global.window = { localStorage: storage };
+
+  try {
+    const cacheWriter = loadTs("src/features/admin-briefing/clientCache.ts", {
+      "./model": modelMod,
+    });
+    const sample = modelMod.parseAdminBriefingJson(
+      JSON.stringify({
+        headline: "Ưu tiên xử lý hàng đợi",
+        summary: "Có 3 hồ sơ MSSV chờ duyệt và 1 tin trọ bị báo cáo.",
+        highlights: ["3 hồ sơ MSSV chờ duyệt"],
+        next_actions: [
+          {
+            priority: "high",
+            title: "Duyệt MSSV",
+            reason: "Đang có 3 hồ sơ chờ.",
+            target_key: "users_pending",
+          },
+        ],
+      }),
+      { scope: "operations", model: "gemini-3.5-flash-lite", inputTokens: 80, outputTokens: 40 },
+    );
+
+    const contextKey = "operations::2026-11-18:2026-12-18";
+    const t0 = 1_000_000;
+    cacheWriter.writeClientBriefingCache(contextKey, sample, t0);
+
+    // Tamper stored href in localStorage to ensure read validates and reconstructs allowlisted href.
+    const storedRaw = JSON.parse(storage.getItem(cacheWriter.ADMIN_BRIEFING_STORAGE_KEY));
+    storedRaw[contextKey].data.nextActions[0].href = "https://evil.example/redirect";
+    storage.setItem(cacheWriter.ADMIN_BRIEFING_STORAGE_KEY, JSON.stringify(storedRaw));
+
+    const freshReader = loadTs("src/features/admin-briefing/clientCache.ts", {
+      "./model": modelMod,
+    });
+    const restored = freshReader.readClientBriefingCache(contextKey, "operations", t0 + 10_000);
+    assert.ok(restored);
+    assert.equal(restored.cached, true);
+    assert.equal(restored.nextActions[0].href, "/admin/users?verification=PENDING");
+
+    // Scope mismatch or expiry returns null.
+    assert.equal(freshReader.readClientBriefingCache(contextKey, "reports", t0 + 10_000), null);
+    assert.equal(
+      freshReader.readClientBriefingCache(
+        contextKey,
+        "operations",
+        t0 + freshReader.CLIENT_BRIEFING_TTL_MS + 1,
+      ),
+      null,
+    );
+
+    // Corrupted JSON is cleared cleanly without throwing.
+    freshReader.clearClientBriefingCache();
+    storage.setItem(freshReader.ADMIN_BRIEFING_STORAGE_KEY, "{broken-json");
+    assert.equal(freshReader.readClientBriefingCache(contextKey, "operations", t0), null);
+    assert.equal(storage.getItem(freshReader.ADMIN_BRIEFING_STORAGE_KEY), null);
+  } finally {
+    global.window = originalWindow;
+  }
+});
+
+test("AdminBriefingCard restores cached analysis immediately on remount without duplicate fetch", async () => {
+  const modelMod = loadTs("src/features/admin-briefing/model.ts");
+  const originalWindow = global.window;
+  const originalFetch = global.fetch;
+  const storage = createMemoryStorage();
+  global.window = { localStorage: storage };
+
+  const hooks = [];
+  let hookIndex = 0;
+  let pendingEffects = [];
+  let currentComponent = null;
+  let currentProps = null;
+  let lastElement = null;
+  let renderScheduled = false;
+
+  function depsChanged(prev, next) {
+    if (!prev || !next || prev.length !== next.length) return true;
+    for (let i = 0; i < prev.length; i += 1) {
+      if (!Object.is(prev[i], next[i])) return true;
+    }
+    return false;
+  }
+
+  function renderNow() {
+    renderScheduled = false;
+    if (!currentComponent) return;
+    hookIndex = 0;
+    pendingEffects = [];
+    lastElement = currentComponent(currentProps);
+    const effects = pendingEffects;
+    pendingEffects = [];
+    for (const entry of effects) {
+      if (typeof entry.cleanup === "function") entry.cleanup();
+      entry.cleanup = entry.effect();
+    }
+  }
+
+  const mockReact = {
+    ...React,
+    useState(init) {
+      const idx = hookIndex++;
+      if (!(idx in hooks)) {
+        hooks[idx] = { kind: "state", value: typeof init === "function" ? init() : init };
+      }
+      const slot = hooks[idx];
+      const setter = (next) => {
+        const val = typeof next === "function" ? next(slot.value) : next;
+        if (!Object.is(slot.value, val)) {
+          slot.value = val;
+          if (!renderScheduled && currentComponent) {
+            renderScheduled = true;
+            Promise.resolve().then(renderNow);
+          }
+        }
+      };
+      return [slot.value, setter];
+    },
+    useRef(init) {
+      const idx = hookIndex++;
+      if (!(idx in hooks)) hooks[idx] = { kind: "ref", box: { current: init } };
+      return hooks[idx].box;
+    },
+    useEffect(effect, deps) {
+      const idx = hookIndex++;
+      const existing = hooks[idx];
+      if (!existing) {
+        const entry = { kind: "effect", deps, effect, cleanup: undefined };
+        hooks[idx] = entry;
+        pendingEffects.push(entry);
+      } else if (depsChanged(existing.deps, deps)) {
+        existing.deps = deps;
+        existing.effect = effect;
+        pendingEffects.push(existing);
+      }
+    },
+  };
+
+  function findButton(node) {
+    if (!node || typeof node !== "object") return null;
+    if (node.type === "button") return node;
+    const children = node.props?.children;
+    if (Array.isArray(children)) {
+      for (const child of children) {
+        const found = findButton(child);
+        if (found) return found;
+      }
+    } else if (children) {
+      return findButton(children);
+    }
+    return null;
+  }
+
+  const fetchPayloads = [];
+  global.fetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body || "{}"));
+    fetchPayloads.push(body);
+    const result = modelMod.parseAdminBriefingJson(
+      JSON.stringify({
+        headline: body.force ? "Bản cập nhật mới nhất" : "Tóm tắt lần đầu",
+        summary: "Số liệu ổn định.",
+        highlights: ["Không có sự cố mới"],
+        next_actions: [],
+      }),
+      { scope: "reports", model: "gemini-3.5-flash-lite", inputTokens: 70, outputTokens: 30 },
+    );
+    return new Response(JSON.stringify(result), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  const clientCacheMod = loadTs("src/features/admin-briefing/clientCache.ts", {
+    "./model": modelMod,
+  });
+  const { AdminBriefingCard } = loadTs(
+    "src/features/admin-briefing/components/AdminBriefingCard.tsx",
+    {
+      react: mockReact,
+      "next/link": ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children),
+      "../model": modelMod,
+      "../clientCache": clientCacheMod,
+    },
+  );
+
+  function unmountCard() {
+    for (const entry of hooks) {
+      if (entry && entry.kind === "effect" && typeof entry.cleanup === "function") {
+        entry.cleanup();
+      }
+    }
+    hooks.length = 0;
+    hookIndex = 0;
+    pendingEffects = [];
+    currentComponent = null;
+    lastElement = null;
+  }
+
+  async function flush() {
+    for (let i = 0; i < 10; i += 1) {
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+
+  try {
+    currentComponent = AdminBriefingCard;
+    currentProps = { scope: "reports" };
+    renderNow();
+    await flush();
+
+    // First mount shows idle button and triggers it to generate + cache analysis.
+    assert.match(renderToStaticMarkup(lastElement), /Tóm tắt &amp; gợi ý việc cần làm/);
+    findButton(lastElement).props.onClick();
+    await flush();
+
+    assert.equal(fetchPayloads.length, 1);
+    assert.equal(fetchPayloads[0].force, false);
+    assert.match(renderToStaticMarkup(lastElement), /Tóm tắt lần đầu/);
+
+    // Simulate navigating away and returning (full unmount -> remount with empty React state).
+    unmountCard();
+    currentComponent = AdminBriefingCard;
+    currentProps = { scope: "reports" };
+    renderNow();
+    await flush();
+
+    const remountHtml = renderToStaticMarkup(lastElement);
+    assert.match(remountHtml, /Tóm tắt lần đầu/);
+    assert.match(remountHtml, /Đã lưu cache/);
+    assert.equal(fetchPayloads.length, 1);
+
+    // Clicking refresh calls API with force: true and updates cache.
+    findButton(lastElement).props.onClick();
+    await flush();
+    assert.equal(fetchPayloads.length, 2);
+    assert.equal(fetchPayloads[1].force, true);
+    assert.match(renderToStaticMarkup(lastElement), /Bản cập nhật mới nhất/);
+  } finally {
+    unmountCard();
+    global.fetch = originalFetch;
+    global.window = originalWindow;
+  }
 });
