@@ -18,9 +18,9 @@
 | **Database rows transferred** | `2,502` | `52` | **`-97.9%`** | Measured (Local) |
 | **Network JSON payload size** | `1,112,045 B` (`~1.06 MiB`) | `23,108 B` (`~22.6 KiB`) | **`-97.9%`** | Measured (Local) |
 | **Cache hit rate** | `0%` (`0.00`) | `67%` (`0.67`) | **`+67 pp`** | Measured (Local) |
-| **Time to visible content (local CPU+cache)** | `1.808 ms` | `3.949 ms` | `+2.141 ms` overhead of QueryObserver async microtask locally | Measured (Local, 0 ms RTT) |
-| **Mutation-to-UI latency (per edit)** | `1.321 ms` | `1.042 ms` | **`-21.1%`** locally | Measured (Local) |
-| **Refresh latency** | `0.779 ms` | `0.511 ms` | **`-34.4%`** (25 rows vs 500) | Measured (Local) |
+| **Time to visible content (local CPU+cache)** | `1.002 ms` | `2 ms` | `+0.998 ms` QueryObserver microtask locally | Measured (Local, 0 ms RTT) |
+| **Mutation-to-UI latency (per edit)** | `0.664 ms` | `0.436 ms` | **`-34.3%`** locally | Measured (Local) |
+| **Refresh latency** | `0.585 ms` | `0.269 ms` | **`-54.0%`** (25 rows vs 500) | Measured (Local) |
 | **In-memory cache payload retained** | `222,397 B` (`~217 KiB`) | `11,089 B` (`~10.8 KiB`) | **`-95.0%`** | Measured (Local JSON byte size) |
 | **Duplicate requests (concurrent mounts)** | `1` | `0` | **`-100%`** | Measured (Local) |
 | **List state/render emissions** | `5` | `5` | Parity (`key={item.id}`, page bounded `25` DOM cards vs `500`) | Measured (`listRenderEmissions`; DOM repaint time *Not Measured*) |
@@ -42,8 +42,8 @@
 | **HTTP requests / workload** | `6` (`2` cold GET + `2` PATCH + `2` reload GET) | `3` (`1` single-flight GET + `2` PATCH) | **`-50.0%`** | Measured (JVM) vs Baseline model |
 | **Database rows transferred** | `2,002` (`4 * 500 + 2`) | `28` (`26` keyset probe + `2` PATCH returns) | **`-98.6%`** | Measured (JVM) vs Baseline model |
 | **Network JSON payload size (After)** | `~800+ KiB` (*Estimated from 2,000 rows*) | `20,116 B` (`~19.6 KiB`) | **`~97.5%` lower (Est. vs Meas.)** | After **Measured**; Before **Estimated** |
-| **Time to visible content (local JVM)** | Not separately timed in JVM baseline | `29.1971 ms` | Includes Coroutine dispatcher init + JSON parse | Measured (JVM, 0 ms RTT) |
-| **Mutation-to-UI latency (avg per edit)** | Not separately timed in JVM baseline | `2.39885 ms` | Direct in-memory `Mutex` + `StateFlow` patch | Measured (JVM, 0 ms RTT) |
+| **Time to visible content (local JVM)** | Not separately timed in JVM baseline | `5.9498 ms` | Includes Coroutine dispatcher init + JSON parse | Measured (JVM, 0 ms RTT) |
+| **Mutation-to-UI latency (avg per edit)** | Not separately timed in JVM baseline | `0.78405 ms` | Direct in-memory `Mutex` + `StateFlow` patch | Measured (JVM, 0 ms RTT) |
 | **Cached entities retained in memory** | `500` items on initial load | `25` items (page 1 slice) | **`-95.0%`** initial memory items | Measured (JVM) |
 | **Duplicate requests (concurrent cold load)** | `1` duplicate GET | `0` (`singleFlightPage` shared `CompletableDeferred`) | **`-100%`** | Measured (JVM) |
 | **Realtime subscription overhead** | `0` | `0` | `0` channels | Measured |

@@ -15,7 +15,8 @@ Migrate `/books`, `/books/[id]`, `/books/create`, and `/admin/books` to session-
 - **Tests:** `web/booksQueryCache.test.cjs`, `web/booksPaginationConsistency.test.cjs`, `web/booksSsr.test.cjs`, `web/bookAdminPagination.test.cjs`, `web/bookDisplayAndRelated.test.cjs`
 
 ## 3. Verification Evidence
-- `web`: `npm run typecheck` (`0` errors), `npm run lint` (`No ESLint warnings or errors`), `npm test` (`294/294 PASS`), `npm run build` (`36/36` routes compiled).
+- `web`: `npm run typecheck` (`0` errors), `npm run lint` (`No ESLint warnings or errors`), `npm test` (`299/299 PASS`), `npm run build` (`36/36` routes compiled).
+- Post-review P1/P2/P3 remediation verified: `/books/[id]` removes `user?.id`/`queryClient` from `loadBook` deps, syncs edit form from cached detail & edit click, clears/displays `401`/`403` auth errors via `isAuthStatusFailure` + `subscribeSessionInvalidation`; `BookMarket` debounces `searchQuery` (`300ms`) and protects `myCountQuery` with epoch + `401`/`403` invalidation; `queries.ts` sanitizes `listMatchesSearch`, refetches multi-page search evictions (`totalCount > 25`), and steps back to previous page on `416` (`admin/books` aligns `busyId !== null`, `loadStats` auth wipe, and previous-page `416` clamp).
 - Verified Scenarios #1, #2, #3, #4, #5, #6, #7, #8, #9, #10, #11, #14 (`401`/`403`), #17 (remount cache hit), #18 (ARIA live-region & keyboard attributes on controls).
 
 ## 4. Rollback Strategy
