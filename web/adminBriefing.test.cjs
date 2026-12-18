@@ -1,0 +1,418 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const ts = require("typescript");
+const React = require("react");
+const { renderToStaticMarkup } = require("react-dom/server");
+
+function loadTs(relativePath, mocks = {}) {
+  const src = fs.readFileSync(path.join(__dirname, relativePath), "utf8");
+  const code = ts.transpileModule(src, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.React,
+      esModuleInterop: true,
+    },
+  }).outputText;
+  const mod = { exports: {} };
+  function mockRequire(id) {
+    if (Object.hasOwn(mocks, id)) return mocks[id];
+    return require(id);
+  }
+  new Function("require", "module", "exports", code)(mockRequire, mod, mod.exports);
+  return mod.exports;
+}
+
+const ADMIN_USER_ID = "d11a7f7e-62f5-48d4-a6e5-b8bc3f8dc950";
+
+function createBriefingBundle() {
+  const configMod = loadTs("src/features/moderation-triage/config.ts");
+  const modelMod = loadTs("src/features/admin-briefing/model.ts");
+  const opsRangeMod = loadTs("src/utils/operationsDateRange.ts");
+  const opsCoreMod = loadTs("src/utils/operationsDashboardCore.ts");
+  const sysConfigMod = loadTs("src/features/system-monitoring/config.ts");
+
+  const serviceMod = loadTs("src/features/admin-briefing/service.ts", {
+    "@google/genai": { GoogleGenAI: class {} },
+    "@/features/moderation-triage/config": configMod,
+    "@/features/system-monitoring/config": sysConfigMod,
+    "@/features/system-monitoring/service": {
+      async getMonitoringReport(days) {
+        return {
+          days,
+          analytics: { state: "ready", fetchedAt: null, metrics: [], groups: [] },
+          stability: { state: "unavailable", fetchedAt: null, metrics: [], groups: [] },
+          performance: { state: "unavailable", fetchedAt: null, metrics: [], groups: [] },
+          firebaseConsoleUrl: null,
+        };
+      },
+    },
+    "@/utils/operationsDashboardCore": opsCoreMod,
+    "./model": modelMod,
+  });
+
+  return { configMod, modelMod, opsRangeMod, sysConfigMod, serviceMod };
+}
+
+function briefingRouteHarness({
+  auth = { status: "authenticated", user: { id: ADMIN_USER_ID } },
+  role = "admin",
+  allowedIds = ADMIN_USER_ID,
+  apiKey = "test-gemini-api-key-1234567890",
+  body = { scope: "reports" },
+  rawJsonError = false,
+  generateError = null,
+} = {}) {
+  let profileReads = 0;
+  let briefingCalls = 0;
+  process.env.OBSERVABILITY_ADMIN_IDS = allowedIds;
+
+  const { configMod, modelMod, opsRangeMod, sysConfigMod, serviceMod } = createBriefingBundle();
+  const route = loadTs("src/app/api/admin/assistant/briefing/route.ts", {
+    "next/server": {
+      NextResponse: {
+        json(resBody, init = {}) {
+          return { body: resBody, status: init.status ?? 200, headers: init.headers ?? {} };
+        },
+      },
+    },
+    "@/features/admin-briefing/model": modelMod,
+    "@/features/admin-briefing/service": {
+      async collectOperationsBriefingData() {
+        return { scope: "operations", metrics: {} };
+      },
+      async collectMonitoringBriefingData(days) {
+        return { scope: "monitoring", days };
+      },
+      async collectReportsBriefingData() {
+        return { scope: "reports", counts: { totalEvents: 5 } };
+      },
+      async generateAdminBriefing(params) {
+        briefingCalls += 1;
+        if (generateError) throw generateError;
+        return modelMod.parseAdminBriefingJson(
+          JSON.stringify({
+            headline: "Tổng hợp nhanh tình hình quản trị",
+            summary: "Hệ thống đang ổn định với một vài đầu việc chờ xử lý.",
+            highlights: ["Có 5 sự kiện đang theo dõi."],
+            next_actions: [
+              {
+                priority: "high",
+                title: "Duyệt tin trọ chờ duyệt",
+                reason: "Có tin trọ đang chờ kiểm tra.",
+                target_key: "moderation_pending",
+              },
+            ],
+          }),
+          {
+            scope: params.scope,
+            model: params.config.summaryModel,
+            inputTokens: 120,
+            outputTokens: 60,
+          },
+        );
+      },
+    },
+    "@/features/moderation-triage/config": {
+      readModerationTriageConfig() {
+        return {
+          apiKey,
+          model: "gemini-decision-2",
+          summaryModel: "gemini-3.5-flash-lite",
+          supabaseUrl: "https://uthdemo.supabase.co",
+        };
+      },
+    },
+    "@/features/moderation-triage/service": {
+      classifyGeminiError(err) {
+        return err && typeof err === "object" && err.status === 429
+          ? "AI_RATE_LIMITED"
+          : "AI_UNAVAILABLE";
+      },
+    },
+    "@/features/system-monitoring/config": sysConfigMod,
+    "@/utils/operationsDateRange": opsRangeMod,
+    "@/utils/supabase-server": {
+      async getServerAuthContext() {
+        return {
+          ...auth,
+          client: {
+            from(table) {
+              assert.equal(table, "profiles");
+              return {
+                select(columns) {
+                  assert.equal(columns, "role");
+                  return {
+                    eq(column, value) {
+                      assert.equal(column, "id");
+                      assert.equal(value, auth.user.id);
+                      return {
+                        async maybeSingle() {
+                          profileReads += 1;
+                          return { data: { role }, error: null };
+                        },
+                      };
+                    },
+                  };
+                },
+              };
+            },
+          },
+        };
+      },
+    },
+  });
+
+  return {
+    async post(overrideBody = body) {
+      const req = {
+        headers: new Headers(),
+        async json() {
+          if (rawJsonError) throw new SyntaxError("Bad JSON");
+          return overrideBody;
+        },
+      };
+      const res = await route.POST(req);
+      return { res, profileReads, briefingCalls };
+    },
+  };
+}
+
+test("briefing route denies guests (401), non-admins (403), and non-technical admins for monitoring (403)", async () => {
+  const guest = await briefingRouteHarness({ auth: { status: "guest", user: null } }).post();
+  assert.equal(guest.res.status, 401);
+  assert.equal(guest.profileReads, 0);
+  assert.equal(guest.briefingCalls, 0);
+
+  const student = await briefingRouteHarness({ role: "student" }).post();
+  assert.equal(student.res.status, 403);
+  assert.equal(student.briefingCalls, 0);
+
+  const nonTechAdmin = await briefingRouteHarness({
+    role: "admin",
+    allowedIds: "",
+    body: { scope: "monitoring", days: 7 },
+  }).post();
+  assert.equal(nonTechAdmin.res.status, 403);
+  assert.equal(nonTechAdmin.briefingCalls, 0);
+});
+
+test("briefing route validates scope, monitoring days, operations range, and missing API key", async () => {
+  const badScope = await briefingRouteHarness({ body: { scope: "unknown" } }).post();
+  assert.equal(badScope.res.status, 400);
+  assert.equal(badScope.res.body.error, "INVALID_BRIEFING_SCOPE");
+
+  const badDays = await briefingRouteHarness({ body: { scope: "monitoring", days: 365 } }).post();
+  assert.equal(badDays.res.status, 400);
+  assert.equal(badDays.res.body.error, "INVALID_RANGE");
+
+  const badRange = await briefingRouteHarness({
+    body: { scope: "operations", range: { from: "2026-12-20", to: "2026-12-01" } },
+  }).post();
+  assert.equal(badRange.res.status, 400);
+
+  const missingKey = await briefingRouteHarness({ apiKey: null }).post();
+  assert.equal(missingKey.res.status, 503);
+  assert.equal(missingKey.res.body.error, "AI_NOT_CONFIGURED");
+});
+
+test("briefing route returns 200 with private no-store headers and maps 429 cleanly", async () => {
+  const ok = await briefingRouteHarness({ body: { scope: "monitoring", days: 7 } }).post();
+  assert.equal(ok.res.status, 200);
+  assert.equal(ok.res.body.scope, "monitoring");
+  assert.equal(ok.res.body.model, "gemini-3.5-flash-lite");
+  assert.equal(ok.res.headers["Cache-Control"], "private, no-store, max-age=0");
+  assert.equal(ok.res.headers["X-Content-Type-Options"], "nosniff");
+
+  const rateLimited = await briefingRouteHarness({
+    generateError: Object.assign(new Error("429 key=secret"), { status: 429 }),
+  }).post();
+  assert.equal(rateLimited.res.status, 429);
+  assert.deepEqual(rateLimited.res.body, { error: "AI_RATE_LIMITED" });
+});
+
+test("parseAdminBriefingJson drops unknown target_key URLs and sorts priorities", () => {
+  const { modelMod } = createBriefingBundle();
+  const parsed = modelMod.parseAdminBriefingJson(
+    JSON.stringify({
+      headline: "Cần xử lý tồn đọng xác thực",
+      summary: "Có 12 yêu cầu xác thực MSSV và 4 sự cố đang mở.",
+      highlights: ["12 hồ sơ MSSV chờ duyệt", "4 sự cố chưa đóng"],
+      next_actions: [
+        {
+          priority: "low",
+          title: "Kiểm tra báo cáo",
+          reason: "Xuất dữ liệu tuần.",
+          target_key: "reports",
+        },
+        {
+          priority: "high",
+          title: "Hack link",
+          reason: "Không hợp lệ.",
+          target_key: "https://evil.example/steal",
+        },
+        {
+          priority: "high",
+          title: "Duyệt MSSV",
+          reason: "12 sinh viên đang chờ xác minh.",
+          target_key: "users_pending",
+        },
+      ],
+    }),
+    { scope: "operations", model: "gemini-3.5-flash-lite", inputTokens: 80, outputTokens: 50 },
+  );
+
+  assert.equal(parsed.nextActions.length, 2);
+  assert.equal(parsed.nextActions[0].targetKey, "users_pending");
+  assert.equal(parsed.nextActions[0].href, "/admin/users?verification=PENDING");
+  assert.equal(parsed.nextActions[1].targetKey, "reports");
+});
+
+test("generateAdminBriefing caches 5 minutes with store:false and collectReportsBriefingData queries aggregates only", async () => {
+  const { serviceMod } = createBriefingBundle();
+  serviceMod.clearAdminBriefingCache();
+
+  const tablesQueried = [];
+  const fakeClient = {
+    from(table) {
+      tablesQueried.push(table);
+      const chain = {
+        eq() { return chain; },
+        gt() { return chain; },
+        in() { return chain; },
+        then(resolve) {
+          return Promise.resolve({ count: 3, data: null, error: null }).then(resolve);
+        },
+      };
+      return {
+        select(cols, opts) {
+          assert.equal(cols, "id");
+          assert.deepEqual(opts, { count: "exact", head: true });
+          return chain;
+        },
+      };
+    },
+  };
+
+  const reportContext = await serviceMod.collectReportsBriefingData(fakeClient);
+  assert.equal(reportContext.counts.totalBooks, 3);
+  assert.ok(tablesQueried.includes("book_listings"));
+  assert.ok(tablesQueried.includes("incident_reports"));
+
+  let runnerCalls = 0;
+  const config = {
+    apiKey: "test-gemini-api-key-1234567890",
+    model: "gemini-decision-2",
+    summaryModel: "gemini-3.5-flash-lite",
+    supabaseUrl: null,
+  };
+  const nowTime = new Date("2026-12-18T04:00:00Z");
+  const runner = async (req) => {
+    runnerCalls += 1;
+    assert.equal(req.model, "gemini-3.5-flash-lite");
+    assert.equal(req.store, false);
+    return {
+      output_text: JSON.stringify({
+        headline: "Báo cáo tổng quan sẵn sàng",
+        summary: "Các bảng dữ liệu chính đều có bản ghi hợp lệ.",
+        highlights: ["3 sách giáo trình", "3 sự cố đang mở"],
+        next_actions: [
+          {
+            priority: "high",
+            title: "Kiểm tra sự cố",
+            reason: "Còn 3 sự cố đang mở.",
+            target_key: "incidents_open",
+          },
+        ],
+      }),
+      usage: { total_input_tokens: 90, total_output_tokens: 45 },
+    };
+  };
+
+  const first = await serviceMod.generateAdminBriefing({
+    scope: "reports",
+    cacheKey: "default",
+    contextData: reportContext,
+    config,
+    briefingRunner: runner,
+    now: () => nowTime,
+  });
+  assert.equal(first.cached, false);
+  assert.equal(runnerCalls, 1);
+
+  const second = await serviceMod.generateAdminBriefing({
+    scope: "reports",
+    cacheKey: "default",
+    contextData: reportContext,
+    config,
+    briefingRunner: runner,
+    now: () => new Date("2026-12-18T04:02:00Z"),
+  });
+  assert.equal(second.cached, true);
+  assert.equal(runnerCalls, 1);
+
+  const forced = await serviceMod.generateAdminBriefing({
+    scope: "reports",
+    cacheKey: "default",
+    contextData: reportContext,
+    config,
+    force: true,
+    briefingRunner: runner,
+    now: () => new Date("2026-12-18T04:02:30Z"),
+  });
+  assert.equal(forced.cached, false);
+  assert.equal(runnerCalls, 2);
+});
+
+test("AdminBriefingCard renders idle prompt and ready briefing with validated navigation links", () => {
+  const modelMod = loadTs("src/features/admin-briefing/model.ts");
+
+  function renderCard(state) {
+    const mockReact = {
+      ...React,
+      useState: () => [state, () => {}],
+      useRef: (val) => ({ current: val }),
+      useEffect: () => {},
+    };
+    const { AdminBriefingCard } = loadTs(
+      "src/features/admin-briefing/components/AdminBriefingCard.tsx",
+      {
+        react: mockReact,
+        "next/link": ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children),
+        "../model": modelMod,
+      },
+    );
+    return renderToStaticMarkup(
+      React.createElement(AdminBriefingCard, { scope: "operations" }),
+    );
+  }
+
+  const idleHtml = renderCard({ status: "idle", data: null, errorMessage: null });
+  assert.match(idleHtml, /Trợ lý tóm tắt &amp; điều hướng \(Gemini 3\.5 Flash-Lite\)/);
+  assert.match(idleHtml, /Tóm tắt &amp; gợi ý việc cần làm/);
+
+  const readyData = modelMod.parseAdminBriefingJson(
+    JSON.stringify({
+      headline: "Ưu tiên duyệt xác thực và sự cố",
+      summary: "Hiện có 8 hồ sơ MSSV chờ duyệt và 2 sự cố mở.",
+      highlights: ["8 hồ sơ MSSV chờ duyệt"],
+      next_actions: [
+        {
+          priority: "high",
+          title: "Xử lý hàng đợi MSSV",
+          reason: "Có 8 yêu cầu đang chờ duyệt.",
+          target_key: "users_pending",
+        },
+      ],
+    }),
+    { scope: "operations", model: "gemini-3.5-flash-lite", inputTokens: 100, outputTokens: 50 },
+  );
+
+  const readyHtml = renderCard({ status: "ready", data: readyData, errorMessage: null });
+  assert.match(readyHtml, /Ưu tiên duyệt xác thực và sự cố/);
+  assert.match(readyHtml, /Việc Admin nên làm tiếp theo/);
+  assert.match(readyHtml, /href="\/admin\/users\?verification=PENDING"/);
+  assert.match(readyHtml, /Duyệt xác thực MSSV/);
+});

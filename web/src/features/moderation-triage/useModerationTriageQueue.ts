@@ -1,0 +1,214 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isTriageCacheFresh, type ModerationTriageResult } from "./model";
+import { mapTriageErrorCode } from "./components/ModerationTriagePanel";
+
+export const MAX_AUTO_TRIAGE_PER_LOAD = 5;
+
+export interface QueuePostRef {
+  id: string;
+  updated_at: string;
+  status: string;
+}
+
+export interface UseModerationTriageQueueResult {
+  triageById: Readonly<Record<string, ModerationTriageResult>>;
+  activeListingId: string | null;
+  backgroundRunning: boolean;
+  backgroundError: string | null;
+  uncachedPendingCount: number;
+  runMoreBackgroundTriage: () => void;
+  recordTriageResult: (result: ModerationTriageResult) => void;
+}
+
+export function useModerationTriageQueue(params: {
+  visiblePosts: ReadonlyArray<QueuePostRef>;
+  pendingPosts: ReadonlyArray<QueuePostRef>;
+}): UseModerationTriageQueueResult {
+  const [triageById, setTriageById] = useState<Record<string, ModerationTriageResult>>({});
+  const [activeListingId, setActiveListingId] = useState<string | null>(null);
+  const [backgroundRunning, setBackgroundRunning] = useState(false);
+  const [backgroundError, setBackgroundError] = useState<string | null>(null);
+  const [batchHydrated, setBatchHydrated] = useState(false);
+  const [manualBatchTrigger, setManualBatchTrigger] = useState(0);
+
+  const failedIdsRef = useRef<Set<string>>(new Set());
+  const disabledReasonRef = useRef<string | null>(null);
+  const triageRef = useRef<Record<string, ModerationTriageResult>>({});
+  triageRef.current = triageById;
+
+  const allTrackedPosts = useMemo(() => {
+    const byId = new Map<string, QueuePostRef>();
+    for (const post of params.pendingPosts) byId.set(post.id, post);
+    for (const post of params.visiblePosts) byId.set(post.id, post);
+    return [...byId.values()];
+  }, [params.pendingPosts, params.visiblePosts]);
+
+  const trackedSignature = useMemo(
+    () => allTrackedPosts.map((p) => `${p.id}:${p.updated_at}`).join("|"),
+    [allTrackedPosts],
+  );
+
+  const recordTriageResult = useCallback((result: ModerationTriageResult) => {
+    failedIdsRef.current.delete(result.listingId);
+    setTriageById((prev) => ({ ...prev, [result.listingId]: result }));
+  }, []);
+
+  // 1. Hydrate existing cached evaluations from Supabase/memory in one batch read.
+  useEffect(() => {
+    if (allTrackedPosts.length === 0) {
+      setBatchHydrated(true);
+      return;
+    }
+
+    const idsToFetch = allTrackedPosts
+      .filter((post) => {
+        const cached = triageRef.current[post.id];
+        return !cached || !isTriageCacheFresh(cached.listingUpdatedAt, post.updated_at);
+      })
+      .map((post) => post.id)
+      .slice(0, 50);
+
+    if (idsToFetch.length === 0) {
+      setBatchHydrated(true);
+      return;
+    }
+
+    const controller = new AbortController();
+    setBatchHydrated(false);
+
+    fetch(`/api/admin/moderation/triage?ids=${encodeURIComponent(idsToFetch.join(","))}`, {
+      method: "GET",
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json().catch(() => null)) as {
+          items?: Record<string, ModerationTriageResult>;
+        } | null;
+      })
+      .then((payload) => {
+        if (controller.signal.aborted) return;
+        const items = payload?.items;
+        if (items && typeof items === "object") {
+          setTriageById((prev) => ({ ...prev, ...items }));
+        }
+        setBatchHydrated(true);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setBatchHydrated(true);
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [trackedSignature, allTrackedPosts]);
+
+  const uncachedPending = useMemo(
+    () =>
+      params.pendingPosts.filter((post) => {
+        const existing = triageById[post.id];
+        return (
+          (!existing || !isTriageCacheFresh(existing.listingUpdatedAt, post.updated_at)) &&
+          !failedIdsRef.current.has(post.id)
+        );
+      }),
+    [params.pendingPosts, triageById],
+  );
+
+  // 2. Automatically triage up to MAX_AUTO_TRIAGE_PER_LOAD uncached PENDING listings in background.
+  useEffect(() => {
+    if (!batchHydrated || disabledReasonRef.current || uncachedPending.length === 0) {
+      return;
+    }
+
+    const queue = uncachedPending.slice(0, MAX_AUTO_TRIAGE_PER_LOAD);
+    const controller = new AbortController();
+    let cancelled = false;
+
+    async function processQueue() {
+      setBackgroundRunning(true);
+      setBackgroundError(null);
+
+      for (const post of queue) {
+        if (cancelled || controller.signal.aborted) break;
+        const latest = triageRef.current[post.id];
+        if (latest && isTriageCacheFresh(latest.listingUpdatedAt, post.updated_at)) {
+          continue;
+        }
+
+        setActiveListingId(post.id);
+        try {
+          const response = await fetch("/api/admin/moderation/triage", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ listingId: post.id, force: false }),
+            signal: controller.signal,
+          });
+
+          const payload = (await response.json().catch(() => null)) as
+            | (ModerationTriageResult & { error?: string })
+            | { error?: string }
+            | null;
+
+          if (cancelled || controller.signal.aborted) break;
+
+          if (!response.ok || !payload || !("recommendation" in payload)) {
+            const errorCode = payload?.error;
+            const message = mapTriageErrorCode(errorCode);
+            if (errorCode === "AI_NOT_CONFIGURED" || errorCode === "FORBIDDEN" || errorCode === "UNAUTHENTICATED") {
+              disabledReasonRef.current = message;
+              setBackgroundError(message);
+              break;
+            }
+            if (errorCode === "AI_RATE_LIMITED") {
+              setBackgroundError(message);
+              break;
+            }
+            failedIdsRef.current.add(post.id);
+            continue;
+          }
+
+          setTriageById((prev) => ({ ...prev, [post.id]: payload }));
+        } catch (err: unknown) {
+          if (cancelled || controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
+            break;
+          }
+          failedIdsRef.current.add(post.id);
+        }
+      }
+
+      if (!cancelled) {
+        setActiveListingId(null);
+        setBackgroundRunning(false);
+      }
+    }
+
+    void processQueue();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [batchHydrated, manualBatchTrigger, uncachedPending]);
+
+  const runMoreBackgroundTriage = useCallback(() => {
+    disabledReasonRef.current = null;
+    failedIdsRef.current.clear();
+    setBackgroundError(null);
+    setManualBatchTrigger((count) => count + 1);
+  }, []);
+
+  return {
+    triageById,
+    activeListingId,
+    backgroundRunning,
+    backgroundError,
+    uncachedPendingCount: uncachedPending.length,
+    runMoreBackgroundTriage,
+    recordTriageResult,
+  };
+}

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import AttendanceReport from "@/components/reports/AttendanceReport";
+import { AdminBriefingCard } from "@/features/admin-briefing/components/AdminBriefingCard";
 import { buildAttendanceReport, buildEventsReport, buildUsersReport, buildHousingReport, buildBooksReport, loadReportEvents, type EventItem, type ReportDownload } from "@/utils/adminReports";
 import { downloadReportCsv } from "@/utils/downloadReportCsv";
 import {
@@ -102,6 +103,10 @@ export default function AdminReportsPage() {
           Không tải được danh sách sự kiện. <button type="button" onClick={() => setReload(value => value + 1)} className="underline">Thử lại</button>
         </p>
       )}
+
+      <div className="mb-6">
+        <AdminBriefingCard scope="reports" disabled={loadError} />
+      </div>
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-2 mb-6">

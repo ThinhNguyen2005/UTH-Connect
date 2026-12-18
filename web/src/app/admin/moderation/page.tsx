@@ -14,6 +14,8 @@ import { parseHousingModerationTab, type HousingModerationTab } from "@/utils/ad
 import { deleteListingWithImages } from "@/utils/housingImages";
 import { restoreFocus } from "@/utils/modalFocus";
 import { HOUSING_CAMPUS_LABELS as CAMPUS_LABEL } from "@/utils/campuses";
+import { isTriageCacheFresh, type ModerationTriageResult } from "@/features/moderation-triage/model";
+import { useModerationTriageQueue } from "@/features/moderation-triage/useModerationTriageQueue";
 import type { HousingModerationItem } from "@/types/housing";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -22,6 +24,11 @@ const STATUS_LABEL: Record<string, string> = {
   REJECTED: "Bị từ chối",
   FULFILLED: "Hết phòng",
   HIDDEN_BY_REPORTS: "Bị ẩn",
+};
+const AI_BADGE: Record<ModerationTriageResult["recommendation"], { label: string; className: string }> = {
+  likely_safe: { label: "AI: Ổn", className: "bg-emerald-50 text-emerald-700" },
+  needs_review: { label: "AI: Cần xem", className: "bg-amber-50 text-amber-800" },
+  likely_reject: { label: "AI: Rủi ro cao", className: "bg-red-50 text-red-700" },
 };
 const PAGE_SIZE = 50;
 
@@ -200,6 +207,40 @@ export default function AdminModerationPage() {
   }
 
   const visible = tab === "pending" ? pendingPosts : tab === "open" ? openPosts : tab === "reported" ? reportedPosts : posts;
+  const {
+    triageById,
+    activeListingId,
+    backgroundRunning,
+    backgroundError,
+    uncachedPendingCount,
+    runMoreBackgroundTriage,
+    recordTriageResult,
+  } = useModerationTriageQueue({ visiblePosts: visible, pendingPosts });
+  const selectedTriage = selected
+    ? (() => {
+        const entry = triageById[selected.id];
+        return entry && isTriageCacheFresh(entry.listingUpdatedAt, selected.updated_at) ? entry : null;
+      })()
+    : null;
+  function renderAiBadge(post: HousingModerationItem) {
+    const entry = triageById[post.id];
+    if (entry && isTriageCacheFresh(entry.listingUpdatedAt, post.updated_at)) {
+      const badge = AI_BADGE[entry.recommendation];
+      return (
+        <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${badge.className}`}>
+          {badge.label}
+        </span>
+      );
+    }
+    if (activeListingId === post.id) {
+      return (
+        <span className="inline-block px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap bg-slate-100 text-slate-600">
+          Đang quét AI...
+        </span>
+      );
+    }
+    return null;
+  }
   const activePagination =
     tab === "all"
       ? { label: "Trang tất cả tin trọ", page: allPage, count: allCount, onChange: setAllPage }
@@ -231,6 +272,26 @@ export default function AdminModerationPage() {
         <p role="status" className="bg-blue-50 text-blue-900 p-3 rounded-lg text-sm mb-4">
           {toast}
         </p>
+      )}
+      {(backgroundRunning || backgroundError || (tab === "pending" && uncachedPendingCount > 0)) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-xs text-slate-700 mb-4">
+          <span>
+            {backgroundError
+              ? backgroundError
+              : backgroundRunning
+                ? "Đang tự động sơ duyệt nền tin chờ duyệt bằng Gemini..."
+                : `Còn ${uncachedPendingCount} tin chờ duyệt chưa quét AI.`}
+          </span>
+          {tab === "pending" && uncachedPendingCount > 0 && !backgroundRunning && (
+            <button
+              type="button"
+              onClick={runMoreBackgroundTriage}
+              className="rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-1 font-medium transition tabular-nums"
+            >
+              Quét thêm tin chờ duyệt ({uncachedPendingCount})
+            </button>
+          )}
+        </div>
       )}
       <div role="group" aria-label="Lọc trạng thái kiểm duyệt" className="flex flex-wrap gap-2 mb-5">
         {[["pending", `Chờ duyệt (${pendingCount})`], ["open", `Đang hiện (${openCount})`], ["reported", `Có báo cáo (${reportedCount})`], ["all", `Tất cả (${allCount})`]].map(([value, label]) => (
@@ -288,6 +349,7 @@ export default function AdminModerationPage() {
                   <span className="inline-block px-2 py-0.5 rounded text-xs font-medium bg-uth-navy-subtle text-uth-navy whitespace-nowrap">
                     {CAMPUS_LABEL[post.campus] || post.campus || "Chưa rõ cơ sở"}
                   </span>
+                  {renderAiBadge(post)}
                 </div>
                 <span
                   className={`text-xs tabular-nums px-2 py-0.5 rounded ${
@@ -337,7 +399,7 @@ export default function AdminModerationPage() {
               <td className="p-4"><button type="button" onClick={() => openPost(post)} className="text-left font-semibold text-slate-900 hover:underline max-w-sm break-words">{post.title}</button><p className="text-xs text-slate-500 mt-1">{post.profiles?.display_name || post.host_name}</p></td>
               <td className="p-4 whitespace-nowrap"><span className="inline-block px-2 py-0.5 rounded text-xs font-medium bg-uth-navy-subtle text-uth-navy">{CAMPUS_LABEL[post.campus] || post.campus || "Chưa rõ"}</span></td>
               <td className="p-4 tabular-nums whitespace-nowrap text-slate-900">{new Intl.NumberFormat("vi-VN").format(post.monthly_rent_vnd)} đ</td>
-              <td className="p-4"><span className={`inline-block px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${post.status === "PENDING" ? "bg-amber-50 text-amber-700" : post.status === "OPEN" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{STATUS_LABEL[post.status]}</span></td>
+              <td className="p-4"><span className={`inline-block px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${post.status === "PENDING" ? "bg-amber-50 text-amber-700" : post.status === "OPEN" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{STATUS_LABEL[post.status]}</span>{renderAiBadge(post) && <div className="mt-1.5">{renderAiBadge(post)}</div>}</td>
               <td className="p-4 tabular-nums"><button type="button" onClick={() => openPost(post)} className={post.report_count ? "font-semibold text-red-700 underline" : "text-slate-600"}>{post.report_count || 0}</button></td>
               <td className="p-4"><button type="button" onClick={() => openPost(post)} className="rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-2 whitespace-nowrap text-xs font-medium transition">Xem chi tiết</button></td>
             </tr>
@@ -361,6 +423,8 @@ export default function AdminModerationPage() {
           onIntentChange={setIntent}
           onAction={act}
           onClose={closePost}
+          triageResult={selectedTriage}
+          onTriageResult={recordTriageResult}
         />
       )}
     </AdminLayout>
