@@ -130,6 +130,36 @@ function normalizeQuestion(text: string): string {
     .replace(/\p{Cf}/gu, "").replace(/\p{Cc}/gu, " ").replace(/\s+/g, " ").trim().toLocaleLowerCase("en-US");
 }
 
+function lostFoundKind(item: Item): "LOST" | "FOUND" | null {
+  return item.kind === "LOST" || item.kind === "FOUND" ? item.kind : null;
+}
+
+function lostFoundFollowUps(locale: "vi" | "en", kind: "LOST" | "FOUND" | null): string[] {
+  if (kind === "FOUND") return [locale === "en" ? "Only show found reports of the same kind" : "Chỉ xem tin nhặt được cùng loại"];
+  if (kind === "LOST") return [locale === "en" ? "Only show lost reports of the same kind" : "Chỉ xem tin báo mất cùng loại"];
+  return locale === "en"
+    ? ["I lost [item] near [area].", "I found [item] near [area]."]
+    : ["Mình bị mất [loại đồ] ở [khu vực].", "Mình nhặt được [loại đồ] ở [khu vực]."];
+}
+
+function isSafeLostFoundFollowUp(question: string): boolean {
+  const normalized = normalizeQuestion(question);
+  return !/\b(?:dang ky|registration|lien he|nguoi dang|poster|contact|ban muon|ban co the|ban nen|ban can|do you want|you can|you should|you need)\b/.test(normalized);
+}
+
+function hasGroundedLostFoundKind(summary: string, kind: "LOST" | "FOUND"): boolean {
+  const normalized = normalizeQuestion(summary);
+  return kind === "FOUND"
+    ? /\b(?:tin|bao|post|report)\b.{0,32}\b(?:nhat duoc|found)\b/.test(normalized)
+    : /\b(?:tin|bao|post|report)\b.{0,32}\b(?:bao mat|mat|lost)\b/.test(normalized);
+}
+
+function lostFoundNoMatchFollowUp(locale: "vi" | "en"): string {
+  return locale === "en"
+    ? "Edit this search and add a location or item detail before sending: [add detail]"
+    : "Sửa nội dung, thêm địa điểm hoặc đặc điểm mình nhớ rồi gửi để tìm lại: [thêm thông tin]";
+}
+
 function sanitizeRawQuestion(text: string): string {
   return text.normalize("NFC")
     .replace(/\p{Cf}/gu, "").replace(/\p{Cc}/gu, " ")
@@ -719,20 +749,23 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     else payload.topic = "NEEDS_CLARIFICATION";
     if (bounded[0].appliedFilters?.length) payload.appliedFilters = bounded[0].appliedFilters;
     if (bounded[0].topic === "LOST_FOUND_SEARCH") {
-      const isVietnamese = body.locale === "vi";
       if (aggregateStatus === "NEEDS_CLARIFICATION") {
-        payload.followUps = [isVietnamese
-          ? "Bạn đang tìm món đồ bị mất hay muốn báo tin nhặt được? Món đồ thuộc loại nào và bạn nhớ địa điểm nào không?"
-          : "Are you looking for something lost or reporting an item found? What kind of item is it, and where was it last seen?"];
+        payload.followUps = lostFoundFollowUps(body.locale, null);
       } else if (aggregateStatus === "NO_MATCH") {
-        payload.followUps = [isVietnamese
-          ? "Mình chưa thấy tin phù hợp. Bạn cho biết loại đồ hoặc địa điểm để mình tìm rộng hơn nhé."
-          : "I couldn't find a matching post. Share the item type or location and I can broaden the search."];
+        payload.followUps = [lostFoundNoMatchFollowUp(body.locale)];
       } else if (acceptsAiAnswer && consentAllowsGroq && options.synthesizeAnswer) {
+        const matchedKinds = [...new Set(bounded[0].items.map(lostFoundKind).filter((kind): kind is "LOST" | "FOUND" => kind !== null))];
+        const validCategories = new Set(["STUDENT_CARD", "ELECTRONICS", "WALLET_PAPERS", "PERSONAL_ITEMS", "OTHER"]);
+        const matchedCategories = [...new Set(bounded[0].items.map((item) => item.category).filter((category): category is string => typeof category === "string" && validCategories.has(category)))];
+        const kindCounts = matchedKinds.map((kind) => {
+          const count = bounded[0].items.filter((item) => item.kind === kind).length;
+          return `${count} ${kind} ${count === 1 ? "report" : "reports"}`;
+        }).join(" and ");
+        const categoryDetail = matchedCategories.length ? `Matched public category: ${matchedCategories.join(", ")}.` : "No category was confirmed.";
         const matchEvidence: SynthesisEvidenceItem[] = [{
           id: "lost-found-search-result",
           label: "Public Lost & Found search",
-          detail: `${bounded[0].items.length} unresolved public listings matched the requested kind/category and item keywords. Listing titles, descriptions, locations, contact details, and identifiers are intentionally excluded.`,
+          detail: `${bounded[0].items.length} unresolved public listings matched the search (${kindCounts || "kind not available"}). ${categoryDetail} Listing titles, descriptions, locations, contact details, and identifiers are intentionally excluded.`,
         }];
         try {
           const rawSynth = await options.synthesizeAnswer({
@@ -741,9 +774,13 @@ async function handle(request: Request, context: HandlerContext, options: Handle
             topic: "LOST_FOUND_SEARCH",
             evidence: matchEvidence,
           }, signal, { actorId: claims.sub, requestId });
-          const validated = validateGroundedSynthesis(rawSynth, matchEvidence, (q) => {
+          const safeSynthesis = rawSynth && (matchedKinds.length === 1 && !hasGroundedLostFoundKind(rawSynth.answerSummary, matchedKinds[0])
+              || /\b(?:dang ky|registration)\b/.test(normalizeQuestion(rawSynth.answerSummary)))
+            ? { ...rawSynth, decision: "INSUFFICIENT_EVIDENCE" as const }
+            : rawSynth;
+          const validated = validateGroundedSynthesis(safeSynthesis, matchEvidence, (q) => {
             const nq = normalizeQuestion(q);
-            return BLOCKED.test(nq) || CRITICAL_BLOCK.test(nq) || OUT_OF_SCOPE.test(nq);
+            return BLOCKED.test(nq) || CRITICAL_BLOCK.test(nq) || OUT_OF_SCOPE.test(nq) || !isSafeLostFoundFollowUp(q);
           });
           if (validated.aiSummary) {
             payload.aiSummary = validated.aiSummary;
@@ -754,6 +791,10 @@ async function handle(request: Request, context: HandlerContext, options: Handle
           if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
         }
       }
+    }
+    if (bounded[0].topic === "LOST_FOUND_SEARCH" && !Array.isArray(payload.followUps) && bounded[0].items.length) {
+      const matchedKinds = [...new Set(bounded[0].items.map(lostFoundKind).filter((kind): kind is "LOST" | "FOUND" => kind !== null))];
+      payload.followUps = lostFoundFollowUps(body.locale, matchedKinds.length === 1 ? matchedKinds[0] : null);
     }
     if (
       acceptsAiAnswer &&

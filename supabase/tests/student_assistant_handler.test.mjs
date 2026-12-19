@@ -1274,21 +1274,44 @@ test("Lost & Found Groq synthesis receives only aggregate evidence and returns a
   const result = await call("Mình mất ví ở thư viện, có ai nhặt được không?", { lost_found_items: [privateListing] }, {
     synthesizeAnswer: async (input) => {
       synthInput = input;
-      return { decision: "ANSWER", answerSummary: "Có một tin nhặt được ví chưa xử lý phù hợp với loại đồ và địa điểm bạn nêu.", citedIds: ["lost-found-search-result"], followUps: ["Bạn có thể mở tin phù hợp để xem thông tin liên hệ của người đăng."] };
+      return { decision: "ANSWER", answerSummary: "Có một tin nhặt được thuộc nhóm ví hoặc giấy tờ phù hợp với nội dung bạn tìm.", citedIds: ["lost-found-search-result"], followUps: ["Chỉ xem tin nhặt được ví", "Bạn có thể mở tin phù hợp để xem thông tin liên hệ của người đăng."] };
     },
   }, claims, { aiAnswer: true, groqConsent: true });
-  assert.equal(result.payload.aiSummary, "Có một tin nhặt được ví chưa xử lý phù hợp với loại đồ và địa điểm bạn nêu.");
+  assert.equal(result.payload.aiSummary, "Có một tin nhặt được thuộc nhóm ví hoặc giấy tờ phù hợp với nội dung bạn tìm.");
   assert.equal(result.payload.usedGroq, true);
+  assert.deepEqual(result.payload.followUps, ["Chỉ xem tin nhặt được ví"]);
   assert.equal(JSON.stringify(synthInput).includes("Nguyễn Văn A"), false);
   assert.equal(JSON.stringify(synthInput).includes("0901234567"), false);
   assert.equal(JSON.stringify(synthInput).includes(privateListing.id), false);
-  assert.equal(synthInput.evidence[0].detail.includes("1 unresolved"), true);
+  assert.match(synthInput.evidence[0].detail, /1 unresolved public listings matched the search \(1 FOUND report\)/);
+  assert.match(synthInput.evidence[0].detail, /WALLET_PAPERS/);
+});
+
+test("Lost & Found rejects a registration summary that mislabels a found report and uses a safe search refinement", async () => {
+  const result = await call("Em bị mất ví, có ai nhặt được không?", { lost_found_items: [
+    { id: room(922).id, title: "Ví da", kind: "FOUND", category: "WALLET_PAPERS", location: "Thư viện", is_resolved: false },
+  ] }, {
+    synthesizeAnswer: async () => ({ decision: "ANSWER", answerSummary: "Có một mục đăng ký mất đồ chưa được xử lý liên quan đến ví.", citedIds: ["lost-found-search-result"], followUps: ["Bạn muốn biết địa điểm đăng ký?"] }),
+  }, claims, { aiAnswer: true, groqConsent: true });
+  assert.equal(result.payload.aiSummary, undefined);
+  assert.equal(result.payload.usedGroq, false);
+  assert.deepEqual(result.payload.followUps, ["Chỉ xem tin nhặt được cùng loại"]);
+});
+
+test("Lost & Found signed follow-up reuses the matched kind and existing filters", async () => {
+  const listing = { id: room(923).id, title: "Ví da màu nâu", kind: "FOUND", category: "WALLET_PAPERS", location: "Thư viện", is_resolved: false };
+  const first = await call("Mình mất ví, có ai nhặt được không?", { lost_found_items: [listing] }, {}, claims, { aiAnswer: true });
+  assert.deepEqual(first.payload.followUps, ["Chỉ xem tin nhặt được cùng loại"]);
+  const second = await call(first.payload.followUps[0], { lost_found_items: [listing] }, {}, claims, { aiAnswer: true, context: first.payload.context });
+  assert.equal(second.payload.status, "EXACT_MATCH");
+  assert.deepEqual(second.payload.items.map((item) => item.id), [listing.id]);
+  assert.ok(second.calls[0].filters.some((filter) => filter[0] === "eq" && filter[1] === "kind" && filter[2] === "FOUND"));
 });
 
 test("Lost & Found no-match uses a deterministic localized clarification follow-up", async () => {
   const result = await call("Mất ví ở thư viện, có ai nhặt được không?", { lost_found_items: [] }, {}, claims, { aiAnswer: true, groqConsent: true });
   assert.equal(result.payload.status, "NO_MATCH");
-  assert.equal(result.payload.followUps[0], "Mình chưa thấy tin phù hợp. Bạn cho biết loại đồ hoặc địa điểm để mình tìm rộng hơn nhé.");
+  assert.equal(result.payload.followUps[0], "Sửa nội dung, thêm địa điểm hoặc đặc điểm mình nhớ rồi gửi để tìm lại: [thêm thông tin]");
 });
 
 test("Lost & Found missing item detail asks a localized clarification without querying", async () => {
@@ -1296,7 +1319,7 @@ test("Lost & Found missing item detail asks a localized clarification without qu
     { id: room(921).id, title: "Ví đen", description: "Ví da nhặt gần thư viện", kind: "FOUND", category: "WALLET_PAPERS", location: "Thư viện", is_resolved: false },
   ] }, {}, claims, { aiAnswer: true, groqConsent: true });
   assert.equal(result.payload.status, "NEEDS_CLARIFICATION");
-  assert.equal(result.payload.followUps.length, 1);
+  assert.deepEqual(result.payload.followUps, ["Mình bị mất [loại đồ] ở [khu vực].", "Mình nhặt được [loại đồ] ở [khu vực]."]);
   assert.equal(result.payload.usedGroq, false);
   assert.equal(result.calls.length, 0);
 });
