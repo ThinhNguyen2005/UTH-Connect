@@ -551,7 +551,7 @@ export function parseIntentResult(text: string, now: number, previous?: Intent):
         : /\b(?:vi|giay to|wallet|papers?)\b/.test(q) ? "WALLET_PAPERS"
           : /\b(?:chias? khoa|ao|balo|tui|personal items?)\b/.test(q) ? "PERSONAL_ITEMS" : undefined;
     if (category) set("category", category, true);
-    const keywords = q.replace(/\b(?:tim|giup|co|ai|thay|nhat|em|minh|toi|bi|da|roi|danh|mat|do|that|lac|duoc|o|dau|khong|khong|when|where|lost|found|and|item|items|the|my|please|bao)\b/g, " ").replace(/\s+/g, " ").trim();
+    const keywords = q.replace(/\b(?:tim|giup|co|ai|thay|nhat|em|minh|toi|bi|da|roi|danh|mat|do|that|lac|duoc|o|dau|khong|khong|when|where|lost|found|and|item|items|the|my|please|bao|chi|xem|tin|cung|loai|only|show|reports?|same|kind)\b/g, " ").replace(/\s+/g, " ").trim();
     if (keywords.length >= 2) set("keywords", [keywords.slice(0, 80)], true);
     if (!kind && !category && !keywords) return fail("CLARIFY_MISSING_TOPIC");
   }
