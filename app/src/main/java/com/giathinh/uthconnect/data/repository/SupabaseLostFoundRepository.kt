@@ -23,6 +23,7 @@ import kotlin.coroutines.cancellation.CancellationException
 
 private const val LOST_FOUND_BUCKET = "lost-found"
 private const val POST_COMMIT_CLEANUP_TIMEOUT_MS = 5_000L
+private const val HOME_PREVIEW_SIZE = 5
 
 /**
  * Supabase-backed implementation of [LostFoundRepository].
@@ -39,8 +40,20 @@ class SupabaseLostFoundRepository @Inject constructor(
      * Retrieves all lost and found listings ordered by most recently created first.
      * Allows anonymous reading so all students can browse listings without logging in.
      */
-    override suspend fun getListings(): Result<List<LostFoundListing>> = runCatching {
-        val rows = client.table("lost_found_items?select=*&order=created_at.desc", allowAnonymous = true).jsonArray
+    override suspend fun getListings(
+        id: String?,
+        homePreview: Boolean,
+    ): Result<List<LostFoundListing>> = runCatching {
+        val query = when {
+            id != null -> "select=*&id=eq.${urlEncode(uuid(id))}&limit=1"
+
+            homePreview ->
+                "select=id,title,kind,category,location,is_resolved&is_resolved=eq.false&" +
+                    "order=created_at.desc&limit=$HOME_PREVIEW_SIZE"
+
+            else -> "select=*&order=created_at.desc"
+        }
+        val rows = client.table("lost_found_items?$query", allowAnonymous = true).jsonArray
         rows.map { it.jsonObject.toDomainLostFoundListing() }
     }.onFailure { if (it is CancellationException) throw it }
 

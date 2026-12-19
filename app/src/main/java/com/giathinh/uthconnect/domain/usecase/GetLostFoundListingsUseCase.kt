@@ -20,5 +20,8 @@ class GetLostFoundListingsUseCase @Inject constructor(
      *
      * @return Result containing list of [LostFoundListing].
      */
-    suspend operator fun invoke(): Result<List<LostFoundListing>> = repository.getListings()
+    suspend operator fun invoke(
+        id: String? = null,
+        homePreview: Boolean = false,
+    ): Result<List<LostFoundListing>> = repository.getListings(id, homePreview)
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useGetIdentity } from "@refinedev/core";
 import { AdminLayout } from "@/components/layout/AdminLayout";
@@ -28,8 +28,10 @@ import {
   describeEventAdminError,
   filterAdminEvents,
   normalizeEventCampus,
+  upsertAdminEvent,
   type AdminEventStatus,
 } from "@/utils/eventAdmin";
+import { getSessionEpoch, isSessionEpochCurrent, subscribeSessionInvalidation } from "@/utils/sessionCacheCoordinator";
 import { fetchAllRows } from "@/utils/supabasePaged";
 import {
   AlertCircle,
@@ -43,6 +45,7 @@ import {
 } from "lucide-react";
 
 type AdminEvent = AdminEventLike;
+const ADMIN_EVENT_COLUMNS = "id,title,description,location,campus,start_at,end_at,registration_deadline,max_participants,current_registered,status,organizer_name,points,banner_url";
 
 const STATUS_BADGE: Record<string, { label: string; className: string }> = {
   DRAFT: { label: "Bản nháp", className: "bg-slate-100 text-slate-600" },
@@ -111,9 +114,23 @@ export default function AdminEventsPage() {
     title: string;
   } | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const listRequest = useRef(0);
+  const mutationRunning = useRef(false);
+  const pendingEventRefresh = useRef<string | null>(null);
+  const identityRef = useRef({ id: user?.id, role });
+  identityRef.current = { id: user?.id, role };
+
+  const readEvent = useCallback(async (eventId: string, actorId: string, actorRole: string) => {
+    let query = supabaseBrowserClient
+      .from("events")
+      .select(ADMIN_EVENT_COLUMNS)
+      .eq("id", eventId);
+    if (actorRole === "organizer") query = query.eq("organizer_id", actorId);
+    return query.maybeSingle();
+  }, []);
 
   const loadEvents = useCallback(async () => {
-    if (identityLoading) return;
+    if (identityLoading || mutationRunning.current) return;
     if (
       (role !== "admin" && role !== "organizer") ||
       (isOrganizerOnly && !user?.id)
@@ -122,9 +139,13 @@ export default function AdminEventsPage() {
       setLoading(false);
       return;
     }
+    const requestId = ++listRequest.current;
+    const actorId = user?.id;
+    const actorRole = role;
+    const sessionEpoch = getSessionEpoch();
     setLoading(true);
     const { data, error } = await fetchAllRows<AdminEvent>(async (from, to) => {
-      let query = supabaseBrowserClient.from("events").select("*");
+      let query = supabaseBrowserClient.from("events").select(ADMIN_EVENT_COLUMNS);
       if (isOrganizerOnly && user?.id) {
         query = query.eq("organizer_id", user.id);
       }
@@ -134,7 +155,9 @@ export default function AdminEventsPage() {
         .range(from, to);
       return { data, error };
     });
+    if (requestId !== listRequest.current) return;
     setLoading(false);
+    if (!actorId || !isSessionEpochCurrent(sessionEpoch, actorId) || identityRef.current.id !== actorId || identityRef.current.role !== actorRole) return;
 
     if (error) {
       setNotice({
@@ -147,8 +170,15 @@ export default function AdminEventsPage() {
   }, [identityLoading, isOrganizerOnly, role, user?.id]);
 
   useEffect(() => {
-    loadEvents();
+    void loadEvents();
   }, [loadEvents]);
+
+  useEffect(() => subscribeSessionInvalidation(() => {
+    listRequest.current += 1;
+    setEvents([]);
+    setLoading(false);
+    setProcessingId(null);
+  }), []);
 
   const statusCounts = useMemo(
     () => countAdminEventsByStatus(events, { campus: campusFilter, search }),
@@ -176,31 +206,92 @@ export default function AdminEventsPage() {
     setSearch("");
   };
 
+  const refreshEvent = async (eventId: string | null) => {
+    if (!eventId) return;
+    if (mutationRunning.current) {
+      pendingEventRefresh.current = eventId;
+      return;
+    }
+    const actorId = user?.id;
+    const actorRole = role;
+    if (!actorId || (actorRole !== "admin" && actorRole !== "organizer")) return;
+    const sessionEpoch = getSessionEpoch();
+    mutationRunning.current = true;
+    listRequest.current += 1;
+    setLoading(false);
+    setProcessingId(eventId);
+    try {
+      const { data, error } = await readEvent(eventId, actorId, actorRole);
+      if (!isSessionEpochCurrent(sessionEpoch, actorId) || identityRef.current.id !== actorId || identityRef.current.role !== actorRole) return;
+      if (error || !data) {
+        setNotice({ kind: "error", text: "Đã lưu sự kiện nhưng không tải lại được danh sách." });
+        return;
+      }
+      setEvents((current) => upsertAdminEvent(current, data as AdminEvent));
+    } catch {
+      if (isSessionEpochCurrent(sessionEpoch, actorId) && identityRef.current.id === actorId && identityRef.current.role === actorRole) {
+        setNotice({ kind: "error", text: "Đã lưu sự kiện nhưng không tải lại được danh sách." });
+      }
+    } finally {
+      mutationRunning.current = false;
+      setProcessingId(null);
+      const pendingId = pendingEventRefresh.current;
+      pendingEventRefresh.current = null;
+      if (pendingId) void refreshEvent(pendingId);
+    }
+  };
+
   const handleStatusChange = async (
     eventId: string,
     status: AdminEventStatus
   ) => {
+    if (mutationRunning.current) return false;
+    const actorId = user?.id;
+    const actorRole = role;
+    const sessionEpoch = getSessionEpoch();
+    if (!actorId || (actorRole !== "admin" && actorRole !== "organizer")) return false;
+    mutationRunning.current = true;
+    listRequest.current += 1;
+    setLoading(false);
     setProcessingId(eventId);
     setNotice(null);
-    const { error } = await supabaseBrowserClient.rpc("set_event_status", {
-      p_event_id: eventId,
-      p_status: status,
-    });
-    setProcessingId(null);
-
-    if (error) {
-      setNotice({ kind: "error", text: describeEventAdminError(error) });
+    try {
+      const { error } = await supabaseBrowserClient.rpc("set_event_status", {
+        p_event_id: eventId,
+        p_status: status,
+      });
+      if (error) {
+        setNotice({ kind: "error", text: describeEventAdminError(error) });
+        return false;
+      }
+      if (!isSessionEpochCurrent(sessionEpoch, actorId) || identityRef.current.id !== actorId || identityRef.current.role !== actorRole) return true;
+      setNotice({
+        kind: "success",
+        text:
+          status === "CANCELLED"
+            ? "Đã hủy sự kiện."
+            : "Đã cập nhật trạng thái sự kiện.",
+      });
+      const { data: updatedEvent, error: refreshError } = await readEvent(eventId, actorId, actorRole);
+      if (!isSessionEpochCurrent(sessionEpoch, actorId) || identityRef.current.id !== actorId || identityRef.current.role !== actorRole) return true;
+      if (refreshError) {
+        setNotice({ kind: "error", text: "Đã đổi trạng thái nhưng không tải lại được sự kiện." });
+      } else if (updatedEvent) {
+        setEvents((current) => upsertAdminEvent(current, updatedEvent as AdminEvent));
+      } else {
+        setNotice({ kind: "error", text: "Đã lưu sự kiện nhưng không tìm thấy để làm mới danh sách." });
+      }
+      return true;
+    } catch {
+      setNotice({ kind: "error", text: "Không thể cập nhật sự kiện. Vui lòng thử lại." });
       return false;
+    } finally {
+      mutationRunning.current = false;
+      setProcessingId(null);
+      const pendingId = pendingEventRefresh.current;
+      pendingEventRefresh.current = null;
+      if (pendingId) void refreshEvent(pendingId);
     }
-    setNotice({
-      kind: "success",
-      text:
-        status === "CANCELLED"
-          ? "Đã hủy sự kiện."
-          : "Đã cập nhật trạng thái sự kiện.",
-    });
-    await loadEvents();
-    return true;
   };
 
   const handleConfirmCancel = async () => {
@@ -673,7 +764,7 @@ export default function AdminEventsPage() {
           key={editor.mode === "edit" ? `edit-${editor.event.id}` : "create"}
           mode={editor.mode}
           event={editor.mode === "edit" ? editor.event : undefined}
-          onSaved={loadEvents}
+          onSaved={refreshEvent}
           onClose={() => setEditor(null)}
         />
       )}
