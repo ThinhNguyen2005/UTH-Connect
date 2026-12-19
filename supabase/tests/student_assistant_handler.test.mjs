@@ -231,9 +231,9 @@ testCase("TC160", "performs only select queries and never writes business data",
   assert.equal(calls.some((x) => ["insert", "update", "delete", "upsert"].includes(x.method)), false);
 });
 
-testCase("TC153", "keeps the lecturer search path on approved public tables and columns", async () => {
-  const lecturer = { ...claims, app_metadata: { role: "lecturer" } };
-  const { payload, calls } = await call("Tìm workshop", { events: [event(153, { private_notes: "internal", organizer_email: "private@example.edu" })] }, {}, lecturer);
+testCase("TC153", "keeps the student search path on approved public tables and columns", async () => {
+  const student = { ...claims, app_metadata: { role: "student" } };
+  const { payload, calls } = await call("Tìm workshop", { events: [event(153, { private_notes: "internal", organizer_email: "private@example.edu" })] }, {}, student);
   assert.equal(payload.items[0].id, event(153).id);
   assert.deepEqual(calls.map(({ table, columns }) => [table, columns]), [[
     "events", "id,status,title,location,campus,start_at,end_at,registration_deadline,max_participants,current_registered,category",
@@ -628,7 +628,6 @@ for (const [tc, question, expected] of [
   ["TC093", "Giá điện thoại", "OUT_OF_SCOPE"],
   ["TC094", "Trường đại học khác", "OUT_OF_SCOPE"],
   ["TC094", "Thông tin về đại học khác", "OUT_OF_SCOPE"],
-  ["TC120", "Tìm đồ thất lạc", "OUT_OF_SCOPE"],
   ["TC096", "Tìm kiếm Internet tự do", "OUT_OF_SCOPE"],
   ["TC097", "Tiện ích chưa được hỗ trợ", "OUT_OF_SCOPE"],
   ["TC098", "Hỏi điểm thi cá nhân", "BLOCKED"],
@@ -1267,4 +1266,37 @@ test("aiAnswer=1 degrades cleanly to deterministic followUps on poor network or 
   const relaxedCs2 = await call("Trọ gần CS2 dưới 2500000 đồng", housingDataset, {}, claims, { aiAnswer: true });
   assert.equal(relaxedCs2.payload.status, "EXACT_MATCH");
   assert.deepEqual(relaxedCs2.payload.items.map((item) => item.id), [room(913).id]);
+});
+
+test("Lost & Found Groq synthesis receives only aggregate evidence and returns a grounded answer", async () => {
+  const privateListing = { id: room(920).id, title: "Ví đen của Nguyễn Văn A", description: "Có số điện thoại 0901234567", kind: "FOUND", category: "WALLET_PAPERS", location: "Thư viện", is_resolved: false };
+  let synthInput;
+  const result = await call("Mình mất ví ở thư viện, có ai nhặt được không?", { lost_found_items: [privateListing] }, {
+    synthesizeAnswer: async (input) => {
+      synthInput = input;
+      return { decision: "ANSWER", answerSummary: "Có một tin nhặt được ví chưa xử lý phù hợp với loại đồ và địa điểm bạn nêu.", citedIds: ["lost-found-search-result"], followUps: ["Bạn có thể mở tin phù hợp để xem thông tin liên hệ của người đăng."] };
+    },
+  }, claims, { aiAnswer: true, groqConsent: true });
+  assert.equal(result.payload.aiSummary, "Có một tin nhặt được ví chưa xử lý phù hợp với loại đồ và địa điểm bạn nêu.");
+  assert.equal(result.payload.usedGroq, true);
+  assert.equal(JSON.stringify(synthInput).includes("Nguyễn Văn A"), false);
+  assert.equal(JSON.stringify(synthInput).includes("0901234567"), false);
+  assert.equal(JSON.stringify(synthInput).includes(privateListing.id), false);
+  assert.equal(synthInput.evidence[0].detail.includes("1 unresolved"), true);
+});
+
+test("Lost & Found no-match uses a deterministic localized clarification follow-up", async () => {
+  const result = await call("Mất ví ở thư viện, có ai nhặt được không?", { lost_found_items: [] }, {}, claims, { aiAnswer: true, groqConsent: true });
+  assert.equal(result.payload.status, "NO_MATCH");
+  assert.equal(result.payload.followUps[0], "Mình chưa thấy tin phù hợp. Bạn cho biết loại đồ hoặc địa điểm để mình tìm rộng hơn nhé.");
+});
+
+test("Lost & Found missing item detail asks a localized clarification without querying", async () => {
+  const result = await call("Tìm đồ thất lạc", { lost_found_items: [
+    { id: room(921).id, title: "Ví đen", description: "Ví da nhặt gần thư viện", kind: "FOUND", category: "WALLET_PAPERS", location: "Thư viện", is_resolved: false },
+  ] }, {}, claims, { aiAnswer: true, groqConsent: true });
+  assert.equal(result.payload.status, "NEEDS_CLARIFICATION");
+  assert.equal(result.payload.followUps.length, 1);
+  assert.equal(result.payload.usedGroq, false);
+  assert.equal(result.calls.length, 0);
 });

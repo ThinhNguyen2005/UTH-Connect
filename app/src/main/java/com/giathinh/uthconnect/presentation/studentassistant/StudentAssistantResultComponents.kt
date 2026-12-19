@@ -171,6 +171,7 @@ internal fun AssistantResultCard(
         StudentAssistantTopic.HOUSING_SEARCH,
         StudentAssistantTopic.EVENT_SEARCH,
         StudentAssistantTopic.BOOK_SEARCH,
+        StudentAssistantTopic.LOST_FOUND_SEARCH,
     )
     UthCard(
         onClick = if (canOpen) ({ onOpenItem(item.topic, item.id) }) else null,
@@ -252,6 +253,7 @@ private fun topicIconRes(topic: StudentAssistantTopic): Int = when (topic) {
     StudentAssistantTopic.HOUSING_SEARCH -> R.drawable.ic_utilities_housing
     StudentAssistantTopic.EVENT_SEARCH -> R.drawable.ic_utilities_events
     StudentAssistantTopic.BOOK_SEARCH -> R.drawable.ic_utilities_books
+    StudentAssistantTopic.LOST_FOUND_SEARCH -> R.drawable.ic_utilities_lost_found
     else -> R.drawable.ic_student_assistant
 }
 

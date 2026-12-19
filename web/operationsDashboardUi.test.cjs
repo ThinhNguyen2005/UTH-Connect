@@ -116,7 +116,7 @@ test("role donut requires a reconciled total, verification requires eligible stu
   const count = value => ({ status: "available", value });
   const render = total => renderToStaticMarkup(React.createElement(accounts, {
     totalAccounts: count(total),
-    roleDistribution: { student: count(3), organizer: count(0), lecturer: count(1), admin: count(1) },
+    roleDistribution: { student: count(3), organizer: count(0), admin: count(2) },
     accountVerification: { eligibleStudents: count(0), verifiedStudents: count(0) },
   }));
   assert.match(render(5), /conic-gradient/);

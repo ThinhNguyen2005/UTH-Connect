@@ -1,10 +1,9 @@
-export type AppUserRole = "admin" | "lecturer" | "organizer" | "student";
+export type AppUserRole = "admin" | "organizer" | "student";
 
 export function normalizeRole(role: string | null | undefined): AppUserRole {
   const normalized = (role ?? "").trim().toLowerCase();
   if (
     normalized === "admin" ||
-    normalized === "lecturer" ||
     normalized === "organizer" ||
     normalized === "student"
   ) {
@@ -30,7 +29,12 @@ export function canPublishAnnouncements(
   role: AppUserRole | string | null | undefined
 ): boolean {
   const r = normalizeRole(role);
-  return r === "lecturer" || r === "admin";
+  return r === "organizer" || r === "admin";
+}
+
+export function canPinAnnouncements(role: AppUserRole | string | null | undefined): boolean {
+  const r = normalizeRole(role);
+  return r === "admin";
 }
 
 export function canAccessAdminConsole(
@@ -46,8 +50,7 @@ export function canAccessAdminRoute(
   const r = normalizeRole(role);
   const cleanPath = (pathname ?? "").replace(/\/+$/, "") || "/";
   if (r === "admin") return true;
-  if (r === "lecturer") return cleanPath === "/admin/announcements";
-  if (r === "organizer") return cleanPath === "/admin/events";
+  if (r === "organizer") return cleanPath === "/admin/events" || cleanPath === "/admin/announcements";
   return false;
 }
 
@@ -78,15 +81,6 @@ export const ROLE_META: Record<AppUserRole, RoleMetadata> = {
     badgeClass: "bg-amber-50 text-amber-800",
     workspaceHref: "/admin/events",
     workspaceLabel: "Quản lý Sự kiện BTC",
-  },
-  lecturer: {
-    label: "Giảng viên",
-    shortLabel: "Giảng viên",
-    summary:
-      "Phát hành thông báo học vụ / lịch thi toàn trường và gửi thông báo cá nhân theo MSSV/Email tới sinh viên.",
-    badgeClass: "bg-sky-50 text-sky-800",
-    workspaceHref: "/admin/announcements",
-    workspaceLabel: "Phát hành Thông báo",
   },
   admin: {
     label: "Quản trị viên (Admin)",

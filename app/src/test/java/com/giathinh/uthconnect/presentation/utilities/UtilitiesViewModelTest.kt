@@ -73,10 +73,10 @@ class UtilitiesViewModelTest {
         val viewModel = createViewModel(FakeUtilityRepository(modules + publishing), sessionRepo = sessions)
         val profile = StudentProfile("1", "staff@example.org", "Test", "", "", "")
 
-        for (role in listOf(UserRole.ORGANIZER, UserRole.STUDENT, UserRole.LECTURER, UserRole.ADMIN)) {
+        for (role in listOf(UserRole.ORGANIZER, UserRole.STUDENT, UserRole.ADMIN)) {
             sessions.start(profile.copy(role = role), remember = false)
             advanceUntilIdle()
-            val canPublish = role == UserRole.LECTURER || role == UserRole.ADMIN
+            val canPublish = role in listOf(UserRole.ORGANIZER, UserRole.ADMIN)
             val expected = if (canPublish) modules + publishing else modules
             assertEquals("role=$role", expected, viewModel.uiState.value.modules)
         }

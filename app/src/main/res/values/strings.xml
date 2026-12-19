@@ -119,6 +119,7 @@
     <string name="student_assistant_topic_housing">Trọ</string>
     <string name="student_assistant_topic_event">Sự kiện</string>
     <string name="student_assistant_topic_book">Sách</string>
+    <string name="student_assistant_topic_lost_found">Đồ thất lạc</string>
     <string name="student_assistant_status_clarify_topic">Hãy cho biết bạn đang tìm trọ, sự kiện, sách hay quy định học vụ UTH, kèm tiêu chí cụ thể.</string>
     <string name="student_assistant_status_clarify_price_unit">Mức giá chưa rõ đơn vị. Hãy ghi rõ đơn vị tiền, ví dụ dưới 2 triệu hoặc dưới 150 nghìn.</string>
     <string name="student_assistant_status_clarify_price_range">Khoảng giá đang bị ngược (giá tối thiểu lớn hơn giá tối đa). Hãy nhập từ mức thấp đến mức cao.</string>
@@ -377,7 +378,7 @@
     <string name="module_publish_announcement_title">Đăng thông báo</string>
     <string name="module_publish_announcement_desc">Gửi thông báo toàn trường hoặc cho một cá nhân</string>
     <string name="publish_announcement_access_denied">Bạn chưa có quyền đăng thông báo</string>
-    <string name="publish_announcement_access_roles">Tiện ích này chỉ dành cho Giảng viên và Quản trị viên.</string>
+    <string name="publish_announcement_access_roles">Ban tổ chức đăng thông báo hoạt động công khai; Quản trị viên có đầy đủ quyền đăng và quản lý thông báo.</string>
     <string name="publish_announcement_title">Tiêu đề</string>
     <string name="publish_announcement_summary">Tóm tắt (không bắt buộc)</string>
     <string name="publish_announcement_summary_hint">Hiển thị trước nội dung bài. Nếu để trống, ứng dụng lấy đoạn đầu nội dung.</string>
@@ -667,7 +668,6 @@
     <string name="auth_verified_demo_badge">Sinh viên UTH đã xác thực</string>
     <string name="auth_unverified_badge">Chưa xác minh UTH</string>
     <string name="auth_organizer_demo_badge">Ban tổ chức sự kiện</string>
-    <string name="auth_lecturer_badge">Giảng viên</string>
     <string name="auth_student_badge">Sinh viên</string>
     <string name="auth_admin_badge">Quản trị viên</string>
     <string name="profile_subtitle">Thông tin tài khoản và thiết lập cá nhân</string>
@@ -676,9 +676,7 @@
     <string name="profile_role_title_student">Sinh viên UTH</string>
     <string name="profile_role_scope_student">Đăng ký sự kiện, mở vé QR &amp; tự điểm danh sự kiện; xem thời khóa biểu, deadline và đăng tin cộng đồng cá nhân.</string>
     <string name="profile_role_title_organizer">Ban tổ chức sự kiện (CLB / Đoàn - Hội)</string>
-    <string name="profile_role_scope_organizer">Tạo, chỉnh sửa, xuất bản sự kiện của mình; phát QR sự kiện, quét vé QR sinh viên &amp; xuất CSV điểm danh. Không đăng thông báo toàn trường.</string>
-    <string name="profile_role_title_lecturer">Giảng viên</string>
-    <string name="profile_role_scope_lecturer">Phát hành thông báo học vụ / thi cử toàn trường và gửi thông báo cá nhân tới sinh viên. Không tạo sự kiện CLB hay soát vé QR.</string>
+    <string name="profile_role_scope_organizer">Tạo, chỉnh sửa, xuất bản sự kiện của mình; phát QR sự kiện, quét vé QR sinh viên &amp; xuất CSV điểm danh. Có thể đăng thông báo hoạt động công khai, không ghim.</string>
     <string name="profile_role_title_admin">Quản trị viên hệ thống</string>
     <string name="profile_role_scope_admin">Toàn quyền quản trị RBAC, duyệt MSSV, kiểm duyệt nội dung, xử lý sự cố và giám sát sự kiện / thông báo toàn trường.</string>
     <string name="auth_logout_retry">Thử lại</string>
@@ -1508,15 +1506,12 @@
     <string name="home_role_student">Sinh viên</string>
     <string name="home_role_student_verified">Sinh viên · Đã xác thực MSSV</string>
     <string name="home_role_organizer">Ban tổ chức · Điều phối sự kiện</string>
-    <string name="home_role_lecturer">Giảng viên UTH</string>
     <string name="home_role_admin">Quản trị viên</string>
     <string name="home_hero_eyebrow_today">Sắp diễn ra hôm nay</string>
     <string name="home_hero_eyebrow_organizer">Phiên điểm danh</string>
-    <string name="home_hero_eyebrow_lecturer">Thông báo giảng dạy</string>
     <string name="home_hero_eyebrow_admin">Kiểm duyệt hệ thống</string>
     <string name="home_hero_empty_title">Khám phá sự kiện và hoạt động UTH</string>
     <string name="home_hero_empty_subtitle">Theo dõi lịch trình và cộng điểm rèn luyện</string>
-    <string name="home_hero_lecturer_title">Gửi thông báo tới sinh viên</string>
     <string name="home_hero_admin_title">Quản lý sự kiện và kiểm duyệt tin</string>
     <string name="home_hero_cta_ticket">Xem vé QR Check-in</string>
     <string name="home_hero_cta_event_detail">Xem chi tiết sự kiện</string>

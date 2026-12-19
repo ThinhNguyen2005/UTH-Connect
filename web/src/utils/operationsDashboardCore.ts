@@ -64,7 +64,6 @@ export interface OperationsDashboardSnapshot {
   roleDistribution: {
     student: OperationsMetricResult;
     organizer: OperationsMetricResult;
-    lecturer: OperationsMetricResult;
     admin: OperationsMetricResult;
   };
   accountVerification: {
@@ -183,7 +182,7 @@ async function countProfiles(client: OperationsDashboardClient): Promise<Operati
 
 async function countProfileRole(
   client: OperationsDashboardClient,
-  role: "student" | "organizer" | "lecturer" | "admin",
+  role: "student" | "organizer" | "admin",
 ): Promise<OperationsMetricResult> {
   return countExact(() => client.from("profiles")
     .select("id", { count: "exact", head: true })
@@ -407,7 +406,6 @@ export async function loadOperationsDashboardWithClient(
       roleDistribution: {
         student: ERROR_RESULT,
         organizer: ERROR_RESULT,
-        lecturer: ERROR_RESULT,
         admin: ERROR_RESULT,
       },
       accountVerification: {
@@ -440,7 +438,6 @@ export async function loadOperationsDashboardWithClient(
     previousIncidents,
     studentRole,
     organizerRole,
-    lecturerRole,
     adminRole,
     verifiedStudents,
     oldestPendingAt,
@@ -460,7 +457,6 @@ export async function loadOperationsDashboardWithClient(
     countInWindow(client, "incident_reports", "created_at", windows.previous),
     countProfileRole(client, "student"),
     countProfileRole(client, "organizer"),
-    countProfileRole(client, "lecturer"),
     countProfileRole(client, "admin"),
     countVerifiedStudents(client),
     getOldestPendingAt(client),
@@ -480,7 +476,6 @@ export async function loadOperationsDashboardWithClient(
     roleDistribution: {
       student: studentRole,
       organizer: organizerRole,
-      lecturer: lecturerRole,
       admin: adminRole,
     },
     accountVerification: {

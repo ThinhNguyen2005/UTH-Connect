@@ -17,7 +17,6 @@ const [{ PGlite }, { pg_trgm }, { vector }] = await Promise.all([
 const db = new PGlite({ extensions: { pg_trgm, vector } });
 
 const adminId = "10000000-0000-4000-8000-000000000001";
-const lecturerId = "10000000-0000-4000-8000-000000000002";
 const organizerId = "10000000-0000-4000-8000-000000000003";
 const studentId = "10000000-0000-4000-8000-000000000004";
 
@@ -28,7 +27,7 @@ await db.exec(`
   create schema auth;
   create table auth.users (id uuid primary key);
   insert into auth.users (id) values
-    ('${adminId}'), ('${lecturerId}'), ('${organizerId}'), ('${studentId}');
+    ('${adminId}'), ('${organizerId}'), ('${studentId}');
 
   create or replace function auth.uid() returns uuid
     language sql stable
@@ -43,7 +42,6 @@ await db.exec(`
   );
   insert into public.profiles (id, role) values
     ('${adminId}', 'admin'),
-    ('${lecturerId}', 'lecturer'),
     ('${organizerId}', 'organizer'),
     ('${studentId}', 'student');
 
@@ -84,7 +82,6 @@ async function asRole(pgRole, sub, fn, { anonymous = false } = {}) {
 }
 
 const asAdmin = (fn) => asRole("authenticated", adminId, fn);
-const asLecturer = (fn) => asRole("authenticated", lecturerId, fn);
 const asOrganizer = (fn) => asRole("authenticated", organizerId, fn);
 const asStudent = (fn) => asRole("authenticated", studentId, fn);
 const asService = (fn) => asRole("service_role", null, fn);
@@ -163,10 +160,9 @@ test("service_role gap logger deduplicates colloquial paraphrases, blocks PII/in
   assert.equal(afterDismiss.rows[0].status, "DISMISSED", "dismissed gaps stay dismissed on repeat hits");
 });
 
-test("denies student, lecturer, organizer, and anonymous callers across all admin knowledge RPCs", async () => {
+test("denies student, organizer, and anonymous callers across all admin knowledge RPCs", async () => {
   for (const runAs of [
     asStudent,
-    asLecturer,
     asOrganizer,
     (fn) => asRole("authenticated", adminId, fn, { anonymous: true }),
     (fn) => asRole("anon", null, fn),

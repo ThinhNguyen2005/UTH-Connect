@@ -102,8 +102,8 @@ class ScannerViewModelTest {
     }
 
     @Test
-    fun `giảng viên quét nhầm mã vé sinh viên - bị chặn như người tham dự và không gọi RPC`() {
-        val session = FakeSession(lecturerProfile)
+    fun `sinh viên quét nhầm mã vé - bị chặn như người tham dự và không gọi RPC`() {
+        val session = FakeSession(studentProfile)
         val tickets = FakeTicketRepository()
         val viewModel = createViewModel(tickets, session)
 
@@ -221,6 +221,5 @@ class ScannerViewModelTest {
             role = UserRole.STUDENT,
         )
         val organizerProfile = studentProfile.copy(studentId = "organizer-1", role = UserRole.ORGANIZER)
-        val lecturerProfile = studentProfile.copy(studentId = "lecturer-1", role = UserRole.LECTURER)
     }
 }

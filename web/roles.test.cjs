@@ -21,17 +21,17 @@ function loadRoles() {
   return mod.exports;
 }
 
-test("normalizeRole mặc định an toàn về student khi gặp giá trị lạ", () => {
+test("normalizeRole chỉ nhận ba vai trò và hạ giá trị cũ/lạ về student", () => {
   const { normalizeRole } = loadRoles();
   assert.equal(normalizeRole("admin"), "admin");
-  assert.equal(normalizeRole("LECTURER"), "lecturer");
+  assert.equal(normalizeRole("LECTURER"), "student");
   assert.equal(normalizeRole(" organizer "), "organizer");
   assert.equal(normalizeRole("student"), "student");
   assert.equal(normalizeRole(null), "student");
   assert.equal(normalizeRole("superuser"), "student");
 });
 
-test("4 vai trò phân tách rõ quyền sự kiện, thông báo và admin console", () => {
+test("3 vai trò phân tách rõ quyền sự kiện, thông báo và admin console", () => {
   const {
     canManageEvents,
     canScanStudentTickets,
@@ -52,18 +52,18 @@ test("4 vai trò phân tách rõ quyền sự kiện, thông báo và admin cons
   // Organizer: chỉ quản lý sự kiện & quét vé, không đăng thông báo toàn trường, chỉ vào /admin/events
   assert.equal(canManageEvents("organizer"), true);
   assert.equal(canScanStudentTickets("organizer"), true);
-  assert.equal(canPublishAnnouncements("organizer"), false);
+  assert.equal(canPublishAnnouncements("organizer"), true);
   assert.equal(canAccessAdminConsole("organizer"), false);
   assert.equal(canAccessAdminRoute("organizer", "/admin/events"), true);
-  assert.equal(canAccessAdminRoute("organizer", "/admin/announcements"), false);
+  assert.equal(canAccessAdminRoute("organizer", "/admin/announcements"), true);
   assert.equal(canAccessAdminRoute("organizer", "/admin/users"), false);
 
-  // Lecturer: chỉ đăng thông báo, không tạo sự kiện/quét vé, chỉ vào /admin/announcements
+  // Legacy lecturer is treated as student.
   assert.equal(canManageEvents("lecturer"), false);
   assert.equal(canScanStudentTickets("lecturer"), false);
-  assert.equal(canPublishAnnouncements("lecturer"), true);
+  assert.equal(canPublishAnnouncements("lecturer"), false);
   assert.equal(canAccessAdminConsole("lecturer"), false);
-  assert.equal(canAccessAdminRoute("lecturer", "/admin/announcements"), true);
+  assert.equal(canAccessAdminRoute("lecturer", "/admin/announcements"), false);
   assert.equal(canAccessAdminRoute("lecturer", "/admin/events"), false);
   assert.equal(canAccessAdminRoute("lecturer", "/admin/users"), false);
 
@@ -78,7 +78,7 @@ test("4 vai trò phân tách rõ quyền sự kiện, thông báo và admin cons
   assert.equal(canAccessAdminRoute("admin", "/admin/events/"), true);
   assert.equal(canAccessAdminRoute("admin", "/admin/announcements"), true);
   assert.equal(canAccessAdminRoute("organizer", "/admin/events/"), true);
-  assert.equal(canAccessAdminRoute("lecturer", "/admin/announcements/"), true);
+  assert.equal(canAccessAdminRoute("lecturer", "/admin/announcements/"), false);
 });
 
 test("canAccessAdminRoute và protectedAuthRedirect đồng bộ hoàn toàn cho mọi vai trò và route /admin/*, /events/create, /notifications/create", async () => {
@@ -99,6 +99,7 @@ test("canAccessAdminRoute và protectedAuthRedirect đồng bộ hoàn toàn cho
     "/admin/announcements/",
     "/admin/moderation",
     "/admin/books",
+    "/admin/lost-found",
     "/admin/incidents",
     "/admin/reports",
     "/admin/knowledge",
@@ -140,20 +141,20 @@ test("getPostLoginRedirect đưa từng vai trò về đúng không gian làm vi
 
   assert.equal(getRoleWorkspaceHref("student"), "/");
   assert.equal(getRoleWorkspaceHref("organizer"), ROLE_META.organizer.workspaceHref);
-  assert.equal(getRoleWorkspaceHref("lecturer"), ROLE_META.lecturer.workspaceHref);
+  assert.equal(getRoleWorkspaceHref("lecturer"), "/");
   assert.equal(getRoleWorkspaceHref("admin"), ROLE_META.admin.workspaceHref);
 
   assert.equal(getPostLoginRedirect("student", true), "/");
   assert.equal(getPostLoginRedirect("student", false), "/student-verification");
   assert.equal(getPostLoginRedirect("organizer", true), "/admin/events");
   assert.equal(getPostLoginRedirect("organizer", false), "/student-verification");
-  assert.equal(getPostLoginRedirect("lecturer", true), "/admin/announcements");
+  assert.equal(getPostLoginRedirect("lecturer", true), "/");
   assert.equal(getPostLoginRedirect("lecturer", false), "/student-verification");
   assert.equal(getPostLoginRedirect("admin", false), "/admin");
   assert.equal(getPostLoginRedirect("admin", true), "/admin");
   assert.equal(getPostLoginRedirect(" ADMIN ", false), "/admin");
   assert.equal(getPostLoginRedirect(" ORGANIZER ", true), "/admin/events");
-  assert.equal(getPostLoginRedirect(" LECTURER ", true), "/admin/announcements");
+  assert.equal(getPostLoginRedirect(" LECTURER ", true), "/");
   assert.equal(getPostLoginRedirect(null, true), "/");
   assert.equal(getPostLoginRedirect("unknown", false), "/student-verification");
 });

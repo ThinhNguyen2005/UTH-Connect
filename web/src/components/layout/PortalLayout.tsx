@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { AppSidebar } from "@/components/layout/AppSidebar";
+import { StudentAssistantChat } from "@/components/assistant/StudentAssistantChat";
 import { normalizeRole, ROLE_META } from "@/utils/roles";
 import { loadUnreadNotificationCount, notificationBadgeKey, useNotificationAccount } from "@/utils/portal-notifications";
 
@@ -193,6 +194,7 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
           {children}
         </main>
       </div>
+      <StudentAssistantChat />
     </div>
   );
 };

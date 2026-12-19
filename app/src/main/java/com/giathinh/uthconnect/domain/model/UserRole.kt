@@ -4,7 +4,6 @@ package com.giathinh.uthconnect.domain.model
 enum class UserRole {
     STUDENT,
     ORGANIZER,
-    LECTURER,
     ADMIN,
     ;
 
@@ -14,6 +13,10 @@ enum class UserRole {
     /** Ticket QR scanning for attendance belongs strictly to Organizers and Admin oversight. */
     val canCheckInTickets: Boolean get() = canManageEvents
 
-    /** Campus-wide and targeted announcements belong to Lecturers and Administrators. */
-    val canPublishAnnouncements: Boolean get() = this == LECTURER || this == ADMIN
+    /** Organizers publish scoped activity announcements; administrators manage all notices. */
+    val canPublishAnnouncements: Boolean get() = this == ORGANIZER || this == ADMIN
+
+    val canSendPersonalAnnouncements: Boolean get() = this == ADMIN
+
+    val canPinAnnouncements: Boolean get() = this == ADMIN
 }

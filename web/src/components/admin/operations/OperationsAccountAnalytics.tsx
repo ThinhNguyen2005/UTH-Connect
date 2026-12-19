@@ -5,7 +5,6 @@ interface OperationsAccountAnalyticsProps {
   roleDistribution: {
     student: OperationsMetricResult;
     organizer: OperationsMetricResult;
-    lecturer: OperationsMetricResult;
     admin: OperationsMetricResult;
   } | null;
   accountVerification: {
@@ -18,7 +17,6 @@ interface OperationsAccountAnalyticsProps {
 const ROLE_ROWS = [
   ["Sinh viên", "student"],
   ["Ban tổ chức", "organizer"],
-  ["Giảng viên", "lecturer"],
   ["Quản trị viên", "admin"],
 ] as const;
 

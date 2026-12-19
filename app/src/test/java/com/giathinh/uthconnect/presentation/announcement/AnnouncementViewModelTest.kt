@@ -116,7 +116,7 @@ class AnnouncementViewModelTest {
 
     @Test
     fun publishersCanPinAndUnpinCampusAnnouncements() {
-        for (role in listOf(UserRole.ADMIN, UserRole.LECTURER)) {
+        for (role in listOf(UserRole.ADMIN)) {
             val repository = FakeRepository(Result.success(detail.copy(isCampusWide = true)))
             val viewModel = viewModel(repository, role)
             assertTrue(viewModel.uiState.value.canPin)
@@ -158,7 +158,7 @@ class AnnouncementViewModelTest {
     fun failedPinKeepsThePreviouslyLoadedState() {
         val repository = FakeRepository(Result.success(detail.copy(isCampusWide = true, isPinned = true)))
         repository.pinResult = Result.failure(IllegalStateException("Update failed"))
-        val viewModel = viewModel(repository, UserRole.LECTURER)
+        val viewModel = viewModel(repository, UserRole.ADMIN)
 
         viewModel.onAction(AnnouncementAction.TogglePin)
 

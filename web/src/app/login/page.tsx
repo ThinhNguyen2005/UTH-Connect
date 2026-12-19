@@ -152,7 +152,7 @@ export default function LoginPage() {
             </h1>
             <p className="mt-1 text-sm text-neutral-500">
               {isStaffLogin
-                ? "Dành cho quản trị viên, giảng viên và ban tổ chức."
+                ? "Dành cho quản trị viên và ban tổ chức."
                 : "Đăng nhập để tiếp tục sử dụng UTH Connect."}
             </p>
           </div>

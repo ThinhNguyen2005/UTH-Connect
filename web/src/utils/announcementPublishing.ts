@@ -179,7 +179,7 @@ export async function publishAnnouncement(
     const { error, status } = await supabaseBrowserClient.from("notifications").insert(attempt.row)
       .setHeader("Authorization", authorization);
     if (!error) return published();
-    // A lecturer may publish to a student without permission to select the resulting row.
+    // An organizer may publish an activity notice without permission to select the resulting row.
     if (resuming && status === 409 && error.code === "23505" && error.message.includes('"notifications_pkey"')) {
       return published("already-published");
     }

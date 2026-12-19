@@ -75,7 +75,6 @@ function normalizeAuthRole(role: string | null | undefined): string {
   const normalized = (role ?? "").trim().toLowerCase();
   if (
     normalized === "admin" ||
-    normalized === "lecturer" ||
     normalized === "organizer" ||
     normalized === "student"
   ) {
@@ -130,10 +129,12 @@ export function roleMatchesLoginAudience(
   role: string | null | undefined,
   audience: "student" | "staff",
 ): boolean {
-  const normalized = (role ?? "").trim().toLowerCase();
+  const rawRole = (role ?? "").trim().toLowerCase();
+  // Databases may still return the legacy enum value before the migration runs.
+  const normalized = rawRole === "lecturer" ? "student" : rawRole;
   return audience === "student"
     ? normalized === "student"
-    : ["admin", "lecturer", "organizer"].includes(normalized);
+    : ["admin", "organizer"].includes(normalized);
 }
 
 export function isPendingStudentSignup(
@@ -157,15 +158,14 @@ export function canAccessDestinationForRole(
   const path = cleanPathname(safe);
   if (inSection(path, "/admin")) {
     return (
-      (normalizedRole === "lecturer" && path === "/admin/announcements") ||
-      (normalizedRole === "organizer" && path === "/admin/events")
+      (normalizedRole === "organizer" && ["/admin/events", "/admin/announcements"].includes(path))
     );
   }
   if (inSection(path, "/events/create")) {
     return normalizedRole === "organizer";
   }
   if (inSection(path, "/notifications/create")) {
-    return normalizedRole === "lecturer";
+    return normalizedRole === "organizer";
   }
   return true;
 }
@@ -202,9 +202,7 @@ export function resolvePostAuthDestination(
       ? "/admin"
       : normalizedRole === "organizer"
         ? "/admin/events"
-        : normalizedRole === "lecturer"
-          ? "/admin/announcements"
-          : "/";
+        : "/";
   const fallback =
     normalizedRole === "admin" || verifiedStudentId
       ? defaultWorkspace
@@ -233,15 +231,14 @@ export function protectedAuthRedirect(
   if (!hasVerifiedStudentId(profile)) return verificationPath;
   const cleanPath = path.replace(/\/+$/, "") || "/";
   if (inSection(cleanPath, "/admin")) {
-    if (role === "lecturer" && cleanPath === "/admin/announcements") return null;
-    if (role === "organizer" && cleanPath === "/admin/events") return null;
+    if (role === "organizer" && ["/admin/events", "/admin/announcements"].includes(cleanPath)) return null;
     return "/";
   }
   if (inSection(cleanPath, "/events/create")) {
     return role === "organizer" ? null : "/";
   }
   if (inSection(cleanPath, "/notifications/create")) {
-    return role === "lecturer" ? null : "/";
+    return role === "organizer" ? null : "/";
   }
   return null;
 }

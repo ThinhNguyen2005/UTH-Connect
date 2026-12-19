@@ -15,6 +15,7 @@ import {
   FileCheck2,
   Wrench,
   Activity,
+  SearchCheck,
   LogOut,
   ExternalLink,
   Menu,
@@ -57,17 +58,17 @@ export const AdminLayout: React.FC<{
     ? "UTH Admin Console"
     : isOrganizer
     ? "UTH Organizer Desk"
-    : "UTH Lecturer Desk";
+    : "UTH Workspace";
   const deskSubtitle = isAdmin
     ? "Quản trị Toàn quyền"
     : isOrganizer
-    ? "Sự kiện & Điểm danh QR"
-    : "Phát hành Thông báo";
+    ? "Sự kiện & Thông báo hoạt động"
+    : "Không có quyền quản trị";
   const sidebarSectionLabel = isAdmin
     ? "Quản trị hệ thống"
     : isOrganizer
     ? "Ban tổ chức"
-    : "Giảng viên";
+    : "Quản trị viên";
 
   const closeMobileMenu = useCallback((shouldRestoreFocus: boolean) => {
     const dialog = drawerRef.current;
@@ -136,6 +137,11 @@ export const AdminLayout: React.FC<{
       icon: BookOpen,
     },
     {
+      name: "Đồ thất lạc",
+      href: "/admin/lost-found",
+      icon: SearchCheck,
+    },
+    {
       name: "Thông báo",
       href: announcementsPath,
       icon: Bell,
@@ -164,8 +170,7 @@ export const AdminLayout: React.FC<{
 
   const visibleNavItems = navItems.filter((item) => {
     if (isAdmin) return true;
-    if (isOrganizer) return item.href === "/admin/events";
-    if (role === "lecturer") return item.href === announcementsPath;
+    if (isOrganizer) return item.href === "/admin/events" || item.href === announcementsPath;
     return false;
   });
 

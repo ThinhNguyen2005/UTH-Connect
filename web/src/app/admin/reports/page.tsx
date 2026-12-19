@@ -213,7 +213,7 @@ export default function AdminReportsPage() {
                 Tài khoản và quyền
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Danh sách chi tiết thành viên, email, vai trò (admin, lecturer, organizer, student) và trạng thái xác thực MSSV.
+                Danh sách chi tiết thành viên, email, vai trò (admin, organizer, student) và trạng thái xác thực MSSV.
               </p>
             </div>
 

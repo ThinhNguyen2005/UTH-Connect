@@ -7,6 +7,8 @@ import com.giathinh.uthconnect.domain.model.StudentAssistantTopic
 import com.giathinh.uthconnect.presentation.books.navigation.BookDetailDestination
 import com.giathinh.uthconnect.presentation.eventdetail.EventDetailDestination
 import com.giathinh.uthconnect.presentation.housing.HousingDetailDestination
+import com.giathinh.uthconnect.presentation.lostfound.LostFoundDestination
+import com.giathinh.uthconnect.presentation.lostfound.LostFoundDetailDestination
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -33,6 +35,7 @@ internal fun NavHostController.navigateToStudentAssistantItem(topic: StudentAssi
         StudentAssistantTopic.HOUSING_SEARCH -> navigate(HousingDetailDestination(id))
         StudentAssistantTopic.EVENT_SEARCH -> navigate(EventDetailDestination(id))
         StudentAssistantTopic.BOOK_SEARCH -> navigate(BookDetailDestination(id))
+        StudentAssistantTopic.LOST_FOUND_SEARCH -> navigate(LostFoundDetailDestination(listingId = id))
         else -> Unit
     }
 }

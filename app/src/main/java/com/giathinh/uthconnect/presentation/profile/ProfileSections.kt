@@ -137,13 +137,6 @@ private fun ProfileBadges(student: StudentProfile) {
                 testTag = "profile_organizer_badge",
             )
 
-            UserRole.LECTURER -> ProfileBadge(
-                label = stringResource(R.string.auth_lecturer_badge),
-                containerColor = colors.primaryContainer,
-                contentColor = colors.onPrimaryContainer,
-                testTag = "profile_lecturer_badge",
-            )
-
             UserRole.STUDENT -> ProfileBadge(
                 label = stringResource(R.string.auth_student_badge),
                 containerColor = extended.surfaceSubtle,
@@ -210,7 +203,6 @@ internal fun RoleScopeSection(role: UserRole) {
     val (titleRes, scopeRes) = when (role) {
         UserRole.STUDENT -> R.string.profile_role_title_student to R.string.profile_role_scope_student
         UserRole.ORGANIZER -> R.string.profile_role_title_organizer to R.string.profile_role_scope_organizer
-        UserRole.LECTURER -> R.string.profile_role_title_lecturer to R.string.profile_role_scope_lecturer
         UserRole.ADMIN -> R.string.profile_role_title_admin to R.string.profile_role_scope_admin
     }
     ProfileSectionLabel(stringResource(R.string.profile_section_role_scope))
