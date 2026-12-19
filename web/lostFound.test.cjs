@@ -112,6 +112,16 @@ test("Lost & Found paging filters visible posts and preserves stable page orderi
   assert.deepEqual(client.calls[1].range, [25, 49]);
 });
 
+test("student Lost & Found market query omits free-text descriptions", async () => {
+  const client = mockClient([{ data: [], count: 0, error: null }]);
+  await queries.fetchLostFoundPage(client, { page: 0, includeDescription: false });
+  assert.equal(client.calls[0].columns.includes("description"), false);
+  assert.equal(client.calls[0].columns.includes("contact_phone"), false);
+  assert.equal(client.calls[0].columns.includes("user_id"), false);
+  assert.equal(client.calls[0].columns.includes("is_hidden"), false);
+  assert.deepEqual(client.calls[0].filters, [["is_hidden", false]]);
+});
+
 test("Lost & Found paging does not use the old-schema fallback for permission failures", async () => {
   const client = mockClient([{ data: null, count: null, error: { code: "42501", message: "permission denied for is_hidden" } }]);
   await assert.rejects(queries.fetchLostFoundPage(client, { page: 0 }), /Không tải được danh sách/);

@@ -5,21 +5,30 @@ import { lostFoundStoragePath, sanitizeLostFoundSearch, validateLostFoundDraft, 
 
 export const LOST_FOUND_PAGE_SIZE = 25;
 export const LOST_FOUND_PUBLIC_COLUMNS = "id,title,description,kind,category,location,date,image_url,is_resolved,is_hidden,user_id,created_at,updated_at";
+export const LOST_FOUND_MARKET_COLUMNS = "id,title,kind,category,location,date,image_url,is_resolved";
 export const LOST_FOUND_DETAIL_COLUMNS = `${LOST_FOUND_PUBLIC_COLUMNS},contact_name,contact_phone`;
 const LEGACY_PUBLIC_COLUMNS = LOST_FOUND_PUBLIC_COLUMNS.replace(",is_hidden", "");
 const LEGACY_DETAIL_COLUMNS = LOST_FOUND_DETAIL_COLUMNS.replace(",is_hidden", "");
 
 type Client = Pick<SupabaseClient, "from" | "storage" | "auth">;
+export type LostFoundMarketItem = Pick<LostFoundItem, "id" | "title" | "kind" | "category" | "location" | "date" | "image_url" | "is_resolved">;
+
+type LostFoundPageResult<T> = { items: T[]; total: number; hasMore: boolean };
+type LostFoundPageOptions = { page: number; filters?: LostFoundFilters; userId?: string | null; admin?: boolean };
+
+export function fetchLostFoundPage(client: Client, options: LostFoundPageOptions & { includeDescription: false }): Promise<LostFoundPageResult<LostFoundMarketItem>>;
+export function fetchLostFoundPage(client: Client, options: LostFoundPageOptions): Promise<LostFoundPageResult<LostFoundItem>>;
 
 export async function fetchLostFoundPage(
   client: Client,
-  options: { page: number; filters?: LostFoundFilters; userId?: string | null; admin?: boolean },
-): Promise<{ items: LostFoundItem[]; total: number; hasMore: boolean }> {
+  options: LostFoundPageOptions & { includeDescription?: boolean },
+): Promise<LostFoundPageResult<LostFoundItem | LostFoundMarketItem>> {
   const page = Math.max(0, Math.floor(options.page));
   const filters = options.filters ?? {};
   const queryPage = (withVisibility: boolean) => {
-    const baseColumns = options.admin ? LOST_FOUND_DETAIL_COLUMNS : LOST_FOUND_PUBLIC_COLUMNS;
-    const columns = withVisibility ? baseColumns : options.admin ? LEGACY_DETAIL_COLUMNS : LEGACY_PUBLIC_COLUMNS;
+    const baseColumns = options.admin ? LOST_FOUND_DETAIL_COLUMNS : options.includeDescription === false ? LOST_FOUND_MARKET_COLUMNS : LOST_FOUND_PUBLIC_COLUMNS;
+    const legacyColumns = options.admin ? LEGACY_DETAIL_COLUMNS : options.includeDescription === false ? LOST_FOUND_MARKET_COLUMNS : LEGACY_PUBLIC_COLUMNS;
+    const columns = withVisibility ? baseColumns : legacyColumns;
     let query = client.from("lost_found_items").select(columns, { count: "exact" });
     if (withVisibility) {
       if (!options.admin) query = query.eq("is_hidden", false);
@@ -41,7 +50,8 @@ export async function fetchLostFoundPage(
   if (legacySchema && filters.status === "HIDDEN") return { items: [], total: 0, hasMore: false };
   if (legacySchema) result = await queryPage(false);
   if (result.error) { invalidateOnAuthError(result.error); throw new Error("Không tải được danh sách đồ thất lạc."); }
-  const items = ((result.data ?? []) as unknown as LostFoundItem[]).map((item) => legacySchema ? { ...item, is_hidden: false } : item);
+  const rows = (result.data ?? []) as unknown as Array<LostFoundItem | LostFoundMarketItem>;
+  const items = rows.map((item) => legacySchema && options.includeDescription !== false ? { ...item, is_hidden: false } : item);
   const total = result.count ?? items.length;
   return { items, total, hasMore: (page + 1) * LOST_FOUND_PAGE_SIZE < total };
 }
