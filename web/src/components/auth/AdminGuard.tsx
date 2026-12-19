@@ -63,7 +63,7 @@ export const AdminGuard: React.FC<{
     Boolean(user) &&
     canAccessAdminRoute(role, cleanPath) &&
     (role === "admin" ||
-      (allowAnnouncementStaff && cleanPath === announcementsPath) ||
+      ((allowAnnouncementStaff || role === "organizer") && cleanPath === announcementsPath) ||
       (allowEventOrganizer && cleanPath === "/admin/events"));
   if (!canAccess) {
     return (

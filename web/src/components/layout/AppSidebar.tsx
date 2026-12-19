@@ -18,6 +18,7 @@ import {
   LogOut,
   GraduationCap,
   Bell,
+  SearchCheck,
 } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { normalizeRole, ROLE_META } from "@/utils/roles";
@@ -90,6 +91,7 @@ export const AppSidebar: React.FC = () => {
       label: "Học tập & Hoạt động",
       items: [
         { id: "dashboard", name: "Tổng quan", href: "/", icon: LayoutDashboard },
+        { id: "lost-found", name: "Đồ thất lạc", href: "/lost-found", icon: SearchCheck },
         {
           id: "events",
           name: "Sự kiện & Vé QR",
@@ -152,16 +154,13 @@ export const AppSidebar: React.FC = () => {
                 count: "BTC",
                 badgeColor: "bg-amber-50 text-amber-800 font-semibold",
               },
-            ]
-          : user?.role === "lecturer"
-          ? [
               {
-                id: "lecturer-announcements",
+                id: "organizer-announcements",
                 name: "Phát hành Thông báo",
                 href: "/admin/announcements",
                 icon: Bell,
-                count: "GV",
-                badgeColor: "bg-sky-50 text-sky-800 font-semibold",
+                count: "BTC",
+                badgeColor: "bg-amber-50 text-amber-800 font-semibold",
               },
             ]
           : []),

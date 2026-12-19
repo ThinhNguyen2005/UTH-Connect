@@ -61,10 +61,10 @@ test("middleware uses live role and verification state for protected routes", ()
   assert.equal(protectedAuthRedirect("/admin/announcements", user, { ...verified, role: "student" }), "/");
   assert.equal(protectedAuthRedirect("/admin/events", user, { ...verified, role: "organizer" }), null);
   assert.equal(protectedAuthRedirect("/admin/events/", user, { ...verified, role: "organizer" }), null);
-  assert.equal(protectedAuthRedirect("/admin/announcements", user, { ...verified, role: "organizer" }), "/");
+  assert.equal(protectedAuthRedirect("/admin/announcements", user, { ...verified, role: "organizer" }), null);
   assert.equal(protectedAuthRedirect("/admin/users", user, { ...verified, role: "organizer" }), "/");
-  assert.equal(protectedAuthRedirect("/admin/announcements", user, { ...verified, role: "lecturer" }), null);
-  assert.equal(protectedAuthRedirect("/admin/announcements/", user, { ...verified, role: "lecturer" }), null);
+  assert.equal(protectedAuthRedirect("/admin/announcements", user, { ...verified, role: "lecturer" }), "/");
+  assert.equal(protectedAuthRedirect("/admin/announcements/", user, { ...verified, role: "lecturer" }), "/");
   assert.equal(protectedAuthRedirect("/admin/events", user, { ...verified, role: "lecturer" }), "/");
   assert.equal(protectedAuthRedirect("/admin", user, { ...verified, role: "lecturer" }), "/");
   assert.equal(protectedAuthRedirect("/admin/users", user, { ...verified, role: "admin" }), null);
@@ -82,24 +82,24 @@ test("middleware uses live role and verification state for protected routes", ()
   assert.equal(protectedAuthRedirect("/events/create", user, { ...verified, role: "admin" }), null);
   assert.equal(protectedAuthRedirect("/events/create/", user, { ...verified, role: "admin" }), null);
 
-  // /notifications/create strictly permits lecturer and admin
+  // /notifications/create permits organizers and admins.
   assert.equal(protectedAuthRedirect("/notifications/create", null, null), "/login");
   assert.equal(protectedAuthRedirect("/notifications/create/", null, null), "/login");
   assert.equal(protectedAuthRedirect("/notifications/create", user, { student_id: "12345678", student_id_verified: false, role: "lecturer" }), "/student-verification");
   assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: "student" }), "/");
   assert.equal(protectedAuthRedirect("/notifications/create/", user, { ...verified, role: "student" }), "/");
-  assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: "organizer" }), "/");
-  assert.equal(protectedAuthRedirect("/notifications/create/", user, { ...verified, role: "organizer" }), "/");
-  assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: "lecturer" }), null);
-  assert.equal(protectedAuthRedirect("/notifications/create/", user, { ...verified, role: "lecturer" }), null);
+  assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: "organizer" }), null);
+  assert.equal(protectedAuthRedirect("/notifications/create/", user, { ...verified, role: "organizer" }), null);
+  assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: "lecturer" }), "/");
+  assert.equal(protectedAuthRedirect("/notifications/create/", user, { ...verified, role: "lecturer" }), "/");
   assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: "admin" }), null);
   assert.equal(protectedAuthRedirect("/notifications/create/", user, { ...verified, role: "admin" }), null);
 
   // Non-canonical casing / whitespace and unknown role fallbacks
   assert.equal(protectedAuthRedirect("/events/create", user, { ...verified, role: " ORGANIZER " }), null);
   assert.equal(protectedAuthRedirect("/events/create", user, { ...verified, role: " LECTURER " }), "/");
-  assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: " LECTURER " }), null);
-  assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: " ORGANIZER " }), "/");
+  assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: " LECTURER " }), "/");
+  assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: " ORGANIZER " }), null);
   assert.equal(protectedAuthRedirect("/events/create", { email: "admin@gmail.com" }, { role: " ADMIN " }), null);
   assert.equal(protectedAuthRedirect("/events/create", user, { ...verified, role: "unknown" }), "/");
   assert.equal(protectedAuthRedirect("/notifications/create", user, { ...verified, role: "unknown" }), "/");
@@ -145,7 +145,8 @@ test("all app routes require authentication and audience selection never grants 
   assert.equal(roleMatchesLoginAudience("student", "student"), true);
   assert.equal(roleMatchesLoginAudience("student", "staff"), false);
   assert.equal(roleMatchesLoginAudience("organizer", "staff"), true);
-  assert.equal(roleMatchesLoginAudience("lecturer", "staff"), true);
+  assert.equal(roleMatchesLoginAudience("lecturer", "staff"), false);
+  assert.equal(roleMatchesLoginAudience("lecturer", "student"), true);
   assert.equal(roleMatchesLoginAudience("admin", "staff"), true);
   assert.equal(roleMatchesLoginAudience("unknown", "staff"), false);
   assert.equal(roleMatchesLoginAudience("unknown", "student"), false);
@@ -187,15 +188,15 @@ test("resolvePostAuthDestination honors requested URL only when authorized for r
   assert.equal(resolvePostAuthDestination("organizer", true, "/events/create"), "/events/create");
   assert.equal(resolvePostAuthDestination("organizer", true, "/admin/events"), "/admin/events");
   assert.equal(resolvePostAuthDestination("organizer", true, "/admin/users"), "/admin/events");
-  assert.equal(resolvePostAuthDestination("organizer", true, "/notifications/create"), "/admin/events");
+  assert.equal(resolvePostAuthDestination("organizer", true, "/notifications/create"), "/notifications/create");
   assert.equal(resolvePostAuthDestination("organizer", true, "/settings/security"), "/settings/security");
 
-  // Lecturer
+  // Legacy lecturer resolves to the least-privileged student workspace.
   assert.equal(resolvePostAuthDestination("lecturer", false, "/notifications/create"), "/student-verification");
-  assert.equal(resolvePostAuthDestination("lecturer", true, "/notifications/create"), "/notifications/create");
-  assert.equal(resolvePostAuthDestination("lecturer", true, "/admin/announcements"), "/admin/announcements");
-  assert.equal(resolvePostAuthDestination("lecturer", true, "/admin/events"), "/admin/announcements");
-  assert.equal(resolvePostAuthDestination("lecturer", true, "/events/create"), "/admin/announcements");
+  assert.equal(resolvePostAuthDestination("lecturer", true, "/notifications/create"), "/");
+  assert.equal(resolvePostAuthDestination("lecturer", true, "/admin/announcements"), "/");
+  assert.equal(resolvePostAuthDestination("lecturer", true, "/admin/events"), "/");
+  assert.equal(resolvePostAuthDestination("lecturer", true, "/events/create"), "/");
   assert.equal(resolvePostAuthDestination("lecturer", true, "/settings/security"), "/settings/security");
 
   // Student

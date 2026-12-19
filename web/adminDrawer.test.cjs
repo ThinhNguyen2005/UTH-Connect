@@ -354,7 +354,7 @@ test("AdminLayout: kích hoạt nút menu bằng bàn phím mở modal <dialog>,
   assert.equal(backdropHarness.getActive(), backdropHarness.menuTrigger);
 });
 
-test("AdminLayout: mobile drawer hiển thị đúng điều hướng cho cả 3 desk (Admin, Organizer, Lecturer)", () => {
+test("AdminLayout: mobile drawer chỉ hiển thị điều hướng theo 3 vai trò còn lại", () => {
   const adminHtml = renderToStaticMarkup(
     loadAdminLayoutWithDomHarness({ role: "admin", initialOpen: true }).tree
   );
@@ -362,23 +362,24 @@ test("AdminLayout: mobile drawer hiển thị đúng điều hướng cho cả 3
   assert.match(adminHtml, /Thành viên và quyền/);
   assert.match(adminHtml, /Tri thức UTH Buddy/);
   assert.match(adminHtml, /Giám sát hệ thống/);
+  assert.match(adminHtml, /Đồ thất lạc/);
+  assert.match(adminHtml, /href="\/admin\/lost-found"/);
 
   const orgHtml = renderToStaticMarkup(
     loadAdminLayoutWithDomHarness({ role: "organizer", initialOpen: true }).tree
   );
   assert.match(orgHtml, /UTH Organizer Desk/);
   assert.match(orgHtml, /Sự kiện/);
+  assert.match(orgHtml, /Thông báo/);
+  assert.doesNotMatch(orgHtml, /href="\/admin\/lost-found"/);
   assert.doesNotMatch(orgHtml, /Thành viên và quyền/);
   assert.doesNotMatch(orgHtml, /Tri thức UTH Buddy/);
 
-  const lecHtml = renderToStaticMarkup(
-    loadAdminLayoutWithDomHarness({ role: "lecturer", initialOpen: true }).tree
+  const studentHtml = renderToStaticMarkup(
+    loadAdminLayoutWithDomHarness({ role: "student", initialOpen: true }).tree
   );
-  assert.match(lecHtml, /UTH Lecturer Desk/);
-  assert.match(lecHtml, /Thông báo/);
-  assert.doesNotMatch(lecHtml, /href="\/admin\/events"/);
-  assert.doesNotMatch(lecHtml, /Tri thức UTH Buddy/);
-  assert.doesNotMatch(lecHtml, /Giám sát hệ thống/);
+  assert.doesNotMatch(studentHtml, /UTH Admin Desk|UTH Admin Console/);
+  assert.doesNotMatch(studentHtml, /href="\/admin\/lost-found"/);
 });
 
 test("AdminLayout: desktop sidebar stays in the viewport and scrolls independently", () => {

@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
-import type { Intent, Topic } from "./search.ts";
+import { isMissingLostFoundVisibilityColumn, type Intent, type Topic } from "./search.ts";
 
 const PAGE_SIZE = 50;
 const MAX_PAGES = 3;
 const HOUSING_COLUMNS = "id,status,type,campus,title,address_label,monthly_rent_vnd,available_slots,amenities,created_at";
 const EVENT_COLUMNS = "id,status,title,location,campus,start_at,end_at,registration_deadline,max_participants,current_registered,category";
 const BOOK_COLUMNS = "id,status,title,subject,condition,deal_type,price_vnd,created_at";
+const LOST_FOUND_COLUMNS = "id,title,description,kind,category,location,is_resolved,is_hidden,created_at";
 
 function dayAfter(day: string): string {
   const value = new Date(`${day}T00:00:00.000Z`);
@@ -20,7 +21,16 @@ export interface QueryResult {
 
 type QueryClient = Pick<SupabaseClient, "from">;
 
-function buildPage(client: QueryClient, intent: Intent, now: number, offset: number, signal: AbortSignal, preferSoft = false) {
+function buildPage(client: QueryClient, intent: Intent, now: number, offset: number, signal: AbortSignal, preferSoft = false, legacyLostFound = false) {
+  if (intent.topic === "LOST_FOUND_SEARCH") {
+    const columns = legacyLostFound ? LOST_FOUND_COLUMNS.replace(",is_hidden", "") : LOST_FOUND_COLUMNS;
+    let query = client.from("lost_found_items").select(columns)
+      .eq("is_resolved", false).order("created_at", { ascending: false }).order("id", { ascending: true });
+    if (!legacyLostFound) query = query.eq("is_hidden", false);
+    if (intent.hard.includes("kind") && typeof intent.filters.kind === "string") query = query.eq("kind", intent.filters.kind);
+    if (intent.hard.includes("category") && typeof intent.filters.category === "string") query = query.eq("category", intent.filters.category);
+    return query.range(offset, offset + PAGE_SIZE - 1).abortSignal(signal);
+  }
   if (intent.topic === "HOUSING_SEARCH") {
     let query = client.from("housing_posts").select(HOUSING_COLUMNS)
       .eq("status", "OPEN").gt("available_slots", 0)
@@ -74,6 +84,7 @@ function validProjection(topic: Topic, row: unknown): row is Record<string, unkn
     return (value.status === "PUBLISHED" || value.status === "HAPPENING")
       && typeof value.end_at === "string" && Number.isFinite(Date.parse(value.end_at));
   }
+  if (topic === "LOST_FOUND_SEARCH") return value.is_resolved === false && ["LOST", "FOUND"].includes(String(value.kind));
   return value.status === "AVAILABLE";
 }
 
@@ -86,7 +97,10 @@ export async function searchRows(client: QueryClient, intent: Intent, now: numbe
   let incomplete = false;
   const seen = new Set<string>();
   const readPage = async (offset: number, preferSoft: boolean): Promise<number> => {
-    const { data, error } = await buildPage(client, intent, now, offset, signal, preferSoft);
+    let { data, error } = await buildPage(client, intent, now, offset, signal, preferSoft);
+    if (intent.topic === "LOST_FOUND_SEARCH" && isMissingLostFoundVisibilityColumn(error)) {
+      ({ data, error } = await buildPage(client, intent, now, offset, signal, preferSoft, true));
+    }
     if (error || !Array.isArray(data)) throw new Error("SEARCH_QUERY_FAILED");
     const values: unknown[] = data;
     for (const row of values) {

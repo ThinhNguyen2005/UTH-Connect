@@ -8,7 +8,7 @@ import { ArrowLeft, Pin, PinOff, Share2 } from "lucide-react";
 import { AnnouncementBody } from "@/components/announcements/AnnouncementMedia";
 import { PortalLayout } from "@/components/layout/PortalLayout";
 import type { AppUserIdentity } from "@/providers/auth-provider";
-import { canComposeAnnouncements } from "@/utils/announcement-access";
+import { canPinAnnouncements } from "@/utils/roles";
 import { announcementCategoryLabel, campusNoticeHref } from "@/utils/announcement-display";
 import {
   latestAnnouncementsKey,
@@ -38,7 +38,7 @@ export default function AnnouncementDetailPage({ params }: { params: { id: strin
         {account === undefined
           ? <p role="status" className="py-8 text-sm text-slate-600">Đang tải thông báo…</p>
           : <CampusNotice key={(account ?? "guest") + ":" + params.id} account={account} id={params.id}
-            canPin={Boolean(account && account === user?.id && canComposeAnnouncements(user.role))} />}
+            canPin={Boolean(account && account === user?.id && canPinAnnouncements(user.role))} />}
       </div>
     </PortalLayout>
   );

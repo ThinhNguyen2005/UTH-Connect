@@ -119,6 +119,7 @@
     <string name="student_assistant_topic_housing">Housing</string>
     <string name="student_assistant_topic_event">Event</string>
     <string name="student_assistant_topic_book">Book</string>
+    <string name="student_assistant_topic_lost_found">Lost &amp; Found</string>
     <string name="student_assistant_status_clarify_topic">Let me know whether you are looking for housing, events, books, or UTH academic regulations, along with a specific filter.</string>
     <string name="student_assistant_status_clarify_price_unit">The price unit is unclear. Please include the unit, such as under VND 2 million or under VND 150,000.</string>
     <string name="student_assistant_status_clarify_price_range">The price range is inverted (minimum exceeds maximum). Enter the lower amount before the higher amount.</string>
@@ -374,7 +375,7 @@
     <string name="module_publish_announcement_title">Publish announcement</string>
     <string name="module_publish_announcement_desc">Send a campus-wide or personal announcement</string>
     <string name="publish_announcement_access_denied">You cannot publish announcements</string>
-    <string name="publish_announcement_access_roles">This tool is available to lecturers and administrators.</string>
+    <string name="publish_announcement_access_roles">Organizers can publish public activity notices; administrators can manage all announcements.</string>
     <string name="publish_announcement_title">Title</string>
     <string name="publish_announcement_summary">Summary (optional)</string>
     <string name="publish_announcement_summary_hint">Shown before the message. Leave blank to use the beginning of the message.</string>
@@ -664,7 +665,6 @@
     <string name="auth_verified_demo_badge">Verified UTH Student</string>
     <string name="auth_unverified_badge">Not UTH verified</string>
     <string name="auth_organizer_demo_badge">Event Organizer</string>
-    <string name="auth_lecturer_badge">Lecturer</string>
     <string name="auth_student_badge">Student</string>
     <string name="auth_admin_badge">Administrator</string>
     <string name="profile_subtitle">Account profile and personal settings</string>
@@ -673,9 +673,7 @@
     <string name="profile_role_title_student">UTH Student</string>
     <string name="profile_role_scope_student">Register for events, use personal QR tickets &amp; self check-in; manage timetable, deadlines, and personal community posts.</string>
     <string name="profile_role_title_organizer">Event Organizer (Club / Union)</string>
-    <string name="profile_role_scope_organizer">Create, edit, publish own events; issue event check-in QR, scan student ticket QRs &amp; export attendance CSV. Cannot publish campus announcements.</string>
-    <string name="profile_role_title_lecturer">Lecturer</string>
-    <string name="profile_role_scope_lecturer">Publish campus-wide academic / exam announcements and send targeted notices to students. Cannot create club events or scan tickets.</string>
+    <string name="profile_role_scope_organizer">Create, edit, and publish own events; issue check-in QR, scan student ticket QRs &amp; export attendance CSV. Can publish public activity notices without pinning.</string>
     <string name="profile_role_title_admin">System Administrator</string>
     <string name="profile_role_scope_admin">Full system governance: RBAC role assignment, student ID verification, content moderation, incident handling, and campus-wide oversight.</string>
     <string name="auth_logout_retry">Retry</string>
@@ -1514,15 +1512,12 @@
     <string name="home_role_student">Student</string>
     <string name="home_role_student_verified">Student · Verified ID</string>
     <string name="home_role_organizer">Organizer · Event host</string>
-    <string name="home_role_lecturer">UTH Lecturer</string>
     <string name="home_role_admin">Administrator</string>
     <string name="home_hero_eyebrow_today">Upcoming today</string>
     <string name="home_hero_eyebrow_organizer">Check-in session</string>
-    <string name="home_hero_eyebrow_lecturer">Class announcements</string>
     <string name="home_hero_eyebrow_admin">System moderation</string>
     <string name="home_hero_empty_title">Explore UTH campus events</string>
     <string name="home_hero_empty_subtitle">Track schedules and earn activity points</string>
-    <string name="home_hero_lecturer_title">Send announcements to students</string>
     <string name="home_hero_admin_title">Manage events and moderate posts</string>
     <string name="home_hero_cta_ticket">View QR Ticket</string>
     <string name="home_hero_cta_event_detail">View event details</string>

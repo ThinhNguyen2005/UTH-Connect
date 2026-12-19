@@ -65,6 +65,6 @@ sealed interface HomeAction {
     /** Mở máy quét điểm danh QR từ Priority Hero Card (Organizer / Admin). */
     data object OpenScanner : HomeAction
 
-    /** Mở màn hình soạn thông báo từ Priority Hero Card (Lecturer / Admin). */
+    /** Mở màn hình soạn thông báo từ một điểm vào được phân quyền. */
     data object OpenPublishAnnouncement : HomeAction
 }

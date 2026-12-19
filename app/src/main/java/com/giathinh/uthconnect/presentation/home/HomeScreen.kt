@@ -204,8 +204,6 @@ internal fun HomeHeader(
 
         UserRole.ORGANIZER -> stringResource(R.string.home_role_organizer)
 
-        UserRole.LECTURER -> stringResource(R.string.home_role_lecturer)
-
         UserRole.ADMIN -> stringResource(R.string.home_role_admin)
     }
 
@@ -270,14 +268,11 @@ internal fun HomePriorityHeroCard(
 
     val eyebrow = when (role) {
         UserRole.ORGANIZER -> stringResource(R.string.home_hero_eyebrow_organizer)
-        UserRole.LECTURER -> stringResource(R.string.home_hero_eyebrow_lecturer)
         UserRole.ADMIN -> stringResource(R.string.home_hero_eyebrow_admin)
         UserRole.STUDENT -> stringResource(R.string.home_hero_eyebrow_today)
     }
 
     val title = when (role) {
-        UserRole.LECTURER -> stringResource(R.string.home_hero_lecturer_title)
-
         UserRole.ADMIN -> stringResource(R.string.home_hero_admin_title)
 
         UserRole.STUDENT, UserRole.ORGANIZER ->
@@ -285,7 +280,7 @@ internal fun HomePriorityHeroCard(
     }
 
     val subtitle = when (role) {
-        UserRole.LECTURER, UserRole.ADMIN -> stringResource(R.string.home_hero_empty_subtitle)
+        UserRole.ADMIN -> stringResource(R.string.home_hero_empty_subtitle)
 
         UserRole.STUDENT, UserRole.ORGANIZER -> if (priorityEvent != null) {
             listOf(
@@ -300,7 +295,7 @@ internal fun HomePriorityHeroCard(
 
     val ctaLabel = when {
         role == UserRole.ORGANIZER -> stringResource(R.string.home_hero_cta_scanner)
-        role == UserRole.LECTURER -> stringResource(R.string.home_hero_cta_publish)
+        role == UserRole.ORGANIZER -> stringResource(R.string.home_hero_cta_scanner)
         priorityEvent != null && isRegistered -> stringResource(R.string.home_hero_cta_ticket)
         priorityEvent != null -> stringResource(R.string.home_hero_cta_event_detail)
         else -> stringResource(R.string.home_hero_cta_explore_events)
@@ -309,7 +304,6 @@ internal fun HomePriorityHeroCard(
     val onCtaClick: () -> Unit = {
         when {
             role == UserRole.ORGANIZER -> onAction(HomeAction.OpenScanner)
-            role == UserRole.LECTURER -> onAction(HomeAction.OpenPublishAnnouncement)
             priorityEvent != null && isRegistered -> onAction(HomeAction.OpenTickets)
             priorityEvent != null -> onAction(HomeAction.OpenEvent(priorityEvent.id))
             else -> onAction(HomeAction.OpenAllEvents)

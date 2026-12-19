@@ -148,7 +148,7 @@ test("executeTwoWayQrScan cho phép sinh viên tự quét EVQR và báo lỗi ch
   }
 });
 
-test("executeTwoWayQrScan chặn sinh viên và giảng viên quét vé sinh viên, không gọi RPC", async () => {
+test("executeTwoWayQrScan chặn sinh viên quét vé sinh viên, không gọi RPC", async () => {
   const { executeTwoWayQrScan } = loadEventQr();
   let rpcCount = 0;
   const client = {
@@ -158,7 +158,7 @@ test("executeTwoWayQrScan chặn sinh viên và giảng viên quét vé sinh vi�
     },
   };
 
-  for (const role of ["student", "lecturer"]) {
+  for (const role of ["student"]) {
     const wrongType = await executeTwoWayQrScan(
       client,
       VALID_TICKET_QR,

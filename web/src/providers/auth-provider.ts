@@ -225,8 +225,8 @@ export const authProvider: AuthProvider = {
             error: {
               name: "LoginAudienceError",
               message: audience === "staff"
-                ? "Tài khoản này không thuộc nhóm quản trị, giảng viên hoặc ban tổ chức. Hãy dùng trang sinh viên."
-                : "Tài khoản này thuộc nhóm quản trị, giảng viên hoặc ban tổ chức. Hãy dùng trang đăng nhập cán bộ.",
+                ? "Tài khoản này không thuộc nhóm quản trị hoặc ban tổ chức. Hãy dùng trang sinh viên."
+                : "Tài khoản này thuộc nhóm quản trị hoặc ban tổ chức. Hãy dùng trang đăng nhập cán bộ.",
             },
           };
         }

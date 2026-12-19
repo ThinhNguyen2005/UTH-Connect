@@ -150,7 +150,7 @@ function createFakeClient({ profiles = [], pendingRequests = [], profilesError =
 }
 
 function makeSampleDataset(count = 60) {
-  const roles = ["student", "organizer", "lecturer", "admin"];
+  const roles = ["student", "organizer", "admin"];
   const profiles = [];
   const pendingRequests = [];
   for (let i = 0; i < count; i++) {
@@ -193,11 +193,11 @@ test("MSSV status reflects approval, a real pending request, absence, and unavai
 
 test("role changes require confirmation for unknown actor, self, and admin transitions", () => {
   const { requiresRoleChangeConfirmation } = loadAdminUsers();
-  assert.equal(requiresRoleChangeConfirmation(undefined, "target", "student", "lecturer"), true);
+  assert.equal(requiresRoleChangeConfirmation(undefined, "target", "student", "organizer"), true);
   assert.equal(requiresRoleChangeConfirmation("actor", "actor", "admin", "student"), true);
   assert.equal(requiresRoleChangeConfirmation("actor", "target", "student", "admin"), true);
-  assert.equal(requiresRoleChangeConfirmation("actor", "target", "admin", "lecturer"), true);
-  assert.equal(requiresRoleChangeConfirmation("actor", "target", "student", "lecturer"), false);
+  assert.equal(requiresRoleChangeConfirmation("actor", "target", "admin", "organizer"), true);
+  assert.equal(requiresRoleChangeConfirmation("actor", "target", "student", "organizer"), false);
 });
 
 test("sanitizePostgrestSearchTerm strips filter metacharacters safely", () => {

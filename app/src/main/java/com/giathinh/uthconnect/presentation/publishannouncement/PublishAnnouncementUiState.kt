@@ -12,6 +12,7 @@ enum class RecipientLookupFailure { NOT_FOUND, UNAVAILABLE }
 @Immutable
 data class PublishAnnouncementUiState(
     val access: PublishAnnouncementAccess = PublishAnnouncementAccess.LOADING,
+    val organizerOnly: Boolean = false,
     val scope: PublishAnnouncementScope = PublishAnnouncementScope.GENERAL,
     val title: String = "",
     val summary: String = "",

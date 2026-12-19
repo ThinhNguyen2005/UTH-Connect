@@ -495,13 +495,6 @@ private fun ProfileOrganizerLight() = PreviewProfile(
     ProfileUiState(false, PreviewStudent.copy(role = UserRole.ORGANIZER, uthVerified = true)),
 )
 
-@Suppress("UnusedPrivateMember")
-@Preview(name = "Profile lecturer light", showBackground = true)
-@Composable
-private fun ProfileLecturerLight() = PreviewProfile(
-    ProfileUiState(false, PreviewStudent.copy(role = UserRole.LECTURER, uthVerified = true)),
-)
-
 @Preview(name = "Profile password light", showBackground = true)
 @Composable
 private fun ProfilePasswordLight() = PreviewProfile(

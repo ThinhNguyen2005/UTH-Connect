@@ -20,5 +20,5 @@ class SetAnnouncementPinnedUseCase @Inject constructor(
         return repository.setPinned(id, pinned)
     }
 
-    private fun StudentSession.canPin(): Boolean = !isRestoring && profile?.role?.canPublishAnnouncements == true
+    private fun StudentSession.canPin(): Boolean = !isRestoring && profile?.role?.canPinAnnouncements == true
 }

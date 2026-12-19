@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isIntent, parseIntent, search } from "./search.ts";
+import { isIntent, isMissingLostFoundVisibilityColumn, parseIntent, search } from "./search.ts";
 
 const now = Date.parse("2026-12-14T04:00:00Z");
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -18,6 +18,31 @@ test("parses strict, inclusive, and range rent bounds", () => {
   const range = parseIntent("Tìm phòng từ 2 đến 3 triệu", now);
   assert.equal(range?.filters.minRentVnd, 2_000_000);
   assert.equal(range?.filters.maxRentVnd, 3_000_000);
+});
+
+test("lost and found questions infer the requested opposite kind and match related public fields", () => {
+  const lost = parseIntent("Em bị mất ví ở thư viện, có ai nhặt được không?", now);
+  assert.equal(lost?.topic, "LOST_FOUND_SEARCH");
+  assert.equal(lost?.filters.kind, "FOUND");
+  const found = parseIntent("Mình nhặt được ví, có ai báo mất?", now);
+  assert.equal(found?.topic, "LOST_FOUND_SEARCH");
+  assert.equal(found?.filters.kind, "LOST");
+  assert.equal(parseIntent("Mất giáo trình ở thư viện", now)?.topic, "LOST_FOUND_SEARCH");
+  const rows = [
+    { id: id(90), title: "Ví màu đen", description: "Ví da nhặt gần thư viện", kind: "FOUND", category: "WALLET_PAPERS", location: "Thư viện", is_resolved: false },
+    { id: id(91), title: "Ví màu nâu", description: "Mất ví tại căn tin", kind: "LOST", category: "WALLET_PAPERS", location: "Căn tin", is_resolved: false },
+    { id: id(92), title: "Ví màu đỏ", description: "Đã trao trả", kind: "FOUND", category: "WALLET_PAPERS", location: "Thư viện", is_resolved: true },
+  ];
+  assert.deepEqual(search(lost, rows, now).map(({ id: resultId }) => resultId), [id(90)]);
+  assert.deepEqual(search(found, rows, now).map(({ id: resultId }) => resultId), [id(91)]);
+  assert.equal(search(parseIntent("Mất giáo trình", now), rows, now).length, 0);
+});
+
+test("AI Lost & Found legacy fallback matches only the missing is_hidden column error", () => {
+  assert.equal(isMissingLostFoundVisibilityColumn({ code: "42703", message: "column lost_found_items.is_hidden does not exist" }), true);
+  assert.equal(isMissingLostFoundVisibilityColumn({ code: "42703", message: "column lost_found_items.is_resolved does not exist" }), false);
+  assert.equal(isMissingLostFoundVisibilityColumn({ code: "42501", message: "permission denied for column is_hidden" }), false);
+  assert.equal(isMissingLostFoundVisibilityColumn({ message: "network error involving is_hidden" }), false);
 });
 
 test("normalizes Vietnamese money forms", () => {

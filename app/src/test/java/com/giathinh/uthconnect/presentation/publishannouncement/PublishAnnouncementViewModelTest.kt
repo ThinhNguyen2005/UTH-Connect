@@ -78,6 +78,9 @@ class PublishAnnouncementViewModelTest {
 
     @Test
     fun switchingToPersonalCancelsAnInProgressCover() = runTest {
+        viewModel = PublishAnnouncementViewModel(
+            PublishAnnouncementUseCase(repository, PublisherSession(UserRole.ADMIN)),
+        )
         advanceUntilIdle()
         val compressed = CompletableDeferred<ByteArray>()
         viewModel.prepareCoverImage { compressed.await() }
@@ -93,6 +96,16 @@ class PublishAnnouncementViewModelTest {
         viewModel.prepareCoverImage { byteArrayOf(2) }
         advanceUntilIdle()
         assertNull(state.coverImage)
+    }
+
+    @Test
+    fun organizerCannotSwitchToPersonalAnnouncements() = runTest {
+        advanceUntilIdle()
+
+        viewModel.onAction(PublishAnnouncementAction.SelectScope(PublishAnnouncementScope.PERSONAL))
+
+        assertTrue(state.organizerOnly)
+        assertEquals(PublishAnnouncementScope.GENERAL, state.scope)
     }
 
     @Test
@@ -121,7 +134,7 @@ class PublishAnnouncementViewModelTest {
         }
     }
 
-    private class PublisherSession : SessionRepository {
+    private class PublisherSession(private val role: UserRole = UserRole.ORGANIZER) : SessionRepository {
         override val session = MutableStateFlow(
             StudentSession(
                 isRestoring = false,
@@ -132,7 +145,7 @@ class PublishAnnouncementViewModelTest {
                     className = "",
                     major = "",
                     faculty = "",
-                    role = UserRole.LECTURER,
+                    role = role,
                 ),
             ),
         )
