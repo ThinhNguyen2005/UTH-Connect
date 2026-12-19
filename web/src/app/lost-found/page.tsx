@@ -15,7 +15,7 @@ export default async function LostFoundPage({ searchParams }: { searchParams?: {
   }
 
   try {
-    const result = await fetchLostFoundPage(auth.client, { page: 0, userId: auth.user.id, filters: { status: "OPEN" } });
+    const result = await fetchLostFoundPage(auth.client, { page: 0, userId: auth.user.id, filters: { status: "OPEN" }, includeDescription: false });
     return <LostFoundMarket initialItems={result.items} initialTotal={result.total} initialUserId={auth.user.id} />;
   } catch {
     return <LostFoundMarket initialItems={[]} initialTotal={0} initialUserId={auth.user.id} initialError />;

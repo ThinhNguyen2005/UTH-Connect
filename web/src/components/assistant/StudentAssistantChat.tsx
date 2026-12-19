@@ -2,7 +2,8 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Bot, Send, X } from "lucide-react";
+import Image from "next/image";
+import { Send, X } from "lucide-react";
 import { useGetIdentity } from "@refinedev/core";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
@@ -110,7 +111,7 @@ export function StudentAssistantChat() {
       {open && (
         <section aria-label="UTH AI chat" className="mb-3 flex h-[min(34rem,calc(100dvh-6rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-white shadow-ambient ring-1 ring-slate-200">
           <header className="flex items-center justify-between bg-slate-900 px-4 py-3 text-white">
-            <h2 className="font-semibold">UTH AI</h2>
+            <div className="flex items-center gap-2"><Image src="/images/uth-assistant-mascot.webp" alt="" width={32} height={32} className="h-8 w-8 rounded-full bg-white object-contain p-0.5"/><h2 className="font-semibold">UTH AI</h2></div>
             <button type="button" onClick={() => setOpen(false)} aria-label="Đóng UTH AI" className="rounded p-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"><X size={18} /></button>
           </header>
           <div className="flex-1 space-y-3 overflow-y-auto p-4 text-sm" aria-live="polite">
@@ -137,7 +138,7 @@ export function StudentAssistantChat() {
         </section>
       )}
       <button type="button" onClick={() => { setOpen(!open); if (!open) window.setTimeout(() => inputRef.current?.focus(), 0); }} aria-expanded={open} aria-label={open ? "Đóng UTH AI" : "Mở UTH AI"} className="ml-auto flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-full bg-slate-900 px-4 text-white shadow-ambient focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#086F73]">
-        {open ? <X size={18} /> : <><Bot size={19} /><span className="text-sm font-semibold">UTH AI</span></>}
+        {open ? <X size={18} /> : <><Image src="/images/uth-assistant-mascot.webp" alt="" width={32} height={32} className="h-8 w-8 rounded-full bg-white object-contain p-0.5"/><span className="text-sm font-semibold">UTH AI</span></>}
       </button>
     </div>
   );

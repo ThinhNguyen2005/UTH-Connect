@@ -331,17 +331,6 @@ export const AppSidebar: React.FC = () => {
             isCollapsed ? "justify-center" : "gap-2.5"
           }`}
         >
-          {/* Avatar */}
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white">
-            {isLoading ? (
-              <span className="h-3 w-3 animate-pulse rounded bg-slate-500" />
-            ) : user?.name ? (
-              user.name.charAt(0).toUpperCase()
-            ) : (
-              "K"
-            )}
-          </div>
-
           {!isCollapsed && (
             <div data-label className="min-w-0 flex-1">
               {isLoading ? (
@@ -368,14 +357,15 @@ export const AppSidebar: React.FC = () => {
             </div>
           )}
 
-          {mounted && user && !isCollapsed && (
+          {mounted && user && (
             <button
               type="button"
               onClick={() => logout()}
               title="Đăng xuất"
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-red-600 transition"
+              aria-label="Đăng xuất"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200/70 hover:text-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#086F73] transition"
             >
-              <LogOut className="h-3.5 w-3.5 stroke-[1.75]" />
+              <LogOut className="h-4 w-4 stroke-[1.75]" />
             </button>
           )}
         </div>
