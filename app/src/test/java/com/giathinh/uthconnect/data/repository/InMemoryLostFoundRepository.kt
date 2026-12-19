@@ -120,7 +120,10 @@ class InMemoryLostFoundRepository @Inject constructor() : LostFoundRepository {
     /**
      * Returns an in-memory snapshot of all current listings.
      */
-    override suspend fun getListings(): Result<List<LostFoundListing>> = mutex.withLock {
+    override suspend fun getListings(
+        id: String?,
+        homePreview: Boolean,
+    ): Result<List<LostFoundListing>> = mutex.withLock {
         Result.success(listings.toList())
     }
 

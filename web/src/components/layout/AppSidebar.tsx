@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useGetIdentity, useLogout } from "@refinedev/core";
 import {
@@ -16,7 +17,6 @@ import {
   ChevronsLeft,
   Search,
   LogOut,
-  GraduationCap,
   Bell,
   SearchCheck,
 } from "lucide-react";
@@ -177,10 +177,8 @@ export const AppSidebar: React.FC = () => {
     >
       {/* Top Header / Brand Mark */}
       <div className="flex items-center gap-3 px-4 pt-4 pb-3">
-        <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-sm font-bold text-white">
-            <GraduationCap className="h-5 w-5 stroke-[1.75]" />
-          </div>
+        <Link href="/" aria-label="UTH Connect, về trang chủ" className="flex items-center gap-2.5 overflow-hidden rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#086F73]">
+          <Image src="/images/icon-uth.png" alt="" width={36} height={36} priority className="h-9 w-9 shrink-0 rounded-lg object-contain" />
           {!isCollapsed && (
             <div data-label className="min-w-0 flex-1">
               <span className="block truncate text-sm font-bold text-slate-900 tracking-tight leading-tight">

@@ -207,7 +207,7 @@ class HomeViewModel @Inject constructor(
         lostFoundJob?.cancel()
         val requestId = ++lostFoundRequestId
         lostFoundJob = viewModelScope.launch {
-            repo.getListings().fold(
+            repo.getListings(homePreview = true).fold(
                 onSuccess = { listings ->
                     if (requestId == lostFoundRequestId) {
                         _uiState.update { it.copy(lostFoundListings = listings) }

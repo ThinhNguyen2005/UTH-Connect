@@ -14,7 +14,10 @@ interface LostFoundRepository {
     /**
      * Retrieves all active and resolved lost and found listings.
      */
-    suspend fun getListings(): Result<List<LostFoundListing>>
+    suspend fun getListings(
+        id: String? = null,
+        homePreview: Boolean = false,
+    ): Result<List<LostFoundListing>>
 
     /**
      * Reports a new lost or found item with optional photo attachment.

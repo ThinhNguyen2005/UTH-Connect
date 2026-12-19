@@ -385,7 +385,10 @@ class LostFoundViewModelTest {
             /**
              * Verifies `getListings` behavior and invariants.
              */
-            override suspend fun getListings(): Result<List<LostFoundListing>> = delegate.getListings()
+            override suspend fun getListings(
+                id: String?,
+                homePreview: Boolean,
+            ): Result<List<LostFoundListing>> = delegate.getListings()
 
             /**
              * Verifies `reportItem` behavior and invariants.
@@ -453,7 +456,10 @@ class LostFoundViewModelTest {
             /**
              * Verifies `getListings` behavior and invariants.
              */
-            override suspend fun getListings(): Result<List<LostFoundListing>> = if (shouldFail) {
+            override suspend fun getListings(
+                id: String?,
+                homePreview: Boolean,
+            ): Result<List<LostFoundListing>> = if (shouldFail) {
                 Result.failure(RuntimeException("Lỗi kết nối cơ sở dữ liệu"))
             } else {
                 delegate.getListings()
@@ -587,7 +593,7 @@ class LostFoundViewModelTest {
         val repository = object : LostFoundRepository {
             override fun currentUserId(): String? = delegate.currentUserId()
 
-            override suspend fun getListings(): Result<List<LostFoundListing>> {
+            override suspend fun getListings(id: String?, homePreview: Boolean): Result<List<LostFoundListing>> {
                 loadCalls++
                 if (loadCalls == 2) {
                     try {
@@ -657,7 +663,7 @@ class LostFoundViewModelTest {
         var loadCalls = 0
         val repository = object : LostFoundRepository {
             override fun currentUserId(): String? = delegate.currentUserId()
-            override suspend fun getListings(): Result<List<LostFoundListing>> {
+            override suspend fun getListings(id: String?, homePreview: Boolean): Result<List<LostFoundListing>> {
                 loadCalls++
                 return if (loadCalls == 2) firstRefresh.await() else delegate.getListings()
             }
@@ -709,7 +715,7 @@ class LostFoundViewModelTest {
         var loadCalls = 0
         val repository = object : LostFoundRepository {
             override fun currentUserId(): String? = "u_test"
-            override suspend fun getListings(): Result<List<LostFoundListing>> {
+            override suspend fun getListings(id: String?, homePreview: Boolean): Result<List<LostFoundListing>> {
                 loadCalls++
                 return if (loadCalls == 1) {
                     initialLoad.await()
@@ -777,7 +783,7 @@ class LostFoundViewModelTest {
         val repository = object : LostFoundRepository {
             override fun currentUserId(): String? = "u_test"
 
-            override suspend fun getListings(): Result<List<LostFoundListing>> {
+            override suspend fun getListings(id: String?, homePreview: Boolean): Result<List<LostFoundListing>> {
                 loadCalls++
                 return if (loadCalls == 1) {
                     initialLoad.await()

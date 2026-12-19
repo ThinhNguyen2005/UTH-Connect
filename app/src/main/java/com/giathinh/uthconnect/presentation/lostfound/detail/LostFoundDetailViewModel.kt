@@ -164,10 +164,10 @@ class LostFoundDetailViewModel @Inject constructor(
             if (showLoading) {
                 _uiState.update { it.copy(isLoading = true, failure = null) }
             }
-            getListingsUseCase().fold(
+            getListingsUseCase(id = listingId).fold(
                 onSuccess = { items ->
                     if (_uiState.value.isEditDialogOpen) return@fold
-                    val found = items.find { it.id == listingId }
+                    val found = items.firstOrNull { it.id == listingId }
                     val uid = getListingsUseCase.currentUserId()
                     if (found != null) {
                         _uiState.update { state ->
