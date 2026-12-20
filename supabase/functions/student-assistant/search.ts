@@ -1,6 +1,6 @@
 /** Pure, deterministic search primitives for the assistant's approved domains. */
 
-export type Topic = "HOUSING_SEARCH" | "EVENT_SEARCH" | "BOOK_SEARCH";
+export type Topic = "HOUSING_SEARCH" | "EVENT_SEARCH" | "BOOK_SEARCH" | "LOST_FOUND_SEARCH";
 export type Campus = "CS1_QUANG_TRUNG" | "CS2_THU_DUC" | "CS3_TO_KY";
 export type HousingType = "ROOM_FOR_RENT" | "LOOKING_FOR_ROOMMATE" | "LOOKING_FOR_ROOM";
 export type Amenity =
@@ -59,6 +59,10 @@ export interface Intent {
   soft: string[];
 }
 
+export function isMissingLostFoundVisibilityColumn(error: { code?: string; message?: string } | null): boolean {
+  return error?.code === "42703" && /\bis_hidden\b/i.test(error.message ?? "");
+}
+
 export interface Item {
   id: string;
   topic: Topic;
@@ -74,6 +78,7 @@ export interface Item {
   dealType?: DealType;
   condition?: BookCondition;
   category?: string;
+  kind?: string;
   registrationOpen?: boolean;
 }
 
@@ -98,6 +103,7 @@ const filtersByTopic: Record<Topic, readonly string[]> = {
   HOUSING_SEARCH: ["campus", "location", "minRentVnd", "minRentInclusive", "maxRentVnd", "maxRentInclusive", "targetRentVnd", "priceMode", "type", "minSlots", "requiredAmenities", "preferredAmenities", "keywords"],
   EVENT_SEARCH: ["campus", "location", "fromDate", "toDate", "keywords", "ongoingOnly", "openRegistrationOnly"],
   BOOK_SEARCH: ["keywords", "subject", "minPriceVnd", "minPriceInclusive", "maxPriceVnd", "maxPriceInclusive", "targetPriceVnd", "priceMode", "condition", "dealType", "exactTitle"],
+  LOST_FOUND_SEARCH: ["kind", "category", "keywords"],
 };
 
 const normalize = (value: string): string => value
@@ -127,6 +133,8 @@ function validIntentFilters(topic: Topic, f: Record<string, unknown>): boolean {
   if (["keywords"].some((key) => key in f && !validStringArray(f[key]))) return false;
   if ("location" in f && (typeof f.location !== "string" || f.location.length > 100)) return false;
   if ("subject" in f && (typeof f.subject !== "string" || f.subject.length > 100)) return false;
+  if ("kind" in f && !["LOST", "FOUND"].includes(f.kind as string)) return false;
+  if ("category" in f && !["STUDENT_CARD", "ELECTRONICS", "WALLET_PAPERS", "PERSONAL_ITEMS", "OTHER"].includes(f.category as string)) return false;
   if (["fromDate", "toDate"].some((key) => key in f && !isValidDate(f[key]))) return false;
   if (typeof f.fromDate === "string" && typeof f.toDate === "string" && f.fromDate > f.toDate) return false;
   if (typeof f.minRentVnd === "number" && typeof f.maxRentVnd === "number" && f.minRentVnd > f.maxRentVnd) return false;
@@ -138,7 +146,7 @@ export function isIntent(value: unknown): value is Intent {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const candidate = value as Record<string, unknown>;
   if (!ownKeysOnly(candidate, ["version", "topic", "filters", "hard", "soft"]) || candidate.version !== 1) return false;
-  if (!["HOUSING_SEARCH", "EVENT_SEARCH", "BOOK_SEARCH"].includes(candidate.topic as string)) return false;
+  if (!["HOUSING_SEARCH", "EVENT_SEARCH", "BOOK_SEARCH", "LOST_FOUND_SEARCH"].includes(candidate.topic as string)) return false;
   if (!candidate.filters || typeof candidate.filters !== "object" || Array.isArray(candidate.filters)) return false;
   if (!Array.isArray(candidate.hard) || !candidate.hard.every((k) => typeof k === "string")) return false;
   if (!Array.isArray(candidate.soft) || !candidate.soft.every((k) => typeof k === "string")) return false;
@@ -366,9 +374,12 @@ function datesFor(text: string, now: number): { fromDate: string; toDate: string
 
 function inferTopic(rawText: string, text: string, previous?: Intent): Topic | null {
   const matches: Topic[] = [];
+  if (/\b(?:do that lac|mat do|nhat duoc|lost and found|lost item|found item|mat vi|roi the|danh roi|mat the|mat sach|mat giao trinh|lost (?:book|textbook)|nhat duoc)\b/.test(text)) matches.push("LOST_FOUND_SEARCH");
+  if (/\b(?:do that lac|mat do|nhat duoc|tim do|lost and found|lost item|found item)\b/.test(text)) matches.push("LOST_FOUND_SEARCH");
   if (hasHousingTopic(rawText, text)) matches.push("HOUSING_SEARCH");
   if (/\b(?<!(?:danh|chinh|ngan) )(?:sach|giao trinh|books?|cho sach|pass sach|tai lieu mon)\b/.test(text)) matches.push("BOOK_SEARCH");
   if (/\b(?:su kien|workshop|events?|hoi thao|chuong trinh|talkshow|seminar|hoat dong(?:\s+clb|\s+sinh vien|\s+ngoai khoa)?|clb|cau lac bo)\b/.test(text)) matches.push("EVENT_SEARCH");
+  if (matches.includes("LOST_FOUND_SEARCH")) return "LOST_FOUND_SEARCH";
   if (matches.length === 1) return matches[0];
   if (matches.length > 1) return null;
   if (previous && /\b(?:chi|duoi|tren|toi da|khong qua|co|them|con|uu tien|tam|khoang|o|ban|trao doi|moi|cu|tuan|ngay|trieu|tr|ngan|nghin|ruoi|ban cong|only|under|less than|at most|no more than|above|greater than|around|about|vnd|millions?|next|this|today|tomorrow)\b/.test(text)) return previous.topic;
@@ -530,6 +541,21 @@ export function parseIntentResult(text: string, now: number, previous?: Intent):
     else if (/\b(?:sach ban|mua sach|pass sach|for sale)\b/.test(q)) set("dealType", "SALE", true);
   }
 
+  if (topic === "LOST_FOUND_SEARCH") {
+    const userLost = /\b(?:em|minh|toi|to)\s+(?:bi\s+)?(?:mat|roi|danh roi)\b/.test(q);
+    const userFound = /\b(?:em|minh|toi|to)\s+(?:da\s+)?nhat duoc\b/.test(q);
+    const kind = userLost ? "FOUND" : userFound ? "LOST" : /\b(?:mat|lost|bao mat)\b/.test(q) ? "LOST" : /\b(?:nhat duoc|found)\b/.test(q) ? "FOUND" : undefined;
+    if (kind) set("kind", kind, true);
+    const category = /\b(?:the sinh vien|the sv|student card|student id card)\b/.test(q) ? "STUDENT_CARD"
+      : /\b(?:dien thoai|laptop|tai nghe|electronics?)\b/.test(q) ? "ELECTRONICS"
+        : /\b(?:vi|giay to|wallet|papers?)\b/.test(q) ? "WALLET_PAPERS"
+          : /\b(?:chias? khoa|ao|balo|tui|personal items?)\b/.test(q) ? "PERSONAL_ITEMS" : undefined;
+    if (category) set("category", category, true);
+    const keywords = q.replace(/\b(?:tim|giup|co|ai|thay|nhat|em|minh|toi|bi|da|roi|danh|mat|do|that|lac|duoc|o|dau|khong|khong|when|where|lost|found|and|item|items|the|my|please|bao|chi|xem|tin|cung|loai|only|show|reports?|same|kind)\b/g, " ").replace(/\s+/g, " ").trim();
+    if (keywords.length >= 2) set("keywords", [keywords.slice(0, 80)], true);
+    if (!kind && !category && !keywords) return fail("CLARIFY_MISSING_TOPIC");
+  }
+
   if (previous?.topic === topic) {
     // Only explicitly supplied filters replace prior values; unmatched same-topic filters are retained.
     const currentPriceKeys = Object.keys(filters).filter((key) => /^(?:minRentVnd|minRentInclusive|maxRentVnd|maxRentInclusive|targetRentVnd|minPriceVnd|minPriceInclusive|maxPriceVnd|maxPriceInclusive|targetPriceVnd|priceMode)$/.test(key));
@@ -659,6 +685,21 @@ function projectRow(intent: Intent, row: Record<string, unknown>, now: number): 
     if (kw.length && !hasKeyword(`${title} ${category ?? ""}`, kw)) { if (hasHard(intent, "keywords")) return null; if (intent.soft.includes("keywords")) { differences.push("KEYWORDS"); score -= 2; } }
     item.matchType = differences.length ? "ALTERNATIVE" : "EXACT_MATCH";
     return { item, score, eligible: true };
+  }
+
+  if (intent.topic === "LOST_FOUND_SEARCH") {
+    if (!(["LOST", "FOUND"].includes(String(row.kind))) || row.is_resolved !== false) return null;
+    const location = sanitizePublicText(asText(row.location) ?? "");
+    const description = sanitizePublicText(asText(row.description) ?? "");
+    const category = sanitizePublicText(asText(row.category) ?? "");
+    const searchable = `${title} ${description} ${location}`;
+    const keywords = (f.keywords as string[] | undefined) ?? [];
+    const matched = keywords.some((keyword) => hasKeyword(searchable, keyword.split(" ").filter((part) => part.length >= 3)));
+    if (keywords.length && !matched) return null;
+    if (f.kind && row.kind !== f.kind) return null;
+    if (f.category && row.category !== f.category) return null;
+    const item: Item = { id: String(row.id), topic: intent.topic, title, kind: String(row.kind), matchType: "EXACT_MATCH", differences: [], ...(location ? { location } : {}), ...(category ? { category } : {}) };
+    return { item, score: matched ? 1 : 0, eligible: true };
   }
 
   if (row.status !== "AVAILABLE") return null;

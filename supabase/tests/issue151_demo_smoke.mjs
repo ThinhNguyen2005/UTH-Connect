@@ -19,8 +19,6 @@ try {
       as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     create function public.is_admin() returns boolean language sql stable
       as $$ select false $$;
-    create function public.is_lecturer() returns boolean language sql stable
-      as $$ select false $$;
     grant usage on schema auth to authenticated;
 
     create type public.notification_category as enum ('ACADEMIC', 'EXAMINATION', 'TUITION', 'ACTIVITIES', 'GENERAL');
@@ -47,7 +45,6 @@ try {
     create policy notifications_select on public.notifications for select to authenticated
     using (
       (select public.is_admin())
-      or ((select public.is_lecturer()) and user_id is null and recipient_id is null)
       or (published_at <= statement_timestamp() and
         (user_id = (select auth.uid()) or recipient_id = (select auth.uid()) or (user_id is null and recipient_id is null)))
     );

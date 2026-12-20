@@ -93,6 +93,7 @@ enum class StudentAssistantTopic {
     HOUSING_SEARCH,
     EVENT_SEARCH,
     BOOK_SEARCH,
+    LOST_FOUND_SEARCH,
     UTH_REGULATION,
     ASSISTANT_HELP,
     OUT_OF_SCOPE,

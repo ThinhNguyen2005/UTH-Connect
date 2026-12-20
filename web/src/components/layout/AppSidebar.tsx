@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useGetIdentity, useLogout } from "@refinedev/core";
 import {
@@ -16,8 +17,8 @@ import {
   ChevronsLeft,
   Search,
   LogOut,
-  GraduationCap,
   Bell,
+  SearchCheck,
 } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { normalizeRole, ROLE_META } from "@/utils/roles";
@@ -90,6 +91,7 @@ export const AppSidebar: React.FC = () => {
       label: "Học tập & Hoạt động",
       items: [
         { id: "dashboard", name: "Tổng quan", href: "/", icon: LayoutDashboard },
+        { id: "lost-found", name: "Đồ thất lạc", href: "/lost-found", icon: SearchCheck },
         {
           id: "events",
           name: "Sự kiện & Vé QR",
@@ -152,16 +154,13 @@ export const AppSidebar: React.FC = () => {
                 count: "BTC",
                 badgeColor: "bg-amber-50 text-amber-800 font-semibold",
               },
-            ]
-          : user?.role === "lecturer"
-          ? [
               {
-                id: "lecturer-announcements",
+                id: "organizer-announcements",
                 name: "Phát hành Thông báo",
                 href: "/admin/announcements",
                 icon: Bell,
-                count: "GV",
-                badgeColor: "bg-sky-50 text-sky-800 font-semibold",
+                count: "BTC",
+                badgeColor: "bg-amber-50 text-amber-800 font-semibold",
               },
             ]
           : []),
@@ -178,10 +177,8 @@ export const AppSidebar: React.FC = () => {
     >
       {/* Top Header / Brand Mark */}
       <div className="flex items-center gap-3 px-4 pt-4 pb-3">
-        <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-sm font-bold text-white">
-            <GraduationCap className="h-5 w-5 stroke-[1.75]" />
-          </div>
+        <Link href="/" aria-label="UTH Connect, về trang chủ" className="flex items-center gap-2.5 overflow-hidden rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#086F73]">
+          <Image src="/images/icon-uth.png" alt="" width={36} height={36} priority className="h-9 w-9 shrink-0 rounded-lg object-contain" />
           {!isCollapsed && (
             <div data-label className="min-w-0 flex-1">
               <span className="block truncate text-sm font-bold text-slate-900 tracking-tight leading-tight">
@@ -332,17 +329,6 @@ export const AppSidebar: React.FC = () => {
             isCollapsed ? "justify-center" : "gap-2.5"
           }`}
         >
-          {/* Avatar */}
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white">
-            {isLoading ? (
-              <span className="h-3 w-3 animate-pulse rounded bg-slate-500" />
-            ) : user?.name ? (
-              user.name.charAt(0).toUpperCase()
-            ) : (
-              "K"
-            )}
-          </div>
-
           {!isCollapsed && (
             <div data-label className="min-w-0 flex-1">
               {isLoading ? (
@@ -369,14 +355,15 @@ export const AppSidebar: React.FC = () => {
             </div>
           )}
 
-          {mounted && user && !isCollapsed && (
+          {mounted && user && (
             <button
               type="button"
               onClick={() => logout()}
               title="Đăng xuất"
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-red-600 transition"
+              aria-label="Đăng xuất"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200/70 hover:text-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#086F73] transition"
             >
-              <LogOut className="h-3.5 w-3.5 stroke-[1.75]" />
+              <LogOut className="h-4 w-4 stroke-[1.75]" />
             </button>
           )}
         </div>

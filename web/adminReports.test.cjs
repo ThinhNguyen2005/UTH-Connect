@@ -71,9 +71,9 @@ test("attendance export scopes both queries and preserves checked-in and absent 
 });
 
 test("profile export uses the actual display_name and faculty schema fields", async () => {
-  const db = client({ profiles: { data: [{ id: "one", display_name: "Name", faculty: "Faculty", role: "lecturer", student_id_verified: true }], error: null } });
+  const db = client({ profiles: { data: [{ id: "one", display_name: "Name", faculty: "Faculty", role: "organizer", student_id_verified: true }], error: null } });
   const result = await reports.buildUsersReport(db);
-  assert.match(result.csv, /"Name","lecturer"/); assert.match(result.csv, /"Faculty"/);
+  assert.match(result.csv, /"Name","organizer"/); assert.match(result.csv, /"Faculty"/);
   assert.doesNotMatch(db.queries[0].columns, /full_name|department/);
   assert.match(result.message, /1 tài khoản/);
 });

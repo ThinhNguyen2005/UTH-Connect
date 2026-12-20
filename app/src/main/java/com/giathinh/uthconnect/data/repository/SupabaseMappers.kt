@@ -109,7 +109,6 @@ internal fun JsonObject.toDomainProfile(): StudentProfile {
         role = when (string("role")) {
             "admin" -> UserRole.ADMIN
             "organizer" -> UserRole.ORGANIZER
-            "lecturer" -> UserRole.LECTURER
             else -> UserRole.STUDENT
         },
         uthVerified = true,

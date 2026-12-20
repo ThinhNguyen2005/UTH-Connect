@@ -117,5 +117,6 @@ internal fun topicLabel(value: StudentAssistantTopic): Int = when (value) {
     StudentAssistantTopic.HOUSING_SEARCH -> R.string.student_assistant_topic_housing
     StudentAssistantTopic.EVENT_SEARCH -> R.string.student_assistant_topic_event
     StudentAssistantTopic.BOOK_SEARCH -> R.string.student_assistant_topic_book
+    StudentAssistantTopic.LOST_FOUND_SEARCH -> R.string.student_assistant_topic_lost_found
     else -> error("Only searchable result topics can be displayed")
 }

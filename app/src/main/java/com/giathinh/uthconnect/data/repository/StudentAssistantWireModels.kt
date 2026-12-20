@@ -69,5 +69,6 @@ internal data class WireItem(
     val dealType: String? = null,
     val condition: String? = null,
     val category: String? = null,
+    val kind: String? = null,
     val registrationOpen: Boolean? = null,
 )

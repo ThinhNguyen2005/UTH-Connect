@@ -5,16 +5,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useGetIdentity } from "@refinedev/core";
 import { useQuery } from "@tanstack/react-query";
+import Image from "next/image";
 import {
   Bell,
   Shield,
   Menu,
   X,
-  GraduationCap,
   ChevronRight,
 } from "lucide-react";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { AppSidebar } from "@/components/layout/AppSidebar";
+import { StudentAssistantChat } from "@/components/assistant/StudentAssistantChat";
 import { normalizeRole, ROLE_META } from "@/utils/roles";
 import { loadUnreadNotificationCount, notificationBadgeKey, useNotificationAccount } from "@/utils/portal-notifications";
 
@@ -78,14 +79,6 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
           />
           <div className="relative z-50 flex flex-col w-[280px] max-w-full bg-white shadow-ambient">
             <div className="flex items-center justify-between px-4 py-3.5 bg-[#F8FAFC]">
-              <div className="flex items-center gap-2">
-                <div className="h-8 w-8 rounded-lg bg-slate-900 flex items-center justify-center text-white">
-                  <GraduationCap className="h-4 w-4 stroke-[1.75]" />
-                </div>
-                <span className="text-sm font-bold text-slate-900 tracking-tight">
-                  UTH Connect
-                </span>
-              </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
@@ -117,11 +110,8 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
               <Menu className="h-5 w-5 stroke-[1.75]" />
             </button>
 
-            {/* Breadcrumb / Title */}
             <div className="flex items-center gap-2 text-xs min-w-0">
-              <span className="text-slate-400 hidden md:inline shrink-0">
-                UTH Connect
-              </span>
+              <span className="hidden text-slate-400 md:inline shrink-0">UTH Connect</span>
               <ChevronRight className="h-3 w-3 text-slate-300 hidden md:inline shrink-0" />
               <h1 className="font-semibold text-slate-900 text-xs sm:text-sm tracking-tight truncate min-w-0">
                 {getPageTitle()}
@@ -173,9 +163,12 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
                     {roleMeta?.shortLabel ?? "Tài khoản"}
                   </div>
                 </div>
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white">
-                  {user.name ? user.name.charAt(0).toUpperCase() : "U"}
-                </div>
+                <Link href="/settings/security" aria-label={`Tài khoản ${user.name || "người dùng"}`} title="Tài khoản" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#086F73]">
+                  <span className="relative flex h-[30px] w-[30px] items-center justify-center overflow-hidden rounded-full bg-[#E0F7F8] text-sm font-bold text-[#064E51] ring-1 ring-[#086F73]/20" aria-hidden="true">
+                    {user.name ? user.name.charAt(0).toUpperCase() : "U"}
+                    {user.avatar && <Image key={user.avatar} src={user.avatar} alt="" width={30} height={30} unoptimized onError={(event) => { event.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full rounded-full object-cover" />}
+                  </span>
+                </Link>
               </div>
             ) : (
               <Link
@@ -193,6 +186,7 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
           {children}
         </main>
       </div>
+      <StudentAssistantChat />
     </div>
   );
 };

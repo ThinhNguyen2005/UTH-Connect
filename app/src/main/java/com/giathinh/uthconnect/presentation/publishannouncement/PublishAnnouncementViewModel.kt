@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.domain.model.AnnouncementAudience
 import com.giathinh.uthconnect.domain.model.AnnouncementCoverImage
 import com.giathinh.uthconnect.domain.model.AnnouncementDraft
+import com.giathinh.uthconnect.domain.model.NotificationCategory
+import com.giathinh.uthconnect.domain.model.UserRole
 import com.giathinh.uthconnect.domain.usecase.PublishAnnouncementUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -32,9 +34,9 @@ class PublishAnnouncementViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             publishing.observeSession().map { session ->
-                val email = session.profile?.takeIf { it.role.canPublishAnnouncements }?.email
-                session.isRestoring to email
-            }.distinctUntilChanged().collect { (restoring, email) ->
+                val profile = session.profile?.takeIf { it.role.canPublishAnnouncements }
+                Triple(session.isRestoring, profile?.email, profile?.role == UserRole.ORGANIZER)
+            }.distinctUntilChanged().collect { (restoring, email, organizerOnly) ->
                 lookupJob?.cancel()
                 coverImageJob?.cancel()
                 publishJob?.cancel()
@@ -44,7 +46,11 @@ class PublishAnnouncementViewModel @Inject constructor(
                     email != null -> PublishAnnouncementAccess.ALLOWED
                     else -> PublishAnnouncementAccess.DENIED
                 }
-                state.value = PublishAnnouncementUiState(access = access)
+                state.value = PublishAnnouncementUiState(
+                    access = access,
+                    organizerOnly = organizerOnly,
+                    category = if (organizerOnly) NotificationCategory.ACTIVITIES else NotificationCategory.GENERAL,
+                )
             }
         }
     }
@@ -120,6 +126,7 @@ class PublishAnnouncementViewModel @Inject constructor(
     }
 
     private fun selectScope(scope: PublishAnnouncementScope) {
+        if (state.value.organizerOnly && scope != PublishAnnouncementScope.GENERAL) return
         if (state.value.scope == scope) return
         lookupJob?.cancel()
         coverImageJob?.cancel()

@@ -11,19 +11,18 @@ class UserRoleCapabilitiesTest {
         assertFalse(UserRole.STUDENT.canCheckInTickets)
         assertFalse(UserRole.STUDENT.canPublishAnnouncements)
 
-        // Organizer: event management & ticket check-in only (no campus announcements)
+        // Organizer: event management, ticket check-in, and activity notices only
         assertTrue(UserRole.ORGANIZER.canManageEvents)
         assertTrue(UserRole.ORGANIZER.canCheckInTickets)
-        assertFalse(UserRole.ORGANIZER.canPublishAnnouncements)
-
-        // Lecturer: announcement publishing only (no club event management or ticket check-in)
-        assertFalse(UserRole.LECTURER.canManageEvents)
-        assertFalse(UserRole.LECTURER.canCheckInTickets)
-        assertTrue(UserRole.LECTURER.canPublishAnnouncements)
+        assertTrue(UserRole.ORGANIZER.canPublishAnnouncements)
+        assertFalse(UserRole.ORGANIZER.canSendPersonalAnnouncements)
+        assertFalse(UserRole.ORGANIZER.canPinAnnouncements)
 
         // Admin: full oversight across both events and announcements
         assertTrue(UserRole.ADMIN.canManageEvents)
         assertTrue(UserRole.ADMIN.canCheckInTickets)
         assertTrue(UserRole.ADMIN.canPublishAnnouncements)
+        assertTrue(UserRole.ADMIN.canSendPersonalAnnouncements)
+        assertTrue(UserRole.ADMIN.canPinAnnouncements)
     }
 }

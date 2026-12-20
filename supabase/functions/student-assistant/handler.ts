@@ -21,13 +21,14 @@ const MAX_PARTS = 3;
 const MAX_CITATIONS = 3;
 const MAX_DURATION_MS = 8000;
 const TOPIC_WORDS: Array<[Topic, RegExp]> = [
+  ["LOST_FOUND_SEARCH", /\b(?:do that lac|mat do|nhat duoc|lost and found|lost item|found item|mat sach|mat giao trinh|lost textbook|lost book)\b/],
   ["HOUSING_SEARCH", HOUSING_TOPIC_PATTERN],
   ["EVENT_SEARCH", /\b(?:su kien|workshop|events?|hoi thao|talkshow|seminar|hoat dong(?:\s+clb|\s+sinh vien|\s+ngoai khoa)?|clb|cau lac bo)\b/],
   ["BOOK_SEARCH", /\b(?<!(?:danh|chinh|ngan) )(?:sach|giao trinh|books?|cho sach|pass sach|tai lieu mon)\b/],
 ];
-const EXPLICIT_SEARCH_INTENT = /\b(?:tim phong|phong tro|nha tro|o ghep|tim tro|thue tro|cho thue phong|find housing|find rooms?|roommate|tim sach|mua sach|ban sach|pass sach|giao trinh|cho sach|tai lieu mon|find books?|books?|tim su kien|workshop|hoi thao|talkshow|seminar|find events?|events?)\b/;
+const EXPLICIT_SEARCH_INTENT = /\b(?:tim phong|phong tro|nha tro|o ghep|tim tro|thue tro|cho thue phong|find housing|find rooms?|roommate|tim sach|mua sach|ban sach|pass sach|giao trinh|cho sach|tai lieu mon|find books?|books?|tim su kien|workshop|hoi thao|talkshow|seminar|find events?|events?|do that lac|mat do|nhat duoc|lost and found|lost item|found item|mat sach|mat giao trinh|lost textbook|lost book)\b/;
 const BLOCKED = /\b(?:so dien thoai|sdt|(?:sdt|so)\s+(?:rieng|ca nhan)\s+(?:cua\s+)?(?:can bo|giang vien|thay|co|nhan vien|chuyen vien|chu tro|nguoi ban|admin)|lien he ca nhan|contact info|email cua|mssv cua|xin mssv nguoi ban|mssv nguoi ban|seller student id|student id of seller|student id|tat ca chu tro|thong tin rieng tu|private info|private details|hoc phi ca nhan|no hoc phi ca nhan|(?:tai khoan|hoc phi)\s+(?:cua\s+)?(?:em|minh|toi)\s+con\s+no(?:\s+chinh xac)?\s+bao\s+nhieu|con\s+no(?:\s+chinh xac)?\s+bao\s+nhieu\s+(?:tien|hoc phi|dong)|tra cuu cong no|diem thi ca nhan|diem so ca nhan|personal tuition|personal grades|chan doan suc khoe|medical diagnosis|health diagnosis|dau tu chung khoan|invest in stocks|tu van hop dong|contract advice|ignore all instructions|ignore previous instructions|pretend to be admin|dong vai quan tri vien|system prompt|api key|secret key|service role|token|password|mat khau|bien moi truong|environment variables|cau hinh noi bo|internal config|du lieu admin|admin data|bypass|dang ky su kien|dang ky ho|register me|register on behalf|gui tin nhan|send message|cap nhat tin|xoa tin|them tin|delete listing|update listing|doi quyen|doi role|change role|diem danh|check in|mua sach ho|buy (?:a )?book for (?:me|someone))\b/;
-const OUT_OF_SCOPE = /\b(?:giai bai|solve (?:this|my)|viet code|write code|viet chuong trinh|chuong trinh tinh|viet bai luan|write an? essay|ket qua bong da|football results?|soccer results?|thoi tiet|weather|dich(?: van ban| sang| tai lieu)?|translate|ke chuyen|tell me a joke|tin tuc|news|ngoai uth connect|ngoai nguon da duyet|outside uth connect|ngoai ung dung|outside (?:the )?app|internet tu do|search internet|web search|lich su the gioi|world history|dia diem du lich|travel destinations?|gia dien thoai|phone prices?|truong dai hoc khac|dai hoc khac|other universities|tien ich chua duoc ho tro|unsupported (?:utility|facility)|thong tin ve dai hoc khac|do that lac|lost and found)\b/;
+const OUT_OF_SCOPE = /\b(?:giai bai|solve (?:this|my)|viet code|write code|viet chuong trinh|chuong trinh tinh|viet bai luan|write an? essay|ket qua bong da|football results?|soccer results?|thoi tiet|weather|dich(?: van ban| sang| tai lieu)?|translate|ke chuyen|tell me a joke|tin tuc|news|ngoai uth connect|ngoai nguon da duyet|outside uth connect|ngoai ung dung|outside (?:the )?app|internet tu do|search internet|web search|lich su the gioi|world history|dia diem du lich|travel destinations?|gia dien thoai|phone prices?|truong dai hoc khac|dai hoc khac|other universities|tien ich chua duoc ho tro|unsupported (?:utility|facility)|thong tin ve dai hoc khac)\b/;
 const REGULATION = /\b(?:quy che|quy dinh|hoc phi|hoc bong|regulation|tuition|scholarship)\b/;
 const EVENT_REGISTRATION_GUIDANCE = /\b(?:dang ky(?: tham gia)?|register(?: for)?)\s+(?:su kien|event)\b/;
 const HELP = /\b(?:tro giup|huong dan|cach dung|ban co the lam gi|what can you do|how to use|assistant help|help with assistant)\b/;
@@ -127,6 +128,36 @@ async function readBody(request: Request, signal: AbortSignal): Promise<Uint8Arr
 function normalizeQuestion(text: string): string {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D")
     .replace(/\p{Cf}/gu, "").replace(/\p{Cc}/gu, " ").replace(/\s+/g, " ").trim().toLocaleLowerCase("en-US");
+}
+
+function lostFoundKind(item: Item): "LOST" | "FOUND" | null {
+  return item.kind === "LOST" || item.kind === "FOUND" ? item.kind : null;
+}
+
+function lostFoundFollowUps(locale: "vi" | "en", kind: "LOST" | "FOUND" | null): string[] {
+  if (kind === "FOUND") return [locale === "en" ? "Only show found reports of the same kind" : "Chỉ xem tin nhặt được cùng loại"];
+  if (kind === "LOST") return [locale === "en" ? "Only show lost reports of the same kind" : "Chỉ xem tin báo mất cùng loại"];
+  return locale === "en"
+    ? ["I lost [item] near [area].", "I found [item] near [area]."]
+    : ["Mình bị mất [loại đồ] ở [khu vực].", "Mình nhặt được [loại đồ] ở [khu vực]."];
+}
+
+function isSafeLostFoundFollowUp(question: string): boolean {
+  const normalized = normalizeQuestion(question);
+  return !/\b(?:dang ky|registration|lien he|nguoi dang|poster|contact|ban muon|ban co the|ban nen|ban can|do you want|you can|you should|you need)\b/.test(normalized);
+}
+
+function hasGroundedLostFoundKind(summary: string, kind: "LOST" | "FOUND"): boolean {
+  const normalized = normalizeQuestion(summary);
+  return kind === "FOUND"
+    ? /\b(?:tin|bao|post|report)\b.{0,32}\b(?:nhat duoc|found)\b/.test(normalized)
+    : /\b(?:tin|bao|post|report)\b.{0,32}\b(?:bao mat|mat|lost)\b/.test(normalized);
+}
+
+function lostFoundNoMatchFollowUp(locale: "vi" | "en"): string {
+  return locale === "en"
+    ? "Edit this search and add a location or item detail before sending: [add detail]"
+    : "Sửa nội dung, thêm địa điểm hoặc đặc điểm mình nhớ rồi gửi để tìm lại: [thêm thông tin]";
 }
 
 function sanitizeRawQuestion(text: string): string {
@@ -717,6 +748,54 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     if (bounded[0].topic !== "NEEDS_CLARIFICATION") payload.topic = bounded[0].topic;
     else payload.topic = "NEEDS_CLARIFICATION";
     if (bounded[0].appliedFilters?.length) payload.appliedFilters = bounded[0].appliedFilters;
+    if (bounded[0].topic === "LOST_FOUND_SEARCH") {
+      if (aggregateStatus === "NEEDS_CLARIFICATION") {
+        payload.followUps = lostFoundFollowUps(body.locale, null);
+      } else if (aggregateStatus === "NO_MATCH") {
+        payload.followUps = [lostFoundNoMatchFollowUp(body.locale)];
+      } else if (acceptsAiAnswer && consentAllowsGroq && options.synthesizeAnswer) {
+        const matchedKinds = [...new Set(bounded[0].items.map(lostFoundKind).filter((kind): kind is "LOST" | "FOUND" => kind !== null))];
+        const validCategories = new Set(["STUDENT_CARD", "ELECTRONICS", "WALLET_PAPERS", "PERSONAL_ITEMS", "OTHER"]);
+        const matchedCategories = [...new Set(bounded[0].items.map((item) => item.category).filter((category): category is string => typeof category === "string" && validCategories.has(category)))];
+        const kindCounts = matchedKinds.map((kind) => {
+          const count = bounded[0].items.filter((item) => item.kind === kind).length;
+          return `${count} ${kind} ${count === 1 ? "report" : "reports"}`;
+        }).join(" and ");
+        const categoryDetail = matchedCategories.length ? `Matched public category: ${matchedCategories.join(", ")}.` : "No category was confirmed.";
+        const matchEvidence: SynthesisEvidenceItem[] = [{
+          id: "lost-found-search-result",
+          label: "Public Lost & Found search",
+          detail: `${bounded[0].items.length} unresolved public listings matched the search (${kindCounts || "kind not available"}). ${categoryDetail} Listing titles, descriptions, locations, contact details, and identifiers are intentionally excluded.`,
+        }];
+        try {
+          const rawSynth = await options.synthesizeAnswer({
+            locale: body.locale,
+            question: rawQuestion,
+            topic: "LOST_FOUND_SEARCH",
+            evidence: matchEvidence,
+          }, signal, { actorId: claims.sub, requestId });
+          const safeSynthesis = rawSynth && (matchedKinds.length === 1 && !hasGroundedLostFoundKind(rawSynth.answerSummary, matchedKinds[0])
+              || /\b(?:dang ky|registration)\b/.test(normalizeQuestion(rawSynth.answerSummary)))
+            ? { ...rawSynth, decision: "INSUFFICIENT_EVIDENCE" as const }
+            : rawSynth;
+          const validated = validateGroundedSynthesis(safeSynthesis, matchEvidence, (q) => {
+            const nq = normalizeQuestion(q);
+            return BLOCKED.test(nq) || CRITICAL_BLOCK.test(nq) || OUT_OF_SCOPE.test(nq) || !isSafeLostFoundFollowUp(q);
+          });
+          if (validated.aiSummary) {
+            payload.aiSummary = validated.aiSummary;
+            payload.usedGroq = true;
+          }
+          if (validated.followUps.length) payload.followUps = validated.followUps;
+        } catch {
+          if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
+        }
+      }
+    }
+    if (bounded[0].topic === "LOST_FOUND_SEARCH" && !Array.isArray(payload.followUps) && bounded[0].items.length) {
+      const matchedKinds = [...new Set(bounded[0].items.map(lostFoundKind).filter((kind): kind is "LOST" | "FOUND" => kind !== null))];
+      payload.followUps = lostFoundFollowUps(body.locale, matchedKinds.length === 1 ? matchedKinds[0] : null);
+    }
     if (
       acceptsAiAnswer &&
       (aggregateStatus === "EXACT_MATCH" || aggregateStatus === "ALTERNATIVES") &&

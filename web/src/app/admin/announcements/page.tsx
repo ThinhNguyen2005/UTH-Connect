@@ -74,6 +74,7 @@ export default function AdminAnnouncementsPage() {
 function AnnouncementsWorkspace() {
   const { data: user } = useGetIdentity<AppUserIdentity>();
   const queryClient = useQueryClient();
+  const isOrganizer = user?.role === "organizer";
   const [audience, setAudience] = useState<Audience>("general");
   const [historyVersion, setHistoryVersion] = useState(0);
   useEffect(() => {
@@ -111,7 +112,7 @@ function AnnouncementsWorkspace() {
         aria-label="Phạm vi gửi thông báo"
         className="mb-6 inline-flex max-w-full gap-1 rounded-xl bg-slate-100 p-1"
       >
-        {tabs.map((tab) => (
+        {tabs.filter((tab) => !isOrganizer || tab.id === "general").map((tab) => (
           <button
             key={tab.id}
             ref={(element) => { tabRefs.current[tab.id] = element; }}
@@ -132,7 +133,7 @@ function AnnouncementsWorkspace() {
         ))}
       </div>
 
-      {tabs.map((tab) => (
+      {tabs.filter((tab) => !isOrganizer || tab.id === "general").map((tab) => (
         <section
           key={tab.id}
           role="tabpanel"
@@ -144,6 +145,7 @@ function AnnouncementsWorkspace() {
             <AnnouncementComposer
               key={user?.id}
               audience={tab.id}
+              organizer={isOrganizer}
               userId={user?.id}
               onPublished={() => {
                 setHistoryVersion((version) => version + 1);
@@ -161,8 +163,9 @@ function AnnouncementsWorkspace() {
   );
 }
 
-function AnnouncementComposer({ audience, userId, onPublished }: {
+function AnnouncementComposer({ audience, organizer, userId, onPublished }: {
   audience: Audience;
+  organizer: boolean;
   userId?: string;
   onPublished: () => void;
 }) {
@@ -274,11 +277,11 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
         title: title.trim(),
         summary: announcementSummary(personal ? "" : summary, content),
         content: content.trim(),
-        category,
+        category: organizer ? "ACTIVITIES" : category,
         author: author.trim(),
         user_id: recipientId ?? null,
         recipient_id: recipientId ?? null,
-        is_pinned: !personal && isPinned,
+        is_pinned: !organizer && !personal && isPinned,
       }, personal ? null : cover, userId, pendingAttempt, restoredReceipt ?? undefined);
       if (result.status === "unknown") {
         setPendingAttempt(result.attempt);
@@ -406,17 +409,24 @@ function AnnouncementComposer({ audience, userId, onPublished }: {
             <label className={labelClass} htmlFor={`${prefix}-title`}>Tiêu đề</label>
             <input id={`${prefix}-title`} className={fieldClass} required value={title} onChange={(e) => setTitle(e.target.value)} />
           </div>
-          <div>
-            <label className={labelClass} htmlFor={`${prefix}-category`}>Danh mục</label>
-            <select id={`${prefix}-category`} className={fieldClass} value={category} onChange={(e) => setCategory(e.target.value)}>
-              {categories.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-            </select>
-          </div>
+          {organizer ? (
+            <div>
+              <span className={labelClass}>Danh mục</span>
+              <p className="rounded-lg bg-slate-100 px-3 py-2.5 text-sm text-slate-700">Hoạt động Đoàn - Hội · thông báo công khai</p>
+            </div>
+          ) : (
+            <div>
+              <label className={labelClass} htmlFor={`${prefix}-category`}>Danh mục</label>
+              <select id={`${prefix}-category`} className={fieldClass} value={category} onChange={(e) => setCategory(e.target.value)}>
+                {categories.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </select>
+            </div>
+          )}
           <div>
             <label className={labelClass} htmlFor={`${prefix}-author`}>Đơn vị ban hành</label>
             <input id={`${prefix}-author`} className={fieldClass} value={author} onChange={(e) => setAuthor(e.target.value)} />
           </div>
-          {!personal && (
+          {!personal && !organizer && (
             <div>
               <label className={labelClass} htmlFor={prefix + "-summary"}>Tóm tắt (không bắt buộc)</label>
               <textarea id={prefix + "-summary"} className={fieldClass} rows={2} value={summary}

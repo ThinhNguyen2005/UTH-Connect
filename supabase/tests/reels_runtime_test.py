@@ -39,7 +39,7 @@ def check(name, action):
 def equal(actual, expected):
     assert actual == expected, (actual, expected)
 
-USERS = {role: f"aaaaaaaa-aaaa-aaaa-aaaa-{i:012d}" for i, role in enumerate(["student", "lecturer", "organizer", "admin", "other"], 1)}
+USERS = {role: f"aaaaaaaa-aaaa-aaaa-aaaa-{i:012d}" for i, role in enumerate(["student", "organizer", "admin", "other"], 1)}
 REEL = "11111111-1111-1111-1111-111111111111"
 DRAFT = "22222222-2222-2222-2222-222222222222"
 
@@ -60,7 +60,7 @@ create schema auth;
 create function auth.uid() returns uuid language sql stable as
 $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 grant usage on schema auth, public to authenticated, anon;
-create type public.user_role as enum ('student','lecturer','organizer','admin');
+create type public.user_role as enum ('student','organizer','admin');
 create table public.profiles(id uuid primary key, role public.user_role not null);
 create function public.is_admin() returns boolean language sql stable security definer set search_path='' as
 $$ select exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role::text='admin') $$;
@@ -84,7 +84,7 @@ check("04 idempotent seed", seed_twice)
 sql(f"update reels_videos set is_published = (id = '{REEL}');")
 check("05 published visible", lambda: equal(as_user("student", "select count(*) from reels_videos;"), "1"))
 check("06 draft hidden", lambda: equal(as_user("student", f"select count(*) from reels_videos where id='{DRAFT}';"), "0"))
-for role in ["student", "lecturer", "organizer"]:
+for role in ["student", "organizer"]:
     def management_denied(role=role):
         as_user(role, "insert into reels_videos(youtube_video_id,title) values ('abcdefghijk','blocked');", ok=False)
         equal(as_user(role, f"with x as (update reels_videos set is_published=true where id='{DRAFT}' returning id) select count(*) from x;"), "0")
@@ -113,7 +113,7 @@ def ownership():
     toggle()
 check("15 like ownership and forgery denied", ownership)
 def counter_denied():
-    for role in ["student", "lecturer", "organizer", "admin"]:
+    for role in ["student", "organizer", "admin"]:
         as_user(role, "update reels_videos set like_count=100;", ok=False)
 check("16 direct counter write denied including admin", counter_denied)
 def concurrent_toggles():

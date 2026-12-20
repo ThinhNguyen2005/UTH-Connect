@@ -150,8 +150,8 @@ class EventsViewModelTest {
     }
 
     @Test
-    fun `sinh viên và giảng viên không được gọi checkIn vé từ EventsViewModel`() {
-        for (role in listOf(UserRole.STUDENT, UserRole.LECTURER)) {
+    fun `sinh viên không được gọi checkIn vé từ EventsViewModel`() {
+        for (role in listOf(UserRole.STUDENT)) {
             val tickets = FakeTicketRepository()
             val viewModel = createViewModel(tickets = tickets, role = role)
 

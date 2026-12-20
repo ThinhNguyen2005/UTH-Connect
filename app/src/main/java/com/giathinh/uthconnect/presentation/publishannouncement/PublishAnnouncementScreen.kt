@@ -100,14 +100,16 @@ private fun ColumnScope.PublishAnnouncementForm(
     onPickCover: () -> Unit,
 ) {
     val enabled = !state.isPublishing
-    SecondaryTabRow(selectedTabIndex = state.scope.ordinal) {
-        PublishAnnouncementScope.entries.forEach { scope ->
-            Tab(
-                selected = scope == state.scope,
-                enabled = enabled,
-                onClick = { onAction(PublishAnnouncementAction.SelectScope(scope)) },
-                text = { Text(stringResource(scope.labelRes())) },
-            )
+    if (!state.organizerOnly) {
+        SecondaryTabRow(selectedTabIndex = state.scope.ordinal) {
+            PublishAnnouncementScope.entries.forEach { scope ->
+                Tab(
+                    selected = scope == state.scope,
+                    enabled = enabled,
+                    onClick = { onAction(PublishAnnouncementAction.SelectScope(scope)) },
+                    text = { Text(stringResource(scope.labelRes())) },
+                )
+            }
         }
     }
     Column(
@@ -150,7 +152,11 @@ private fun AnnouncementContentFields(
 ) {
     val enabled = !state.isPublishing
     Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Lg)) {
-        AnnouncementCategoryPicker(state.category, enabled) { onAction(PublishAnnouncementAction.SelectCategory(it)) }
+        if (!state.organizerOnly) {
+            AnnouncementCategoryPicker(state.category, enabled) {
+                onAction(PublishAnnouncementAction.SelectCategory(it))
+            }
+        }
         OutlinedTextField(
             value = state.title,
             onValueChange = { onAction(PublishAnnouncementAction.EditTitle(it)) },

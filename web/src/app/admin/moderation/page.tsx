@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import {
@@ -34,7 +33,6 @@ const AI_BADGE: Record<ModerationTriageResult["recommendation"], { label: string
 const PAGE_SIZE = 50;
 
 export default function AdminModerationPage() {
-  const router = useRouter();
   const [posts, setPosts] = useState<HousingModerationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState("");
@@ -221,7 +219,6 @@ export default function AdminModerationPage() {
       triggerRef.current = null;
       setToast(action === "delete" ? "Đã xóa tin, báo cáo và tệp ảnh." : action === "hide" ? "Đã ẩn tin khỏi bảng tin sinh viên." : action === "approve" ? "Đã duyệt tin." : "Đã từ chối tin.");
       await fetchPosts();
-      router.refresh();
     } catch {
       setToast("Không thực hiện được thao tác. Hãy làm mới để kiểm tra trạng thái tin trước khi thử lại.");
     } finally { mutationRunning.current = false; setBusy(false); }

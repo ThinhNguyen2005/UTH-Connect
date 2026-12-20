@@ -150,8 +150,33 @@ private fun WireItem.toDomain(): StudentAssistantItem {
     require(priceVnd == null || priceVnd in 1..MAX_PRICE_VND)
     return when (topic.toEnum<StudentAssistantTopic>()) {
         StudentAssistantTopic.HOUSING_SEARCH -> toHousingItem(cleanTitle, cleanLocation)
+
         StudentAssistantTopic.EVENT_SEARCH -> toEventItem(cleanTitle, cleanLocation, cleanCategory)
+
         StudentAssistantTopic.BOOK_SEARCH -> toBookItem(cleanTitle, cleanSubject)
+
+        StudentAssistantTopic.LOST_FOUND_SEARCH -> {
+            require(kind == "LOST" || kind == "FOUND")
+            require(priceVnd == null && campus == null && subject == null && startAt == null && endAt == null)
+            StudentAssistantItem(
+                id = id,
+                topic = StudentAssistantTopic.LOST_FOUND_SEARCH,
+                title = cleanTitle,
+                matchType = matchType.toEnum(),
+                differences = differences.map { it.toEnum<StudentAssistantDifference>() },
+                priceVnd = null,
+                campus = null,
+                location = cleanLocation,
+                subject = null,
+                startAt = null,
+                endAt = null,
+                dealType = null,
+                condition = null,
+                category = cleanCategory,
+                registrationOpen = null,
+            )
+        }
+
         else -> throw SerializationException("Unsupported item topic")
     }
 }
@@ -218,8 +243,6 @@ private fun WireItem.toBookItem(title: String, subject: String?) = StudentAssist
         campus == null && location == null && category == null && registrationOpen == null &&
             startAt == null && endAt == null,
     )
-    if (dealType == "SALE") require(priceVnd != null)
-    if (dealType == "EXCHANGE") require(priceVnd == null)
 }
 
 private fun String.requireSafePublicText(

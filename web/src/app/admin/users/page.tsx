@@ -58,7 +58,6 @@ const ROLE_FILTERS: { label: string; value: "ALL" | AppUserRole }[] = [
   { label: "Tất cả", value: "ALL" },
   { label: "Quản trị viên", value: "admin" },
   { label: "Ban tổ chức", value: "organizer" },
-  { label: "Giảng viên", value: "lecturer" },
   { label: "Sinh viên", value: "student" },
 ];
 
@@ -282,7 +281,7 @@ export default function AdminUsersPage() {
         </button>
         {showRoleDescriptions && (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 mt-4">
-            {(["student", "organizer", "lecturer", "admin"] as AppUserRole[]).map((roleKey) => {
+            {(["student", "organizer", "admin"] as AppUserRole[]).map((roleKey) => {
               const meta = ROLE_META[roleKey];
               return (
                 <div key={roleKey} className="bg-[#F7FAFA] rounded-lg p-3">
@@ -450,7 +449,6 @@ export default function AdminUsersPage() {
                   >
                     <option value="student">Gán: Sinh viên</option>
                     <option value="organizer">Gán: Ban tổ chức</option>
-                    <option value="lecturer">Gán: Giảng viên</option>
                     <option value="admin">Gán: Admin</option>
                   </select>
                 </div>
@@ -559,7 +557,6 @@ export default function AdminUsersPage() {
                       >
                         <option value="student">Gán: Sinh viên</option>
                         <option value="organizer">Gán: Ban tổ chức</option>
-                        <option value="lecturer">Gán: Giảng viên</option>
                         <option value="admin">Gán: Admin</option>
                       </select>
                     </td>
