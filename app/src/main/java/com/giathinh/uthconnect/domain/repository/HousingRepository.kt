@@ -23,6 +23,13 @@ interface HousingRepository {
         matched.drop(offset).take(limit)
     }
 
+    /** Explicit refresh bypasses cached feed data while preserving the requested page/filter. */
+    suspend fun refreshListingsPage(
+        limit: Int,
+        offset: Int,
+        searchQuery: String? = null,
+    ): Result<List<HousingListing>> = getListingsPage(limit, offset, searchQuery)
+
     /** Tin của chính người đăng — mọi trạng thái, kể cả PENDING/REJECTED (màn "Tin của tôi"). */
     suspend fun getMyListings(): Result<List<HousingListing>>
 

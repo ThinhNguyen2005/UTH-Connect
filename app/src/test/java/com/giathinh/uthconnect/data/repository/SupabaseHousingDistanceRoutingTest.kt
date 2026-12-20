@@ -25,6 +25,31 @@ import java.util.concurrent.atomic.AtomicInteger
 class SupabaseHousingDistanceRoutingTest {
 
     @Test
+    fun `explicit refresh bypasses live feed cache and replaces it with server data`() = runTest {
+        val fetches = AtomicInteger(0)
+        val client = authenticatedClient { request ->
+            if (request.method == "GET" && request.path.contains("status=eq.OPEN")) {
+                val version = fetches.incrementAndGet()
+                RawHttpResponse(
+                    HTTP_OK,
+                    """[${housingRowJson(LISTING_ID, LAT_800M_FROM_CS1, LNG_CS1, ROUTED_FAR_M)
+                        .replace("Phòng gần CS1", "Phòng $version")}]""",
+                )
+            } else {
+                RawHttpResponse(HTTP_NOT_FOUND, """{}""")
+            }
+        }
+        val repository = createRepo(client) { _, _, _ -> ROUTED_FAR_M }
+
+        assertEquals("Phòng 1", repository.getListingsPage(20, 0).getOrThrow().single().title)
+        repository.getListingsPage(20, 20).getOrThrow()
+        assertEquals("Phòng 3", repository.refreshListingsPage(20, 0).getOrThrow().single().title)
+        assertEquals("Phòng 3", repository.getListingsPage(20, 0).getOrThrow().single().title)
+        repository.getListingsPage(20, 20).getOrThrow()
+        assertEquals(4, fetches.get())
+    }
+
+    @Test
     fun `createListing persists OSRM road_distance_m and feed plus detail reuse it with zero OSRM calls`() = runTest {
         val straightLineM = CampusReference.distanceMeters(UthCampus.CS1_QUANG_TRUNG, LAT_800M_FROM_CS1, LNG_CS1)
         assertEquals(EXPECTED_RADIUS_M, straightLineM)

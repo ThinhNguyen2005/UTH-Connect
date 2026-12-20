@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.data.repository
 
+import android.os.SystemClock
 import com.giathinh.uthconnect.domain.analytics.AnalyticsEvent
 import com.giathinh.uthconnect.domain.analytics.AnalyticsTracker
 import com.giathinh.uthconnect.domain.model.Event
@@ -29,13 +30,13 @@ private const val SMALL_CACHE_MAX_ENTRIES = 2
 class SupabaseEventRepository internal constructor(
     private val client: SupabaseRestClient,
     private val analytics: AnalyticsTracker,
-    private val clockMillis: () -> Long = System::currentTimeMillis,
+    private val clockMillis: () -> Long = ::monotonicMillis,
 ) : EventRepository {
     @Inject
     constructor(
         client: SupabaseRestClient,
         analytics: AnalyticsTracker,
-    ) : this(client = client, analytics = analytics, clockMillis = System::currentTimeMillis)
+    ) : this(client = client, analytics = analytics, clockMillis = SystemClock::elapsedRealtime)
 
     private val revision = MutableStateFlow(0L)
     private val eventsCache = TimedSessionCache<String, List<Event>>(
@@ -51,15 +52,15 @@ class SupabaseEventRepository internal constructor(
     )
 
     override fun getEvents(campus: String?): Flow<List<Event>> = revision.map {
-        val requestUserId = client.userIdOrNull
+        val requestSession = client.sessionIdentity
         val requestGen = eventsCache.currentGeneration()
-        val allEvents = eventsCache.get(requestUserId, EVENTS_CACHE_KEY) ?: run {
+        val allEvents = eventsCache.get(requestSession, EVENTS_CACHE_KEY) ?: run {
             val rows = client.table("events?select=*&status=neq.DRAFT&order=start_at.asc").jsonArray
             rows.map { row -> row.jsonObject.toDomainEvent() }.also { fetched ->
                 eventsCache.putIfCurrent(
-                    requestUserId,
+                    requestSession,
                     requestGen,
-                    client.userIdOrNull,
+                    client.sessionIdentity,
                     EVENTS_CACHE_KEY,
                     fetched,
                 )
@@ -69,12 +70,12 @@ class SupabaseEventRepository internal constructor(
     }
 
     override suspend fun getEventDetail(eventId: String): Result<Event?> = suspendResult {
-        val requestUserId = client.userIdOrNull
+        val requestSession = client.sessionIdentity
         val requestGen = detailCache.currentGeneration()
-        detailCache.get(requestUserId, eventId)?.let { return@suspendResult it }
+        detailCache.get(requestSession, eventId)?.let { return@suspendResult it }
         client.table("events?select=*&id=eq.${urlEncode(uuid(eventId))}").jsonArray
             .singleOrNull()?.jsonObject?.toDomainEvent()?.also { event ->
-                detailCache.putIfCurrent(requestUserId, requestGen, client.userIdOrNull, eventId, event)
+                detailCache.putIfCurrent(requestSession, requestGen, client.sessionIdentity, eventId, event)
             }
     }
 
@@ -97,8 +98,9 @@ class SupabaseEventRepository internal constructor(
     }
 
     override fun isRegistered(eventId: String, uid: String): Flow<Boolean> = revision.map {
-        if (uid != client.userId) return@map false
-        registrationsCache.get(uid, REGISTRATIONS_CACHE_KEY)?.let { return@map eventId in it }
+        val session = client.sessionIdentity
+        if (uid != session?.userId) return@map false
+        registrationsCache.get(session, REGISTRATIONS_CACHE_KEY)?.let { return@map eventId in it }
         client.table("registrations?select=status&event_id=eq.${urlEncode(uuid(eventId))}&user_id=eq.${urlEncode(uuid(uid))}")
             .jsonArray.any { row -> row.jsonObject.string("status") == "REGISTERED" }
     }
@@ -114,16 +116,16 @@ class SupabaseEventRepository internal constructor(
     }
 
     override fun currentUserRegistrations(): Flow<Set<String>> = revision.map {
-        val requestUserId = client.userIdOrNull
+        val requestSession = client.sessionIdentity
         val requestGen = registrationsCache.currentGeneration()
-        registrationsCache.get(requestUserId, REGISTRATIONS_CACHE_KEY)?.let { return@map it }
+        registrationsCache.get(requestSession, REGISTRATIONS_CACHE_KEY)?.let { return@map it }
         client.table("registrations?select=event_id&status=eq.REGISTERED&user_id=eq.${urlEncode(uuid(client.userId))}")
             .jsonArray.mapNotNull { row -> row.jsonObject.string("event_id") }.toSet()
             .also { ids ->
                 registrationsCache.putIfCurrent(
-                    requestUserId,
+                    requestSession,
                     requestGen,
-                    client.userIdOrNull,
+                    client.sessionIdentity,
                     REGISTRATIONS_CACHE_KEY,
                     ids,
                 )

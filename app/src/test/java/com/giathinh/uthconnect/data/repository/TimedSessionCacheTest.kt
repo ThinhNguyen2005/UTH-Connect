@@ -70,6 +70,35 @@ class TimedSessionCacheTest {
     }
 
     @Test
+    fun `same user relogin has a new owner even without an intermediate anonymous cache access`() = runTest {
+        val cache = TimedSessionCache<String, String>()
+        val oldSession = RejectedSupabaseSession("user-1", Any())
+        val newSession = RejectedSupabaseSession("user-1", Any())
+        val oldGeneration = cache.currentGeneration()
+
+        cache.putIfCurrent(oldSession, oldGeneration, oldSession, "feed", "old-session-data")
+        assertNull(cache.get(newSession, "feed"))
+        cache.putIfCurrent(oldSession, oldGeneration, newSession, "feed", "late-old-result")
+        assertNull(cache.get(newSession, "feed"))
+
+        val newGeneration = cache.currentGeneration()
+        cache.putIfCurrent(newSession, newGeneration, newSession, "feed", "new-session-data")
+        assertEquals("new-session-data", cache.get(newSession, "feed"))
+    }
+
+    @Test
+    fun `token rotation retains the same session cache owner`() = runTest {
+        val cache = TimedSessionCache<String, String>()
+        val identity = Any()
+        val beforeRotation = RejectedSupabaseSession("user-1", identity)
+        val afterRotation = RejectedSupabaseSession("user-1", identity)
+
+        cache.putIfCurrent(beforeRotation, cache.currentGeneration(), beforeRotation, "feed", "cached")
+
+        assertEquals("cached", cache.get(afterRotation, "feed"))
+    }
+
+    @Test
     fun `evicts eldest entry when exceeding maxEntries`() = runTest {
         val cache = TimedSessionCache<String, Int>(maxEntries = 2)
         val gen = cache.currentGeneration()

@@ -97,6 +97,7 @@ class HousingViewModel @Inject constructor(
             -> loadListings(
                 showLoading = action == HousingAction.Retry,
                 showRefreshing = action == HousingAction.PullToRefresh,
+                forceRefresh = action == HousingAction.Refresh || action == HousingAction.PullToRefresh,
             )
 
             HousingAction.OpenFilters -> _uiState.update { it.copy(isFilterDialogOpen = true) }
@@ -205,6 +206,7 @@ class HousingViewModel @Inject constructor(
     private fun loadListings(
         showLoading: Boolean = true,
         showRefreshing: Boolean = false,
+        forceRefresh: Boolean = false,
         query: String = _uiState.value.searchQuery,
     ) {
         // Hủy yêu cầu cũ để kết quả về chậm không ghi đè feed của lần tải mới hơn.
@@ -222,11 +224,8 @@ class HousingViewModel @Inject constructor(
                     failure = null,
                 )
             }
-            getListings.page(
-                limit = HOUSING_PAGE_SIZE,
-                offset = 0,
-                searchQuery = normalizedQuery.takeIf { it.isNotEmpty() },
-            ).fold(
+            val loadPage = if (forceRefresh) getListings::refreshPage else getListings::page
+            loadPage(HOUSING_PAGE_SIZE, 0, normalizedQuery.takeIf { it.isNotEmpty() }).fold(
                 onSuccess = { items ->
                     if (generation != feedGeneration) return@fold
                     _uiState.update {

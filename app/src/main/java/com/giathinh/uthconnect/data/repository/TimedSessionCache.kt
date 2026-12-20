@@ -11,14 +11,14 @@ import java.util.concurrent.atomic.AtomicLong
 internal class TimedSessionCache<K, V>(
     private val ttlMs: Long = DEFAULT_TTL_MS,
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
-    private val clockMillis: () -> Long = System::currentTimeMillis,
+    private val clockMillis: () -> Long = ::monotonicMillis,
 ) {
     private data class Entry<V>(val value: V, val cachedAtMs: Long)
 
     private val mutex = Mutex()
     private val generation = AtomicLong(0L)
     private var observedGeneration = 0L
-    private var ownerUserId: String? = null
+    private var ownerSession: Any? = null
     private val entries = object : LinkedHashMap<K, Entry<V>>(maxEntries, LOAD_FACTOR, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, Entry<V>>?): Boolean = size > maxEntries
     }
@@ -29,8 +29,8 @@ internal class TimedSessionCache<K, V>(
         generation.incrementAndGet()
     }
 
-    suspend fun get(userId: String?, key: K): V? = mutex.withLock {
-        ensureStateLocked(userId)
+    suspend fun get(session: Any?, key: K): V? = mutex.withLock {
+        ensureStateLocked(session)
         val entry = entries[key] ?: return@withLock null
         if (clockMillis() - entry.cachedAtMs >= ttlMs) {
             entries.remove(key)
@@ -40,22 +40,22 @@ internal class TimedSessionCache<K, V>(
     }
 
     suspend fun putIfCurrent(
-        requestUserId: String?,
+        requestSession: Any?,
         requestGeneration: Long,
-        currentUserId: String?,
+        currentSession: Any?,
         key: K,
         value: V,
     ) = mutex.withLock {
-        ensureStateLocked(currentUserId)
-        val matchesSession = requestUserId != null && requestUserId == currentUserId
+        ensureStateLocked(currentSession)
+        val matchesSession = requestSession != null && requestSession == currentSession
         if (!matchesSession || requestGeneration != generation.get()) return@withLock
         entries[key] = Entry(value, clockMillis())
     }
 
-    private fun ensureStateLocked(userId: String?) {
+    private fun ensureStateLocked(session: Any?) {
         val currentGen = generation.get()
-        if (ownerUserId != userId || observedGeneration != currentGen) {
-            ownerUserId = userId
+        if (ownerSession != session || observedGeneration != currentGen) {
+            ownerSession = session
             observedGeneration = currentGen
             entries.clear()
         }
@@ -67,3 +67,7 @@ internal class TimedSessionCache<K, V>(
         private const val LOAD_FACTOR = 0.75f
     }
 }
+
+private const val NANOS_PER_MILLISECOND = 1_000_000L
+
+internal fun monotonicMillis(): Long = System.nanoTime() / NANOS_PER_MILLISECOND
