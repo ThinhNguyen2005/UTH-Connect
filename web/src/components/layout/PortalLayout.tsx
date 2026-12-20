@@ -79,12 +79,6 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
           />
           <div className="relative z-50 flex flex-col w-[280px] max-w-full bg-white shadow-ambient">
             <div className="flex items-center justify-between px-4 py-3.5 bg-[#F8FAFC]">
-              <div className="flex items-center gap-2">
-                <Image src="/icon-uth.png" alt="" width={32} height={32} className="h-8 w-8 rounded-lg object-contain" />
-                <span className="text-sm font-bold text-slate-900 tracking-tight">
-                  UTH Connect
-                </span>
-              </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
@@ -116,13 +110,9 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
               <Menu className="h-5 w-5 stroke-[1.75]" />
             </button>
 
-            <Link href="/" aria-label="UTH Connect, về trang chủ" className="flex shrink-0 items-center gap-2 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#086F73]">
-              <Image src="/icon-uth.png" alt="" width={32} height={32} className="h-8 w-8 rounded-lg object-contain" priority />
-              <span className="hidden text-sm font-bold tracking-tight text-slate-800 sm:inline">UTH Connect</span>
-            </Link>
-            {/* Page title */}
             <div className="flex items-center gap-2 text-xs min-w-0">
-              <ChevronRight className="h-3 w-3 text-slate-300 shrink-0" />
+              <span className="hidden text-slate-400 md:inline shrink-0">UTH Connect</span>
+              <ChevronRight className="h-3 w-3 text-slate-300 hidden md:inline shrink-0" />
               <h1 className="font-semibold text-slate-900 text-xs sm:text-sm tracking-tight truncate min-w-0">
                 {getPageTitle()}
               </h1>
@@ -173,9 +163,11 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
                     {roleMeta?.shortLabel ?? "Tài khoản"}
                   </div>
                 </div>
-                <Link href="/settings/security" aria-label={`Tài khoản ${user.name || "người dùng"}`} title="Tài khoản" className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E0F7F8] text-sm font-bold text-[#064E51] ring-1 ring-[#086F73]/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#086F73]">
-                  <span aria-hidden="true">{user.name ? user.name.charAt(0).toUpperCase() : "U"}</span>
-                  {user.avatar && <Image key={user.avatar} src={user.avatar} alt="" width={44} height={44} unoptimized onError={(event) => { event.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />}
+                <Link href="/settings/security" aria-label={`Tài khoản ${user.name || "người dùng"}`} title="Tài khoản" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#086F73]">
+                  <span className="relative flex h-[30px] w-[30px] items-center justify-center overflow-hidden rounded-full bg-[#E0F7F8] text-sm font-bold text-[#064E51] ring-1 ring-[#086F73]/20" aria-hidden="true">
+                    {user.name ? user.name.charAt(0).toUpperCase() : "U"}
+                    {user.avatar && <Image key={user.avatar} src={user.avatar} alt="" width={30} height={30} unoptimized onError={(event) => { event.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full rounded-full object-cover" />}
+                  </span>
                 </Link>
               </div>
             ) : (

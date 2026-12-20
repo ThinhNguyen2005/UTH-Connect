@@ -34,6 +34,16 @@ export type AdminEventStatus =
   | "COMPLETED"
   | "CANCELLED";
 
+export function upsertAdminEvent<T extends { id: string; start_at: string }>(
+  events: T[],
+  updated: T,
+): T[] {
+  return [...events.filter((event) => event.id !== updated.id), updated].sort(
+    (left, right) =>
+      right.start_at.localeCompare(left.start_at) || left.id.localeCompare(right.id),
+  );
+}
+
 export interface EventFormValues {
   title: string;
   description: string;

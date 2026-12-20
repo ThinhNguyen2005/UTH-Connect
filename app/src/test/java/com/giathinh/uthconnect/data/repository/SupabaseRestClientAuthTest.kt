@@ -11,6 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 
+private const val EXPECTED_HOME_PREVIEW_LIMIT = 5
+
 class SupabaseRestClientAuthTest {
     private fun authPayload(
         userId: String = "00000000-0000-0000-0000-000000000001",
@@ -205,5 +207,27 @@ class SupabaseRestClientAuthTest {
 
         assertTrue(rows.isEmpty())
         assertEquals(listOf("stale-access", null), bearers)
+    }
+
+    @Test
+    fun `lost found detail and home preview use bounded server side queries`() = runTest {
+        val paths = mutableListOf<String>()
+        val client = SupabaseRestClient(clockMillis = { 1_000L }) { request ->
+            paths += request.path
+            RawHttpResponse(200, "[]")
+        }
+        val repository = SupabaseLostFoundRepository(client)
+
+        repository.getListings("00000000-0000-0000-0000-000000000001").getOrThrow()
+        repository.getListings(homePreview = true).getOrThrow()
+
+        assertEquals(
+            listOf(
+                "/rest/v1/lost_found_items?select=*&id=eq.00000000-0000-0000-0000-000000000001&limit=1",
+                "/rest/v1/lost_found_items?select=id,title,kind,category,location,is_resolved" +
+                    "&is_resolved=eq.false&order=created_at.desc&limit=$EXPECTED_HOME_PREVIEW_LIMIT",
+            ),
+            paths,
+        )
     }
 }

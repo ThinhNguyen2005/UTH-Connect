@@ -404,7 +404,7 @@ class LostFoundDetailViewModelTest {
     ): LostFoundRepository = object : LostFoundRepository {
         override fun currentUserId(): String? = delegate.currentUserId()
 
-        override suspend fun getListings(): Result<List<LostFoundListing>> {
+        override suspend fun getListings(id: String?, homePreview: Boolean): Result<List<LostFoundListing>> {
             val override = getListingsOverride
             return if (override != null) override() else delegate.getListings()
         }

@@ -477,7 +477,10 @@ class HomeViewModelTest {
         var getListingsCalls: Int = 0
             private set
 
-        override suspend fun getListings(): Result<List<LostFoundListing>> {
+        override suspend fun getListings(
+            id: String?,
+            homePreview: Boolean,
+        ): Result<List<LostFoundListing>> {
             getListingsCalls++
             val deferred = responses.removeFirst()
             return withContext(NonCancellable) { deferred.await() }
@@ -507,7 +510,10 @@ class HomeViewModelTest {
     private class FakeLostFoundRepository(
         private val listings: List<LostFoundListing> = emptyList(),
     ) : LostFoundRepository {
-        override suspend fun getListings(): Result<List<LostFoundListing>> = Result.success(listings)
+        override suspend fun getListings(
+            id: String?,
+            homePreview: Boolean,
+        ): Result<List<LostFoundListing>> = Result.success(listings)
         override suspend fun reportItem(
             item: LostFoundListing,
             imageBytes: ByteArray?,

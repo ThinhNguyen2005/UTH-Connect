@@ -170,10 +170,12 @@ export async function moderateLostFoundItem(
   client: Client,
   id: string,
   change: { is_hidden?: boolean; is_resolved?: boolean },
-): Promise<void> {
+): Promise<{ id: string; is_hidden?: boolean | null; is_resolved?: boolean }> {
   if (Object.keys(change).some((key) => !["is_hidden", "is_resolved"].includes(key))) throw new Error("Trường kiểm duyệt không hợp lệ.");
-  const { data, error } = await client.from("lost_found_items").update(change).eq("id", id).select("id").maybeSingle();
+  const columns = ["id", ...(change.is_hidden === undefined ? [] : ["is_hidden"]), ...(change.is_resolved === undefined ? [] : ["is_resolved"])].join(",");
+  const { data, error } = await client.from("lost_found_items").update(change).eq("id", id).select(columns).maybeSingle();
   if (error || !data) { if (error) invalidateOnAuthError(error); throw new Error("Không cập nhật được tin."); }
+  return data as unknown as { id: string; is_hidden?: boolean | null; is_resolved?: boolean };
 }
 
 export async function deleteLostFoundItem(client: Client, id: string, projectUrl: string): Promise<void> {

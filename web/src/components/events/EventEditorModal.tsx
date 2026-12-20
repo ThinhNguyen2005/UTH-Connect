@@ -42,7 +42,7 @@ interface EventEditorModalProps {
   mode: "create" | "edit";
   event?: AdminEventLike;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (eventId: string | null) => void;
 }
 
 function toDateTimeLocal(iso: string): string {
@@ -223,11 +223,11 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
 
     if (error) {
       setErrorMsg(error);
-      if (eventId) onSaved();
+      if (eventId) onSaved(eventId);
       return;
     }
 
-    onSaved();
+    onSaved(eventId);
     onClose();
   };
 

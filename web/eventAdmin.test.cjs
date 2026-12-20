@@ -51,6 +51,26 @@ test("getEventStatusActions chỉ trả chuyển trạng thái hợp lệ", () =
   assert.deepEqual(getEventStatusActions("CANCELLED"), []);
 });
 
+test("upsertAdminEvent cập nhật đúng một hàng và giữ thứ tự bảng", () => {
+  const { upsertAdminEvent } = loadEventAdmin();
+  const events = [
+    { id: "b", start_at: "2026-12-03T09:00:00Z", title: "B" },
+    { id: "a", start_at: "2026-12-03T09:00:00Z", title: "A" },
+    { id: "c", start_at: "2026-12-01T09:00:00Z", title: "C" },
+  ];
+
+  assert.deepEqual(
+    upsertAdminEvent(events, { ...events[2], start_at: "2026-12-04T09:00:00Z" })
+      .map(({ id }) => id),
+    ["c", "a", "b"],
+  );
+  assert.deepEqual(
+    upsertAdminEvent(events, { id: "d", start_at: "2026-12-02T09:00:00Z", title: "D" })
+      .map(({ id }) => id),
+    ["a", "b", "d", "c"],
+  );
+});
+
 test("isEventEditable chặn sự kiện đã kết thúc hoặc đã hủy", () => {
   const { isEventEditable } = loadEventAdmin();
   assert.equal(isEventEditable("DRAFT"), true);

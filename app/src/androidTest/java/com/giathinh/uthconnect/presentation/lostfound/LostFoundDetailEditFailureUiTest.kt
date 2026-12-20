@@ -62,7 +62,10 @@ class LostFoundDetailEditFailureUiTest {
         val failingRepository = object : LostFoundRepository {
             override fun currentUserId(): String = "owner-1"
 
-            override suspend fun getListings(): Result<List<LostFoundListing>> = Result.success(listOf(ownedListing))
+            override suspend fun getListings(
+                id: String?,
+                homePreview: Boolean,
+            ): Result<List<LostFoundListing>> = Result.success(listOf(ownedListing))
 
             override suspend fun reportItem(
                 item: LostFoundListing,

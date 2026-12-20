@@ -51,6 +51,7 @@ function mockClient(results) {
         order(column, options) { call.orders.push([column, options]); return this; },
         range(from, to) { call.range = [from, to]; return this; },
         delete() { call.operation = "delete"; return this; },
+        update(values) { call.operation = "update"; call.values = values; return this; },
         maybeSingle() { return Promise.resolve(results.shift()); },
         then(resolve, reject) { return Promise.resolve(results.shift()).then(resolve, reject); },
       };
@@ -126,6 +127,16 @@ test("Lost & Found paging does not use the old-schema fallback for permission fa
   const client = mockClient([{ data: null, count: null, error: { code: "42501", message: "permission denied for is_hidden" } }]);
   await assert.rejects(queries.fetchLostFoundPage(client, { page: 0 }), /Không tải được danh sách/);
   assert.equal(client.calls.length, 1);
+});
+
+test("Lost & Found moderation returns only the updated row fields", async () => {
+  const client = mockClient([{ data: { id: "item-1", is_hidden: true }, error: null }]);
+  const result = await queries.moderateLostFoundItem(client, "item-1", { is_hidden: true });
+  assert.deepEqual(result, { id: "item-1", is_hidden: true });
+  assert.equal(client.calls[0].operation, "update");
+  assert.deepEqual(client.calls[0].values, { is_hidden: true });
+  assert.equal(client.calls[0].columns, "id,is_hidden");
+  assert.deepEqual(client.calls[0].filters, [["id", "item-1"]]);
 });
 
 test("Lost & Found delete with no returned row does not clean up storage", async () => {
