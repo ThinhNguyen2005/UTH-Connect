@@ -14,4 +14,10 @@ class GetHousingListingsUseCase @Inject constructor(
         offset: Int,
         searchQuery: String? = null,
     ): Result<List<HousingListing>> = repository.getListingsPage(limit, offset, searchQuery)
+
+    suspend fun refreshPage(
+        limit: Int,
+        offset: Int,
+        searchQuery: String? = null,
+    ): Result<List<HousingListing>> = repository.refreshListingsPage(limit, offset, searchQuery)
 }

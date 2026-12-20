@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.core.util.AppErrorReporter
@@ -85,6 +86,7 @@ class SupabaseHousingRepository internal constructor(
     private val cleanupStore: HousingImageCleanupStore,
     private val context: Context?,
     private val roadDistanceFetcher: (suspend (Double, Double, UthCampus) -> Int?)?,
+    private val clockMillis: () -> Long = ::monotonicMillis,
 ) : HousingRepository {
 
     @Inject
@@ -97,10 +99,23 @@ class SupabaseHousingRepository internal constructor(
         cleanupStore = cleanupStore,
         context = context,
         roadDistanceFetcher = null,
+        clockMillis = SystemClock::elapsedRealtime,
     )
 
     private val json = Json { ignoreUnknownKeys = true }
     private val roadDistanceCache = BoundedRoadDistanceCache(ROAD_CACHE_MAX_ENTRIES)
+    private val feedCache = TimedSessionCache<HousingFeedCacheKey, List<HousingListing>>(
+        maxEntries = FEED_CACHE_MAX_ENTRIES,
+        clockMillis = clockMillis,
+    )
+    private val detailCache = TimedSessionCache<String, HousingListing>(
+        maxEntries = DETAIL_CACHE_MAX_ENTRIES,
+        clockMillis = clockMillis,
+    )
+    private val myListingsCache = TimedSessionCache<String, List<HousingListing>>(
+        maxEntries = MY_LISTINGS_CACHE_MAX_ENTRIES,
+        clockMillis = clockMillis,
+    )
 
     /** Dọn ảnh mồ côi là việc nền của cả vòng đời app, không theo scope của một màn hình. */
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -116,9 +131,27 @@ class SupabaseHousingRepository internal constructor(
         limit: Int,
         offset: Int,
         searchQuery: String?,
+    ): Result<List<HousingListing>> = loadListingsPage(limit, offset, searchQuery, forceRefresh = false)
+
+    override suspend fun refreshListingsPage(
+        limit: Int,
+        offset: Int,
+        searchQuery: String?,
+    ): Result<List<HousingListing>> = loadListingsPage(limit, offset, searchQuery, forceRefresh = true)
+
+    private suspend fun loadListingsPage(
+        limit: Int,
+        offset: Int,
+        searchQuery: String?,
+        forceRefresh: Boolean,
     ): Result<List<HousingListing>> = suspendResult {
         launchPendingImageCleanup()
         val sanitizedQuery = sanitizeHousingSearchQuery(searchQuery)
+        val cacheKey = HousingFeedCacheKey(limit, offset, sanitizedQuery)
+        if (forceRefresh) feedCache.invalidate()
+        val requestSession = client.sessionIdentity
+        val requestGen = feedCache.currentGeneration()
+        if (!forceRefresh) feedCache.get(requestSession, cacheKey)?.let { return@suspendResult it }
         val searchFilter = if (sanitizedQuery != null) {
             val encoded = urlEncode(sanitizedQuery)
             "&or=(title.ilike.*$encoded*,address_label.ilike.*$encoded*)"
@@ -127,20 +160,38 @@ class SupabaseHousingRepository internal constructor(
         }
         val query = "housing_posts?select=*&status=eq.OPEN&available_slots=gt.0" +
             "&order=created_at.desc&limit=$limit&offset=$offset$searchFilter"
-        client.table(query).jsonArray.map { it.jsonObject.toHousingListing() }
+        client.table(query).jsonArray.map { it.jsonObject.toHousingListing() }.also { items ->
+            feedCache.putIfCurrent(requestSession, requestGen, client.sessionIdentity, cacheKey, items)
+        }
     }
 
     override suspend fun getListingById(id: String): Result<HousingListing> = suspendResult {
+        val requestSession = client.sessionIdentity
+        val requestGen = detailCache.currentGeneration()
+        detailCache.get(requestSession, id)?.let { return@suspendResult it }
         val listing = client.table("housing_posts?select=*&id=eq.${urlEncode(id)}")
             .jsonArray.singleOrNull()?.jsonObject?.toHousingListing()
             ?: throw NoSuchElementException("Không tìm thấy tin: $id")
-        withRoutedDistance(listing)
+        withRoutedDistance(listing).also { resolved ->
+            detailCache.putIfCurrent(requestSession, requestGen, client.sessionIdentity, id, resolved)
+        }
     }
 
     override suspend fun getMyListings(): Result<List<HousingListing>> = suspendResult {
+        val requestSession = client.sessionIdentity
+        val requestGen = myListingsCache.currentGeneration()
+        myListingsCache.get(requestSession, MY_LISTINGS_CACHE_KEY)?.let { return@suspendResult it }
         client.table(
             "housing_posts?select=*&author_id=eq.${urlEncode(client.userId)}&order=created_at.desc&limit=100",
-        ).jsonArray.map { it.jsonObject.toHousingListing() }
+        ).jsonArray.map { it.jsonObject.toHousingListing() }.also { items ->
+            myListingsCache.putIfCurrent(
+                requestSession,
+                requestGen,
+                client.sessionIdentity,
+                MY_LISTINGS_CACHE_KEY,
+                items,
+            )
+        }
     }
 
     override suspend fun createListing(listing: HousingListing): Result<HousingListing> = suspendResult {
@@ -165,7 +216,7 @@ class SupabaseHousingRepository internal constructor(
         }
         val roadDistanceM = resolveRoadDistanceForSave(listing)
         try {
-            insertHousingRow(listing, images, roadDistanceM)
+            insertHousingRow(listing, images, roadDistanceM).also { invalidateCaches() }
         } catch (rejected: SupabaseHttpException) {
             cleanupUploads(uploadedPaths, rejected.status, listingId = null)
             throw rejected
@@ -202,6 +253,7 @@ class SupabaseHousingRepository internal constructor(
                 if (!enqueueImageCleanup(removedImages)) deleteUnreferencedObjects(removedImages)
             }
             launchPendingImageCleanup()
+            invalidateCaches()
             updated
         } catch (rejected: SupabaseHttpException) {
             cleanupUploads(uploadedPaths, rejected.status, listing.id)
@@ -216,6 +268,7 @@ class SupabaseHousingRepository internal constructor(
 
     override suspend fun markListingFulfilled(id: String): Result<Unit> = suspendResult {
         client.rpc("mark_housing_listing_fulfilled", buildJsonObject { put("p_listing_id", uuid(id)) })
+        invalidateCaches()
         Unit
     }
 
@@ -233,6 +286,7 @@ class SupabaseHousingRepository internal constructor(
             if (!enqueueImageCleanup(paths)) deleteUnreferencedObjects(paths)
         }
         launchPendingImageCleanup()
+        invalidateCaches()
         Unit
     }
 
@@ -244,6 +298,7 @@ class SupabaseHousingRepository internal constructor(
                 put("p_reason", reason)
             },
         )
+        invalidateCaches()
         Unit
     }
 
@@ -648,9 +703,19 @@ class SupabaseHousingRepository internal constructor(
         )
     }
 
+    private fun invalidateCaches() {
+        feedCache.invalidate()
+        detailCache.invalidate()
+        myListingsCache.invalidate()
+    }
+
     private companion object {
         const val IMAGE_BUCKET = "housing-images"
         const val DEFAULT_FEED_LIMIT = 100
+        const val FEED_CACHE_MAX_ENTRIES = 16
+        const val DETAIL_CACHE_MAX_ENTRIES = 32
+        const val MY_LISTINGS_CACHE_MAX_ENTRIES = 2
+        const val MY_LISTINGS_CACHE_KEY = "me"
 
         const val LOG_TAG = "HousingRoad"
 
@@ -691,6 +756,12 @@ class SupabaseHousingRepository internal constructor(
         const val MAX_CLEANUP_PATHS_PER_PASS = 20
     }
 }
+
+private data class HousingFeedCacheKey(
+    val limit: Int,
+    val offset: Int,
+    val sanitizedQuery: String?,
+)
 
 private const val NANOS_PER_MS = 1_000_000L
 private const val OSRM_BODY_CHUNK_CHARS = 4096

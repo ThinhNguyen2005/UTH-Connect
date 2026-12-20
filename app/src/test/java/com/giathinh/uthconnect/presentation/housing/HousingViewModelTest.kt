@@ -422,6 +422,7 @@ class HousingViewModelTest {
         assertEquals(HousingEvent.RefreshSucceeded, viewModel.events.first())
         assertFalse(viewModel.uiState.value.isRefreshing)
         assertEquals(listOf("HS-1"), viewModel.uiState.value.listings.map { it.id })
+        assertEquals(1, repository.refreshCalls)
     }
 
     @Test
@@ -494,6 +495,7 @@ class HousingViewModelTest {
         var failReport: Boolean = false,
     ) : HousingRepository {
         val pageCalls = mutableListOf<Triple<Int, Int, String?>>()
+        var refreshCalls = 0
         val reportCalls = mutableListOf<Pair<String, String>>()
         var failOffset: Int? = null
         var loadGate: CompletableDeferred<Unit>? = null
@@ -509,6 +511,15 @@ class HousingViewModelTest {
                 return Result.failure(IllegalStateException("page error"))
             }
             return super.getListingsPage(limit, offset, searchQuery)
+        }
+
+        override suspend fun refreshListingsPage(
+            limit: Int,
+            offset: Int,
+            searchQuery: String?,
+        ): Result<List<HousingListing>> {
+            refreshCalls++
+            return getListingsPage(limit, offset, searchQuery)
         }
 
         override suspend fun getListings(): Result<List<HousingListing>> {
