@@ -366,7 +366,7 @@ export default function AdminEventsPage() {
             <button
               type="button"
               onClick={() => void loadEvents()}
-              disabled={loading || processingId !== null}
+              disabled={identityLoading || loading || editor !== null || processingId !== null}
               aria-label="Làm mới danh sách sự kiện"
               title="Làm mới danh sách sự kiện"
               className="inline-flex items-center gap-1.5 rounded-lg bg-white hover:bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 shadow-subtle transition disabled:opacity-50"
@@ -381,6 +381,8 @@ export default function AdminEventsPage() {
             <button
               type="button"
               onClick={() => setEditor({ mode: "create" })}
+              disabled={identityLoading || loading || processingId !== null}
+              aria-label="Tạo sự kiện"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-teal-800 text-white rounded-lg text-xs font-semibold transition"
             >
               <Plus className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
@@ -601,7 +603,7 @@ export default function AdminEventsPage() {
                     <div className="flex justify-end pt-0.5">
                       <EventAdminRowActions
                         event={event}
-                        busy={busy}
+                        busy={identityLoading || loading || busy}
                         onStatusChange={(id, status) => {
                           void handleStatusChange(id, status);
                         }}
@@ -721,7 +723,7 @@ export default function AdminEventsPage() {
                           <td className="py-3 px-4 whitespace-nowrap text-right">
                             <EventAdminRowActions
                               event={event}
-                              busy={busy}
+                              busy={identityLoading || loading || busy}
                               onStatusChange={(id, status) => {
                                 void handleStatusChange(id, status);
                               }}
