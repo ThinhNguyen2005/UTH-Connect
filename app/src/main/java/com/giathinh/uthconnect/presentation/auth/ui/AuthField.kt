@@ -40,7 +40,8 @@ half4 main(float2 pos) {
     float2 p = (uv - float2(0.5, 0.63)) * float2(resolution.x / resolution.y, 1.0);
     // Half a phase per step. Reversing navigation retraces the same light path.
     float sweep = fract(time * 2.0);
-    float pulse = 4.0 * sweep * (1.0 - sweep);
+    float envelope = 4.0 * sweep * (1.0 - sweep);
+    float pulse = envelope * envelope;
     float2 delta = p - float2((sweep - 0.5) * resolution.x / resolution.y, 0.0);
     float radius = length(delta);
     float light = pulse * (1.0 - smoothstep(0.04, 0.95, radius));
@@ -53,8 +54,21 @@ half4 main(float2 pos) {
     float aa = 0.75 / pitch;
     float line = 1.0 - smoothstep(0.06 - aa, 0.06 + aa, d);
     float fade = smoothstep(0.0, 0.19, min(uv.x, 1.0 - uv.x));
-    float halo = light * light * 0.12;
-    half a = half(fade * (halo + line * (0.21 + 0.44 * light)));
+    // Evaluate the continuous strands in pixel space, independent of the dash grid.
+    float2 st = pos / resolution;
+    float bend = sin(st.x * 6.283 - time * 1.4);
+    float center = 0.62 + 0.082 * bend;
+    float width = 0.105 + 0.046 * cos(st.x * 7.0 + time * 3.1);
+    float band = (st.y - center) / width;
+    float lane = band * 2.75;
+    float spacing = width * resolution.y / 2.75;
+    float dist = abs(fract(lane + 0.5) - 0.5) * spacing;
+    float strand = 1.0 - smoothstep(0.25, 1.35, dist);
+    float taper = 1.0 - smoothstep(0.22, 1.22, abs(band));
+    float gleam = pulse * (1.0 - smoothstep(0.0, 0.24, abs(st.x - sweep + 0.035 * band)));
+    float fibers = taper * (strand * (0.25 + 0.43 * gleam) + 0.11 * gleam);
+    float dots = line * (0.16 + 0.26 * light) * (1.0 - 0.7 * taper);
+    half a = half(fade * min(0.88, fibers + dots));
     return half4(a, a, a, a);
 }
 """

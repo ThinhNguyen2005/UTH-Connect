@@ -1,8 +1,13 @@
 package com.giathinh.uthconnect.presentation.auth.ui
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,7 +67,17 @@ internal fun AuthScreenStep.wavePosition(): Float = when (this) {
 /** Decorative only. Shares scroll with the header, never installs a pointer handler. */
 @Composable
 internal fun AuthWave(step: AuthScreenStep) {
-    if (step.isRecovery()) return
+    AnimatedVisibility(
+        visible = !step.isRecovery(),
+        enter = fadeIn(tween(260)) + expandVertically(tween(260)),
+        exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
+    ) {
+        AuthWaveSurface(step)
+    }
+}
+
+@Composable
+private fun AuthWaveSurface(step: AuthScreenStep) {
     val owner = LocalLifecycleOwner.current
     val preview = LocalInspectionMode.current || !LocalView.current.isHardwareAccelerated
     val field = remember(preview) {
@@ -73,10 +88,11 @@ internal fun AuthWave(step: AuthScreenStep) {
     val typing = remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
     val target = step.wavePosition()
     val phase = remember { Animatable(-0.5f) }
-    LaunchedEffect(owner, target, typing.value) {
+    LaunchedEffect(owner, step, typing.value) {
+        if (step.isRecovery()) return@LaunchedEffect
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (typing.value) {
-                phase.snapTo(target)
+                phase.animateTo(target, tween(150))
             } else if (phase.value != target) {
                 phase.animateTo(target, tween(940))
             }
@@ -84,6 +100,20 @@ internal fun AuthWave(step: AuthScreenStep) {
     }
 
     val scheme = MaterialTheme.colorScheme
+    val feather = remember(scheme) {
+        val paper = scheme.background
+        val clear = paper.copy(alpha = 0f)
+        Brush.horizontalGradient(
+            0f to paper,
+            0.055f to paper.copy(alpha = 0.72f),
+            0.13f to paper.copy(alpha = 0.18f),
+            0.21f to clear,
+            0.79f to clear,
+            0.87f to paper.copy(alpha = 0.18f),
+            0.945f to paper.copy(alpha = 0.72f),
+            1f to paper,
+        )
+    }
     val brushes = remember(scheme) {
         val ink = scheme.primary
         val glow = lerp(ink, scheme.onPrimary, 0.24f)
@@ -108,7 +138,7 @@ internal fun AuthWave(step: AuthScreenStep) {
             val left = w * (0.25f + 0.11f * sin(angle))
             val right = w * (0.73f + 0.1f * sin(angle + 1.2f))
             val drift = 0.095f * sin(angle - 0.7f)
-            val seam = if (index == 3) 0.032f else 0f
+            val seam = if (index == 3) 0.021f else 0f
             val level = layer * 0.125f + seam
             val trough = h * (0.34f + level + drift)
             val crest = h * (0.15f + level - drift)
@@ -122,7 +152,7 @@ internal fun AuthWave(step: AuthScreenStep) {
             path.cubicTo(w * 0.75f, h * 0.82f, w * 0.7f, h * 0.7f, w * 0.5f, h * 0.81f)
             path.cubicTo(w * 0.3f, h * 0.92f, w * 0.15f, h * 0.92f, 0f, edge)
             path.close()
-            drawPath(path, brush)
+            drawPath(path, brush, alpha = if (index == 2) 0.68f else 0.92f)
         }
         clipPath(path) {
             if (field != null && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
@@ -133,7 +163,7 @@ internal fun AuthWave(step: AuthScreenStep) {
                     for (y in 0..(h / pitch).toInt()) {
                         val start = Offset(x * pitch, y * pitch)
                         drawLine(
-                            scheme.onPrimary.copy(alpha = 0.24f),
+                            scheme.onPrimary.copy(alpha = 0.18f),
                             start,
                             start + Offset(pitch * 0.38f, pitch * 0.22f * sin(x * 0.25f)),
                             UthDimens.Size.Stroke.toPx(),
@@ -142,5 +172,7 @@ internal fun AuthWave(step: AuthScreenStep) {
                 }
             }
         }
+        // Feather the entire composite, including the fallback grid, into the scaffold.
+        drawRect(feather)
     }
 }
