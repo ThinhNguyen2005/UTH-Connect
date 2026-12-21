@@ -28,6 +28,7 @@ data class ContactForm(
     val phone: String = "",
     val email: String = "",
     val address: String = "",
+    val major: String = "",
     val errors: ContactValidation = ContactValidation(),
 )
 

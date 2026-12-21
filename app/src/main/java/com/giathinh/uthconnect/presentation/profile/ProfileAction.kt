@@ -12,6 +12,7 @@ sealed interface ProfileAction {
     data class PhoneChanged(val value: String) : ProfileAction
     data class EmailChanged(val value: String) : ProfileAction
     data class AddressChanged(val value: String) : ProfileAction
+    data class MajorChanged(val value: String) : ProfileAction
     data object SubmitContact : ProfileAction
     data object RequestLogout : ProfileAction
     data object CancelLogout : ProfileAction

@@ -111,7 +111,7 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({
             </button>
 
             <div className="flex items-center gap-2 text-xs min-w-0">
-              <span className="hidden text-slate-400 md:inline shrink-0">UTH Connect</span>
+              <span className="uth-wordmark hidden text-slate-400 md:inline shrink-0">UTH Connect</span>
               <ChevronRight className="h-3 w-3 text-slate-300 hidden md:inline shrink-0" />
               <h1 className="font-semibold text-slate-900 text-xs sm:text-sm tracking-tight truncate min-w-0">
                 {getPageTitle()}

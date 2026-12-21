@@ -5,11 +5,13 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -35,6 +37,8 @@ import com.giathinh.uthconnect.presentation.auth.contract.AuthScreenStep
 import com.giathinh.uthconnect.presentation.auth.contract.AuthUiState
 import com.giathinh.uthconnect.presentation.auth.integration.rememberGoogleIdTokenSource
 import com.giathinh.uthconnect.presentation.auth.ui.AuthScreen
+import com.giathinh.uthconnect.presentation.auth.ui.AuthWave
+import com.giathinh.uthconnect.presentation.auth.ui.authDotMatrix
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -92,12 +96,24 @@ fun AuthRoute(
         }
     }
 
-    when {
-        state.isRestoring -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+    Box(
+        modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .authDotMatrix(responsive = state.student == null && !state.isRestoring),
+    ) {
+        if (state.isRestoring) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center))
+            return@Box
         }
-
-        state.student == null -> Box(modifier.fillMaxSize()) {
+        AuthWave(
+            step = state.screenStep,
+            signedIn = state.student != null,
+            paused = state.isSigningIn || state.isSigningInWithGoogle ||
+                state.isSwitchingAccount || state.forgotDialogOpen,
+        )
+        if (state.student != null) {
+            signedInContent()
+        } else {
             AuthScreen(
                 uiState = state,
                 onAction = { action ->
@@ -118,14 +134,9 @@ fun AuthRoute(
             )
             SnackbarHost(
                 hostState = snackbars,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .imePadding(),
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding(),
             )
         }
-
-        else -> signedInContent()
     }
 }
 

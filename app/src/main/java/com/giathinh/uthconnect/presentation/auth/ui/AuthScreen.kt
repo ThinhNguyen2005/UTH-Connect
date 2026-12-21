@@ -1,8 +1,10 @@
 package com.giathinh.uthconnect.presentation.auth.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -60,7 +62,15 @@ fun AuthScreen(
     ) {
         AnimatedContent(
             targetState = uiState.screenStep,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = {
+                val direction = authDirection(initialState, targetState)
+                if (direction == 0) {
+                    fadeIn() togetherWith fadeOut()
+                } else {
+                    val slide = slideInVertically(tween(370, 60)) { direction * it / 18 }
+                    (fadeIn(tween(250, 90)) + slide) togetherWith fadeOut(tween(130))
+                }
+            },
             modifier = Modifier.fillMaxWidth(),
             label = "auth_screen_step_transition",
         ) { step ->

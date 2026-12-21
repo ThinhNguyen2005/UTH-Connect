@@ -187,7 +187,7 @@ Font: **Roboto** (khai sẵn của Material 3, không cần nhúng) — tương 
 | Token | Giá trị | Dùng cho |
 |---|---|---|
 | `Sm` | 4.dp | Tag, checkbox |
-| `Md` | 8.dp | Nút, TextField |
+| `Md` | 8.dp | Nút, TextField mặc định (trường Auth xem mục 4.11) |
 | `Lg` | 16.dp | Card sự kiện, bài Lost & Found |
 | `Xl` | 24.dp | BottomSheet, Dialog |
 | `Full` | 50 % | Avatar; FAB dùng `CircleShape` của M3 |
@@ -241,7 +241,7 @@ Font: **Roboto** (khai sẵn của Material 3, không cần nhúng) — tương 
 - **Cuộn ngang tràn mép (Edge-to-Edge):** đặt `contentPadding = PaddingValues(horizontal = UthDimens.Spacing.Xl)` trực tiếp lên `LazyRow` thay vì `padding(horizontal)` lên container ngoài để pill không bị cắt ngang khi lướt.
 
 ### 4.5. TextField
-- Cao 56.dp, bo góc `Md`, nền `Surface`, viền 1.dp `Outline`; focus: viền 2.dp `primary` (`#086F73` / `#4DD8DC`) + label `bodySmall` màu `primary`; lỗi: viền `Error` + `ErrorOnContainer` helper **có icon**.
+- Chiều cao tối thiểu 56dp, bo góc `Md` (ngoại lệ Auth ở mục 4.11). Với `OutlinedTextField`, lấy màu từ `uthInputFieldColors()`. Giữ nhãn khi đã nhập. Ngoài luồng Auth, nhấn viền bằng `primary` khi có focus và dùng viền lỗi kèm hướng dẫn sửa ngay dưới trường.
 - Số điện thoại/giá: `keyboardType` đúng loại, không dùng validate chỉ bằng màu.
 
 ### 4.6. Ticket QR (màn `TicketQr`)
@@ -283,6 +283,9 @@ Mục tiêu: một form rõ ràng, không ép lấp viewport. Giữ UTH Teal, lo
 
 #### A. Bố cục
 
+- `AuthRoute` đặt một lớp `AuthWave` dưới cả luồng xác thực và nội dung sau đăng nhập. Khi vào Trang chủ, lưới chấm mờ dần trong 650 ms. Sóng lắng xuống trong 1,4 giây rồi đứng yên ở 8% cường độ ban đầu. Khi khôi phục phiên đã đăng nhập, hiển thị ngay nền tĩnh này. Giữ nền đặc khi cần bảo vệ độ tương phản, ví dụ trên bề mặt đọc hoặc trình xem toàn màn hình.
+- Dồn sắc teal và chấm theo đường sóng ở hai mép trên, dưới. Giữ khoảng giữa dịu để đọc và nhập liệu. Bản dự phòng dùng chuyển sắc và chấm khi không dùng được shader. Xem [bài thực hành bố cục Android](Android-visual-guide.md).
+
 - Header gọn: `UthBrandMark` + tên app + chọn VI/EN theo token; visual control nhỏ gọn nhưng target ≥ 48dp, trạng thái selected rõ và xuống dòng khi cần.
 - Content: tiêu đề trực tiếp (ví dụ `Đăng nhập`), mô tả ngắn không lặp; label bền vững, identifier/password, options, phản hồi, CTA chính và link đăng ký. Giữ spacing theo nhóm 8/12/16/24dp; không bọc cả form bằng card, không bắt buộc Canvas ambient hay decorative circle. Không dùng spacer lớn theo tỷ lệ chỉ để đẩy form xuống giữa.
 - Footer social login: ở bước hỗ trợ Google, có separator/label rõ và nút Google icon-only tròn theo branding chính thức, gần đáy khi đủ chiều cao. Target đề xuất 56dp, tối thiểu 48dp; icon asset và khoảng đệm theo Google (không đổi màu logo/tự vẽ); có accessible name `Đăng nhập với Google`, loading/disabled và lỗi có nghĩa. Không thêm provider chưa hỗ trợ. Nếu Google là lựa chọn quan trọng cần giữ đủ prominence. Không đưa form verification vào footer social.
@@ -292,7 +295,11 @@ Mục tiêu: một form rõ ràng, không ép lấp viewport. Giữ UTH Teal, lo
 
 #### B. Trường và CTA
 
-- Auth có ngoại lệ radius `Lg` 16dp theo nhận diện hiện hành; field min 56dp, nền `surfaceSubtle`, label nổi hoặc label ngoài vẫn hiển thị khi nhập; hỗ trợ autofill/paste/password manager, IME Next/Done, show/hide có label truy cập.
+- Trường Auth dùng `authInputShape` (`UthDimens.Radius.UtilityIconShape`, 12dp) và `authInputShadow()` trong `AuthInput.kt`. Bóng màu `brandInk` cùng góc bo, cao `Elevation.Card` (1dp). Tránh chồng bóng thẻ lên trường.
+- Giữ hiệu ứng Material 3 có sẵn cho nút chính, nút phụ và công tắc. Bộ chọn VI/EN dùng `Surface` mặc định (0dp), phân biệt lựa chọn bằng màu. Dành bóng `uthCardShadow` cho thẻ nội dung.
+- `authInputColors()` kế thừa màu ở mục 4.5. Trường Auth không có viền. Lúc nghỉ dùng nền `surface` và nhãn `onSurfaceVariant`. Khi nhận focus, nền chuyển sang `primaryContainer`, nhãn và biểu tượng dùng `primary`. Khi lỗi, dùng nền `errorContainer` và giữ thông báo lỗi cạnh trường.
+- Ô ghi nhớ đăng nhập rộng 24dp, bo góc 8dp theo tỷ lệ của nút chính. Cả hàng cao tối thiểu 48dp dùng chung một hành động và một vai trò `Role.Checkbox`.
+- Hỗ trợ autofill/paste/password manager, IME Next/Done và nút hiện hoặc ẩn mật khẩu có nhãn truy cập.
 - Viền control dùng `outline` khi cần ranh giới; `outlineVariant` alpha thấp chỉ cho đường trang trí nếu fill/ràng buộc khác đã đạt non-text contrast. Focus dùng `primary`, lỗi có text/semantic; không tự giảm opacity chữ hoặc target.
 - Primary CTA dùng token button `Size.ButtonHeight` (48dp min hiện tại), có thể đề xuất Auth token 52–56dp nếu cần (cập nhật spec + token cùng PR). Nhãn dễ đọc, không bắt buộc uppercase. Một CTA chính, trạng thái loading không đổi kích thước; không disable pathway recovery ngoài ý đồ nghiệp vụ.
 - Không hiển thị footer “bảo mật cấp cao” như bằng chứng bảo mật; chỉ hiển thị thông tin quyền riêng tư/hỗ trợ nếu hữu ích, có nội dung xác thực. Không dùng alpha làm giảm chữ cần đọc xuống dưới ngưỡng.
@@ -307,16 +314,13 @@ Mục tiêu: một form rõ ràng, không ép lấp viewport. Giữ UTH Teal, lo
 
 ### 4.12. Utility Hub (`presentation/utilities/UtilitiesScreen.kt`)
 
-Trang Tiện ích là trung tâm điều hướng theo **2 nhóm ngữ nghĩa rõ ràng** (học vụ & đời sống/hệ thống), không dồn phẳng thành một lưới đơn lẻ:
+Trang Tiện ích dùng tiêu đề `headlineSmall` và ba nhóm `UthSectionHeader` trong một cột cuộn dọc. Mỗi hàng `UthSegmentedListItem` có biểu tượng, tên chức năng và mũi tên điều hướng. Toàn bộ hàng là vùng chạm.
 
-- **Header tối giản (`background`):** tiêu đề `headlineSmall` + mô tả ngắn `textSecondary`, không phủ banner màu đặc.
-- **2 nhóm chức năng (`UthSectionHeader`):**
-  1. **"Học tập & Hành chính"** (*Học phí*, *Điểm rèn luyện*, *Thời khóa biểu*, *Vé & QR của tôi*, *Đăng thông báo* nếu có quyền).
-  2. **"Đời sống & Hỗ trợ"** (*Sự kiện*, *Đồ thất lạc*, *Chợ sách*, *Ghép trọ*, *Báo cáo sự cố*, *Cơ sở & Danh bạ UTH*, *Cài đặt*).
-- **Thẻ ô lưới M3 Expressive:** dùng `UthCard` (`surfaceContainerLowest` + bóng mềm `uthCardShadow`), khung icon `Size.UtilityIconContainer` (`44.dp`, bo `12.dp`, nền `primaryContainer` / `onPrimaryContainer`), tiêu đề tối đa 2 dòng + mô tả ngắn 1 dòng + icon chevron mở nhẹ ở góc trên phải để tăng affordance bấm.
-- **Responsive theo font scale:** mặc định **2 cột** (`FeatureGridColumns = 2`); khi `LocalDensity.current.fontScale >= Layout.LargeTextScale` (1.5f) tự gộp về **1 cột**; mỗi hàng đặt `height(IntrinsicSize.Min)` + `weight(1f).fillMaxHeight()` để các thẻ ngang hàng bằng đáy và chèn `Spacer(weight(1f))` khi hàng lẻ.
-- **Đủ 4 trạng thái:** Loading (`UthContentSkeleton`), Error (`UthEmptyState` + nút `Thử lại`), Empty (`UthEmptyState`), Content.
-- `data class UtilityTile` là **`@Immutable` và không giữ lambda**: ý định bấm đi ra ngoài qua `onTileClick(target: UtilityTileTarget)`.
+1. **Sự kiện** gồm Sự kiện & CLB, Vé của tôi và Lịch sự kiện. Lịch sự kiện mở `ScheduleDestination` và chỉ xuất hiện một lần, kể cả khi danh mục bật `TIMETABLE`.
+2. **Hỗ trợ** gồm Đồ thất lạc, Chợ sách giáo trình, Ghép trọ, Báo cáo sự cố và Cơ sở & Danh bạ.
+3. **Hệ thống** gồm Đăng thông báo nếu người dùng có quyền và Cài đặt.
+
+Chỉ hiển thị các module đã bật và được phép truy cập. Tab này ẩn Tra cứu học phí, Điểm rèn luyện và nhóm Dịch vụ đang phát triển. Các hàng cố định vẫn dùng được khi danh mục đang tải (`UthContentSkeleton`), trống hoặc gặp lỗi (`UthEmptyState` có nút Thử lại khi lỗi).
 
 ### 4.13. Cài đặt, Danh bạ & Màn hình Tiện ích con (Material 3 Expressive `UthSegmentedListItem`)
 

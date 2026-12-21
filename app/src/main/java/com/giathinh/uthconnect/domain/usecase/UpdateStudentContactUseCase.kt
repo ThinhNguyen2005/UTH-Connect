@@ -18,16 +18,30 @@ class UpdateStudentContactUseCase @Inject constructor(
     private val session: SessionRepository,
 ) {
     private val validator = StudentContactValidator()
-    suspend operator fun invoke(phone: String, email: String, address: String): UpdateContactResult {
-        val validation = validator.validate(phone, email, address)
-        if (!validation.valid) return UpdateContactResult.InvalidForm(validation)
-        val id = session.session.value.profile?.studentId ?: return UpdateContactResult.NoSession
-        return contacts.updateContact(id, phone.trim(), email.trim(), address.trim()).fold(
-            onSuccess = { profile ->
-                session.updateProfile(profile)
-                UpdateContactResult.Success
-            },
-            onFailure = { UpdateContactResult.Failed },
+    suspend operator fun invoke(phone: String, email: String, address: String, major: String): UpdateContactResult {
+        val student = session.session.value.profile ?: return UpdateContactResult.NoSession
+        val newPhone = phone.trim().takeUnless { it == student.phoneNumber.trim() }
+        val newEmail = email.trim().takeUnless { it == student.personalEmail.trim() }
+        val newAddress = address.trim().takeUnless { it == student.currentAddress.trim() }
+        val newMajor = major.trim().takeUnless { it == student.major.trim() }
+        val validation = validator.validate(
+            newPhone.orEmpty(),
+            newEmail.orEmpty(),
+            newAddress.orEmpty(),
+            newMajor.orEmpty(),
         )
+        return when {
+            !validation.valid -> UpdateContactResult.InvalidForm(validation)
+
+            listOf(newPhone, newEmail, newAddress, newMajor).all { it == null } -> UpdateContactResult.Success
+
+            else -> contacts.updateContact(student.studentId, newPhone, newEmail, newAddress, newMajor).fold(
+                onSuccess = { profile ->
+                    session.updateProfile(profile)
+                    UpdateContactResult.Success
+                },
+                onFailure = { UpdateContactResult.Failed },
+            )
+        }
     }
 }

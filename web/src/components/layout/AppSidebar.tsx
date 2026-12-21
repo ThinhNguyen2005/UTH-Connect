@@ -181,7 +181,7 @@ export const AppSidebar: React.FC = () => {
           <Image src="/images/icon-uth.png" alt="" width={36} height={36} priority className="h-9 w-9 shrink-0 rounded-lg object-contain" />
           {!isCollapsed && (
             <div data-label className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-bold text-slate-900 tracking-tight leading-tight">
+              <span className="uth-wordmark block truncate text-sm text-slate-900 tracking-tight leading-tight">
                 UTH Connect
               </span>
               <span className="block truncate text-[11px] text-slate-400 leading-tight">

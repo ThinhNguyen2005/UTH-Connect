@@ -17,12 +17,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.giathinh.uthconnect.R
-import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.repository.VerificationStatus
 import com.giathinh.uthconnect.presentation.auth.contract.AuthAction
 import com.giathinh.uthconnect.presentation.auth.contract.AuthUiState
+import com.giathinh.uthconnect.presentation.auth.ui.authInputColors
+import com.giathinh.uthconnect.presentation.auth.ui.authInputShadow
+import com.giathinh.uthconnect.presentation.auth.ui.authInputShape
 
 @Composable
 internal fun PendingStudentVerification(
@@ -96,12 +98,12 @@ private fun PendingVerificationForm(
             label = { Text(stringResource(R.string.auth_verification_input_label)) },
             enabled = canEdit,
             singleLine = true,
-            shape = UthDimens.Radius.LgShape,
-            colors = uthInputFieldColors(),
+            shape = authInputShape,
+            colors = authInputColors(),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
             ),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.authInputShadow().fillMaxWidth(),
         )
         TextButton(
             onClick = { onAction(AuthAction.SubmitVerificationRequest) },

@@ -194,6 +194,7 @@ class SupabaseMappersTest {
             assertEquals(expected, profile.role)
             assertEquals("23510001", profile.studentId)
             assertEquals("CN23A", profile.className)
+            assertEquals("", profile.major)
             assertTrue(profile.uthVerified)
         }
     }

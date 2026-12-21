@@ -63,7 +63,7 @@ fun TrainingPointScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             UthMinimalTopBar(
                 title = stringResource(R.string.training_point_title),

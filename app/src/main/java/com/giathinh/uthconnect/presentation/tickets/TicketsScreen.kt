@@ -66,6 +66,7 @@ import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonPr
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
+import com.giathinh.uthconnect.core.designsystem.theme.wordmark
 import com.giathinh.uthconnect.domain.model.Ticket
 import com.giathinh.uthconnect.domain.model.TicketStatus
 
@@ -87,12 +88,12 @@ fun TicketsScreen(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .fillMaxSize(),
     ) {
         UthBrandTopBar(
             title = stringResource(R.string.tickets_title),
             subtitle = stringResource(R.string.tickets_brand).uppercase(),
+            subtitleStyle = MaterialTheme.typography.labelSmall.wordmark(),
             onNavigateBack = onBack ?: {},
         )
 

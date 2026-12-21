@@ -32,13 +32,16 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.giathinh.uthconnect.R
-import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.presentation.auth.contract.AuthAction
 import com.giathinh.uthconnect.presentation.auth.contract.AuthMessage
 import com.giathinh.uthconnect.presentation.auth.contract.AuthScreenStep
 import com.giathinh.uthconnect.presentation.auth.contract.AuthUiState
+import com.giathinh.uthconnect.presentation.auth.ui.authEntrance
+import com.giathinh.uthconnect.presentation.auth.ui.authInputColors
+import com.giathinh.uthconnect.presentation.auth.ui.authInputShadow
+import com.giathinh.uthconnect.presentation.auth.ui.authInputShape
 import com.giathinh.uthconnect.presentation.auth.ui.components.AuthGoogleFailureFeedback
 import com.giathinh.uthconnect.presentation.auth.ui.components.ModernPrimaryButton
 
@@ -117,18 +120,18 @@ private fun FirstTimeSetupFields(
     onAction: (AuthAction) -> Unit,
     enabled: Boolean,
 ) {
-    val textFieldShape = UthDimens.Radius.LgShape
-    val fieldColors = uthInputFieldColors()
+    val fieldColors = authInputColors()
 
     OutlinedTextField(
         value = uiState.identifier,
         onValueChange = { onAction(AuthAction.IdentifierChanged(it)) },
-        modifier = Modifier.fillMaxWidth().testTag("auth_setup_identifier"),
+        modifier = Modifier.fillMaxWidth().authEntrance(65)
+            .authInputShadow().testTag("auth_setup_identifier"),
         enabled = enabled,
         singleLine = true,
         isError = uiState.setupError == AuthMessage.EmailAlreadyExists ||
             uiState.setupError == AuthMessage.InvalidIdentifier,
-        shape = textFieldShape,
+        shape = authInputShape,
         colors = fieldColors,
         label = { Text(stringResource(R.string.auth_forgot_email_label)) },
         placeholder = { Text("sinhvien@ut.edu.vn") },
@@ -139,10 +142,11 @@ private fun FirstTimeSetupFields(
     OutlinedTextField(
         value = uiState.newStudentId,
         onValueChange = { onAction(AuthAction.NewStudentIdChanged(it)) },
-        modifier = Modifier.fillMaxWidth().testTag("auth_setup_student_id"),
+        modifier = Modifier.fillMaxWidth().authEntrance(110)
+            .authInputShadow().testTag("auth_setup_student_id"),
         enabled = enabled,
         singleLine = true,
-        shape = textFieldShape,
+        shape = authInputShape,
         colors = fieldColors,
         label = { Text(stringResource(R.string.auth_setup_student_id_label)) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
@@ -152,10 +156,10 @@ private fun FirstTimeSetupFields(
     OutlinedTextField(
         value = uiState.newStudentName,
         onValueChange = { onAction(AuthAction.NewStudentNameChanged(it)) },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.authInputShadow().fillMaxWidth(),
         enabled = enabled,
         singleLine = true,
-        shape = textFieldShape,
+        shape = authInputShape,
         colors = fieldColors,
         label = { Text(stringResource(R.string.auth_new_student_name)) },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -165,10 +169,10 @@ private fun FirstTimeSetupFields(
     OutlinedTextField(
         value = uiState.newStudentFaculty,
         onValueChange = { onAction(AuthAction.NewStudentFacultyChanged(it)) },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.authInputShadow().fillMaxWidth(),
         enabled = enabled,
         singleLine = true,
-        shape = textFieldShape,
+        shape = authInputShape,
         colors = fieldColors,
         label = { Text(stringResource(R.string.auth_new_student_faculty)) },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -178,10 +182,10 @@ private fun FirstTimeSetupFields(
     OutlinedTextField(
         value = uiState.password,
         onValueChange = { onAction(AuthAction.PasswordChanged(it)) },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.authInputShadow().fillMaxWidth(),
         enabled = enabled,
         singleLine = true,
-        shape = textFieldShape,
+        shape = authInputShape,
         colors = fieldColors,
         label = { Text(stringResource(R.string.auth_new_student_password)) },
         visualTransformation = PasswordVisualTransformation(),
@@ -192,10 +196,10 @@ private fun FirstTimeSetupFields(
     OutlinedTextField(
         value = uiState.confirmPassword,
         onValueChange = { onAction(AuthAction.ConfirmPasswordChanged(it)) },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.authInputShadow().fillMaxWidth(),
         enabled = enabled,
         singleLine = true,
-        shape = textFieldShape,
+        shape = authInputShape,
         colors = fieldColors,
         label = { Text(stringResource(R.string.auth_new_student_confirm_password)) },
         visualTransformation = PasswordVisualTransformation(),
