@@ -36,21 +36,25 @@ half4 main(float2 pos) {
     float pitch = max(resolution.y / 15.0, resolution.x / 78.0);
     float2 cell = (floor(pos / pitch) + 0.5) * pitch;
     float2 local = (pos - cell) / pitch;
-    float2 p = (cell - resolution * float2(0.5, 0.64)) / resolution.y;
-    float2 vortex = float2(1.25 * sin(time * 1.7), 0.16 * cos(time * 2.3));
-    float2 delta = p - vortex;
+    float2 uv = cell / resolution;
+    float2 p = (uv - float2(0.5, 0.63)) * float2(resolution.x / resolution.y, 1.0);
+    // Half a phase per step. Reversing navigation retraces the same light path.
+    float sweep = fract(time * 2.0);
+    float pulse = 4.0 * sweep * (1.0 - sweep);
+    float2 delta = p - float2((sweep - 0.5) * resolution.x / resolution.y, 0.0);
     float radius = length(delta);
-    float influence = 1.0 - smoothstep(0.0, 1.2, radius);
-    float2 flow = float2(1.0, 0.12) + 3.0 * influence *
-        float2(-delta.y, delta.x) / max(radius, 0.04);
-    float ring = 1.0 - smoothstep(0.0, 0.28, abs(length(p) - (time - 2.7) * 1.15));
-    float pulse = (1.0 - smoothstep(4.7, 5.2, time)) * smoothstep(0.0, 0.3, time);
-    float light = max(influence, ring) * pulse;
+    float light = pulse * (1.0 - smoothstep(0.04, 0.95, radius));
+    float slope = 0.22 * cos(uv.x * 6.283 - time * 4.2) - 0.1;
+    float2 flow = float2(1.0, slope) + 1.6 * light *
+        float2(-delta.y, delta.x) / max(radius, 0.065);
     float2 axis = flow / max(length(flow), 0.001);
-    float extent = 0.10 + 0.20 * light;
+    float extent = 0.105 + 0.17 * light;
     float d = length(local - axis * clamp(dot(local, axis), -extent, extent));
     float aa = 0.75 / pitch;
-    half a = half((1.0 - smoothstep(0.07 - aa, 0.07 + aa, d)) * (0.28 + light * 0.65));
+    float line = 1.0 - smoothstep(0.06 - aa, 0.06 + aa, d);
+    float fade = smoothstep(0.0, 0.19, min(uv.x, 1.0 - uv.x));
+    float halo = light * light * 0.12;
+    half a = half(fade * (halo + line * (0.21 + 0.44 * light)));
     return half4(a, a, a, a);
 }
 """
