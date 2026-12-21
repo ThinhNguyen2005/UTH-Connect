@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.presentation.auth.ui.authEntrance
 import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -132,7 +133,7 @@ internal fun PasswordScreen(
             onValueChange = { onAction(AuthAction.IdentifierChanged(it)) },
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("auth_identifier"),
+                .authEntrance(65).testTag("auth_identifier"),
             enabled = canSignIn,
             singleLine = true,
             shape = textFieldShape,
@@ -164,7 +165,7 @@ internal fun PasswordScreen(
             onValueChange = { onAction(AuthAction.PasswordChanged(it)) },
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("auth_password"),
+                .authEntrance(110).testTag("auth_password"),
             enabled = canSignIn,
             singleLine = true,
             shape = textFieldShape,
@@ -305,7 +306,7 @@ internal fun PasswordScreen(
             loading = uiState.isSigningIn,
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("auth_sign_in"),
+                .authEntrance(155).testTag("auth_sign_in"),
         )
 
         PendingStudentVerification(uiState, onAction, enabled)

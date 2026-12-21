@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.presentation.auth.ui.authEntrance
 import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -79,7 +80,7 @@ internal fun IdentifierScreen(
             onValueChange = { onAction(AuthAction.IdentifierChanged(it)) },
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("auth_identifier"),
+                .authEntrance(65).testTag("auth_identifier"),
             enabled = enabled,
             singleLine = true,
             shape = textFieldShape,
@@ -129,7 +130,7 @@ internal fun IdentifierScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = UthDimens.Size.ButtonHeight)
-                    .testTag("auth_google_sign_in"),
+                    .authEntrance(125).testTag("auth_google_sign_in"),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_google_logo),

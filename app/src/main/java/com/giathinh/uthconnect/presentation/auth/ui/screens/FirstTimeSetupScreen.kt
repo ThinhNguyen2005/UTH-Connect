@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.presentation.auth.ui.authEntrance
 import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -123,7 +124,7 @@ private fun FirstTimeSetupFields(
     OutlinedTextField(
         value = uiState.identifier,
         onValueChange = { onAction(AuthAction.IdentifierChanged(it)) },
-        modifier = Modifier.fillMaxWidth().testTag("auth_setup_identifier"),
+        modifier = Modifier.fillMaxWidth().authEntrance(65).testTag("auth_setup_identifier"),
         enabled = enabled,
         singleLine = true,
         isError = uiState.setupError == AuthMessage.EmailAlreadyExists ||
@@ -139,7 +140,7 @@ private fun FirstTimeSetupFields(
     OutlinedTextField(
         value = uiState.newStudentId,
         onValueChange = { onAction(AuthAction.NewStudentIdChanged(it)) },
-        modifier = Modifier.fillMaxWidth().testTag("auth_setup_student_id"),
+        modifier = Modifier.fillMaxWidth().authEntrance(110).testTag("auth_setup_student_id"),
         enabled = enabled,
         singleLine = true,
         shape = textFieldShape,

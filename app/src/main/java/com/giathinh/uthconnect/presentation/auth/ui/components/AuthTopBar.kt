@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.presentation.auth.ui.authEntrance
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandMark
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -67,7 +68,7 @@ internal fun AuthTopBar(
 @Composable
 private fun AuthBrandHeader(modifier: Modifier = Modifier) {
     Row(
-        modifier = modifier,
+        modifier = modifier.authEntrance(0, 20f),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
     ) {
