@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.presentation.auth.contract.AuthScreenStep
 import kotlin.math.sin
 
@@ -47,8 +48,7 @@ internal fun authDirection(from: AuthScreenStep, to: AuthScreenStep): Int {
     return to.wavePosition().compareTo(from.wavePosition())
 }
 
-private fun AuthScreenStep.isRecovery(): Boolean =
-    this == AuthScreenStep.ResetPassword || this == AuthScreenStep.VerifyEmail
+private fun AuthScreenStep.isRecovery(): Boolean = this == AuthScreenStep.ResetPassword || this == AuthScreenStep.VerifyEmail
 
 internal fun AuthScreenStep.wavePosition(): Float = when (this) {
     AuthScreenStep.FirstTimeSetup -> 1f
@@ -93,7 +93,7 @@ internal fun AuthWave(step: AuthScreenStep) {
         listOf(scheme.tertiaryContainer, scheme.tertiary, scheme.secondary, scheme.primary)
     }
     val path = remember { Path() }
-    Canvas(Modifier.fillMaxWidth().height(80.dp).clipToBounds()) {
+    Canvas(Modifier.fillMaxWidth().height(UthDimens.Layout.AuthWaveHeight).clipToBounds()) {
         val w = size.width
         val h = size.height
         val p = phase.value
@@ -103,8 +103,10 @@ internal fun AuthWave(step: AuthScreenStep) {
             path.reset()
             path.moveTo(0f, y + h * 0.16f * k)
             path.cubicTo(
-                w * 0.32f, y + h * (0.68f - k),
-                w * 0.64f, y + h * (k - 0.58f),
+                w * 0.32f,
+                y + h * (0.68f - k),
+                w * 0.64f,
+                y + h * (k - 0.58f),
                 w,
                 y - h * 0.12f * k,
             )
@@ -117,7 +119,7 @@ internal fun AuthWave(step: AuthScreenStep) {
             if (field != null && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
                 field.draw(this, seconds.floatValue)
             } else {
-                val pitch = maxOf(7.dp.toPx(), w / 56f)
+                val pitch = maxOf(UthDimens.Spacing.Sm.toPx(), w / 56f)
                 for (x in 0..(w / pitch).toInt()) {
                     for (y in 0..(h / pitch).toInt()) {
                         val start = Offset(x * pitch, y * pitch)
@@ -125,7 +127,7 @@ internal fun AuthWave(step: AuthScreenStep) {
                             scheme.onPrimary.copy(alpha = 0.38f),
                             start,
                             start + Offset(pitch * 0.38f, pitch * 0.22f * sin(x * 0.25f)),
-                            1.dp.toPx(),
+                            UthDimens.Size.Stroke.toPx(),
                         )
                     }
                 }
