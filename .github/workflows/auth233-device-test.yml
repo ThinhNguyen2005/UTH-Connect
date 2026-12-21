@@ -27,7 +27,7 @@ jobs:
       - name: Build release APK
         env:
           ORG_GRADLE_PROJECT_appVersionCode: ${{ github.run_number }}
-          ORG_GRADLE_PROJECT_appVersionName: 1.0.233
+          ORG_GRADLE_PROJECT_appVersionName: 1.0.234
           ORG_GRADLE_PROJECT_useMockData: 'false'
           ORG_GRADLE_PROJECT_useSupabase: 'true'
           ORG_GRADLE_PROJECT_supabaseUrl: ${{ secrets.SUPABASE_URL }}
@@ -45,13 +45,13 @@ jobs:
           trap 'rm -f "$key"' EXIT
           keytool -genkeypair -keystore "$key" -storepass:env PASS -keypass:env PASS -alias test -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=UTH Auth PR 233 Test'
           "$tools/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
-          apk=UTH-Connect-233-0f0d490c-release.apk
+          apk=UTH-Connect-233-44bed70d-release.apk
           "$tools/apksigner" sign --ks "$key" --ks-pass env:PASS --out "$apk" "$RUNNER_TEMP/aligned.apk"
           "$tools/apksigner" verify --verbose "$apk"
           sha256sum "$apk"
       - uses: actions/upload-artifact@v4
         with:
           name: UTH-Connect-233-device-test
-          path: UTH-Connect-233-0f0d490c-release.apk
+          path: UTH-Connect-233-44bed70d-release.apk
           retention-days: 7
           if-no-files-found: error

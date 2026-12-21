@@ -17,6 +17,13 @@ class AuthMotionTest {
     }
 
     @Test
+    fun lightSweepStopsAtEveryRestingPhase() {
+        assertEquals(0f, AuthScreenStep.Identifier.wavePosition(), 0f)
+        assertEquals(0.5f, AuthScreenStep.Password.wavePosition(), 0f)
+        assertEquals(1f, AuthScreenStep.FirstTimeSetup.wavePosition(), 0f)
+    }
+
+    @Test
     fun recoveryStepsKeepTheirFadeOnlyTransition() {
         for (step in listOf(AuthScreenStep.VerifyEmail, AuthScreenStep.ResetPassword)) {
             assertEquals(0, authDirection(step, AuthScreenStep.Password))
