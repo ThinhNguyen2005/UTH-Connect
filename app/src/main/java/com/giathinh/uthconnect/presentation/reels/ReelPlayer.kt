@@ -206,6 +206,7 @@ internal fun ReelPlayer(
             showNativeSurface -> NativeReelSurface(
                 slotIndex = pageIndex,
                 cacheKeyId = if (directUrl != null) reel.id else reel.youtubeVideoId,
+                thumbnailUrl = reel.thumbnailUrl,
                 stream = checkNotNull(nativeStream),
                 isActivePage = isActivePage,
                 shouldPlay = shouldPlayNative,

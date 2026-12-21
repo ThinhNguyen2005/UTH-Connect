@@ -53,11 +53,11 @@ class UthDestinationTest {
     @Test
     fun `classifyNavTransition selects horizontal direction for tabs and hierarchical depth`() {
         assertEquals(
-            NavTransitionKind.TAB_FORWARD,
+            NavTransitionKind.REELS_FADE,
             classifyNavTransition(UthDestination.HOME, UthDestination.REELS, isPop = false),
         )
         assertEquals(
-            NavTransitionKind.TAB_FORWARD,
+            NavTransitionKind.REELS_FADE,
             classifyNavTransition(UthDestination.REELS, UthDestination.UTILITIES, isPop = false),
         )
         assertEquals(
@@ -65,8 +65,16 @@ class UthDestinationTest {
             classifyNavTransition(UthDestination.PROFILE, UthDestination.UTILITIES, isPop = false),
         )
         assertEquals(
-            NavTransitionKind.TAB_BACKWARD,
+            NavTransitionKind.REELS_FADE,
             classifyNavTransition(UthDestination.REELS, UthDestination.HOME, isPop = true),
+        )
+        assertEquals(
+            NavTransitionKind.REELS_FADE,
+            classifyNavTransition(UthDestination.HOME, UthDestination.REELS, isPop = true),
+        )
+        assertEquals(
+            NavTransitionKind.REELS_FADE,
+            classifyNavTransition(null, UthDestination.REELS, isPop = false),
         )
         assertEquals(
             NavTransitionKind.HIERARCHICAL_PUSH,
@@ -97,6 +105,18 @@ class UthDestinationTest {
 
         assertEquals(422f, calculateDockPillTranslationXPx(0f, trackWidth, pillWidth, isRtl = true), DELTA)
         assertEquals(22f, calculateDockPillTranslationXPx(4f, trackWidth, pillWidth, isRtl = true), DELTA)
+    }
+
+    @Test
+    fun `dock capsule fits its slot on narrow screens`() {
+        val insetPx = 1f
+        val narrowWidth = 280f
+        val pillWidth = calculateDockPillWidthPx(narrowWidth, insetPx)
+        assertEquals(54f, pillWidth, DELTA)
+        assertEquals(1f, calculateDockPillTranslationXPx(0f, narrowWidth, pillWidth), DELTA)
+        assertEquals(225f, calculateDockPillTranslationXPx(4f, narrowWidth, pillWidth), DELTA)
+        assertEquals(113f, calculateDockPillTranslationXPx(2f, narrowWidth, pillWidth), DELTA)
+        assertEquals(0f, calculateDockPillWidthPx(0f, insetPx), DELTA)
     }
 
     @Test

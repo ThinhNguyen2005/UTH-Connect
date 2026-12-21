@@ -2,6 +2,7 @@ package com.giathinh.uthconnect.presentation.navigation
 
 import android.os.Build
 import androidx.compose.animation.animateColor
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -16,7 +17,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -36,13 +36,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -55,10 +56,16 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -72,8 +79,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
+import com.giathinh.uthconnect.core.designsystem.theme.UthBackgroundDark
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
+import com.giathinh.uthconnect.core.designsystem.theme.UthNavyOnDark
+import com.giathinh.uthconnect.core.designsystem.theme.UthOnNavyContainerDark
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
+import com.giathinh.uthconnect.core.designsystem.theme.UthSurfaceDark
+import com.giathinh.uthconnect.core.designsystem.theme.UthTextSecondaryDark
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
@@ -84,16 +96,14 @@ import kotlinx.coroutines.launch
 
 private const val TAB_DEFAULT_SCALE = 1.0f
 private const val TAB_PRESSED_SCALE = 0.94f
-private const val PILL_HOVER_SCALE = 1.08f
-private const val SLOT_CENTER_FRACTION = 0.5f
+private const val PILL_HOVER_SCALE = 1.03f
 private const val SHEEN_STOP = 0.45f
 
 /**
  * Thanh điều hướng đáy phong cách **Frosted Glass Dock** (Kiểu 4):
  * - Chỉ khúc xạ lớp nền. Nút QR nổi và các tab giữ nguyên vùng chạm.
  * - Bề mặt kính bán trong suốt có vệt phản chiếu sáng phía trên + viền sáng `1.25.dp`.
- * - 4 tab hai bên căn giữa hoàn toàn theo cả chiều ngang lẫn dọc bên trong viên thuốc
- *   đồng tâm khi được chọn, thẳng hàng nhãn dưới với nút Quét QR squircle ở giữa.
+ * - Capsule đang chọn bao cả icon và nhãn trong ô tab, giữ nút Quét QR độc lập ở giữa.
  */
 @Composable
 fun UthFrostedBottomBar(
@@ -127,63 +137,74 @@ private fun FrostedGlassDock(
     backdrop: Backdrop? = null,
 ) {
     val isLight = UthTheme.extendedColors.isLight
+    val darkDock = !isLight || selected == UthDestination.REELS
+    val darkProgress = remember { Animatable(if (darkDock) 1f else 0f) }
+    LaunchedEffect(darkDock) {
+        darkProgress.animateTo(if (darkDock) 1f else 0f, tween(UthDimens.Motion.DockTintMillis))
+    }
     val colors = MaterialTheme.colorScheme
     val glassShape = UthDimens.Radius.BottomBarGlassShape
-    val shadowColor = if (isLight) {
+    val shadowColor = if (!darkDock) {
         colors.primary.copy(alpha = UthDimens.Opacity.GlassShadowLight)
     } else {
         Color.Black.copy(alpha = UthDimens.Opacity.GlassShadowDark)
     }
-    val frostBrush = remember(isLight, colors.surface, colors.background) {
-        if (isLight) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    colors.surface.copy(alpha = UthDimens.Opacity.GlassLightTop),
-                    colors.surface.copy(alpha = UthDimens.Opacity.GlassLightBottom),
-                ),
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    colors.surface.copy(alpha = UthDimens.Opacity.GlassDarkTop),
-                    colors.background.copy(alpha = UthDimens.Opacity.GlassDarkBottom),
-                ),
-            )
-        }
-    }
-    val tintColor = if (isLight) {
-        colors.primary.copy(alpha = UthDimens.Opacity.GlassLightTint)
-    } else {
-        Color.Transparent
-    }
-    val sheenBrush = remember(isLight) {
-        val sheenTopColor = if (isLight) {
-            Color.White.copy(alpha = UthDimens.Opacity.GlassLightSheenTop)
-        } else {
-            Color.White.copy(alpha = UthDimens.Opacity.GlassDarkSheenTop)
-        }
-        Brush.verticalGradient(
-            0f to sheenTopColor,
-            SHEEN_STOP to Color.Transparent,
-        )
-    }
-    val rimBrush = remember(isLight, colors.outline) {
-        if (isLight) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = UthDimens.Opacity.GlassLightRimTop),
-                    colors.outline.copy(alpha = UthDimens.Opacity.GlassLightRimBottom),
-                ),
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = UthDimens.Opacity.GlassDarkRimTop),
-                    Color.White.copy(alpha = UthDimens.Opacity.GlassDarkRimBottom),
-                ),
-            )
-        }
-    }
+    val lightFrost = Brush.verticalGradient(
+        listOf(
+            colors.surface.copy(
+                alpha = if (backdrop == null) {
+                    UthDimens.Opacity.GlassFallbackLightTop
+                } else {
+                    UthDimens.Opacity.GlassLightTop
+                },
+            ),
+            colors.surface.copy(
+                alpha = if (backdrop == null) {
+                    UthDimens.Opacity.GlassFallbackLightBottom
+                } else {
+                    UthDimens.Opacity.GlassLightBottom
+                },
+            ),
+        ),
+    )
+    val darkFrost = Brush.verticalGradient(
+        listOf(
+            UthSurfaceDark.copy(
+                alpha = if (backdrop == null) {
+                    UthDimens.Opacity.GlassFallbackDarkTop
+                } else {
+                    UthDimens.Opacity.GlassDarkTop
+                },
+            ),
+            UthBackgroundDark.copy(
+                alpha = if (backdrop == null) {
+                    UthDimens.Opacity.GlassFallbackDarkBottom
+                } else {
+                    UthDimens.Opacity.GlassDarkBottom
+                },
+            ),
+        ),
+    )
+    val lightSheen = Brush.verticalGradient(
+        0f to Color.White.copy(alpha = UthDimens.Opacity.GlassLightSheenTop),
+        SHEEN_STOP to Color.Transparent,
+    )
+    val darkSheen = Brush.verticalGradient(
+        0f to Color.White.copy(alpha = UthDimens.Opacity.GlassDarkSheenTop),
+        SHEEN_STOP to Color.Transparent,
+    )
+    val lightRim = Brush.verticalGradient(
+        listOf(
+            Color.White.copy(alpha = UthDimens.Opacity.GlassLightRimTop),
+            colors.outline.copy(alpha = UthDimens.Opacity.GlassLightRimBottom),
+        ),
+    )
+    val darkRim = Brush.verticalGradient(
+        listOf(
+            Color.White.copy(alpha = UthDimens.Opacity.GlassDarkRimTop),
+            Color.White.copy(alpha = UthDimens.Opacity.GlassDarkRimBottom),
+        ),
+    )
     val glass = if (backdrop == null) {
         Modifier
     } else {
@@ -230,16 +251,29 @@ private fun FrostedGlassDock(
                 Box(modifier = Modifier.matchParentSize().then(glass))
             }
 
-            // Lớp 2: nền kính sương bán trong suốt, vệt phản quang đỉnh và viền sáng kính.
+            // Crossfade in the draw layer so route changes do not rebuild the backdrop each frame.
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(frostBrush)
-                    .background(tintColor)
-                    .background(sheenBrush)
+                    .graphicsLayer { alpha = 1f - darkProgress.value }
+                    .background(lightFrost)
+                    .background(colors.primary.copy(alpha = UthDimens.Opacity.GlassLightTint))
+                    .background(lightSheen)
                     .border(
                         width = UthDimens.Size.BottomBarGlassBorder,
-                        brush = rimBrush,
+                        brush = lightRim,
+                        shape = glassShape,
+                    ),
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer { alpha = darkProgress.value }
+                    .background(darkFrost)
+                    .background(darkSheen)
+                    .border(
+                        width = UthDimens.Size.BottomBarGlassBorder,
+                        brush = darkRim,
                         shape = glassShape,
                     ),
             )
@@ -247,7 +281,9 @@ private fun FrostedGlassDock(
             // Lớp 3: viên thuốc trượt hover dùng chung + hàng 5 ô điều hướng sắc nét ngoài RenderEffect blur.
             FrostedDockInteractiveTrack(
                 selected = selected,
-                isLight = isLight,
+                darkDock = darkDock,
+                darkFraction = { darkProgress.value },
+                backdrop = backdrop,
                 onSelect = onSelect,
                 modifier = Modifier
                     .fillMaxSize()
@@ -258,6 +294,7 @@ private fun FrostedGlassDock(
         FloatingQrScannerButton(
             label = stringResource(UthDestination.SCANNER.labelRes),
             onClick = { onSelect(UthDestination.SCANNER) },
+            darkDock = darkDock,
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }
@@ -266,7 +303,9 @@ private fun FrostedGlassDock(
 @Composable
 private fun FrostedDockInteractiveTrack(
     selected: UthDestination?,
-    isLight: Boolean,
+    darkDock: Boolean,
+    darkFraction: () -> Float,
+    backdrop: Backdrop?,
     onSelect: (UthDestination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -274,10 +313,18 @@ private fun FrostedDockInteractiveTrack(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val pillWidthPx = with(LocalDensity.current) { UthDimens.Size.NavIndicatorWidth.toPx() }
+    val density = LocalDensity.current
+    val pillInsetPx = with(density) { UthDimens.Size.Stroke.toPx() }
     val currentSelected by rememberUpdatedState(selected)
     val currentOnSelect by rememberUpdatedState(onSelect)
     var trackWidthPx by remember { mutableFloatStateOf(0f) }
+    val pillWidthPx = if (trackWidthPx > 0f) {
+        calculateDockPillWidthPx(trackWidthPx, pillInsetPx)
+    } else {
+        with(density) { UthDimens.Size.BottomBarPillInitialWidth.toPx() }
+    }
+    val pillWidth = with(density) { pillWidthPx.toDp() }
+    val pillHeight = UthDimens.Size.BottomBarGlassHeight - UthDimens.Size.BottomBarActivePillInset * 2
     val selectedSlot = selected?.dockSlotIndex?.toFloat()
     val pillSlot = remember { Animatable(selectedSlot ?: 0f) }
     var isScrubbing by remember { mutableStateOf(false) }
@@ -288,7 +335,7 @@ private fun FrostedDockInteractiveTrack(
             pillSlot.animateTo(
                 targetValue = selectedSlot,
                 animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    dampingRatio = Spring.DampingRatioLowBouncy,
                     stiffness = Spring.StiffnessMedium,
                 ),
             )
@@ -311,18 +358,31 @@ private fun FrostedDockInteractiveTrack(
         ),
         label = "DockHoverPillAlpha",
     )
-    val indicatorFillColor = if (isLight) {
-        colors.primaryContainer.copy(alpha = UthDimens.Opacity.NavIndicatorFillLight)
-    } else {
-        colors.primary.copy(alpha = UthDimens.Opacity.GlassActivePillDark)
+    val lightIndicatorFill = colors.primaryContainer.copy(alpha = UthDimens.Opacity.NavIndicatorFillLight)
+    val darkIndicatorFill = UthNavyOnDark.copy(alpha = UthDimens.Opacity.GlassActivePillDark)
+    val pillSheen = remember {
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = UthDimens.Opacity.GlassActivePillSheenTop),
+            SHEEN_STOP to Color.Transparent,
+        )
     }
-    val indicatorRimColor = Color.White.copy(
-        alpha = if (isLight) {
-            UthDimens.Opacity.GlassActivePillRimLight
-        } else {
-            UthDimens.Opacity.GlassActivePillRimDark
-        },
-    )
+    val drawIndicator: DrawScope.() -> Unit = {
+        val fraction = darkFraction()
+        val corner = CornerRadius(size.height / 2f)
+        drawRoundRect(lerp(lightIndicatorFill, darkIndicatorFill, fraction), cornerRadius = corner)
+        drawRoundRect(
+            brush = pillSheen,
+            cornerRadius = corner,
+        )
+        drawRoundRect(
+            color = Color.White.copy(
+                alpha = UthDimens.Opacity.GlassActivePillRimLight +
+                    (UthDimens.Opacity.GlassActivePillRimDark - UthDimens.Opacity.GlassActivePillRimLight) * fraction,
+            ),
+            cornerRadius = corner,
+            style = Stroke(width = UthDimens.Size.Stroke.toPx()),
+        )
+    }
     val visuallySelected = if (isScrubbing) hoveredWhileScrubbing ?: selected else selected
 
     Box(
@@ -383,7 +443,7 @@ private fun FrostedDockInteractiveTrack(
                                 pillSlot.animateTo(
                                     targetValue = targetSlot,
                                     animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        dampingRatio = Spring.DampingRatioLowBouncy,
                                         stiffness = Spring.StiffnessMedium,
                                     ),
                                 )
@@ -393,31 +453,49 @@ private fun FrostedDockInteractiveTrack(
                 }
             },
     ) {
-        // Viên thuốc chia sẻ duy nhất trượt bằng graphicsLayer trong draw phase, không relayout mỗi frame.
+        // layerBlock moves the sampled glass without moving its source backdrop.
         Box(
             modifier = Modifier
                 .align(AbsoluteAlignment.TopLeft)
                 .padding(top = UthDimens.Size.BottomBarActivePillInset)
-                .size(width = UthDimens.Size.NavIndicatorWidth, height = UthDimens.Size.NavIndicatorHeight)
-                .graphicsLayer {
-                    translationX = calculateDockPillTranslationXPx(
-                        slotPosition = pillSlot.value,
-                        trackWidthPx = trackWidthPx,
-                        pillWidthPx = pillWidthPx,
-                        isRtl = isRtl,
-                    )
-                    scaleX = pillScale
-                    scaleY = TAB_DEFAULT_SCALE / pillScale
-                    alpha = pillAlpha
-                }
-                .background(
-                    color = indicatorFillColor,
-                    shape = UthDimens.Radius.PillShape,
-                )
-                .border(
-                    width = UthDimens.Size.Stroke,
-                    color = indicatorRimColor,
-                    shape = UthDimens.Radius.PillShape,
+                .size(width = pillWidth, height = pillHeight)
+                .then(
+                    if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        Modifier.drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { UthDimens.Radius.PillShape },
+                            effects = {
+                                vibrancy()
+                                blur(UthDimens.Size.DockLensBlur.toPx())
+                                lens(UthDimens.Size.DockLensEdge.toPx(), UthDimens.Size.DockLensDepth.toPx())
+                            },
+                            layerBlock = {
+                                translationX = calculateDockPillTranslationXPx(
+                                    pillSlot.value,
+                                    trackWidthPx,
+                                    pillWidthPx,
+                                    isRtl = isRtl,
+                                )
+                                scaleX = pillScale
+                                scaleY = TAB_DEFAULT_SCALE / pillScale
+                                alpha = pillAlpha
+                            },
+                            onDrawSurface = drawIndicator,
+                        )
+                    } else {
+                        Modifier.graphicsLayer {
+                            translationX = calculateDockPillTranslationXPx(
+                                pillSlot.value,
+                                trackWidthPx,
+                                pillWidthPx,
+                                isRtl = isRtl,
+                            )
+                            scaleX = pillScale
+                            scaleY = TAB_DEFAULT_SCALE / pillScale
+                            alpha = pillAlpha
+                        }
+                            .drawBehind(drawIndicator)
+                    },
                 ),
         )
 
@@ -434,6 +512,7 @@ private fun FrostedDockInteractiveTrack(
                     FrostedNavTabItem(
                         destination = destination,
                         selected = destination == visuallySelected,
+                        darkDock = darkDock,
                         onClick = { currentOnSelect(destination) },
                         modifier = Modifier
                             .weight(1f)
@@ -445,63 +524,11 @@ private fun FrostedDockInteractiveTrack(
     }
 }
 
-internal fun calculateDockPillTranslationXPx(
-    slotPosition: Float,
-    trackWidthPx: Float,
-    pillWidthPx: Float,
-    totalSlots: Int = UthDestination.entries.size,
-    isRtl: Boolean = false,
-): Float {
-    if (trackWidthPx <= 0f || totalSlots <= 0) return 0f
-    val maxSlot = (totalSlots - 1).toFloat()
-    val visualSlot = if (isRtl) maxSlot - slotPosition else slotPosition
-    val slotWidth = trackWidthPx / totalSlots.toFloat()
-    val centerX = (visualSlot + SLOT_CENTER_FRACTION) * slotWidth
-    val maxTranslation = (trackWidthPx - pillWidthPx).coerceAtLeast(0f)
-    return (centerX - pillWidthPx * SLOT_CENTER_FRACTION).coerceIn(0f, maxTranslation)
-}
-
-internal fun pointerXToDockSlot(
-    pointerXPx: Float,
-    trackWidthPx: Float,
-    totalSlots: Int = UthDestination.entries.size,
-    isRtl: Boolean = false,
-): Float {
-    if (trackWidthPx <= 0f || totalSlots <= 0) return 0f
-    val maxSlot = (totalSlots - 1).toFloat()
-    val fraction = (pointerXPx / trackWidthPx).coerceIn(0f, 1f)
-    val ltrSlot = (fraction * totalSlots.toFloat() - SLOT_CENTER_FRACTION).coerceIn(0f, maxSlot)
-    return if (isRtl) maxSlot - ltrSlot else ltrSlot
-}
-
-internal fun resolveHoveredSideTab(
-    pointerXPx: Float,
-    trackWidthPx: Float,
-    isRtl: Boolean = false,
-): UthDestination? {
-    val entries = UthDestination.entries
-    val rawFraction = if (trackWidthPx > 0f) (pointerXPx / trackWidthPx).coerceIn(0f, 1f) else 0f
-    val effectiveFraction = if (isRtl) 1f - rawFraction else rawFraction
-    val slotIndex = (effectiveFraction * entries.size).toInt().coerceIn(0, entries.lastIndex)
-    val candidate = entries[slotIndex]
-    return if (trackWidthPx > 0f && candidate != UthDestination.SCANNER) candidate else null
-}
-
-internal fun resolveNearestSideTab(
-    pointerXPx: Float,
-    trackWidthPx: Float,
-    isRtl: Boolean = false,
-): UthDestination {
-    val rawFraction = if (trackWidthPx > 0f) (pointerXPx / trackWidthPx).coerceIn(0f, 1f) else 0f
-    val effectiveFraction = if (isRtl) 1f - rawFraction else rawFraction
-    return resolveHoveredSideTab(pointerXPx, trackWidthPx, isRtl)
-        ?: if (effectiveFraction < SLOT_CENTER_FRACTION) UthDestination.REELS else UthDestination.UTILITIES
-}
-
 @Composable
 private fun FrostedNavTabItem(
     destination: UthDestination,
     selected: Boolean,
+    darkDock: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -509,7 +536,8 @@ private fun FrostedNavTabItem(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val haptic = LocalHapticFeedback.current
-    val transition = updateTransition(targetState = selected, label = "FrostedNavTabTransition")
+    var isFocused by remember { mutableStateOf(false) }
+    val transition = updateTransition(targetState = selected to darkDock, label = "FrostedNavTabTransition")
 
     val iconColor by transition.animateColor(
         transitionSpec = {
@@ -519,8 +547,13 @@ private fun FrostedNavTabItem(
             )
         },
         label = "NavIconColor",
-    ) { isSelected ->
-        if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant
+    ) { (isSelected, isDark) ->
+        when {
+            isDark && isSelected -> UthOnNavyContainerDark
+            isDark -> UthTextSecondaryDark
+            isSelected -> colors.onPrimaryContainer
+            else -> colors.onSurfaceVariant
+        }
     }
 
     val labelColor by transition.animateColor(
@@ -531,8 +564,13 @@ private fun FrostedNavTabItem(
             )
         },
         label = "NavLabelColor",
-    ) { isSelected ->
-        if (isSelected) colors.primary else colors.onSurfaceVariant
+    ) { (isSelected, isDark) ->
+        when {
+            isDark && isSelected -> UthNavyOnDark
+            isDark -> UthTextSecondaryDark
+            isSelected -> colors.primary
+            else -> colors.onSurfaceVariant
+        }
     }
 
     val pressScale by animateFloatAsState(
@@ -548,6 +586,7 @@ private fun FrostedNavTabItem(
 
     Column(
         modifier = modifier
+            .onFocusChanged { isFocused = it.isFocused }
             .selectable(
                 selected = selected,
                 interactionSource = interactionSource,
@@ -558,45 +597,43 @@ private fun FrostedNavTabItem(
                     onClick()
                 },
             )
-            .padding(top = UthDimens.Size.BottomBarActivePillInset),
+            .then(
+                if (isFocused) {
+                    Modifier.border(
+                        UthDimens.Size.Stroke,
+                        if (darkDock) UthNavyOnDark else colors.primary,
+                        UthDimens.Radius.PillShape,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .padding(top = UthDimens.Spacing.Md),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Top,
     ) {
-        // Vùng ripple 56×32dp đồng bộ kích thước với viên thuốc trượt bên dưới.
-        Box(
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null, // Hàng tab đã cung cấp nhãn văn bản và Role.Tab cho TalkBack.
+            tint = iconColor,
             modifier = Modifier
-                .size(width = UthDimens.Size.NavIndicatorWidth, height = UthDimens.Size.NavIndicatorHeight)
-                .clip(UthDimens.Radius.PillShape)
-                .indication(
-                    interactionSource = interactionSource,
-                    indication = ripple(bounded = true, color = colors.primary),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null, // Hàng tab đã cung cấp nhãn văn bản và Role.Tab cho TalkBack.
-                tint = iconColor,
-                modifier = Modifier
-                    .size(UthDimens.Size.Icon)
-                    .graphicsLayer {
-                        scaleX = pressScale
-                        scaleY = pressScale
-                    },
-            )
-        }
+                .size(UthDimens.Size.Icon)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                },
+        )
 
-        Spacer(modifier = Modifier.height(UthDimens.Spacing.Xxs))
+        Spacer(modifier = Modifier.height(UthDimens.Spacing.Xs))
 
         Text(
             text = stringResource(destination.labelRes),
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            fontWeight = FontWeight.Medium,
             color = labelColor,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = UthDimens.Spacing.Xxs),
         )
     }
 }
@@ -608,52 +645,75 @@ private fun LargeTextBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val destinations = UthDestination.entries
+    val colors = MaterialTheme.colorScheme
+    val darkDock = !UthTheme.extendedColors.isLight || selected == UthDestination.REELS
+    val containerColor by animateColorAsState(
+        targetValue = if (darkDock) UthSurfaceDark else colors.surface,
+        animationSpec = tween(UthDimens.Motion.DockTintMillis),
+        label = "LargeTextDockSurface",
+    )
     val itemColors = NavigationBarItemDefaults.colors(
-        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        selectedTextColor = MaterialTheme.colorScheme.primary,
-        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        selectedIconColor = if (darkDock) UthOnNavyContainerDark else colors.onPrimaryContainer,
+        selectedTextColor = if (darkDock) UthNavyOnDark else colors.primary,
+        indicatorColor = if (darkDock) UthBackgroundDark else colors.primaryContainer,
+        unselectedIconColor = if (darkDock) UthTextSecondaryDark else colors.onSurfaceVariant,
+        unselectedTextColor = if (darkDock) UthTextSecondaryDark else colors.onSurfaceVariant,
     )
     val scrollState = rememberScrollState()
 
-    NavigationBar(
-        modifier = modifier
-            .horizontalScroll(scrollState)
-            .width(UthDimens.Layout.LargeTextNavigationItemWidth * destinations.size),
-        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = UthDimens.Opacity.GlassLightBottom),
-        tonalElevation = UthDimens.Elevation.BottomBar,
-    ) {
-        destinations.forEach { destination ->
-            val isSelected = destination == selected
-            val isScanner = destination == UthDestination.SCANNER
-            val interactionSource = remember { MutableInteractionSource() }
-            NavigationBarItem(
-                selected = isSelected,
-                onClick = { onSelect(destination) },
-                interactionSource = interactionSource,
-                icon = {
-                    if (isScanner) {
-                        AnimatedQrScannerIcon(interactionSource = interactionSource)
-                    } else {
-                        Icon(
-                            painter = painterResource(
-                                if (isSelected) destination.filledIconRes else destination.outlinedIconRes,
-                            ),
-                            contentDescription = null, // NavigationBarItem đã có label cho TalkBack.
+    CompositionLocalProvider(LocalRippleConfiguration provides null) {
+        NavigationBar(
+            modifier = modifier
+                .horizontalScroll(scrollState)
+                .width(UthDimens.Layout.LargeTextNavigationItemWidth * destinations.size),
+            containerColor = containerColor,
+            tonalElevation = UthDimens.Elevation.BottomBar,
+        ) {
+            destinations.forEach { destination ->
+                val isSelected = destination == selected
+                val isScanner = destination == UthDestination.SCANNER
+                val interactionSource = remember { MutableInteractionSource() }
+                var isFocused by remember { mutableStateOf(false) }
+                NavigationBarItem(
+                    modifier = Modifier
+                        .onFocusChanged { isFocused = it.isFocused }
+                        .then(
+                            if (isFocused) {
+                                Modifier.border(
+                                    UthDimens.Size.Stroke,
+                                    if (darkDock) UthNavyOnDark else colors.primary,
+                                    UthDimens.Radius.PillShape,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    selected = isSelected,
+                    onClick = { onSelect(destination) },
+                    interactionSource = interactionSource,
+                    icon = {
+                        if (isScanner) {
+                            AnimatedQrScannerIcon(interactionSource = interactionSource)
+                        } else {
+                            Icon(
+                                painter = painterResource(
+                                    if (isSelected) destination.filledIconRes else destination.outlinedIconRes,
+                                ),
+                                contentDescription = null, // NavigationBarItem đã có label cho TalkBack.
+                            )
+                        }
+                    },
+                    label = {
+                        Text(
+                            text = stringResource(destination.labelRes),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                },
-                label = {
-                    Text(
-                        text = stringResource(destination.labelRes),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                colors = itemColors,
-            )
+                    },
+                    colors = itemColors,
+                )
+            }
         }
     }
 }

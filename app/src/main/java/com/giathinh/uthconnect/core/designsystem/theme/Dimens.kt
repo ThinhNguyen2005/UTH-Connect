@@ -73,9 +73,8 @@ object UthDimens {
          */
         val PillShape = RoundedCornerShape(percent = 50)
 
-        /** Thanh điều hướng kính mờ nổi (Frosted Glass Dock). */
-        val BottomBarGlass: Dp = 28.dp
-        val BottomBarGlassShape = RoundedCornerShape(BottomBarGlass)
+        /** Thanh điều hướng kính mờ nổi bo tròn hết chiều cao. */
+        val BottomBarGlassShape = PillShape
 
         /** Bong bóng tin nhắn và ô nhập liệu UTH Buddy. */
         val ChatUserBubbleShape = RoundedCornerShape(topStart = Lg, topEnd = Lg, bottomStart = Lg, bottomEnd = Sm)
@@ -269,9 +268,6 @@ object UthDimens {
         /** Kích thước glyph QR bên trong nút nổi. */
         val QrFabGlyph: Dp = 28.dp
 
-        /** Vùng vẽ vòng hào quang pulse xung quanh nút QR nổi (không đẩy layout). */
-        val QrFabHaloCanvas: Dp = 72.dp
-
         /** Độ nhô lên của nút QR so với mép trên NavigationBar. */
         val QrFabProtrusion: Dp = 14.dp
 
@@ -285,9 +281,9 @@ object UthDimens {
         /** Kích thước & khoảng đệm thanh điều hướng kính mờ nổi (Kiểu 4). */
         val BottomBarGlassHeight: Dp = 68.dp
         val BottomBarGlassBlurRadius: Dp = 28.dp
-        val DockLensBlur: Dp = 10.dp
-        val DockLensEdge: Dp = 14.dp
-        val DockLensDepth: Dp = 18.dp
+        val DockLensBlur: Dp = 4.dp
+        val DockLensEdge: Dp = 16.dp
+        val DockLensDepth: Dp = 32.dp
         val BottomBarGlassQrProtrusion: Dp = 20.dp
         val BottomBarGlassBorder: Dp = 1.25.dp
         val BottomBarGlassBottomMargin: Dp = 8.dp
@@ -296,9 +292,8 @@ object UthDimens {
         /** Đệm đỉnh căn khối Active Indicator 32dp + gap 2dp + nhãn thẳng hàng nút QR giữa. */
         val BottomBarActivePillInset: Dp = 6.dp
 
-        /** Kích thước Active Indicator chuẩn Material 3 Navigation Bar (56×32dp, hình viên thuốc). */
-        val NavIndicatorWidth: Dp = 56.dp
-        val NavIndicatorHeight: Dp = 32.dp
+        /** Bề rộng capsule trước lần đo đầu tiên của dock. */
+        val BottomBarPillInitialWidth: Dp = 56.dp
 
         /** Bong bóng nổi tròn UTH Buddy và các nút/avatar trong khung chat. */
         val AssistantBubble: Dp = 56.dp
@@ -350,6 +345,7 @@ object UthDimens {
         /** Chuyển độ mờ Active Indicator và màu tab Navigation Bar chuẩn Material 3. */
         const val NavIndicatorAlphaMillis = 150
         const val NavContentColorMillis = 200
+        const val DockTintMillis = 280
 
         /** Chuyển màu tim và bộ đếm Like bất đồng bộ trên Shorts. */
         const val LikeColorMillis = 180
@@ -406,19 +402,24 @@ object UthDimens {
         const val ScannerPanel = 0.92f
 
         /** Độ trong suốt lớp kính mờ và viền sáng của thanh điều hướng Kiểu 4. */
-        const val GlassLightTop = 0.60f
-        const val GlassLightBottom = 0.72f
+        const val GlassLightTop = 0.26f
+        const val GlassLightBottom = 0.36f
+        const val GlassFallbackLightTop = 0.70f
+        const val GlassFallbackLightBottom = 0.82f
         const val GlassLightTint = 0.05f
         const val GlassLightSheenTop = 0.58f
-        const val GlassDarkTop = 0.56f
-        const val GlassDarkBottom = 0.70f
+        const val GlassDarkTop = 0.36f
+        const val GlassDarkBottom = 0.48f
+        const val GlassFallbackDarkTop = 0.70f
+        const val GlassFallbackDarkBottom = 0.82f
         const val GlassDarkSheenTop = 0.14f
-        const val GlassLightRimTop = 0.95f
-        const val GlassLightRimBottom = 0.55f
-        const val GlassDarkRimTop = 0.30f
-        const val GlassDarkRimBottom = 0.08f
-        const val NavIndicatorFillLight = 0.88f
-        const val GlassActivePillDark = 0.22f
+        const val GlassLightRimTop = 0.72f
+        const val GlassLightRimBottom = 0.30f
+        const val GlassDarkRimTop = 0.42f
+        const val GlassDarkRimBottom = 0.12f
+        const val NavIndicatorFillLight = 0.64f
+        const val GlassActivePillDark = 0.52f
+        const val GlassActivePillSheenTop = 0.24f
         const val GlassActivePillRimLight = 0.70f
         const val GlassActivePillRimDark = 0.20f
         const val GlassShadowLight = 0.18f
