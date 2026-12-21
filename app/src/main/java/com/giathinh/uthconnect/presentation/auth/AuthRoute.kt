@@ -51,6 +51,7 @@ fun AuthRoute(
     onScreen: (AnalyticsScreen) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: AuthViewModel = hiltViewModel(),
+    backgroundPaused: Boolean = false,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val visibleScreen = state.visibleAnalyticsScreen()
@@ -114,7 +115,7 @@ fun AuthRoute(
         val paused = state.isSigningIn || state.isSigningInWithGoogle ||
             state.isSwitchingAccount || state.forgotDialogOpen
         if (snowfall) {
-            Snowfall(paused = paused)
+            Snowfall(paused = paused || backgroundPaused)
         } else {
             AuthWave(step = state.screenStep, signedIn = state.student != null, paused = paused)
         }

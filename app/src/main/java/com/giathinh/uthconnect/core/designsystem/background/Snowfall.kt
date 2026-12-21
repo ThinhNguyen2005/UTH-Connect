@@ -1,15 +1,12 @@
 package com.giathinh.uthconnect.core.designsystem.background
 
-import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -21,6 +18,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -43,20 +41,13 @@ private class Flake(val layer: Int, random: Random) {
 @Composable
 internal fun Snowfall(paused: Boolean) {
     val owner = LocalLifecycleOwner.current
-    val time = remember { mutableFloatStateOf(0f) }
+    val motion = remember { SnowMotion() }
     val preview = LocalInspectionMode.current
-    LaunchedEffect(owner, paused, preview) {
+    val view = LocalView.current
+    LaunchedEffect(owner, paused, preview, view) {
         if (paused || preview) return@LaunchedEffect
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            var last = withInfiniteAnimationFrameMillis { it }
-            while (true) {
-                val now = withInfiniteAnimationFrameMillis { it }
-                val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-                if (scale <= 0f) break
-                // Ten-minute seamless cycle. Clamp stalls after a busy frame.
-                time.floatValue = (time.floatValue + (now - last).coerceIn(0L, 64L) / 600000f / scale) % 1f
-                last = now
-            }
+            motion.runWhileVisible(view)
         }
     }
     val density = LocalDensity.current.density
@@ -72,7 +63,8 @@ internal fun Snowfall(paused: Boolean) {
         Brush.radialGradient(listOf(ink, ink.copy(alpha = 0f)), Offset.Zero, 4f * density)
     }
     Canvas(Modifier.fillMaxSize().graphicsLayer {}) {
-        val t = time.floatValue
+        val t = motion.time.floatValue
+        val tilt = motion.offset * density
         val wind = sin(TAU * 39 * t) + 0.4f * sin(TAU * 71 * t)
         for (flake in flakes) {
             val y = (flake.phase + t * flake.cycles) % 1f
@@ -81,7 +73,8 @@ internal fun Snowfall(paused: Boolean) {
             val alpha = fade * fade * (3f - 2f * fade) * (0.16f + flake.layer * 0.09f)
             val drift = wind + sin(TAU * (t * flake.sway + flake.phase))
             val x = flake.x + drift * (0.014f + flake.layer * 0.012f)
-            translate(x * size.width, y * size.height) {
+            val depth = 6f + 9f * flake.layer
+            translate(x * size.width + tilt.x * depth, y * size.height + tilt.y * depth) {
                 if (flake.layer == 0) {
                     drawCircle(blur, 4f * density, Offset.Zero, alpha)
                 } else {
