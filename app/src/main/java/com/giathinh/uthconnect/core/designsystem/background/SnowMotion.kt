@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlin.coroutines.coroutineContext
 
 @Composable
-internal fun Snowfall(paused: Boolean) {
+internal fun FallingBackground(effect: BackgroundEffect, paused: Boolean) {
     val motion = remember { SnowMotion() }
     val owner = LocalLifecycleOwner.current
     val view = LocalView.current
@@ -37,11 +37,13 @@ internal fun Snowfall(paused: Boolean) {
             motion.runWhileVisible(view)
         }
     }
-    SnowBackground(
-        animatedTime = motion.time,
-        enableParallax = !paused && motion.running.value,
-        modifier = Modifier.graphicsLayer {},
-    )
+    val enabled = !paused && motion.running.value
+    val layer = Modifier.graphicsLayer {}
+    when (effect) {
+        BackgroundEffect.PETALS -> FallingPetals(motion.time, enabled, layer)
+        BackgroundEffect.SNOW -> SnowBackground(animatedTime = motion.time, enableParallax = enabled, modifier = layer)
+        BackgroundEffect.WAVES -> Unit
+    }
 }
 
 private class SnowMotion {

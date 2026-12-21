@@ -8,17 +8,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 
+internal enum class BackgroundEffect(val id: String) {
+    WAVES("line_waves"),
+    SNOW("snowfall"),
+    PETALS("falling_petals"),
+}
+
 internal class BackgroundPreference(context: Context) {
     private val prefs = context.getSharedPreferences("visual_preferences", Context.MODE_PRIVATE)
-    private val selected = mutableStateOf(prefs.getBoolean(KEY, false))
-    val snowfall get() = selected.value
+    private val selected = mutableStateOf(readEffect())
+    val effect get() = selected.value
 
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == null || key == KEY) refresh()
     }
 
-    fun selectSnowfall(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY, enabled).apply()
+    fun select(effect: BackgroundEffect) {
+        prefs.edit().putString(KEY, effect.id).apply()
     }
 
     fun observe() {
@@ -29,11 +35,17 @@ internal class BackgroundPreference(context: Context) {
     fun stop() = prefs.unregisterOnSharedPreferenceChangeListener(listener)
 
     private fun refresh() {
-        selected.value = prefs.getBoolean(KEY, false)
+        selected.value = readEffect()
+    }
+
+    private fun readEffect(): BackgroundEffect {
+        val id = prefs.getString(KEY, null)
+        if (id == null && prefs.getBoolean("snowfall", false)) return BackgroundEffect.SNOW
+        return BackgroundEffect.entries.firstOrNull { it.id == id } ?: BackgroundEffect.WAVES
     }
 
     private companion object {
-        const val KEY = "snowfall"
+        const val KEY = "background_effect"
     }
 }
 

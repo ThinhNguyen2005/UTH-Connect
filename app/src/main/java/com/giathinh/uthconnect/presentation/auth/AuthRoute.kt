@@ -28,7 +28,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.R
-import com.giathinh.uthconnect.core.designsystem.background.Snowfall
+import com.giathinh.uthconnect.core.designsystem.background.BackgroundEffect
+import com.giathinh.uthconnect.core.designsystem.background.FallingBackground
 import com.giathinh.uthconnect.core.designsystem.background.rememberBackgroundPreference
 import com.giathinh.uthconnect.data.repository.GoogleIdTokenResult
 import com.giathinh.uthconnect.data.repository.GoogleIdTokenSource
@@ -99,12 +100,12 @@ fun AuthRoute(
         }
     }
 
-    val snowfall = rememberBackgroundPreference().snowfall
+    val effect = rememberBackgroundPreference().effect
     Box(
         modifier.fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .then(
-                if (snowfall) Modifier
+                if (effect != BackgroundEffect.WAVES) Modifier
                 else Modifier.authDotMatrix(responsive = state.student == null && !state.isRestoring),
             ),
     ) {
@@ -114,8 +115,8 @@ fun AuthRoute(
         }
         val paused = state.isSigningIn || state.isSigningInWithGoogle ||
             state.isSwitchingAccount || state.forgotDialogOpen
-        if (snowfall) {
-            Snowfall(paused = paused || backgroundPaused)
+        if (effect != BackgroundEffect.WAVES) {
+            FallingBackground(effect, paused = paused || backgroundPaused)
         } else {
             AuthWave(step = state.screenStep, signedIn = state.student != null, paused = paused)
         }

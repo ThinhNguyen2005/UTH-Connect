@@ -3,4 +3,5 @@
     <string name="settings_visual_background_hint">Choose an effect to preview it immediately.</string>
     <string name="background_line_waves">Line Waves</string>
     <string name="background_snowfall">Snowfall</string>
+    <string name="background_falling_petals">Falling Petals</string>
 </resources>

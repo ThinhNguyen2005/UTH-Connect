@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.background.BackgroundEffect
 import com.giathinh.uthconnect.core.designsystem.background.rememberBackgroundPreference
 import com.giathinh.uthconnect.core.designsystem.component.UthMinimalTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
@@ -215,9 +216,10 @@ private fun SettingsAppearanceGroup(
                     options = listOf(
                         stringResource(R.string.background_line_waves),
                         stringResource(R.string.background_snowfall),
+                        stringResource(R.string.background_falling_petals),
                     ),
-                    selectedIndex = if (preference.snowfall) 1 else 0,
-                    onSelectOption = { preference.selectSnowfall(it == 1) },
+                    selectedIndex = preference.effect.ordinal,
+                    onSelectOption = { preference.select(BackgroundEffect.entries[it]) },
                 )
             },
         )
