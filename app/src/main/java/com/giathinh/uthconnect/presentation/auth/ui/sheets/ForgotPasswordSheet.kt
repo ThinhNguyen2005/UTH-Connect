@@ -28,11 +28,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
 import com.giathinh.uthconnect.core.designsystem.component.UthInlineProgress
-import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.presentation.auth.contract.AuthAction
 import com.giathinh.uthconnect.presentation.auth.contract.AuthUiState
+import com.giathinh.uthconnect.presentation.auth.ui.authInputColors
+import com.giathinh.uthconnect.presentation.auth.ui.authInputShadow
+import com.giathinh.uthconnect.presentation.auth.ui.authInputShape
 
 /** Password recovery sheet; visibility is controlled by the owning screen. */
 @Composable
@@ -136,15 +138,15 @@ internal fun ForgotPasswordSheet(
             OutlinedTextField(
                 value = uiState.forgotEmail,
                 onValueChange = { onAction(AuthAction.ForgotEmailChanged(it)) },
-                modifier = Modifier
+                modifier = Modifier.authInputShadow()
                     .fillMaxWidth()
                     .testTag("auth_forgot_email"),
                 enabled = !uiState.isSendingForgot,
                 singleLine = true,
                 label = { Text(stringResource(R.string.auth_forgot_email_label)) },
                 placeholder = { Text(stringResource(R.string.auth_forgot_email_placeholder)) },
-                shape = UthDimens.Radius.LgShape,
-                colors = uthInputFieldColors(),
+                shape = authInputShape,
+                colors = authInputColors(),
                 isError = uiState.forgotError != null,
                 supportingText = {
                     uiState.forgotError?.let {

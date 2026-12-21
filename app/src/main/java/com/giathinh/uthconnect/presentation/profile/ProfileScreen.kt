@@ -100,7 +100,6 @@ private fun ProfileOverviewPage(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = UthDimens.Spacing.Xl),

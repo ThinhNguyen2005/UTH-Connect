@@ -187,7 +187,7 @@ Font: **Roboto** (khai sẵn của Material 3, không cần nhúng) — tương 
 | Token | Giá trị | Dùng cho |
 |---|---|---|
 | `Sm` | 4.dp | Tag, checkbox |
-| `Md` | 8.dp | Nút, TextField |
+| `Md` | 8.dp | Nút, TextField mặc định (trường Auth xem mục 4.11) |
 | `Lg` | 16.dp | Card sự kiện, bài Lost & Found |
 | `Xl` | 24.dp | BottomSheet, Dialog |
 | `Full` | 50 % | Avatar; FAB dùng `CircleShape` của M3 |
@@ -241,7 +241,7 @@ Font: **Roboto** (khai sẵn của Material 3, không cần nhúng) — tương 
 - **Cuộn ngang tràn mép (Edge-to-Edge):** đặt `contentPadding = PaddingValues(horizontal = UthDimens.Spacing.Xl)` trực tiếp lên `LazyRow` thay vì `padding(horizontal)` lên container ngoài để pill không bị cắt ngang khi lướt.
 
 ### 4.5. TextField
-- Cao 56.dp, bo góc `Md`, nền `Surface`, viền 1.dp `Outline`; focus: viền 2.dp `primary` (`#086F73` / `#4DD8DC`) + label `bodySmall` màu `primary`; lỗi: viền `Error` + `ErrorOnContainer` helper **có icon**.
+- Chiều cao tối thiểu 56dp, bo góc `Md` (ngoại lệ Auth ở mục 4.11). Với `OutlinedTextField`, lấy màu từ `uthInputFieldColors()`. Giữ nhãn khi đã nhập. Ngoài luồng Auth, nhấn viền bằng `primary` khi có focus và dùng viền lỗi kèm hướng dẫn sửa ngay dưới trường.
 - Số điện thoại/giá: `keyboardType` đúng loại, không dùng validate chỉ bằng màu.
 
 ### 4.6. Ticket QR (màn `TicketQr`)
@@ -283,6 +283,9 @@ Mục tiêu: một form rõ ràng, không ép lấp viewport. Giữ UTH Teal, lo
 
 #### A. Bố cục
 
+- `AuthRoute` đặt một lớp `AuthWave` dưới cả luồng xác thực và nội dung sau đăng nhập. Khi vào Trang chủ, lưới chấm mờ dần trong 650 ms. Sóng lắng xuống trong 1,4 giây rồi đứng yên ở 8% cường độ ban đầu. Khi khôi phục phiên đã đăng nhập, hiển thị ngay nền tĩnh này. Giữ nền đặc khi cần bảo vệ độ tương phản, ví dụ trên bề mặt đọc hoặc trình xem toàn màn hình.
+- Dồn sắc teal và chấm theo đường sóng ở hai mép trên, dưới. Giữ khoảng giữa dịu để đọc và nhập liệu. Bản dự phòng dùng chuyển sắc và chấm khi không dùng được shader. Xem [bài thực hành bố cục Android](Android-visual-guide.md).
+
 - Header gọn: `UthBrandMark` + tên app + chọn VI/EN theo token; visual control nhỏ gọn nhưng target ≥ 48dp, trạng thái selected rõ và xuống dòng khi cần.
 - Content: tiêu đề trực tiếp (ví dụ `Đăng nhập`), mô tả ngắn không lặp; label bền vững, identifier/password, options, phản hồi, CTA chính và link đăng ký. Giữ spacing theo nhóm 8/12/16/24dp; không bọc cả form bằng card, không bắt buộc Canvas ambient hay decorative circle. Không dùng spacer lớn theo tỷ lệ chỉ để đẩy form xuống giữa.
 - Footer social login: ở bước hỗ trợ Google, có separator/label rõ và nút Google icon-only tròn theo branding chính thức, gần đáy khi đủ chiều cao. Target đề xuất 56dp, tối thiểu 48dp; icon asset và khoảng đệm theo Google (không đổi màu logo/tự vẽ); có accessible name `Đăng nhập với Google`, loading/disabled và lỗi có nghĩa. Không thêm provider chưa hỗ trợ. Nếu Google là lựa chọn quan trọng cần giữ đủ prominence. Không đưa form verification vào footer social.
@@ -292,7 +295,11 @@ Mục tiêu: một form rõ ràng, không ép lấp viewport. Giữ UTH Teal, lo
 
 #### B. Trường và CTA
 
-- Auth có ngoại lệ radius `Lg` 16dp theo nhận diện hiện hành; field min 56dp, nền `surfaceSubtle`, label nổi hoặc label ngoài vẫn hiển thị khi nhập; hỗ trợ autofill/paste/password manager, IME Next/Done, show/hide có label truy cập.
+- Trường Auth dùng `authInputShape` (`UthDimens.Radius.UtilityIconShape`, 12dp) và `authInputShadow()` trong `AuthInput.kt`. Bóng màu `brandInk` cùng góc bo, cao `Elevation.Card` (1dp). Tránh chồng bóng thẻ lên trường.
+- Giữ hiệu ứng Material 3 có sẵn cho nút chính, nút phụ và công tắc. Bộ chọn VI/EN dùng `Surface` mặc định (0dp), phân biệt lựa chọn bằng màu. Dành bóng `uthCardShadow` cho thẻ nội dung.
+- `authInputColors()` kế thừa màu ở mục 4.5. Trường Auth không có viền. Lúc nghỉ dùng nền `surface` và nhãn `onSurfaceVariant`. Khi nhận focus, nền chuyển sang `primaryContainer`, nhãn và biểu tượng dùng `primary`. Khi lỗi, dùng nền `errorContainer` và giữ thông báo lỗi cạnh trường.
+- Ô ghi nhớ đăng nhập rộng 24dp, bo góc 8dp theo tỷ lệ của nút chính. Cả hàng cao tối thiểu 48dp dùng chung một hành động và một vai trò `Role.Checkbox`.
+- Hỗ trợ autofill/paste/password manager, IME Next/Done và nút hiện hoặc ẩn mật khẩu có nhãn truy cập.
 - Viền control dùng `outline` khi cần ranh giới; `outlineVariant` alpha thấp chỉ cho đường trang trí nếu fill/ràng buộc khác đã đạt non-text contrast. Focus dùng `primary`, lỗi có text/semantic; không tự giảm opacity chữ hoặc target.
 - Primary CTA dùng token button `Size.ButtonHeight` (48dp min hiện tại), có thể đề xuất Auth token 52–56dp nếu cần (cập nhật spec + token cùng PR). Nhãn dễ đọc, không bắt buộc uppercase. Một CTA chính, trạng thái loading không đổi kích thước; không disable pathway recovery ngoài ý đồ nghiệp vụ.
 - Không hiển thị footer “bảo mật cấp cao” như bằng chứng bảo mật; chỉ hiển thị thông tin quyền riêng tư/hỗ trợ nếu hữu ích, có nội dung xác thực. Không dùng alpha làm giảm chữ cần đọc xuống dưới ngưỡng.

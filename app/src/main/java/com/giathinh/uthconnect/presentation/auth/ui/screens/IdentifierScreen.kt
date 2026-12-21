@@ -34,13 +34,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.giathinh.uthconnect.R
-import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.presentation.auth.contract.AuthAction
 import com.giathinh.uthconnect.presentation.auth.contract.AuthScreenStep
 import com.giathinh.uthconnect.presentation.auth.contract.AuthUiState
 import com.giathinh.uthconnect.presentation.auth.ui.authEntrance
+import com.giathinh.uthconnect.presentation.auth.ui.authInputColors
+import com.giathinh.uthconnect.presentation.auth.ui.authInputShadow
+import com.giathinh.uthconnect.presentation.auth.ui.authInputShape
 import com.giathinh.uthconnect.presentation.auth.ui.components.AuthGoogleFailureFeedback
 import com.giathinh.uthconnect.presentation.auth.ui.components.ModernPrimaryButton
 import com.giathinh.uthconnect.presentation.auth.ui.identifierErrorRes
@@ -80,11 +82,12 @@ internal fun IdentifierScreen(
             onValueChange = { onAction(AuthAction.IdentifierChanged(it)) },
             modifier = Modifier
                 .fillMaxWidth()
-                .authEntrance(65).testTag("auth_identifier"),
+                .authEntrance(65)
+                .authInputShadow().testTag("auth_identifier"),
             enabled = enabled,
             singleLine = true,
-            shape = textFieldShape,
-            colors = uthInputFieldColors(),
+            shape = authInputShape,
+            colors = authInputColors(),
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Filled.Person,
@@ -130,7 +133,8 @@ internal fun IdentifierScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = UthDimens.Size.ButtonHeight)
-                    .authEntrance(125).testTag("auth_google_sign_in"),
+                    .authEntrance(125)
+                    .testTag("auth_google_sign_in"),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_google_logo),

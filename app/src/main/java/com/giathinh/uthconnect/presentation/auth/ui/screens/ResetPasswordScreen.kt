@@ -29,12 +29,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import com.giathinh.uthconnect.R
-import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.presentation.auth.contract.AuthAction
 import com.giathinh.uthconnect.presentation.auth.contract.AuthScreenStep
 import com.giathinh.uthconnect.presentation.auth.contract.AuthUiState
+import com.giathinh.uthconnect.presentation.auth.ui.authInputColors
+import com.giathinh.uthconnect.presentation.auth.ui.authInputShadow
+import com.giathinh.uthconnect.presentation.auth.ui.authInputShape
 import com.giathinh.uthconnect.presentation.auth.ui.components.ModernPrimaryButton
 
 @Composable
@@ -148,13 +150,13 @@ internal fun ModernResetPasswordContent(
             OutlinedTextField(
                 value = uiState.resetOtp,
                 onValueChange = { onAction(AuthAction.ResetOtpChanged(it)) },
-                modifier = Modifier
+                modifier = Modifier.authInputShadow()
                     .fillMaxWidth()
                     .testTag("auth_reset_otp"),
                 enabled = enabled && !uiState.isResettingPassword,
                 singleLine = true,
-                shape = textFieldShape,
-                colors = uthInputFieldColors(),
+                shape = authInputShape,
+                colors = authInputColors(),
                 label = { Text(stringResource(R.string.auth_reset_otp_label)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
             )
@@ -164,13 +166,13 @@ internal fun ModernResetPasswordContent(
         OutlinedTextField(
             value = uiState.resetNewPassword,
             onValueChange = { onAction(AuthAction.ResetNewPasswordChanged(it)) },
-            modifier = Modifier
+            modifier = Modifier.authInputShadow()
                 .fillMaxWidth()
                 .testTag("auth_reset_new_password"),
             enabled = enabled && !uiState.isResettingPassword,
             singleLine = true,
-            shape = textFieldShape,
-            colors = uthInputFieldColors(),
+            shape = authInputShape,
+            colors = authInputColors(),
             label = { Text(stringResource(R.string.auth_reset_new_password)) },
             visualTransformation = if (uiState.resetPasswordVisible) {
                 VisualTransformation.None
@@ -199,13 +201,13 @@ internal fun ModernResetPasswordContent(
         OutlinedTextField(
             value = uiState.resetConfirmPassword,
             onValueChange = { onAction(AuthAction.ResetConfirmPasswordChanged(it)) },
-            modifier = Modifier
+            modifier = Modifier.authInputShadow()
                 .fillMaxWidth()
                 .testTag("auth_reset_confirm_password"),
             enabled = enabled && !uiState.isResettingPassword,
             singleLine = true,
-            shape = textFieldShape,
-            colors = uthInputFieldColors(),
+            shape = authInputShape,
+            colors = authInputColors(),
             label = { Text(stringResource(R.string.auth_reset_confirm_password)) },
             visualTransformation = if (uiState.resetPasswordVisible) {
                 VisualTransformation.None

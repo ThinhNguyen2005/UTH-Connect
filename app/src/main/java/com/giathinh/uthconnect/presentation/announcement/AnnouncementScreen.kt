@@ -98,8 +98,7 @@ fun AnnouncementScreen(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .fillMaxSize(),
     ) {
         AnnouncementTopBar(
             state = uiState,

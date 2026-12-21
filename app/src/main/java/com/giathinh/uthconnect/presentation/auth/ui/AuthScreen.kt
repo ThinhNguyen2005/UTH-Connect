@@ -57,12 +57,6 @@ fun AuthScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         },
-        backdrop = {
-            AuthWave(
-                step = uiState.screenStep,
-                paused = !enabled || uiState.forgotDialogOpen,
-            )
-        },
         modifier = modifier,
         footer = googleFooter,
     ) {

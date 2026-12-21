@@ -307,7 +307,7 @@ private fun SignedInUthApp(
                 ScaffoldDefaults.contentWindowInsets
             }
             Scaffold(
-                containerColor = if (isImmersiveReels) Color.Black else MaterialTheme.colorScheme.background,
+                containerColor = if (isImmersiveReels) Color.Black else Color.Transparent,
                 contentWindowInsets = scaffoldInsets,
                 bottomBar = {
                     val renderBottomBar: @Composable () -> Unit = {
@@ -358,7 +358,7 @@ private fun SignedInUthApp(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(if (isImmersiveReels) Color.Black else MaterialTheme.colorScheme.background)
+                    .background(if (isImmersiveReels) Color.Black else Color.Transparent)
                     .onGloballyPositioned { rootWindowOffset = it.positionInWindow() },
             ) {
                 Box(

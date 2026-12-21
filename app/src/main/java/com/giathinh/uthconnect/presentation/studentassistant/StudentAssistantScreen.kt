@@ -107,7 +107,6 @@ fun StudentAssistantScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .imePadding()
             .navigationBarsPadding(),
     ) {

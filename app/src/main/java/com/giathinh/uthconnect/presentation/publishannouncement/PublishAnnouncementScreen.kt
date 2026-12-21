@@ -4,7 +4,6 @@ package com.giathinh.uthconnect.presentation.publishannouncement
 
 import android.content.res.Configuration
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -72,7 +71,7 @@ fun PublishAnnouncementScreen(
     modifier: Modifier = Modifier,
     onPickCover: () -> Unit = {},
 ) {
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
+    Column(modifier.fillMaxSize().imePadding()) {
         UthFeatureHeader(
             title = stringResource(R.string.module_publish_announcement_title),
             onNavigateBack = onBack,

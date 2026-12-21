@@ -109,8 +109,7 @@ fun ScheduleScreen(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .fillMaxSize(),
     ) {
         UthBrandTopBar(
             title = stringResource(R.string.timetable_title),

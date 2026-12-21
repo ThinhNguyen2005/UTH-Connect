@@ -1,6 +1,5 @@
 package com.giathinh.uthconnect.presentation.auth.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,15 +26,13 @@ import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 internal fun AuthScaffold(
     header: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    backdrop: @Composable () -> Unit = {},
     footer: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
     val scrollState = rememberScrollState()
 
-    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        backdrop()
+    Box(modifier.fillMaxSize()) {
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
             contentAlignment = Alignment.TopCenter,
