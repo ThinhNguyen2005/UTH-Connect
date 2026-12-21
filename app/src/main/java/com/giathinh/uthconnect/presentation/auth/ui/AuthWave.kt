@@ -48,9 +48,7 @@ internal fun authDirection(from: AuthScreenStep, to: AuthScreenStep): Int {
     return to.wavePosition().compareTo(from.wavePosition())
 }
 
-private fun AuthScreenStep.isRecovery(): Boolean {
-    return this == AuthScreenStep.ResetPassword || this == AuthScreenStep.VerifyEmail
-}
+private fun AuthScreenStep.isRecovery() = this == AuthScreenStep.ResetPassword || this == AuthScreenStep.VerifyEmail
 
 internal fun AuthScreenStep.wavePosition(): Float = when (this) {
     AuthScreenStep.FirstTimeSetup -> 1f
