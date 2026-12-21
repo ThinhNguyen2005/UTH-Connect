@@ -14,10 +14,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +29,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -155,7 +151,6 @@ internal fun ContactEditPage(
     modifier: Modifier = Modifier,
 ) {
     val form = state.contactForm
-    val student = state.student
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
@@ -176,12 +171,7 @@ internal fun ContactEditPage(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = UthDimens.Spacing.Xl),
         ) {
-            if (student != null) {
-                Spacer(Modifier.height(UthDimens.Spacing.Lg))
-                UserProfileIdentityCard(student)
-                SchoolInfoSection(student, showNote = true)
-            }
-            ProfileSectionLabel(stringResource(R.string.profile_section_contact))
+            Spacer(Modifier.height(UthDimens.Spacing.Lg))
             ContactEditFields(form = form, isSaving = state.isSaving, onAction = onAction)
             Spacer(Modifier.height(UthDimens.Spacing.Lg))
             DisplayFeedback(state)
@@ -210,10 +200,19 @@ private fun ContactEditFields(
     val addressError = form.errors.addressError?.let { stringResource(contactErrorRes(it)) }
     UthCard(modifier = Modifier.fillMaxWidth()) {
         ProfileInputField(
+            value = form.major,
+            onValueChange = { onAction(ProfileAction.MajorChanged(it)) },
+            label = stringResource(R.string.auth_profile_major),
+            enabled = !isSaving,
+            errorText = form.errors.majorError?.let { stringResource(contactErrorRes(it)) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth().testTag("contact_major"),
+        )
+        Spacer(Modifier.height(UthDimens.Spacing.Md))
+        ProfileInputField(
             value = form.phone,
             onValueChange = { onAction(ProfileAction.PhoneChanged(it)) },
             label = stringResource(R.string.auth_contact_phone),
-            leadingIcon = Icons.Filled.Phone,
             enabled = !isSaving,
             errorText = phoneError,
             keyboardOptions = KeyboardOptions(
@@ -227,7 +226,6 @@ private fun ContactEditFields(
             value = form.email,
             onValueChange = { onAction(ProfileAction.EmailChanged(it)) },
             label = stringResource(R.string.auth_contact_email),
-            leadingIcon = Icons.Filled.Email,
             enabled = !isSaving,
             errorText = emailError,
             keyboardOptions = KeyboardOptions(
@@ -241,7 +239,6 @@ private fun ContactEditFields(
             value = form.address,
             onValueChange = { onAction(ProfileAction.AddressChanged(it)) },
             label = stringResource(R.string.auth_contact_address),
-            leadingIcon = Icons.Filled.Place,
             enabled = !isSaving,
             singleLine = false,
             minLines = 2,
@@ -265,7 +262,6 @@ private fun ProfileInputField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
-    leadingIcon: ImageVector,
     enabled: Boolean,
     errorText: String?,
     keyboardOptions: KeyboardOptions,
@@ -279,13 +275,6 @@ private fun ProfileInputField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
-        leadingIcon = {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = null,
-                modifier = Modifier.size(UthDimens.Size.IconInline),
-            )
-        },
         modifier = modifier,
         enabled = enabled,
         singleLine = singleLine,
@@ -420,4 +409,5 @@ private fun contactErrorRes(error: ContactFieldError): Int = when (error) {
     ContactFieldError.InvalidPhone -> R.string.auth_contact_invalid_phone
     ContactFieldError.InvalidEmail -> R.string.auth_contact_invalid_email
     ContactFieldError.AddressTooLong -> R.string.auth_contact_invalid_address
+    ContactFieldError.InvalidMajor -> R.string.auth_contact_invalid_major
 }

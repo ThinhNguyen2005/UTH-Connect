@@ -1,6 +1,6 @@
 package com.giathinh.uthconnect.domain.model
 
-/** Student attributes. Only personal contact fields can be edited by the user. */
+/** Major and personal contact fields are self-reported. */
 data class StudentProfile(
     val studentId: String,
     val email: String,

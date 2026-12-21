@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -287,6 +288,7 @@ fun UthBrandTopBar(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    subtitleStyle: TextStyle = MaterialTheme.typography.labelSmall,
     leadingBrand: @Composable () -> Unit = { UthBrandMark() },
     trailingAction: (@Composable RowScope.() -> Unit)? = null,
 ) {
@@ -362,7 +364,7 @@ fun UthBrandTopBar(
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = subtitleStyle,
                     color = colors.onPrimary.copy(alpha = UthDimens.Opacity.HeaderMetadata),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

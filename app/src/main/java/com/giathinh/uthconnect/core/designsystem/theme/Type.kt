@@ -2,10 +2,17 @@ package com.giathinh.uthconnect.core.designsystem.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.sp
+import com.giathinh.uthconnect.R
+
+// The bundled subset covers only "UTH Connect" and "UTH CONNECT".
+private val WordmarkFont = FontFamily(Font(R.font.old_standard_tt_bold, FontWeight.Bold))
+
+fun TextStyle.wordmark(): TextStyle = copy(fontFamily = WordmarkFont, fontWeight = FontWeight.Bold)
 
 /**
  * Typography UTH Connect — nguồn sự thật: `docs/Design-system.md` mục 2.

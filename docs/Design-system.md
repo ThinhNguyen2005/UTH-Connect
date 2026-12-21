@@ -314,16 +314,13 @@ Mục tiêu: một form rõ ràng, không ép lấp viewport. Giữ UTH Teal, lo
 
 ### 4.12. Utility Hub (`presentation/utilities/UtilitiesScreen.kt`)
 
-Trang Tiện ích là trung tâm điều hướng theo **2 nhóm ngữ nghĩa rõ ràng** (học vụ & đời sống/hệ thống), không dồn phẳng thành một lưới đơn lẻ:
+Trang Tiện ích dùng tiêu đề `headlineSmall` và ba nhóm `UthSectionHeader` trong một cột cuộn dọc. Mỗi hàng `UthSegmentedListItem` có biểu tượng, tên chức năng và mũi tên điều hướng. Toàn bộ hàng là vùng chạm.
 
-- **Header tối giản (`background`):** tiêu đề `headlineSmall` + mô tả ngắn `textSecondary`, không phủ banner màu đặc.
-- **2 nhóm chức năng (`UthSectionHeader`):**
-  1. **"Học tập & Hành chính"** (*Học phí*, *Điểm rèn luyện*, *Thời khóa biểu*, *Vé & QR của tôi*, *Đăng thông báo* nếu có quyền).
-  2. **"Đời sống & Hỗ trợ"** (*Sự kiện*, *Đồ thất lạc*, *Chợ sách*, *Ghép trọ*, *Báo cáo sự cố*, *Cơ sở & Danh bạ UTH*, *Cài đặt*).
-- **Thẻ ô lưới M3 Expressive:** dùng `UthCard` (`surfaceContainerLowest` + bóng mềm `uthCardShadow`), khung icon `Size.UtilityIconContainer` (`44.dp`, bo `12.dp`, nền `primaryContainer` / `onPrimaryContainer`), tiêu đề tối đa 2 dòng + mô tả ngắn 1 dòng + icon chevron mở nhẹ ở góc trên phải để tăng affordance bấm.
-- **Responsive theo font scale:** mặc định **2 cột** (`FeatureGridColumns = 2`); khi `LocalDensity.current.fontScale >= Layout.LargeTextScale` (1.5f) tự gộp về **1 cột**; mỗi hàng đặt `height(IntrinsicSize.Min)` + `weight(1f).fillMaxHeight()` để các thẻ ngang hàng bằng đáy và chèn `Spacer(weight(1f))` khi hàng lẻ.
-- **Đủ 4 trạng thái:** Loading (`UthContentSkeleton`), Error (`UthEmptyState` + nút `Thử lại`), Empty (`UthEmptyState`), Content.
-- `data class UtilityTile` là **`@Immutable` và không giữ lambda**: ý định bấm đi ra ngoài qua `onTileClick(target: UtilityTileTarget)`.
+1. **Sự kiện** gồm Sự kiện & CLB, Vé của tôi và Lịch sự kiện. Lịch sự kiện mở `ScheduleDestination` và chỉ xuất hiện một lần, kể cả khi danh mục bật `TIMETABLE`.
+2. **Hỗ trợ** gồm Đồ thất lạc, Chợ sách giáo trình, Ghép trọ, Báo cáo sự cố và Cơ sở & Danh bạ.
+3. **Hệ thống** gồm Đăng thông báo nếu người dùng có quyền và Cài đặt.
+
+Chỉ hiển thị các module đã bật và được phép truy cập. Tab này ẩn Tra cứu học phí, Điểm rèn luyện và nhóm Dịch vụ đang phát triển. Các hàng cố định vẫn dùng được khi danh mục đang tải (`UthContentSkeleton`), trống hoặc gặp lỗi (`UthEmptyState` có nút Thử lại khi lỗi).
 
 ### 4.13. Cài đặt, Danh bạ & Màn hình Tiện ích con (Material 3 Expressive `UthSegmentedListItem`)
 

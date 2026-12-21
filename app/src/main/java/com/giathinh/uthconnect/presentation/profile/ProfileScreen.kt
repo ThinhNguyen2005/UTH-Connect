@@ -1,7 +1,6 @@
 package com.giathinh.uthconnect.presentation.profile
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,18 +26,17 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +46,7 @@ import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthCard
 import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthInlineProgress
+import com.giathinh.uthconnect.core.designsystem.component.UthSegmentedListItem
 import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
 import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonText
 import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
@@ -105,18 +104,24 @@ private fun ProfileOverviewPage(
             .padding(horizontal = UthDimens.Spacing.Xl),
     ) {
         Spacer(Modifier.height(UthDimens.Spacing.Lg))
-        Text(
-            text = stringResource(R.string.auth_profile_title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Spacer(Modifier.height(UthDimens.Spacing.Xs))
-        Text(
-            text = stringResource(R.string.profile_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = UthTheme.extendedColors.textSecondary,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.auth_profile_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f),
+            )
+            if (uiState.student != null && uiState.failure != ProfileFailure.LoadFailed) {
+                IconButton(
+                    onClick = { onAction(ProfileAction.OpenContact) },
+                    enabled = !uiState.isLoggingOut,
+                    modifier = Modifier.size(UthDimens.Size.MinTouchTarget).testTag("profile_edit_contact"),
+                ) {
+                    Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.auth_contact_edit_title))
+                }
+            }
+        }
         Spacer(Modifier.height(UthDimens.Spacing.Lg))
 
         when {
@@ -189,16 +194,17 @@ private fun ProfileOverviewContent(
     onOpenTickets: () -> Unit,
 ) {
     val student = state.student ?: return
+    DisplayFeedback(state)
     UserProfileIdentityCard(student)
     Spacer(Modifier.height(UthDimens.Spacing.Md))
     CompactTicketsRow(
         onClick = onOpenTickets,
         modifier = Modifier.testTag("profile_open_tickets"),
     )
-    RoleScopeSection(student.role)
     SchoolInfoSection(student)
     ContactInfoSection(student)
     ProfileActionsSection(state, onAction)
+    RoleScopeSection(student.role)
 }
 
 @Composable
@@ -261,145 +267,37 @@ private fun ProfileActionsSection(
     state: ProfileUiState,
     onAction: (ProfileAction) -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
     val extended = UthTheme.extendedColors
     val loadingDescription = stringResource(R.string.common_loading)
-    val logoutContentColor = if (state.isLoggingOut) {
-        extended.textTertiary
-    } else {
-        extended.onDangerContainer
-    }
-    val logoutIconBg = if (state.isLoggingOut) {
-        extended.surfaceSubtle
-    } else {
-        extended.dangerContainer
-    }
-
     ProfileSectionLabel(stringResource(R.string.profile_section_account))
-    UthCard(modifier = Modifier.fillMaxWidth(), contentPadding = false) {
-        ProfileActionRow(
-            icon = Icons.Filled.Edit,
-            title = stringResource(R.string.auth_contact_edit_title),
-            containerColor = colors.primaryContainer,
-            iconTint = colors.onPrimaryContainer,
-            titleColor = colors.onSurface,
-            onClick = { onAction(ProfileAction.OpenContact) },
-            modifier = Modifier.testTag("profile_edit_contact"),
-        )
-        ProfileDivider(modifier = Modifier.padding(horizontal = UthDimens.Spacing.Lg))
-        ProfileActionRow(
-            icon = Icons.Filled.Lock,
-            title = stringResource(R.string.auth_password_change_title),
-            containerColor = colors.primaryContainer,
-            iconTint = colors.onPrimaryContainer,
-            titleColor = colors.onSurface,
-            onClick = { onAction(ProfileAction.OpenPassword) },
-            modifier = Modifier.testTag("profile_change_password"),
-        )
-    }
-
-    Spacer(Modifier.height(UthDimens.Spacing.Md))
-    DisplayFeedback(state)
-
-    UthCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = UthDimens.Size.MinTouchTarget)
-            .semantics {
-                if (state.isLoggingOut) stateDescription = loadingDescription
-            }
-            .testTag("logout_button"),
-        onClick = { onAction(ProfileAction.RequestLogout) },
-        enabled = !state.isLoggingOut,
-        contentPadding = false,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(UthDimens.Spacing.Lg),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(UthDimens.Size.UtilityIconContainer)
-                    .background(logoutIconBg, UthDimens.Radius.UtilityIconShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                    contentDescription = null,
-                    tint = logoutContentColor,
-                    modifier = Modifier.size(UthDimens.Size.Icon),
-                )
-            }
-            Spacer(Modifier.width(UthDimens.Spacing.Md))
-            Text(
-                text = stringResource(R.string.auth_logout),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = logoutContentColor,
-                modifier = Modifier.weight(1f),
-            )
+    UthSegmentedListItem(
+        index = 0,
+        count = 2,
+        headlineContent = { Text(stringResource(R.string.auth_password_change_title)) },
+        leadingContent = { Icon(Icons.Filled.Lock, contentDescription = null) },
+        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+        onClick = { onAction(ProfileAction.OpenPassword) },
+        modifier = Modifier.testTag("profile_change_password"),
+    )
+    Spacer(Modifier.height(UthDimens.Spacing.Xxs))
+    UthSegmentedListItem(
+        index = 1,
+        count = 2,
+        headlineContent = { Text(stringResource(R.string.auth_logout), color = extended.onDangerContainer) },
+        leadingContent = {
+            Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = extended.onDangerContainer)
+        },
+        trailingContent = {
+            if (state.isLoggingOut) UthInlineProgress(color = extended.textSecondary, announce = false)
+        },
+        onClick = if (state.isLoggingOut) null else ({ onAction(ProfileAction.RequestLogout) }),
+        modifier = Modifier.testTag("logout_button").semantics {
             if (state.isLoggingOut) {
-                UthInlineProgress(color = extended.textTertiary, announce = false)
-            } else {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = logoutContentColor,
-                )
+                disabled()
+                stateDescription = loadingDescription
             }
-        }
-    }
-}
-
-@Composable
-private fun ProfileActionRow(
-    icon: ImageVector,
-    title: String,
-    containerColor: Color,
-    iconTint: Color,
-    titleColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = UthDimens.Size.MinTouchTarget)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(UthDimens.Spacing.Lg),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(UthDimens.Size.UtilityIconContainer)
-                .background(containerColor, UthDimens.Radius.UtilityIconShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(UthDimens.Size.Icon),
-            )
-        }
-        Spacer(Modifier.width(UthDimens.Spacing.Md))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = titleColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = UthTheme.extendedColors.textTertiary,
-        )
-    }
+        },
+    )
 }
 
 @Composable

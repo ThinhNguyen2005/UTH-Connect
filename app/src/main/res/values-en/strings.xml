@@ -288,9 +288,9 @@
     <string name="utilities_grid_settings">Settings</string>
     <string name="utilities_grid_settings_desc">Notifications, language &amp; appearance</string>
     <string name="utilities_section_mine">My utilities</string>
-    <string name="utilities_section_upcoming">Upcoming services</string>
-    <string name="utilities_section_academic">Academic &amp; Admin</string>
-    <string name="utilities_section_campus_life">Campus Life &amp; Support</string>
+    <string name="utilities_section_events">Events</string>
+    <string name="utilities_section_support">Support</string>
+    <string name="utilities_section_system">System</string>
     <string name="utilities_loading">Loading modules.</string>
     <string name="utilities_error_title">Could not load the list</string>
     <string name="utilities_error_body">Check your connection and press Retry. This list holds no personal data.</string>
@@ -642,7 +642,7 @@
     <string name="auth_password_same">The new password must differ from the current password.</string>
     <string name="auth_password_mismatch">New passwords do not match.</string>
     <string name="auth_password_changed">Password updated successfully. Use it for your next sign-in.</string>
-    <string name="auth_contact_edit_title">Edit contact information</string>
+    <string name="auth_contact_edit_title">Edit profile</string>
     <string name="auth_contact_phone">Phone number</string>
     <string name="auth_contact_email">Personal email</string>
     <string name="auth_contact_address">Current accommodation address</string>
@@ -650,11 +650,11 @@
     <string name="auth_contact_invalid_phone">Invalid phone number (e.g. 0912345678).</string>
     <string name="auth_contact_invalid_email">Invalid personal email address.</string>
     <string name="auth_contact_invalid_address">Address must not exceed 200 characters.</string>
-    <string name="auth_contact_saved">Contact information saved successfully.</string>
+    <string name="auth_contact_invalid_major">Enter your major on one line, up to 200 characters.</string>
+    <string name="auth_contact_saved">Profile saved.</string>
     <string name="profile_section_school">School &amp; Academic</string>
     <string name="profile_section_contact">Address &amp; Contact</string>
     <string name="profile_tickets_desc">View QR tickets and event check-in</string>
-    <string name="profile_school_info_note">Academic data managed by university</string>
     <string name="auth_save_failed">Could not save changes. Please retry.</string>
     <string name="auth_save">Save changes</string>
     <string name="auth_cancel">Cancel</string>
@@ -667,7 +667,6 @@
     <string name="auth_organizer_demo_badge">Event Organizer</string>
     <string name="auth_student_badge">Student</string>
     <string name="auth_admin_badge">Administrator</string>
-    <string name="profile_subtitle">Account profile and personal settings</string>
     <string name="profile_section_account">Account &amp; Security</string>
     <string name="profile_section_role_scope">Role &amp; permissions</string>
     <string name="profile_role_title_student">UTH Student</string>

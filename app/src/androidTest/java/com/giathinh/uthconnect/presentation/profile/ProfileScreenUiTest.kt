@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.giathinh.uthconnect.R
@@ -58,6 +59,8 @@ class ProfileScreenUiTest {
             ),
         )
         rule.setContent { UTHConnectTheme { ProfileScreen(state, onAction = { actions.add(it) }) } }
+        rule.onNodeWithTag("contact_major").performScrollTo().performTextInput("Logistics")
+        rule.runOnIdle { assertTrue(actions.contains(ProfileAction.MajorChanged("Logistics"))) }
         rule.onNodeWithTag("contact_phone").performScrollTo().assertExists()
         rule.onNodeWithTag("contact_email").performScrollTo().assertExists()
         rule.onNodeWithTag("contact_address").performScrollTo().performImeAction()
@@ -78,6 +81,7 @@ class ProfileScreenUiTest {
         rule.setContent { UTHConnectTheme { ProfileScreen(state, onAction = {}) } }
         val navBack = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.nav_back)
         rule.onNodeWithContentDescription(navBack).assertIsNotEnabled()
+        rule.onNodeWithTag("contact_major").performScrollTo().assertIsNotEnabled()
         rule.onNodeWithTag("contact_phone").performScrollTo().assertIsNotEnabled()
         rule.onNodeWithTag("contact_save").performScrollTo().assertIsNotEnabled()
     }

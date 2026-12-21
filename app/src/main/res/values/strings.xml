@@ -291,9 +291,9 @@
     <string name="utilities_grid_settings">Cài đặt</string>
     <string name="utilities_grid_settings_desc">Thông báo, Ngôn ngữ &amp; Giao diện</string>
     <string name="utilities_section_mine">Tiện ích của tôi</string>
-    <string name="utilities_section_upcoming">Dịch vụ đang phát triển</string>
-    <string name="utilities_section_academic">Học tập &amp; Hành chính</string>
-    <string name="utilities_section_campus_life">Đời sống &amp; Hỗ trợ</string>
+    <string name="utilities_section_events">Sự kiện</string>
+    <string name="utilities_section_support">Hỗ trợ</string>
+    <string name="utilities_section_system">Hệ thống</string>
     <string name="utilities_loading">Đang tải danh sách module…</string>
     <string name="utilities_error_title">Không tải được danh sách</string>
     <string name="utilities_error_body">Kiểm tra kết nối rồi bấm Thử lại. Danh sách này không chứa dữ liệu của bạn.</string>
@@ -645,7 +645,7 @@
     <string name="auth_password_same">Mật khẩu mới phải khác mật khẩu hiện tại.</string>
     <string name="auth_password_mismatch">Xác nhận mật khẩu không khớp.</string>
     <string name="auth_password_changed">Đã đổi mật khẩu thành công. Lần đăng nhập sau hãy dùng mật khẩu mới.</string>
-    <string name="auth_contact_edit_title">Chỉnh sửa thông tin liên hệ</string>
+    <string name="auth_contact_edit_title">Chỉnh sửa thông tin</string>
     <string name="auth_contact_phone">Số điện thoại</string>
     <string name="auth_contact_email">Email cá nhân</string>
     <string name="auth_contact_address">Địa chỉ trọ hiện tại</string>
@@ -653,11 +653,11 @@
     <string name="auth_contact_invalid_phone">Số điện thoại không hợp lệ (VD: 0912345678).</string>
     <string name="auth_contact_invalid_email">Email cá nhân không hợp lệ.</string>
     <string name="auth_contact_invalid_address">Địa chỉ không được vượt quá 200 ký tự.</string>
-    <string name="auth_contact_saved">Đã lưu thông tin liên hệ thành công.</string>
+    <string name="auth_contact_invalid_major">Nhập tên ngành trên một dòng, tối đa 200 ký tự.</string>
+    <string name="auth_contact_saved">Đã lưu thông tin cá nhân.</string>
     <string name="profile_section_school">Trường học</string>
     <string name="profile_section_contact">Địa chỉ &amp; Liên hệ</string>
     <string name="profile_tickets_desc">Xem vé QR và điểm danh sự kiện</string>
-    <string name="profile_school_info_note">Dữ liệu học tập do nhà trường quản lý</string>
     <string name="auth_save_failed">Không lưu được dữ liệu. Vui lòng thử lại.</string>
     <string name="auth_save">Lưu thay đổi</string>
     <string name="auth_cancel">Hủy</string>
@@ -670,7 +670,6 @@
     <string name="auth_organizer_demo_badge">Ban tổ chức sự kiện</string>
     <string name="auth_student_badge">Sinh viên</string>
     <string name="auth_admin_badge">Quản trị viên</string>
-    <string name="profile_subtitle">Thông tin tài khoản và thiết lập cá nhân</string>
     <string name="profile_section_account">Tài khoản &amp; Bảo mật</string>
     <string name="profile_section_role_scope">Vai trò &amp; phạm vi quyền hạn</string>
     <string name="profile_role_title_student">Sinh viên UTH</string>

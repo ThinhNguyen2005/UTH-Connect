@@ -53,6 +53,7 @@ class ProfileViewModel @Inject constructor(
                         s.student?.phoneNumber.orEmpty(),
                         s.student?.personalEmail.orEmpty(),
                         s.student?.currentAddress.orEmpty(),
+                        s.student?.major.orEmpty(),
                     ),
                     failure = null,
                     notice = null,
@@ -85,6 +86,10 @@ class ProfileViewModel @Inject constructor(
 
             is ProfileAction.AddressChanged -> _uiState.update {
                 it.copy(contactForm = it.contactForm.copy(address = action.value))
+            }
+
+            is ProfileAction.MajorChanged -> _uiState.update {
+                it.copy(contactForm = it.contactForm.copy(major = action.value))
             }
 
             ProfileAction.SubmitContact -> submitContact()
@@ -157,7 +162,7 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val c = snapshot.contactForm
-                when (val result = updateContact(c.phone, c.email, c.address)) {
+                when (val result = updateContact(c.phone, c.email, c.address, c.major)) {
                     is UpdateContactResult.InvalidForm -> _uiState.update {
                         it.copy(contactForm = it.contactForm.copy(errors = result.validation))
                     }

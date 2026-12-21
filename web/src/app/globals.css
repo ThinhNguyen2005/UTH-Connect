@@ -2,6 +2,18 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: "Old Standard TT";
+  src: url("/fonts/old-standard-tt-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+.uth-wordmark {
+  font-family: "Old Standard TT", serif;
+  font-weight: 700;
+}
+
 :root {
   --background: #F8FAFC;
   --foreground: #0F172A;
