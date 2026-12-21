@@ -28,6 +28,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.background.Snowfall
+import com.giathinh.uthconnect.core.designsystem.background.rememberBackgroundPreference
 import com.giathinh.uthconnect.data.repository.GoogleIdTokenResult
 import com.giathinh.uthconnect.data.repository.GoogleIdTokenSource
 import com.giathinh.uthconnect.domain.analytics.AnalyticsScreen
@@ -96,21 +98,26 @@ fun AuthRoute(
         }
     }
 
+    val snowfall = rememberBackgroundPreference().snowfall
     Box(
         modifier.fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .authDotMatrix(responsive = state.student == null && !state.isRestoring),
+            .then(
+                if (snowfall) Modifier
+                else Modifier.authDotMatrix(responsive = state.student == null && !state.isRestoring),
+            ),
     ) {
         if (state.isRestoring) {
             CircularProgressIndicator(Modifier.align(Alignment.Center))
             return@Box
         }
-        AuthWave(
-            step = state.screenStep,
-            signedIn = state.student != null,
-            paused = state.isSigningIn || state.isSigningInWithGoogle ||
-                state.isSwitchingAccount || state.forgotDialogOpen,
-        )
+        val paused = state.isSigningIn || state.isSigningInWithGoogle ||
+            state.isSwitchingAccount || state.forgotDialogOpen
+        if (snowfall) {
+            Snowfall(paused = paused)
+        } else {
+            AuthWave(step = state.screenStep, signedIn = state.student != null, paused = paused)
+        }
         if (state.student != null) {
             signedInContent()
         } else {
