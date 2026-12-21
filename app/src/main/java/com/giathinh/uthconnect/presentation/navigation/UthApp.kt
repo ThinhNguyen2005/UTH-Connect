@@ -23,20 +23,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -99,6 +93,8 @@ import com.giathinh.uthconnect.presentation.tickets.TicketsDestination
 import com.giathinh.uthconnect.presentation.tickets.ticketsGraph
 import com.giathinh.uthconnect.presentation.utilities.SettingsRoute
 import com.giathinh.uthconnect.presentation.utilities.UtilitiesRoute
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 /**
  * Cửa vào app: các tab chỉ mở sau khi xác thực demo.
@@ -232,8 +228,9 @@ private fun SignedInUthApp(
     }
     // Hardware-accelerated WebView video renders black inside GraphicsLayer.record,
     // so bypass backdrop recording while Reels is active.
-    val recordBackdrop = useFrostedOverlay && !isImmersiveReels
     val view = LocalView.current
+    val recordBackdrop = useFrostedOverlay && !isImmersiveReels &&
+        view.isHardwareAccelerated && !LocalInspectionMode.current
     val isLightTheme = UthTheme.extendedColors.isLight
     DisposableEffect(view, isImmersiveReels, isLightTheme) {
         val window = view.context.findActivity()?.window
@@ -250,8 +247,7 @@ private fun SignedInUthApp(
             }
         }
     }
-    val backdropLayer = rememberGraphicsLayer()
-    var rootWindowOffset by remember { mutableStateOf(Offset.Zero) }
+    val backdropLayer = rememberLayerBackdrop()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomBarContentPadding = if (useFrostedOverlay) {
         UthDimens.Size.BottomBarGlassClearance + navBarBottom
@@ -314,9 +310,6 @@ private fun SignedInUthApp(
                         UthFrostedBottomBar(
                             selected = selectedDestination,
                             onSelect = navigateToTab,
-                            backdropLayer = backdropLayer,
-                            isBackdropReady = false,
-                            rootWindowOffset = { rootWindowOffset },
                         )
                     }
                     if (isImmersiveReels) {
@@ -358,20 +351,14 @@ private fun SignedInUthApp(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(if (isImmersiveReels) Color.Black else MaterialTheme.colorScheme.background)
-                    .onGloballyPositioned { rootWindowOffset = it.positionInWindow() },
+                    .background(if (isImmersiveReels) Color.Black else MaterialTheme.colorScheme.background),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .then(
                             if (recordBackdrop) {
-                                Modifier.drawWithContent {
-                                    backdropLayer.record {
-                                        this@drawWithContent.drawContent()
-                                    }
-                                    drawLayer(backdropLayer)
-                                }
+                                Modifier.layerBackdrop(backdropLayer)
                             } else {
                                 Modifier
                             },
@@ -395,9 +382,6 @@ private fun SignedInUthApp(
                             UthFrostedBottomBar(
                                 selected = selectedDestination,
                                 onSelect = navigateToTab,
-                                backdropLayer = backdropLayer,
-                                isBackdropReady = false,
-                                rootWindowOffset = { rootWindowOffset },
                                 modifier = dockModifier,
                             )
                         }
@@ -405,9 +389,7 @@ private fun SignedInUthApp(
                         UthFrostedBottomBar(
                             selected = selectedDestination,
                             onSelect = navigateToTab,
-                            backdropLayer = backdropLayer,
-                            isBackdropReady = recordBackdrop,
-                            rootWindowOffset = { rootWindowOffset },
+                            backdrop = if (recordBackdrop) backdropLayer else null,
                             modifier = dockModifier,
                         )
                     }

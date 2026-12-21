@@ -124,4 +124,16 @@ class UthDestinationTest {
         assertEquals(UthDestination.UTILITIES, resolveNearestSideTab(220f, trackWidth, isRtl = true))
         assertEquals(UthDestination.REELS, resolveNearestSideTab(270f, trackWidth, isRtl = true))
     }
+
+    @Test
+    fun `drag across scanner never selects camera in either direction`() {
+        for (rtl in listOf(false, true)) {
+            for (pixel in 0..500) {
+                val x = pixel.toFloat()
+                assertNotEquals(UthDestination.SCANNER, resolveHoveredSideTab(x, 500f, rtl))
+                assertNotEquals(UthDestination.SCANNER, resolveNearestSideTab(x, 500f, rtl))
+                if (pixel in 201..299) assertNull(resolveHoveredSideTab(x, 500f, rtl))
+            }
+        }
+    }
 }

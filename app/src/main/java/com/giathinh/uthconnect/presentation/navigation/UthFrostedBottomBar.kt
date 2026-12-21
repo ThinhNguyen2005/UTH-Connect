@@ -55,26 +55,15 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -86,6 +75,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 import kotlinx.coroutines.launch
 
 private const val TAB_DEFAULT_SCALE = 1.0f
@@ -96,8 +90,7 @@ private const val SHEEN_STOP = 0.45f
 
 /**
  * Thanh điều hướng đáy phong cách **Frosted Glass Dock** (Kiểu 4):
- * - Viên nang nổi bo tròn (`28.dp`), dùng `BlurEffect` GPU (`28.dp`) làm mờ trực tiếp
- *   nội dung cuộn phía sau từ [backdropLayer].
+ * - Chỉ khúc xạ lớp nền. Nút QR nổi và các tab giữ nguyên vùng chạm.
  * - Bề mặt kính bán trong suốt có vệt phản chiếu sáng phía trên + viền sáng `1.25.dp`.
  * - 4 tab hai bên căn giữa hoàn toàn theo cả chiều ngang lẫn dọc bên trong viên thuốc
  *   đồng tâm khi được chọn, thẳng hàng nhãn dưới với nút Quét QR squircle ở giữa.
@@ -106,10 +99,8 @@ private const val SHEEN_STOP = 0.45f
 fun UthFrostedBottomBar(
     selected: UthDestination?,
     onSelect: (UthDestination) -> Unit,
-    backdropLayer: GraphicsLayer,
-    isBackdropReady: Boolean,
-    rootWindowOffset: () -> Offset,
     modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
 ) {
     val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
     if (largeText) {
@@ -122,9 +113,7 @@ fun UthFrostedBottomBar(
         FrostedGlassDock(
             selected = selected,
             onSelect = onSelect,
-            backdropLayer = backdropLayer,
-            isBackdropReady = isBackdropReady,
-            rootWindowOffset = rootWindowOffset,
+            backdrop = backdrop,
             modifier = modifier,
         )
     }
@@ -134,13 +123,10 @@ fun UthFrostedBottomBar(
 private fun FrostedGlassDock(
     selected: UthDestination?,
     onSelect: (UthDestination) -> Unit,
-    backdropLayer: GraphicsLayer,
-    isBackdropReady: Boolean,
-    rootWindowOffset: () -> Offset,
     modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
 ) {
     val isLight = UthTheme.extendedColors.isLight
-    val isInspection = LocalInspectionMode.current
     val colors = MaterialTheme.colorScheme
     val glassShape = UthDimens.Radius.BottomBarGlassShape
     val shadowColor = if (isLight) {
@@ -198,17 +184,23 @@ private fun FrostedGlassDock(
             )
         }
     }
-    val blurRadiusPx = with(LocalDensity.current) { UthDimens.Size.BottomBarGlassBlurRadius.toPx() }
-    val blurEffect = remember(blurRadiusPx, isInspection) {
-        if (!isInspection && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            BlurEffect(blurRadiusPx, blurRadiusPx, TileMode.Clamp)
-        } else {
-            null
-        }
+    val glass = if (backdrop == null) {
+        Modifier
+    } else {
+        Modifier.drawBackdrop(
+            backdrop = backdrop,
+            shape = { glassShape },
+            effects = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    vibrancy()
+                    blur(UthDimens.Size.DockLensBlur.toPx())
+                    lens(UthDimens.Size.DockLensEdge.toPx(), UthDimens.Size.DockLensDepth.toPx())
+                } else {
+                    blur(UthDimens.Size.BottomBarGlassBlurRadius.toPx())
+                }
+            },
+        )
     }
-
-    var glassOffsetInRoot by remember { mutableStateOf(Offset.Zero) }
-    val blurredGlassLayer = rememberGraphicsLayer()
 
     Box(
         modifier = modifier
@@ -225,9 +217,6 @@ private fun FrostedGlassDock(
                     end = UthDimens.Spacing.Md,
                 )
                 .height(UthDimens.Size.BottomBarGlassHeight)
-                .onGloballyPositioned { coords ->
-                    glassOffsetInRoot = coords.positionInWindow() - rootWindowOffset()
-                }
                 .shadow(
                     elevation = UthDimens.Elevation.BottomBarGlass,
                     shape = glassShape,
@@ -236,26 +225,10 @@ private fun FrostedGlassDock(
                 )
                 .clip(glassShape),
         ) {
-            // Lớp 1: làm mờ GPU trực tiếp nội dung cuộn phía sau viên nang kính.
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .drawBehind {
-                        if (isBackdropReady && backdropLayer.size.width > 0 && backdropLayer.size.height > 0) {
-                            blurredGlassLayer.clip = true
-                            blurredGlassLayer.renderEffect = blurEffect
-                            blurredGlassLayer.record {
-                                translate(
-                                    left = -glassOffsetInRoot.x,
-                                    top = -glassOffsetInRoot.y,
-                                ) {
-                                    drawLayer(backdropLayer)
-                                }
-                            }
-                            drawLayer(blurredGlassLayer)
-                        }
-                    },
-            )
+            // Keep backdrop effects off the gesture track and the independent QR overlay.
+            if (backdrop != null) {
+                Box(modifier = Modifier.matchParentSize().then(glass))
+            }
 
             // Lớp 2: nền kính sương bán trong suốt, vệt phản quang đỉnh và viền sáng kính.
             Box(
@@ -434,7 +407,7 @@ private fun FrostedDockInteractiveTrack(
                         isRtl = isRtl,
                     )
                     scaleX = pillScale
-                    scaleY = pillScale
+                    scaleY = TAB_DEFAULT_SCALE / pillScale
                     alpha = pillAlpha
                 }
                 .background(
@@ -702,9 +675,6 @@ internal fun UthFrostedBottomBarPreview() {
                 UthFrostedBottomBar(
                     selected = UthDestination.HOME,
                     onSelect = {},
-                    backdropLayer = rememberGraphicsLayer(),
-                    isBackdropReady = false,
-                    rootWindowOffset = { Offset.Zero },
                 )
             }
         }
@@ -717,9 +687,6 @@ internal fun UthFrostedBottomBarPreview() {
                 UthFrostedBottomBar(
                     selected = UthDestination.UTILITIES,
                     onSelect = {},
-                    backdropLayer = rememberGraphicsLayer(),
-                    isBackdropReady = false,
-                    rootWindowOffset = { Offset.Zero },
                 )
             }
         }

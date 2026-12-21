@@ -125,6 +125,7 @@ dependencies {
         exclude(group = "org.mozilla", module = "rhino-engine")
     }
     implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.kyant.backdrop)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.core)

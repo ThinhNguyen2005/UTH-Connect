@@ -285,6 +285,9 @@ object UthDimens {
         /** Kích thước & khoảng đệm thanh điều hướng kính mờ nổi (Kiểu 4). */
         val BottomBarGlassHeight: Dp = 68.dp
         val BottomBarGlassBlurRadius: Dp = 28.dp
+        val DockLensBlur: Dp = 10.dp
+        val DockLensEdge: Dp = 14.dp
+        val DockLensDepth: Dp = 18.dp
         val BottomBarGlassQrProtrusion: Dp = 20.dp
         val BottomBarGlassBorder: Dp = 1.25.dp
         val BottomBarGlassBottomMargin: Dp = 8.dp
