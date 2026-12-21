@@ -76,9 +76,7 @@ fun HomeScreen(
 ) {
     val bottomBarPadding = LocalUthBottomBarPadding.current
     LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+        modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = bottomBarPadding),
     ) {
         item(key = HomeKey.Header) {

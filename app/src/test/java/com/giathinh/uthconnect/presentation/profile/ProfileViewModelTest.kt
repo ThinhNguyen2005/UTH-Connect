@@ -68,17 +68,31 @@ class ProfileViewModelTest {
         override suspend fun authenticate(identifier: String, password: String) = Result.success<StudentProfile?>(demo)
         override suspend fun findStudent(studentId: String) = Result.success<StudentProfile?>(demo)
         override suspend fun changePassword(studentId: String, oldPassword: String, newPassword: String) = Result.success(oldPassword == "UTH@123456")
-        override suspend fun updateContact(studentId: String, phone: String, personalEmail: String, currentAddress: String) = Result.success(demo.copy(phoneNumber = phone, personalEmail = personalEmail, currentAddress = currentAddress))
+        var submittedMajor: String? = null
+        override suspend fun updateContact(
+            studentId: String,
+            phone: String?,
+            personalEmail: String?,
+            currentAddress: String?,
+            major: String?,
+        ): Result<StudentProfile> {
+            submittedMajor = major
+            return Result.success(
+                demo.copy(
+                    phoneNumber = phone ?: demo.phoneNumber,
+                    personalEmail = personalEmail ?: demo.personalEmail,
+                    currentAddress = currentAddress ?: demo.currentAddress,
+                    major = major ?: demo.major,
+                ),
+            )
+        }
     }
-    private fun newVm(session: FakeSession): ProfileViewModel {
-        val auth = FakeAuth(demo)
-        return ProfileViewModel(
-            GetProfileUseCase(session),
-            ManageStudentSessionUseCase(session),
-            ChangePasswordUseCase(auth, session),
-            UpdateStudentContactUseCase(auth, session),
-        )
-    }
+    private fun newVm(session: FakeSession, auth: FakeAuth = FakeAuth(demo)): ProfileViewModel = ProfileViewModel(
+        GetProfileUseCase(session),
+        ManageStudentSessionUseCase(session),
+        ChangePasswordUseCase(auth, session),
+        UpdateStudentContactUseCase(auth, session),
+    )
 
     @Test fun `logout dialog must be confirmed`() = runTest {
         val session = FakeSession(demo)
@@ -116,7 +130,8 @@ class ProfileViewModelTest {
     }
 
     @Test fun `contact changes reflected on overview`() = runTest {
-        val vm = newVm(FakeSession(demo))
+        val auth = FakeAuth(demo)
+        val vm = newVm(FakeSession(demo), auth)
         advanceUntilIdle()
         vm.onAction(ProfileAction.OpenContact)
         vm.onAction(ProfileAction.PhoneChanged("0912345678"))
@@ -125,7 +140,26 @@ class ProfileViewModelTest {
         vm.onAction(ProfileAction.SubmitContact)
         advanceUntilIdle()
         assertEquals("0912345678", vm.uiState.value.student?.phoneNumber)
+        assertNull(auth.submittedMajor)
         assertEquals(ProfilePage.Overview, vm.uiState.value.page)
+    }
+
+    @Test fun `major can be updated and cleared without changing verified information`() = runTest {
+        val session = FakeSession(demo)
+        val vm = newVm(session)
+        advanceUntilIdle()
+        vm.onAction(ProfileAction.OpenContact)
+        assertEquals(demo.major, vm.uiState.value.contactForm.major)
+        vm.onAction(ProfileAction.MajorChanged("  Kỹ thuật phần mềm  "))
+        vm.onAction(ProfileAction.SubmitContact)
+        advanceUntilIdle()
+        assertEquals(demo.copy(major = "Kỹ thuật phần mềm"), session.session.value.profile)
+        vm.onAction(ProfileAction.OpenContact)
+        assertEquals("Kỹ thuật phần mềm", vm.uiState.value.contactForm.major)
+        vm.onAction(ProfileAction.MajorChanged(""))
+        vm.onAction(ProfileAction.SubmitContact)
+        advanceUntilIdle()
+        assertEquals(demo.copy(major = ""), vm.uiState.value.student)
     }
 
     @Test fun `invalid contact keeps user on edit page with field errors`() = runTest {

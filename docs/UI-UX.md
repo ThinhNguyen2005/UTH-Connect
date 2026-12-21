@@ -81,8 +81,8 @@ Mục 1–10 là nguyên tắc chung và đặc tả Android (giá trị dp, Com
 
 | Token | Giá trị | Thành phần chuẩn |
 | --- | --- | --- |
-| `Sm` | 4dp | Badge nhỏ, tag, checkbox. |
-| `Md` | 8dp | Nút, text field, input. |
+| `Sm` | 4dp | Badge nhỏ, tag, checkbox thông thường. Ô ghi nhớ đăng nhập dùng `Md` (8dp). |
+| `Md` | 8dp | Nút và trường nhập mặc định. Trường Auth dùng `authInputShape` (12dp) và bóng nhẹ `authInputShadow()` theo mục 4.11 của Design System. |
 | `Lg` | 16dp | Card, ảnh trong thẻ, khối nội dung. |
 | `Xl` | 24dp | Bottom sheet, dialog/surface lớn theo spec. |
 | `CircleShape` | Tròn | Avatar và hình tròn chuyên dụng; không tạo radius 999dp tùy ý. |
@@ -95,8 +95,9 @@ Mục 1–10 là nguyên tắc chung và đặc tả Android (giá trị dp, Com
 
 ### 2.4. Shadow, elevation và chiều sâu
 
-- Phân biệt **`tonalElevation`** (điều chỉnh sắc độ bề mặt) với **`shadowElevation`** (độ cao tạo bóng); đây là hai cơ chế khác nhau của Material 3 `Surface`.
-- Dùng `Modifier.uthCardShadow(shape)` (`UthDimens.Elevation.CardShadow = 6.dp` Light, `4.dp` Dark) và `UthDimens.Elevation.BottomBar = 2.dp`. **Content Card ưu tiên không viền, tách lớp bằng nền `Surface` trên `Background` Cool Mist + bóng mềm khuếch tán** (chuẩn Elevated Card Material 3). Tránh shadow đen gắt đồng loạt hoặc đóng hộp viền dày.
+- Ưu tiên phân cấp bằng cỡ chữ, khoảng cách và màu nền. Với `Surface` thông thường của Material 3, `tonalElevation` điều chỉnh sắc độ và `shadowElevation` tạo bóng. Cả hai mặc định là 0dp.
+- Giữ hiệu ứng tương tác có sẵn của nút và công tắc. Bộ chọn VI/EN dùng màu để thể hiện lựa chọn. Trường Auth dùng bóng 1dp theo [mục 4.11](Design-system.md).
+- Chỉ dùng `Modifier.uthCardShadow(shape)` cho thẻ nội dung cần tách lớp. `UthCard` đã có bóng mềm 6dp ở giao diện sáng và 4dp ở giao diện tối. Thanh điều hướng dưới có token riêng `UthDimens.Elevation.BottomBar` (2dp).
 - Shadow rõ hơn chỉ phù hợp cho thành phần **nổi tạm thời** (dialog, menu, sheet, floating control) khi thực sự cần tách khỏi background. Chưa có token cho các mức đó: bổ sung vào `UthDimens.Elevation` và design spec trước khi dùng.
 - Trong dark theme, ưu tiên surface tone và viền nhẹ để phân lớp. Đừng dùng một lớp bóng đen dày làm phương tiện phân cấp duy nhất.
 - Bóng phải theo shape, không bị parent clip sai, không làm chữ/viền mờ. Tránh đổ bóng nhiều lớp, neon glow và floating card không có lý do UX.
@@ -180,7 +181,8 @@ Mọi component tương tác cần định nghĩa ít nhất: **default, pressed
 ## 6. Motion và phản hồi
 
 - Bám `UthDimens.Motion`: press **100ms**, route fade **200ms**, sheet **250ms**, QR refresh **150ms**, shimmer **1200ms** theo spec hiện có.
-- Animation phải giải thích thay đổi trạng thái, duy trì ngữ cảnh hoặc phản hồi thao tác. Không animate trang trí vô tận; tránh chuyển cảnh chậm làm mất cảm giác phản hồi.
+- Chuyển động giúp người dùng nhận ra thay đổi trạng thái, duy trì ngữ cảnh hoặc nhận phản hồi. Tránh hiệu ứng trang trí lặp liên tục trên màn nội dung.
+- Riêng nền sóng Auth có thể trôi nhẹ trong lúc chờ nhập. Dừng nhịp trôi khi mở bàn phím, gửi biểu mẫu, khôi phục tài khoản, rời màn hoặc đăng nhập xong. Sau đăng nhập, kiểm tra lưới chấm biến mất và nền chỉ còn sắc màu tĩnh rất nhẹ. Khi tắt chuyển động, bố cục tĩnh vẫn phải đủ rõ. Nếu nền phản hồi chạm, thử chạm nút, đặt con trỏ và kéo cuộn để xác nhận nền không nhận focus hay chặn thao tác.
 - Với thông tin nhạy thời gian (QR, scanner), hiệu lực và tính đúng phải đến từ state/logic; hiệu ứng hình ảnh không được tạo ảo giác token còn hiệu lực.
 - Dùng haptic/âm thanh theo trạng thái khi phù hợp, nhưng luôn có phản hồi **bằng chữ và biểu tượng**; cung cấp khả năng sử dụng khi tắt âm/rung.
 - Kiểm tra `animator_duration_scale` / cài đặt giảm chuyển động được hỗ trợ bởi nền tảng, tránh phụ thuộc duy nhất vào animation để báo trạng thái.
@@ -199,24 +201,18 @@ Mọi component tương tác cần định nghĩa ít nhất: **default, pressed
 9. Nếu cần API mới (Material 3 Adaptive, animation, icon), **đọc tài liệu Android hiện hành và kiểm tra dependency/version** của dự án trước khi giới thiệu.
 10. Giữ backward compatibility với UI đang dùng; mọi thay đổi theme dùng chung phải preview/test các module liên quan.
 
-### Mẫu Compose minh họa token và elevation (chỉ dùng khi component dùng chung không đáp ứng)
+### Mẫu Compose cho nhóm nội dung phẳng
 
 ```kotlin
 Surface(
     shape = MaterialTheme.shapes.medium, // bo 16dp từ UthShapes hiện tại
-    color = MaterialTheme.colorScheme.surface,
-    tonalElevation = UthDimens.Elevation.Card,
-    shadowElevation = UthDimens.Elevation.Card,
-    border = BorderStroke(
-        UthDimens.Size.Stroke,
-        MaterialTheme.colorScheme.outline,
-    ),
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     // Nội dung dùng UthDimens.Spacing.Lg và MaterialTheme.typography.*
 }
 ```
 
-**Lưu ý:** Mẫu minh họa không phải lời khuyên dùng đồng thời cả tonal + shadow elevation trên mọi card. Chọn mức phù hợp với nền thực tế; mặc định ưu tiên `UthCard` của dự án.
+Mẫu này tách nhóm bằng màu nền. Khi cần thẻ nội dung nổi, dùng `UthCard` và tránh thêm lớp bóng thứ hai.
 
 ## 8. Quy trình bắt buộc khi được yêu cầu thiết kế / sửa UI
 
@@ -233,6 +229,8 @@ Surface(
 **Bước 6 — Handoff:** mô tả **đã thay đổi gì, vì sao tốt hơn cho người dùng, file/component nào, kết quả kiểm tra, rủi ro còn lại**. Không nói "đã đạt WCAG" nếu chưa kiểm tra đủ.
 
 ## 9. Definition of Done / review gate (chung + Android; Web bổ sung mục 13)
+
+- [ ] Với Android dùng nền sóng, so sánh lúc mở màn, nhập sai và chuyển bước ở cả hai giao diện sáng/tối. Kiểm tra chấm không lẫn với chữ, bóng không ôm dòng lỗi và nền không nháy khi đổi màn. Xem [cách tự đánh giá qua ví dụ](Android-visual-guide.md).
 
 Không coi UI là hoàn tất cho đến khi kiểm tra được các điều sau:
 

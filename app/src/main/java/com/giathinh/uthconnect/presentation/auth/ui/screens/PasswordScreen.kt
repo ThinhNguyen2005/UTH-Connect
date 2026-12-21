@@ -19,9 +19,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -46,13 +47,16 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import com.giathinh.uthconnect.R
-import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.presentation.auth.contract.AuthAction
 import com.giathinh.uthconnect.presentation.auth.contract.AuthFailure
 import com.giathinh.uthconnect.presentation.auth.contract.AuthScreenStep
 import com.giathinh.uthconnect.presentation.auth.contract.AuthUiState
+import com.giathinh.uthconnect.presentation.auth.ui.authEntrance
+import com.giathinh.uthconnect.presentation.auth.ui.authInputColors
+import com.giathinh.uthconnect.presentation.auth.ui.authInputShadow
+import com.giathinh.uthconnect.presentation.auth.ui.authInputShape
 import com.giathinh.uthconnect.presentation.auth.ui.components.ModernPrimaryButton
 import com.giathinh.uthconnect.presentation.auth.ui.components.PendingStudentVerification
 import com.giathinh.uthconnect.presentation.auth.ui.failureRes
@@ -71,7 +75,6 @@ internal fun PasswordScreen(
     modifier: Modifier = Modifier,
 ) {
     val extended = UthTheme.extendedColors
-    val textFieldShape = UthDimens.Radius.LgShape
     val canSignIn = enabled && uiState.pendingStudentVerification == null
 
     Column(
@@ -132,11 +135,12 @@ internal fun PasswordScreen(
             onValueChange = { onAction(AuthAction.IdentifierChanged(it)) },
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("auth_identifier"),
+                .authEntrance(65)
+                .authInputShadow().testTag("auth_identifier"),
             enabled = canSignIn,
             singleLine = true,
-            shape = textFieldShape,
-            colors = uthInputFieldColors(),
+            shape = authInputShape,
+            colors = authInputColors(),
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Filled.Person,
@@ -164,11 +168,12 @@ internal fun PasswordScreen(
             onValueChange = { onAction(AuthAction.PasswordChanged(it)) },
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("auth_password"),
+                .authEntrance(110)
+                .authInputShadow().testTag("auth_password"),
             enabled = canSignIn,
             singleLine = true,
-            shape = textFieldShape,
-            colors = uthInputFieldColors(),
+            shape = authInputShape,
+            colors = authInputColors(),
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Filled.Lock,
@@ -305,7 +310,7 @@ internal fun PasswordScreen(
             loading = uiState.isSigningIn,
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("auth_sign_in"),
+                .authEntrance(155).testTag("auth_sign_in"),
         )
 
         PendingStudentVerification(uiState, onAction, enabled)
@@ -335,7 +340,22 @@ private fun RememberMeOption(
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        val colors = MaterialTheme.colorScheme
+        Surface(
+            modifier = Modifier.size(UthDimens.Size.Icon).alpha(if (enabled) 1f else UthDimens.Opacity.SubtleDivider),
+            shape = UthDimens.Radius.MdShape,
+            color = if (checked) colors.primary else colors.surface,
+            border = if (checked) null else BorderStroke(UthDimens.Size.StrokeFocused, colors.outline),
+        ) {
+            if (checked) {
+                Icon(
+                    Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = colors.onPrimary,
+                    modifier = Modifier.padding(UthDimens.Spacing.Xxs),
+                )
+            }
+        }
         Spacer(Modifier.width(UthDimens.Spacing.Xs))
         Text(
             text = stringResource(R.string.auth_remember),

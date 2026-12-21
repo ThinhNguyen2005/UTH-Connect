@@ -59,34 +59,16 @@ internal fun UserProfileIdentityCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("profile_name"),
                 )
-                val studentDesc = listOf(student.studentId, student.className)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · ")
-                if (studentDesc.isNotBlank()) {
-                    Text(
-                        text = studentDesc,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = extended.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (student.major.isNotBlank()) {
-                    Text(
-                        text = student.major,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = extended.textSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = "${stringResource(R.string.auth_profile_student_id)} · ${student.studentId}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = extended.textSecondary,
+                )
                 if (student.email.isNotBlank()) {
                     Text(
                         text = student.email,
                         style = MaterialTheme.typography.bodySmall,
                         color = extended.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -223,52 +205,26 @@ internal fun RoleScopeSection(role: UserRole) {
 }
 
 @Composable
-internal fun SchoolInfoSection(
-    student: StudentProfile,
-    showNote: Boolean = false,
-) {
+internal fun SchoolInfoSection(student: StudentProfile) {
     ProfileSectionLabel(stringResource(R.string.profile_section_school))
     UthCard(modifier = Modifier.fillMaxWidth()) {
-        ProfileRow(stringResource(R.string.auth_profile_student_id), student.studentId)
-        ProfileDivider()
-        ProfileRow(stringResource(R.string.auth_profile_class), student.className)
-        ProfileDivider()
         ProfileRow(stringResource(R.string.auth_profile_major), student.major)
         ProfileDivider()
         ProfileRow(stringResource(R.string.auth_profile_faculty), student.faculty)
-        if (showNote) {
-            Spacer(Modifier.height(UthDimens.Spacing.Xs))
-            Text(
-                text = stringResource(R.string.profile_school_info_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = UthTheme.extendedColors.textSecondary,
-            )
-        }
+        ProfileDivider()
+        ProfileRow(stringResource(R.string.auth_profile_class), student.className)
     }
 }
 
 @Composable
 internal fun ContactInfoSection(student: StudentProfile) {
-    val notSet = stringResource(R.string.auth_contact_not_set)
     ProfileSectionLabel(stringResource(R.string.profile_section_contact))
     UthCard(modifier = Modifier.fillMaxWidth()) {
-        ProfileRow(
-            label = stringResource(R.string.auth_contact_phone),
-            value = student.phoneNumber.ifBlank { notSet },
-            isPlaceholder = student.phoneNumber.isBlank(),
-        )
+        ProfileRow(stringResource(R.string.auth_contact_phone), student.phoneNumber)
         ProfileDivider()
-        ProfileRow(
-            label = stringResource(R.string.auth_contact_email),
-            value = student.personalEmail.ifBlank { notSet },
-            isPlaceholder = student.personalEmail.isBlank(),
-        )
+        ProfileRow(stringResource(R.string.auth_contact_email), student.personalEmail)
         ProfileDivider()
-        ProfileRow(
-            label = stringResource(R.string.auth_contact_address),
-            value = student.currentAddress.ifBlank { notSet },
-            isPlaceholder = student.currentAddress.isBlank(),
-        )
+        ProfileRow(stringResource(R.string.auth_contact_address), student.currentAddress)
     }
 }
 
@@ -294,26 +250,24 @@ private fun StudentAvatar(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileRow(
-    label: String,
-    value: String,
-    isPlaceholder: Boolean = false,
-) {
-    Column(
+private fun ProfileRow(label: String, value: String) {
+    FlowRow(
         modifier = Modifier.fillMaxWidth().padding(vertical = UthDimens.Spacing.Sm),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xxs),
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.bodyMedium,
             color = UthTheme.extendedColors.textSecondary,
+            modifier = Modifier.padding(end = UthDimens.Spacing.Md),
         )
         Text(
-            text = value,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (isPlaceholder) FontWeight.Normal else FontWeight.Medium,
-            color = if (isPlaceholder) UthTheme.extendedColors.textTertiary else MaterialTheme.colorScheme.onSurface,
+            text = value.ifBlank { stringResource(R.string.auth_contact_not_set) },
+            style = MaterialTheme.typography.titleSmall,
+            color = if (value.isBlank()) UthTheme.extendedColors.textSecondary else MaterialTheme.colorScheme.onSurface,
         )
     }
 }

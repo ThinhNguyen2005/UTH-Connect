@@ -86,8 +86,6 @@ fun UtilitiesRoute(
                         viewModel.onAction(action)
                     }
                 },
-                onNavigateToTuition = { navController.navigate(UtilitiesDestination.Tuition) },
-                onNavigateToTrainingPoint = { navController.navigate(UtilitiesDestination.TrainingPoint) },
                 onNavigateToCampuses = { navController.navigate(UtilitiesDestination.Campuses) },
                 onNavigateToSettings = { navController.navigate(UtilitiesDestination.Settings) },
                 onNavigateToTickets = onNavigateToTickets,

@@ -9,6 +9,15 @@ class StudentContactValidatorTest {
 
     @Test fun `accept optional empty contact`() = assertTrue(validator.validate("", "", "").valid)
 
+    @Test fun `major must fit in a single line of 200 characters`() {
+        assertTrue(validator.validate("", "", "", "a".repeat(200)).valid)
+        for (major in listOf("a".repeat(201), "one\ntwo")) {
+            val result = validator.validate("", "", "", major)
+            assertEquals(ContactFieldError.InvalidMajor, result.majorError)
+            assertTrue(!result.valid)
+        }
+    }
+
     @Test fun `accept vietnam phone and personal email`() = assertTrue(validator.validate("0912345678", "user@gmail.com", "123 Main Road").valid)
 
     @Test fun `reject invalid phone`() = assertEquals(

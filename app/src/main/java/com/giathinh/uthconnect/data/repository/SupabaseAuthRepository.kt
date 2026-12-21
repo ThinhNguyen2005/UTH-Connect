@@ -267,17 +267,24 @@ class SupabaseAuthRepository @Inject constructor(
 
     override suspend fun updateContact(
         studentId: String,
-        phone: String,
-        personalEmail: String,
-        currentAddress: String,
+        phone: String?,
+        personalEmail: String?,
+        currentAddress: String?,
+        major: String?,
     ): Result<StudentProfile> = suspendResult {
         val payload = buildJsonObject {
-            put("phone_number", phone)
-            put("personal_email", personalEmail)
-            put("current_address", currentAddress)
+            phone?.let { put("phone_number", it) }
+            personalEmail?.let { put("personal_email", it) }
+            currentAddress?.let { put("current_address", it) }
+            major?.let { put("major", it) }
         }
-        client.patchTable("profiles?id=eq.${urlEncode(uuid(client.userId))}", payload)
-        ownProfile()
+        val userId = client.userId
+        client.patchTable(
+            "profiles?id=eq.${urlEncode(uuid(userId))}" +
+                "&student_id=eq.${urlEncode(studentId)}&student_id_verified=eq.true",
+            payload,
+            expectedUserId = userId,
+        ).jsonArray.single().jsonObject.toDomainProfile()
     }
 
     override suspend fun findStudent(studentId: String): Result<StudentProfile?> = suspendResult {

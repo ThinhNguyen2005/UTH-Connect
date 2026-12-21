@@ -148,7 +148,7 @@ fun NotificationScreen(
             }
         }
     }
-    Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(modifier = modifier.fillMaxSize()) {
         NotificationTopBar(
             onBack = { onAction(NotificationAction.Back) },
             onMarkAllRead = { onAction(NotificationAction.MarkAllAsRead) },
