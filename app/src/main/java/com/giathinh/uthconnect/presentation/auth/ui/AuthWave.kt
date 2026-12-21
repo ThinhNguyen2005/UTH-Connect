@@ -1,32 +1,28 @@
 package com.giathinh.uthconnect.presentation.auth.ui
 
 import android.os.Build
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
@@ -64,115 +60,78 @@ internal fun AuthScreenStep.wavePosition(): Float = when (this) {
     else -> 0f
 }
 
-/** Decorative only. Shares scroll with the header, never installs a pointer handler. */
+/** The inset-aware content scrolls independently over this non-interactive background. */
 @Composable
-internal fun AuthWave(step: AuthScreenStep) {
-    AnimatedVisibility(
-        visible = !step.isRecovery(),
-        enter = fadeIn(tween(260)) + expandVertically(tween(260)),
-        exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
-    ) {
-        AuthWaveSurface(step)
-    }
-}
-
-@Composable
-private fun AuthWaveSurface(step: AuthScreenStep) {
+internal fun AuthWave(step: AuthScreenStep, paused: Boolean) {
     val owner = LocalLifecycleOwner.current
+    val scheme = MaterialTheme.colorScheme
     val preview = LocalInspectionMode.current || !LocalView.current.isHardwareAccelerated
-    val field = remember(preview) {
-        if (!preview && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) createAuthField() else null
+    val field = remember(preview, scheme) {
+        if (!preview && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            createAuthField(scheme.primary.toArgb(), scheme.secondary.toArgb())
+        } else {
+            null
+        }
     }
     val ime = WindowInsets.ime
     val density = LocalDensity.current
     val typing = remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
-    val target = step.wavePosition()
+    val quiet = paused || typing.value || step.isRecovery()
     val phase = remember { Animatable(-0.5f) }
-    LaunchedEffect(owner, step, typing.value) {
-        if (step.isRecovery()) return@LaunchedEffect
+    val drift = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(owner, step, quiet) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (typing.value) {
-                phase.animateTo(target, tween(150))
-            } else if (phase.value != target) {
-                phase.animateTo(target, tween(940))
+            val target = step.wavePosition()
+            if (phase.value != target) phase.animateTo(target, tween(if (quiet) 180 else 940))
+        }
+    }
+    LaunchedEffect(owner, quiet, field) {
+        if (quiet || field == null) return@LaunchedEffect
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var previous = withInfiniteAnimationFrameMillis { it }
+            while (true) {
+                val now = withInfiniteAnimationFrameMillis { it }
+                val speed = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+                if (speed <= 0f) break
+                val elapsed = now - previous
+                if (elapsed >= 40L) {
+                    drift.floatValue = (drift.floatValue + elapsed.coerceAtMost(100L) / 16000f / speed) % 1f
+                    previous = now
+                }
             }
         }
     }
 
-    val scheme = MaterialTheme.colorScheme
-    val feather = remember(scheme) {
-        val paper = scheme.background
-        val clear = paper.copy(alpha = 0f)
-        Brush.horizontalGradient(
-            0f to paper,
-            0.055f to paper.copy(alpha = 0.72f),
-            0.13f to paper.copy(alpha = 0.18f),
-            0.21f to clear,
-            0.79f to clear,
-            0.87f to paper.copy(alpha = 0.18f),
-            0.945f to paper.copy(alpha = 0.72f),
-            1f to paper,
-        )
+    val fallback = remember(scheme) {
+        Brush.verticalGradient(listOf(scheme.primary.copy(alpha = 0.045f), scheme.primary.copy(alpha = 0f)))
     }
-    val brushes = remember(scheme) {
-        val ink = scheme.primary
-        val glow = lerp(ink, scheme.onPrimary, 0.24f)
-        val deep = lerp(ink, scheme.onBackground, 0.32f)
-        val gold = scheme.secondary
-        listOf(
-            Brush.horizontalGradient(listOf(ink.copy(alpha = 0.07f), glow.copy(alpha = 0.48f), ink.copy(alpha = 0.1f))),
-            Brush.horizontalGradient(listOf(glow, scheme.tertiary, ink, glow)),
-            Brush.horizontalGradient(listOf(ink, gold, gold, glow)),
-            Brush.horizontalGradient(listOf(deep, ink, deep, ink)),
-        )
-    }
-    val path = remember { Path() }
-    Canvas(Modifier.fillMaxWidth().height(UthDimens.Layout.AuthWaveHeight).clipToBounds()) {
-        val w = size.width
-        val h = size.height
-        val p = phase.value
-        brushes.forEachIndexed { index, brush ->
-            // Two smooth crests shift independently. The gold seam tracks the front ribbon.
-            val layer = minOf(index, 2)
-            val angle = p * 4.2f - layer * 0.52f
-            val left = w * (0.25f + 0.11f * sin(angle))
-            val right = w * (0.73f + 0.1f * sin(angle + 1.2f))
-            val drift = 0.095f * sin(angle - 0.7f)
-            val seam = if (index == 3) 0.021f else 0f
-            val level = layer * 0.125f + seam
-            val trough = h * (0.34f + level + drift)
-            val crest = h * (0.15f + level - drift)
-            val edge = h * (0.39f + level * 0.42f)
-            val span = (right - left) * 0.42f
-            path.reset()
-            path.moveTo(0f, edge)
-            path.cubicTo(left * 0.4f, edge, left * 0.6f, trough, left, trough)
-            path.cubicTo(left + span, trough, right - span, crest, right, crest)
-            path.cubicTo(right + (w - right) * 0.5f, crest, w * 0.92f, edge, w, edge)
-            path.cubicTo(w * 0.75f, h * 0.82f, w * 0.7f, h * 0.7f, w * 0.5f, h * 0.81f)
-            path.cubicTo(w * 0.3f, h * 0.92f, w * 0.15f, h * 0.92f, 0f, edge)
-            path.close()
-            drawPath(path, brush, alpha = if (index == 2) 0.68f else 0.92f)
-        }
-        clipPath(path) {
-            if (field != null && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
-                field.draw(this, p)
-            } else {
-                val pitch = maxOf(UthDimens.Spacing.Sm.toPx(), w / 56f)
-                for (x in 0..(w / pitch).toInt()) {
-                    for (y in 0..(h / pitch).toInt()) {
-                        val start = Offset(x * pitch, y * pitch)
-                        drawLine(
-                            scheme.onPrimary.copy(alpha = 0.18f),
-                            start,
-                            start + Offset(pitch * 0.38f, pitch * 0.22f * sin(x * 0.25f)),
-                            UthDimens.Size.Stroke.toPx(),
-                        )
+    Canvas(Modifier.fillMaxSize()) {
+        val band = Size(size.width, minOf(size.height * 0.3f, size.width * 0.67f))
+        if (band.minDimension <= 0f) return@Canvas
+        if (field != null && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
+            field.draw(this, band, phase.value, drift.floatValue)
+            rotate(180f) {
+                field.draw(this, band, phase.value, drift.floatValue)
+            }
+        } else {
+            // One static wash plus a sparse wave of dots. No clock or off-screen layer.
+            repeat(2) { side ->
+                rotate(side * 180f) {
+                    drawRect(fallback, size = band)
+                    val pitch = maxOf(UthDimens.Spacing.Sm.toPx(), band.width / 44f)
+                    for (column in 0..(band.width / pitch).toInt()) {
+                        val x = column * pitch
+                        val y = band.height * (0.42f + 0.18f * sin(x / band.width * 6.28f))
+                        for (row in 0..4) {
+                            drawCircle(
+                                scheme.primary.copy(alpha = 0.035f - row * 0.006f),
+                                UthDimens.Size.Stroke.toPx(),
+                                Offset(x, y + row * band.height * 0.045f),
+                            )
+                        }
                     }
                 }
             }
         }
-        // Feather the entire composite, including the fallback grid, into the scaffold.
-        drawRect(feather)
     }
 }

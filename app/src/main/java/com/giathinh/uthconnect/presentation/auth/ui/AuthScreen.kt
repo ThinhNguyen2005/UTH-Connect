@@ -56,7 +56,12 @@ fun AuthScreen(
                 onSelectLanguage = { onAction(AuthAction.SelectLanguage(it)) },
                 modifier = Modifier.fillMaxWidth(),
             )
-            AuthWave(uiState.screenStep)
+        },
+        backdrop = {
+            AuthWave(
+                step = uiState.screenStep,
+                paused = !enabled || uiState.forgotDialogOpen,
+            )
         },
         modifier = modifier,
         footer = googleFooter,

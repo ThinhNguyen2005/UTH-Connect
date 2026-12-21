@@ -440,7 +440,6 @@ object UthDimens {
 
         /** Auth layout constraints; thresholds are UTH layout values, not window size classes. */
         val AuthContentMaxWidth: Dp = 480.dp
-        val AuthWaveHeight: Dp = 80.dp
         val AuthCompactScreenWidth: Dp = 360.dp
         val AuthCompactHeaderWidth: Dp = 280.dp
         val AuthCompactViewportHeight: Dp = 600.dp
