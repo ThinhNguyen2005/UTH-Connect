@@ -118,7 +118,7 @@ export default function AdminReportsPage() {
           type="button"
           aria-pressed={activeTab === "attendance"}
           onClick={() => setActiveTab("attendance")}
-          className={`px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
+          className={`min-h-11 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "attendance"
               ? "bg-teal-700 text-white"
               : "bg-white text-slate-600 hover:bg-slate-100"
@@ -132,7 +132,7 @@ export default function AdminReportsPage() {
           type="button"
           aria-pressed={activeTab === "events"}
           onClick={() => setActiveTab("events")}
-          className={`px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
+          className={`min-h-11 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "events"
               ? "bg-teal-700 text-white"
               : "bg-white text-slate-600 hover:bg-slate-100"
@@ -146,7 +146,7 @@ export default function AdminReportsPage() {
           type="button"
           aria-pressed={activeTab === "users"}
           onClick={() => setActiveTab("users")}
-          className={`px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
+          className={`min-h-11 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "users"
               ? "bg-teal-700 text-white"
               : "bg-white text-slate-600 hover:bg-slate-100"
@@ -160,7 +160,7 @@ export default function AdminReportsPage() {
           type="button"
           aria-pressed={activeTab === "community"}
           onClick={() => setActiveTab("community")}
-          className={`px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
+          className={`min-h-11 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "community"
               ? "bg-teal-700 text-white"
               : "bg-white text-slate-600 hover:bg-slate-100"

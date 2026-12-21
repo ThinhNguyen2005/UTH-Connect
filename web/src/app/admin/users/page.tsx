@@ -3,7 +3,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
-import { CheckCircle, ChevronDown, ChevronUp, RefreshCw, Search } from "lucide-react";
+import { CheckCircle, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
+import { AdminWorklistToolbar } from "@/components/admin/AdminWorklistToolbar";
+import { AdminRowActions } from "@/components/admin/AdminRowActions";
 import { useGetIdentity } from "@refinedev/core";
 import type { AppUserIdentity, AppUserRole } from "@/providers/auth-provider";
 import { normalizeRole, ROLE_META } from "@/utils/roles";
@@ -56,7 +58,6 @@ function studentIdBadge(user: UserRow, requestsUnavailable: boolean) {
 
 const ROLE_FILTERS: { label: string; value: "ALL" | AppUserRole }[] = [
   { label: "Tất cả", value: "ALL" },
-  { label: "Quản trị viên", value: "admin" },
   { label: "Ban tổ chức", value: "organizer" },
   { label: "Sinh viên", value: "student" },
 ];
@@ -71,7 +72,7 @@ export default function AdminUsersPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState<AdminUsersRoleFilter>("ALL");
+  const [roleFilter, setRoleFilter] = useState<AdminUsersRoleFilter>("student");
   const [studentIdFilter, setStudentIdFilter] = useState<StudentIdFilter>("ALL");
   const [filterReady, setFilterReady] = useState(false);
   const [showRoleDescriptions, setShowRoleDescriptions] = useState(false);
@@ -165,7 +166,7 @@ export default function AdminUsersPage() {
 
   const handleRoleChange = async (userId: string, newRole: AppUserRole) => {
     const target = users.find((user) => user.id === userId);
-    if (!target) return;
+    if (!target || target.role === "admin" || newRole === "admin") return;
     const currentRole = normalizeRole(target.role);
     const sensitive = requiresRoleChangeConfirmation(actor?.id, userId, currentRole, newRole);
     if (sensitive && !window.confirm(
@@ -223,11 +224,64 @@ export default function AdminUsersPage() {
     }
   };
 
+  const handleRejectStudentId = async (userId: string, requestId: string) => {
+    const target = users.find((user) => user.id === userId);
+    if (!target || target.pendingStudentRequestId !== requestId) return;
+    const reason = window.prompt(
+      `Từ chối MSSV ${target.student_id ?? ""} của ${target.display_name || target.email}? Nhập lý do từ chối:`
+    )?.trim();
+    if (!reason) return;
+
+    setActionLoading(userId);
+    setToast(null);
+    try {
+      const { error } = await supabaseBrowserClient.rpc("admin_review_student_verification", {
+        p_request_id: requestId,
+        p_decision: "REJECTED",
+        p_reason: reason,
+      });
+      if (error) {
+        setToast(`Lỗi xác thực: ${error.message}`);
+      } else {
+        setToast("Đã từ chối yêu cầu MSSV.");
+        void fetchUsers();
+      }
+    } catch (error) {
+      setToast(`Lỗi xác thực: ${error instanceof Error ? error.message : "Không thể từ chối yêu cầu MSSV."}`);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const totalPages = Math.max(1, Math.ceil(totalCount / ADMIN_USERS_PAGE_SIZE));
   const hasActiveFilter =
     roleFilter !== "ALL" || studentIdFilter !== "ALL" || debouncedSearch.trim().length > 0;
   const rangeStart = totalCount === 0 ? 0 : page * ADMIN_USERS_PAGE_SIZE + 1;
   const rangeEnd = totalCount === 0 ? 0 : Math.min(totalCount, page * ADMIN_USERS_PAGE_SIZE + users.length);
+  const roleActions = (user: UserRow) => (["student", "organizer"] as AppUserRole[])
+    .filter((role) => role !== user.role)
+    .map((role) => ({
+      label: `Gán vai trò ${ROLE_META[role].shortLabel}`,
+      onClick: () => void handleRoleChange(user.id, role),
+    }));
+  const rowActions = (user: UserRow) => (
+    <AdminRowActions
+      label={user.display_name || user.email}
+      primary={user.pendingStudentRequestId ? {
+        label: "Duyệt yêu cầu",
+        onClick: () => void handleVerifyStudentId(user.id, user.pendingStudentRequestId!),
+      } : undefined}
+      actions={[
+        ...(user.pendingStudentRequestId ? [{
+          label: "Từ chối yêu cầu",
+          onClick: () => void handleRejectStudentId(user.id, user.pendingStudentRequestId!),
+          destructive: true,
+        }] : []),
+        ...roleActions(user),
+      ]}
+      busy={actionLoading === user.id}
+    />
+  );
 
   return (
     <AdminLayout>
@@ -281,7 +335,7 @@ export default function AdminUsersPage() {
         </button>
         {showRoleDescriptions && (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 mt-4">
-            {(["student", "organizer", "admin"] as AppUserRole[]).map((roleKey) => {
+            {(["student", "organizer"] as AppUserRole[]).map((roleKey) => {
               const meta = ROLE_META[roleKey];
               return (
                 <div key={roleKey} className="bg-[#F7FAFA] rounded-lg p-3">
@@ -296,74 +350,38 @@ export default function AdminUsersPage() {
         )}
       </section>
 
-      {/* Filter Bar */}
-      <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-subtle mb-4 flex flex-col gap-3 2xl:flex-row 2xl:flex-wrap 2xl:items-center 2xl:justify-between">
-        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center 2xl:flex-nowrap">
-          <div className="flex flex-wrap gap-1.5 2xl:flex-nowrap">
-            {ROLE_FILTERS.map((filter) => (
-              <button
-                key={filter.value}
-                type="button"
-                aria-pressed={roleFilter === filter.value}
-                onClick={() => {
-                  setRoleFilter(filter.value);
-                  setPage(0);
-                }}
-                className={`whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-medium transition ${
-                  roleFilter === filter.value
-                    ? "bg-teal-700 text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-[#E2E8F0]"
-                }`}
-              >
-                {filter.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="relative w-full shrink-0 sm:w-64 sm:ml-auto">
-            <Search aria-hidden="true" className="w-3.5 h-3.5 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              aria-label="Tìm thành viên theo tên, email hoặc MSSV"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm tên, email hoặc MSSV..."
-              className="w-full pl-8 pr-3 py-2 bg-slate-100 rounded-lg text-xs text-slate-900 placeholder:text-slate-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
-            />
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-1.5 2xl:flex-nowrap" aria-label="Lọc trạng thái MSSV">
-          {([
-            ["ALL", "Mọi trạng thái MSSV"],
-            ["APPROVED", "Đã duyệt"],
-            ["PENDING", "Chờ duyệt"],
-            ["UNREQUESTED", "Chưa gửi yêu cầu"],
-            ["NONE", "Chưa có MSSV"],
-          ] as [StudentIdFilter, string][]).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={studentIdFilter === value}
-              disabled={requestsUnavailable && (value === "PENDING" || value === "UNREQUESTED")}
-              onClick={() => {
-                setStudentIdFilter(value);
-                setPage(0);
-                const url = new URL(window.location.href);
-                if (value === "PENDING") url.searchParams.set("verification", value);
-                else url.searchParams.delete("verification");
-                window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                studentIdFilter === value
-                  ? "bg-teal-700 text-white"
-                  : "bg-slate-100 text-slate-600 hover:bg-[#E2E8F0]"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <AdminWorklistToolbar
+        searchLabel="Tìm thành viên"
+        searchValue={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Tên, email hoặc MSSV"
+        filters={<>
+          <label className="text-sm font-medium text-slate-700">
+            <span className="mb-1 block">Vai trò</span>
+            <select value={roleFilter} onChange={(event) => { setRoleFilter(event.target.value as AdminUsersRoleFilter); setPage(0); }} className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900">
+              {ROLE_FILTERS.map((filter) => <option key={filter.value} value={filter.value}>{filter.label}</option>)}
+            </select>
+          </label>
+          <label className="text-sm font-medium text-slate-700">
+            <span className="mb-1 block">Xác minh MSSV</span>
+            <select value={studentIdFilter} onChange={(event) => {
+              const value = event.target.value as StudentIdFilter;
+              setStudentIdFilter(value);
+              setPage(0);
+              const url = new URL(window.location.href);
+              if (value === "PENDING") url.searchParams.set("verification", value);
+              else url.searchParams.delete("verification");
+              window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+            }} className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900">
+              <option value="ALL">Mọi trạng thái</option>
+              <option value="PENDING" disabled={requestsUnavailable}>Chờ duyệt</option>
+              <option value="APPROVED">Đã duyệt</option>
+              <option value="UNREQUESTED" disabled={requestsUnavailable}>Chưa gửi yêu cầu</option>
+              <option value="NONE">Chưa có MSSV</option>
+            </select>
+          </label>
+        </>}
+      />
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 tabular-nums">
         <span>
@@ -427,31 +445,7 @@ export default function AdminUsersPage() {
                   </div>
                 </div>
 
-                {u.pendingStudentRequestId && (
-                  <button
-                    type="button"
-                    onClick={() => handleVerifyStudentId(u.id, u.pendingStudentRequestId!)}
-                    disabled={actionLoading === u.id}
-                    className="min-h-11 w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
-                  >
-                    Duyệt yêu cầu MSSV
-                  </button>
-                )}
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-slate-500">Phân quyền</span>
-                  <select
-                    aria-label={`Phân quyền cho ${u.display_name || u.email}`}
-                    value={normalizeRole(u.role)}
-                    disabled={actionLoading === u.id}
-                    onChange={(e) => handleRoleChange(u.id, e.target.value as AppUserRole)}
-                    className="flex-1 max-w-[200px] text-xs bg-slate-100 rounded-lg px-2.5 py-2 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
-                  >
-                    <option value="student">Gán: Sinh viên</option>
-                    <option value="organizer">Gán: Ban tổ chức</option>
-                    <option value="admin">Gán: Admin</option>
-                  </select>
-                </div>
+                {rowActions(u)}
               </div>
             );
           })
@@ -467,27 +461,26 @@ export default function AdminUsersPage() {
               <tr>
                 <th scope="col" className="py-3 px-5">Người dùng</th>
                 <th scope="col" className="py-3 px-5">MSSV</th>
-                <th scope="col" className="py-3 px-5">Xác minh MSSV</th>
                 <th scope="col" className="py-3 px-5">Vai trò hiện tại</th>
-                <th scope="col" className="py-3 px-5 text-right">Phân quyền</th>
+                <th scope="col" className="py-3 px-5 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-500">
+                  <td colSpan={4} className="py-8 text-center text-slate-500">
                     Đang tải danh sách...
                   </td>
                 </tr>
               ) : profilesUnavailable ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-600">
+                  <td colSpan={4} className="py-8 text-center text-slate-600">
                     Danh sách thành viên tạm thời không khả dụng. Hãy thử tải lại.
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-500">
+                  <td colSpan={4} className="py-8 text-center text-slate-500">
                     {hasActiveFilter
                       ? "Không tìm thấy thành viên phù hợp với bộ lọc."
                       : "Chưa có tài khoản nào."}
@@ -518,23 +511,6 @@ export default function AdminUsersPage() {
                     </td>
 
                     <td className="py-3.5 px-5">
-                      {u.pendingStudentRequestId ? (
-                        <button
-                          type="button"
-                          onClick={() => handleVerifyStudentId(u.id, u.pendingStudentRequestId!)}
-                          disabled={actionLoading === u.id}
-                          className="min-h-10 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
-                        >
-                          Duyệt yêu cầu
-                        </button>
-                      ) : (
-                        <span className="text-xs text-slate-500">
-                          {requestsUnavailable ? "Không tải được trạng thái" : "Không có yêu cầu chờ"}
-                        </span>
-                      )}
-                    </td>
-
-                    <td className="py-3.5 px-5">
                       {(() => {
                         const meta = ROLE_META[normalizeRole(u.role)];
                         return (
@@ -547,19 +523,7 @@ export default function AdminUsersPage() {
                       })()}
                     </td>
 
-                    <td className="py-3.5 px-5 text-right">
-                      <select
-                        aria-label={`Phân quyền cho ${u.display_name || u.email}`}
-                        value={normalizeRole(u.role)}
-                        disabled={actionLoading === u.id}
-                        onChange={(e) => handleRoleChange(u.id, e.target.value as AppUserRole)}
-                        className="text-xs bg-slate-50 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
-                      >
-                        <option value="student">Gán: Sinh viên</option>
-                        <option value="organizer">Gán: Ban tổ chức</option>
-                        <option value="admin">Gán: Admin</option>
-                      </select>
-                    </td>
+                    <td className="py-3.5 px-5 text-right">{rowActions(u)}</td>
                   </tr>
                 ))
               )}

@@ -100,6 +100,8 @@ function createFakeClient({ profiles = [], pendingRequests = [], profilesError =
             rows = rows.filter((row) => row[filter.column] === filter.value);
           } else if (filter.op === "not" && filter.operator === "is") {
             rows = rows.filter((row) => row[filter.column] !== filter.value);
+          } else if (filter.op === "not" && filter.operator === "eq") {
+            rows = rows.filter((row) => row[filter.column] !== filter.value);
           } else if (filter.op === "in") {
             const set = new Set(filter.values);
             rows = rows.filter((row) => set.has(row[filter.column]));
@@ -206,7 +208,7 @@ test("sanitizePostgrestSearchTerm strips filter metacharacters safely", () => {
   assert.equal(sanitizePostgrestSearchTerm("2251120001"), "2251120001");
 });
 
-test("fetchAdminUsersPage paginates datasets larger than one page and scopes pending lookups to current page", async () => {
+test("fetchAdminUsersPage paginates non-admin accounts with unverified first and pending first within each page", async () => {
   const { fetchAdminUsersPage } = loadAdminUsers();
   const { profiles, pendingRequests } = makeSampleDataset(60);
   const client = createFakeClient({ profiles, pendingRequests });
@@ -218,15 +220,14 @@ test("fetchAdminUsersPage paginates datasets larger than one page and scopes pen
     studentIdFilter: "ALL",
     searchQuery: "",
   });
-  assert.equal(page0.totalCount, 60);
+  assert.equal(page0.totalCount, 40);
   assert.equal(page0.page, 0);
   assert.equal(page0.users.length, 25);
   assert.equal(page0.profileError, null);
   assert.equal(page0.requestsError, null);
 
-  const reqQuery = client.queryLog.find((q) => q.table === "student_verification_requests");
-  const inFilter = reqQuery.filters.find((f) => f.op === "in");
-  assert.ok(inFilter && inFilter.values.length <= 25, "must scope pending requests to current page IDs");
+  assert.ok(page0.users.some((user) => user.pendingStudentRequestId));
+  assert.ok(page0.users.every((user, index, rows) => index === 0 || rows[index - 1].pendingStudentRequestId || !user.pendingStudentRequestId));
 
   const page2 = await fetchAdminUsersPage(client, {
     page: 2,
@@ -235,13 +236,15 @@ test("fetchAdminUsersPage paginates datasets larger than one page and scopes pen
     studentIdFilter: "ALL",
     searchQuery: "",
   });
-  assert.equal(page2.page, 2);
-  assert.equal(page2.users.length, 10);
+  assert.equal(page2.page, 1);
+  assert.equal(page2.users.length, 15);
 
   const page0Ids = new Set(page0.users.map((u) => u.id));
   for (const u of page2.users) {
     assert.equal(page0Ids.has(u.id), false, "pages must not overlap");
   }
+  assert.ok([...page0.users, ...page2.users].every((user) => user.role !== "admin"));
+  assert.ok(page0.users.every((user, index, rows) => index === 0 || !rows[index - 1].student_id_verified || user.student_id_verified));
 
   // Out-of-bounds page clamps back to last valid page
   const clamped = await fetchAdminUsersPage(client, {
@@ -251,8 +254,17 @@ test("fetchAdminUsersPage paginates datasets larger than one page and scopes pen
     studentIdFilter: "ALL",
     searchQuery: "",
   });
-  assert.equal(clamped.page, 2);
-  assert.equal(clamped.users.length, 10);
+  assert.equal(clamped.page, 1);
+  assert.equal(clamped.users.length, 15);
+});
+
+test("admin role filter cannot query or count admin accounts", async () => {
+  const { fetchAdminUsersPage } = loadAdminUsers();
+  const client = createFakeClient({ profiles: makeSampleDataset(30).profiles });
+  const result = await fetchAdminUsersPage(client, { page: 0, roleFilter: "admin", studentIdFilter: "ALL", searchQuery: "" });
+  assert.deepEqual(result.users, []);
+  assert.equal(result.totalCount, 0);
+  assert.equal(client.queryLog.length, 0);
 });
 
 test("fetchAdminUsersPage pushes role, studentId, and sanitized search filters to server queries", async () => {
@@ -287,7 +299,7 @@ test("fetchAdminUsersPage handles PENDING filter across >1 page and server row c
     studentIdFilter: "PENDING",
     searchQuery: "",
   });
-  assert.equal(page0.totalCount, 28);
+  assert.equal(page0.totalCount, 19);
   assert.equal(page0.users.length, 15);
   assert.ok(page0.users.every((u) => Boolean(u.pendingStudentRequestId)));
 
@@ -298,8 +310,8 @@ test("fetchAdminUsersPage handles PENDING filter across >1 page and server row c
     studentIdFilter: "PENDING",
     searchQuery: "",
   });
-  assert.equal(page1.totalCount, 28);
-  assert.equal(page1.users.length, 13);
+  assert.equal(page1.totalCount, 19);
+  assert.equal(page1.users.length, 4);
 });
 
 test("fetchAdminUsersPage filters UNREQUESTED profiles separately from missing MSSV and pending requests", async () => {
@@ -315,7 +327,7 @@ test("fetchAdminUsersPage filters UNREQUESTED profiles separately from missing M
     searchQuery: "",
   });
 
-  assert.equal(page.totalCount, 56);
+  assert.equal(page.totalCount, 38);
   assert.equal(page.users.length, 15);
   assert.ok(page.users.every((user) => user.student_id && !user.student_id_verified && !user.pendingStudentRequestId));
   assert.ok(client.queryLog.some((query) => query.table === "student_verification_requests"));
@@ -338,7 +350,7 @@ test("fetchAdminUsersPage handles profile errors and partial pending-request err
   });
   assert.equal(partial.profileError, null);
   assert.match(partial.requestsError, /permission denied/);
-  assert.equal(partial.users.length, 10);
+  assert.equal(partial.users.length, 7);
 
   const fullErrorClient = createFakeClient({
     profilesError: { message: "FORBIDDEN" },

@@ -7,11 +7,12 @@ import {
   CheckCircle2,
   Download,
   RefreshCw,
-  Search,
   Wrench,
   X,
 } from "lucide-react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
+import { AdminRowActions } from "@/components/admin/AdminRowActions";
+import { AdminWorklistToolbar } from "@/components/admin/AdminWorklistToolbar";
 import { downloadReportCsv } from "@/utils/downloadReportCsv";
 import { FullImageFrame } from "@/components/ui/FullImageFrame";
 import { acceptSelectedIncidents, isEligibleDuplicateOriginal } from "@/utils/incidentListActions";
@@ -105,6 +106,7 @@ function IncidentsContent() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [statusQueryChecked, setStatusQueryChecked] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
+  const [bulkMode, setBulkMode] = useState<"ACCEPT" | "DUPLICATE">("ACCEPT");
   const [customCampus, setCustomCampus] = useState(false);
   const [duplicateId, setDuplicateId] = useState("");
   const [duplicateNote, setDuplicateNote] = useState("");
@@ -183,6 +185,29 @@ function IncidentsContent() {
 
   const filtered = items;
   const selectable = items.filter((item) => item.status === "SUBMITTED");
+  const filters = (
+    <>
+      <label className="text-xs font-medium text-slate-700">Trạng thái
+        <select value={statusGroup} onChange={(event) => { setPage(0); setStatusGroup(event.target.value as IncidentStatusGroup); }} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm text-slate-900 md:w-auto">
+          {STATUS_TABS.map((tab) => <option key={tab.value} value={tab.value}>{tab.label} ({statusCounts[tab.value]})</option>)}
+        </select>
+      </label>
+      <label className="text-xs font-medium text-slate-700">Mức độ
+        <select value={severityFilter} onChange={(event) => { setPage(0); setSeverityFilter(event.target.value as "ALL" | IncidentSeverity); }} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm text-slate-900 md:w-auto">
+          <option value="ALL">Mọi mức độ ({Object.values(severityCounts).reduce((sum, count) => sum + count, 0)})</option>
+          {INCIDENT_SEVERITY_ORDER.map((severity) => <option key={severity} value={severity}>{getIncidentSeverityMeta(severity).label} ({severityCounts[severity]})</option>)}
+        </select>
+      </label>
+      <label className="text-xs font-medium text-slate-700">Cơ sở
+        <select value={customCampus ? "OTHER" : campusFilter} onChange={(event) => { setPage(0); setCustomCampus(event.target.value === "OTHER"); setCampusFilter(event.target.value === "OTHER" ? "" : event.target.value); }} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm text-slate-900 md:w-auto">
+          {STATIC_CAMPUSES.map((campus) => <option key={campus.value} value={campus.value}>{campus.label}</option>)}
+          <option value="OTHER">Cơ sở khác</option>
+        </select>
+      </label>
+      {customCampus && <label className="text-xs font-medium text-slate-700">Tên cơ sở<input type="text" value={campusFilter} onChange={(event) => { setPage(0); setCampusFilter(event.target.value); }} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm text-slate-900 md:w-36" /></label>}
+      {hasActiveFilter && <button type="button" onClick={resetFilters} className="self-end rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"><X className="mr-1 inline h-4 w-4" aria-hidden="true" />Xóa bộ lọc</button>}
+    </>
+  );
 
   async function handleBulkAccept(asDuplicate = false) {
     if (running.current || loading) return;
@@ -227,7 +252,7 @@ function IncidentsContent() {
     setBusyId(item.id);
     setNotice(null);
     try {
-      const { data: nextVersion, error } = await supabaseBrowserClient.rpc(
+      const { error } = await supabaseBrowserClient.rpc(
         "transition_incident_report",
         {
           p_incident_id: item.id,
@@ -244,20 +269,7 @@ function IncidentsContent() {
         setNotice({ kind: "error", text: describeIncidentAdminError(error) });
         return;
       }
-      setItems((prev) =>
-        prev.map((entry) =>
-          entry.id === item.id
-            ? {
-                ...entry,
-                status: action.targetStatus,
-                row_version:
-                  typeof nextVersion === "number"
-                    ? nextVersion
-                    : entry.row_version + 1,
-              }
-            : entry
-        )
-      );
+      await load();
       setNotice({
         kind: "success",
         text: `Đã chuyển phiếu ${item.code} sang "${getIncidentStatusMeta(action.targetStatus).label}".`,
@@ -271,6 +283,22 @@ function IncidentsContent() {
       running.current = false;
       setBusyId(null);
     }
+  }
+
+  function renderRowActions(item: IncidentRecord) {
+    const detail = `/admin/incidents/${item.id}`;
+    const quick = getQuickIncidentAction(item.status);
+    const primary = quick
+      ? { label: busyId === item.id ? "Đang lưu…" : quick.label, onClick: () => handleQuickProgress(item) }
+      : { label: item.status === "IN_PROGRESS" ? "Khắc phục" : "Xem chi tiết", href: detail };
+    const actions = quick || item.status === "IN_PROGRESS"
+      ? [{ label: "Xem chi tiết", href: detail }]
+      : [];
+    if (item.status === "SUBMITTED") actions.push(
+      { label: "Từ chối phiếu", href: `${detail}?action=reject#incident-actions` },
+      { label: "Gộp phiếu trùng", href: `${detail}?action=duplicate#incident-actions` },
+    );
+    return <AdminRowActions label={item.code} primary={primary} actions={actions} busy={loading || busyId !== null} />;
   }
 
   function exportCsv() {
@@ -383,149 +411,13 @@ function IncidentsContent() {
         </div>
       )}
 
-      {/* 1-Click Classification & Filter Bar */}
-      <section
-        aria-label="Phân loại và lọc báo cáo sự cố"
-        className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle space-y-3"
-      >
-        {/* Row 1: Severity Classification + Search */}
-        <div className="flex flex-col md:flex-row md:items-center gap-2.5">
-          <div
-            className="flex flex-wrap items-center gap-1.5"
-            role="group"
-            aria-label="Phân loại mức độ sự cố"
-          >
-            <span className="text-xs font-semibold text-slate-500  mr-1">
-              Mức độ:
-            </span>
-            <button
-              type="button"
-              aria-pressed={severityFilter === "ALL"}
-              onClick={() => { setPage(0); setSeverityFilter("ALL"); }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition ${
-                severityFilter === "ALL"
-                  ? "bg-teal-700 text-white"
-                  : "bg-slate-100 text-slate-700 hover:bg-[#E2E8F0]"
-              }`}
-            >
-              Tất cả ({Object.values(severityCounts).reduce((sum, count) => sum + count, 0)})
-            </button>
-
-            {INCIDENT_SEVERITY_ORDER.map((sev) => {
-              const meta = getIncidentSeverityMeta(sev);
-              const active = severityFilter === sev;
-              const count = severityCounts[sev];
-              return (
-                <button
-                  key={sev}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => { setPage(0); setSeverityFilter(active ? "ALL" : sev); }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition ${
-                    active
-                      ? "bg-teal-700 text-white"
-                      : `${meta.badgeClass} hover:opacity-90`
-                  }`}
-                >
-                  {meta.label} ({count})
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-2 md:ml-auto">
-            {hasActiveFilter && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-[#E2E8F0] text-xs font-semibold text-slate-700 whitespace-nowrap transition"
-              >
-                <X className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
-                <span>Xóa bộ lọc</span>
-              </button>
-            )}
-
-            <div className="relative w-full md:w-64">
-              <Search
-                className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                aria-label="Tìm mã phiếu, phòng, hạng mục hoặc tiêu đề"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm mã, phòng, hạng mục..."
-                className="w-full pl-8 pr-3 py-1.5 bg-slate-100 rounded-lg text-xs text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
-              />
-            </div>
-          </div>
-          <select aria-label="Lọc mức độ sự cố" value={severityFilter} onChange={(e) => { setPage(0); setSeverityFilter(e.target.value as "ALL" | IncidentSeverity); }} className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900">
-            <option value="ALL">Mọi mức độ ({Object.values(severityCounts).reduce((sum, count) => sum + count, 0)})</option>
-            {INCIDENT_SEVERITY_ORDER.map((sev) => <option key={sev} value={sev}>{getIncidentSeverityMeta(sev).label} ({severityCounts[sev]})</option>)}
-          </select>
-          <select aria-label="Lọc cơ sở" value={customCampus ? "OTHER" : campusFilter} onChange={(e) => { setPage(0); setCustomCampus(e.target.value === "OTHER"); setCampusFilter(e.target.value === "OTHER" ? "" : e.target.value); }} className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900">
-            {STATIC_CAMPUSES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-            <option value="OTHER">Cơ sở khác</option>
-          </select>
-          {customCampus && <input type="text" aria-label="Lọc theo cơ sở khác" placeholder="Tên cơ sở" value={campusFilter} onChange={(e) => { setPage(0); setCampusFilter(e.target.value); }} className="px-3 py-2 bg-[#F1F5F9] rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-slate-900" />}
-          {hasActiveFilter && <button type="button" onClick={resetFilters} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-[#F1F5F9] text-xs font-semibold text-slate-700 whitespace-nowrap"><X className="w-3.5 h-3.5" aria-hidden="true" /> Xóa bộ lọc</button>}
-        </div>
-
-        {/* Row 2: Status Group + Campus */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div
-            className="flex flex-wrap items-center gap-1.5"
-            role="group"
-            aria-label="Lọc trạng thái xử lý"
-          >
-            {STATUS_TABS.map((tab) => {
-              const active = statusGroup === tab.value;
-              return (
-                <button
-                  key={tab.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => { setPage(0); setStatusGroup(tab.value); }}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums whitespace-nowrap transition ${
-                    active
-                      ? "bg-[#086F73] text-white"
-                      : "bg-slate-50 text-slate-600 hover:bg-slate-100"
-                  }`}
-                >
-                  {tab.label} ({statusCounts[tab.value]})
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1 shrink-0" role="group" aria-label="Lọc cơ sở">
-            {STATIC_CAMPUSES.map((c) => (
-              <button
-                key={c.value}
-                type="button"
-                aria-pressed={campusFilter === c.value}
-                onClick={() => { setPage(0); setCampusFilter(c.value); }}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition ${
-                  campusFilter === c.value
-                    ? "bg-teal-700 text-white"
-                    : "bg-slate-100 text-slate-700 hover:bg-[#E2E8F0]"
-                }`}
-              >
-                {c.label}
-              </button>
-            ))}
-            <input
-              type="text"
-              aria-label="Lọc theo cơ sở khác"
-              placeholder="Cơ sở khác"
-              value={campusFilter === "ALL" || STATIC_CAMPUSES.some(campus => campus.value === campusFilter) ? "" : campusFilter}
-              onChange={event => { setPage(0); setCampusFilter(event.target.value || "ALL"); }}
-              className="w-32 px-2.5 py-1.5 rounded-lg bg-slate-100 text-xs text-slate-700 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900"
-            />
-          </div>
-        </div>
-      </section>
+      <AdminWorklistToolbar
+        searchLabel="Tìm mã phiếu, phòng, hạng mục hoặc tiêu đề"
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Tìm mã, phòng, hạng mục..."
+        filters={filters}
+      />
 
       {/* Incident List */}
       {viewState === "loading" ? (
@@ -593,23 +485,36 @@ function IncidentsContent() {
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
-            <label className="inline-flex items-center gap-2"><input type="checkbox" checked={selectable.length > 0 && selectable.every((item) => selected.includes(item.id))} onChange={(e) => setSelected(e.target.checked ? selectable.map((item) => item.id) : [])} disabled={!selectable.length || busyId !== null || loading} /> Chọn phiếu mới trên trang này</label>
-            <button type="button" onClick={() => void handleBulkAccept()} disabled={!selected.length || busyId !== null || loading} className="rounded-lg bg-slate-900 px-3 py-2 font-semibold text-white disabled:opacity-50">Tiếp nhận đã chọn ({selected.length})</button>
-            <select aria-label="Chọn phiếu gốc để gộp trùng" value={duplicateId} onChange={(event) => setDuplicateId(event.target.value)} className="rounded-lg bg-white px-3 py-2">
-              <option value="">Chọn phiếu gốc trên trang</option>
-              {items.filter(isEligibleDuplicateOriginal).map((item) => <option key={item.id} value={item.id}>{item.code} · {item.room_code}</option>)}
-            </select>
-            <input aria-label="Lý do gộp trùng" placeholder="Lý do gộp trùng" maxLength={1000} value={duplicateNote} onChange={(event) => setDuplicateNote(event.target.value)} className="rounded-lg bg-white px-3 py-2" />
-            <button type="button" onClick={() => void handleBulkAccept(true)} disabled={!items.some((item) => item.id === duplicateId && isEligibleDuplicateOriginal(item)) || !duplicateNote.trim() || !selected.some((id) => id !== duplicateId) || busyId !== null || loading} className="rounded-lg bg-amber-800 px-3 py-2 font-semibold text-white disabled:opacity-50">Gộp trùng đã chọn</button>
+          <div className="space-y-3 text-sm text-slate-700">
+            <label className="inline-flex min-h-11 items-center gap-2"><input type="checkbox" checked={selectable.length > 0 && selectable.every((item) => selected.includes(item.id))} onChange={(event) => setSelected(event.target.checked ? selectable.map((item) => item.id) : [])} disabled={!selectable.length || busyId !== null || loading} /> Chọn phiếu mới trên trang này</label>
+            {selected.length > 0 && <div className="flex flex-wrap items-end gap-2 rounded-lg bg-slate-100 p-3">
+              <span className="self-center font-medium">{selected.length} phiếu đã chọn</span>
+              <button type="button" onClick={() => setSelected([])} className="rounded-lg px-3 py-2 font-medium hover:bg-slate-200">Bỏ chọn</button>
+              <label className="text-xs font-medium">Thao tác hàng loạt
+                <select value={bulkMode} onChange={(event) => setBulkMode(event.target.value as "ACCEPT" | "DUPLICATE")} className="mt-1 block min-h-11 rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm">
+                  <option value="ACCEPT">Tiếp nhận</option>
+                  <option value="DUPLICATE">Gộp trùng</option>
+                </select>
+              </label>
+              {bulkMode === "DUPLICATE" && <>
+                <label className="text-xs font-medium">Phiếu gốc
+                  <select value={duplicateId} onChange={(event) => setDuplicateId(event.target.value)} className="mt-1 block min-h-11 max-w-52 rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm">
+                    <option value="">Chọn phiếu gốc trên trang</option>
+                    {items.filter(isEligibleDuplicateOriginal).map((item) => <option key={item.id} value={item.id}>{item.code} · {item.room_code}</option>)}
+                  </select>
+                </label>
+                <label className="text-xs font-medium">Lý do gộp trùng
+                  <input maxLength={1000} value={duplicateNote} onChange={(event) => setDuplicateNote(event.target.value)} className="mt-1 block min-h-11 rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm" />
+                </label>
+              </>}
+              <button type="button" onClick={() => void handleBulkAccept(bulkMode === "DUPLICATE")} disabled={busyId !== null || loading || (bulkMode === "DUPLICATE" && (!items.some((item) => item.id === duplicateId && isEligibleDuplicateOriginal(item)) || !duplicateNote.trim() || !selected.some((id) => id !== duplicateId)))} className="min-h-11 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white disabled:opacity-50">{bulkMode === "DUPLICATE" ? "Gộp trùng đã chọn" : "Tiếp nhận đã chọn"}</button>
+            </div>}
           </div>
           {/* Mobile & Tablet Cards */}
           <div className="md:hidden space-y-3">
             {filtered.map((item) => {
               const sevMeta = getIncidentSeverityMeta(item.severity);
               const statusMeta = getIncidentStatusMeta(item.status);
-              const quickAction = getQuickIncidentAction(item.status);
-              const isBusy = busyId === item.id;
 
               return (
                 <div
@@ -660,28 +565,7 @@ function IncidentsContent() {
                       {formatIncidentDateTime(item.created_at)}
                     </span>
 
-                    <div className="flex items-center gap-1.5">
-                      {quickAction && (
-                        <button
-                          type="button"
-                          disabled={isBusy || loading || busyId !== null}
-                          onClick={() => void handleQuickProgress(item)}
-                          className="rounded-lg bg-slate-900 hover:bg-teal-800 px-3 py-1.5 text-xs font-semibold text-white transition disabled:opacity-50"
-                        >
-                          {isBusy ? "Đang lưu…" : quickAction.label}
-                        </button>
-                      )}
-                      <Link
-                        href={`/admin/incidents/${item.id}`}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                          item.status === "IN_PROGRESS"
-                            ? "bg-slate-900 hover:bg-teal-800 text-white"
-                            : "bg-slate-100 hover:bg-[#E2E8F0] text-slate-800"
-                        }`}
-                      >
-                        {item.status === "IN_PROGRESS" ? "Khắc phục / Xem" : "Xem"}
-                      </Link>
-                    </div>
+                    {renderRowActions(item)}
                   </div>
                 </div>
               );
@@ -719,8 +603,6 @@ function IncidentsContent() {
                   {filtered.map((item) => {
                     const sevMeta = getIncidentSeverityMeta(item.severity);
                     const statusMeta = getIncidentStatusMeta(item.status);
-                    const quickAction = getQuickIncidentAction(item.status);
-                    const isBusy = busyId === item.id;
 
                     return (
                       <tr
@@ -789,31 +671,7 @@ function IncidentsContent() {
                         </td>
 
                         <td className="sticky right-0 bg-white py-3 px-4 whitespace-nowrap text-right shadow-[-4px_0_8px_-6px_rgba(15,23,42,0.35)]">
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            {quickAction && (
-                              <button
-                                type="button"
-                                disabled={isBusy || loading || busyId !== null}
-                                onClick={() => void handleQuickProgress(item)}
-                                className="rounded-lg bg-slate-900 hover:bg-teal-800 px-3 py-1.5 text-xs font-semibold text-white transition disabled:opacity-50"
-                              >
-                                {isBusy ? "Đang lưu…" : quickAction.label}
-                              </button>
-                            )}
-
-                            <Link
-                              href={`/admin/incidents/${item.id}`}
-                              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                                item.status === "IN_PROGRESS"
-                                  ? "bg-slate-900 hover:bg-teal-800 text-white"
-                                  : "bg-slate-100 hover:bg-[#E2E8F0] text-slate-800"
-                              }`}
-                            >
-                              {item.status === "IN_PROGRESS"
-                                ? "Khắc phục / Xem"
-                                : "Xem"}
-                            </Link>
-                          </div>
+                          {renderRowActions(item)}
                         </td>
                       </tr>
                     );

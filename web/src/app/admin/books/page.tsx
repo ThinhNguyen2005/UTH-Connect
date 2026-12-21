@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AdminLayout } from "@/components/layout/AdminLayout";
+import { AdminWorklistToolbar } from "@/components/admin/AdminWorklistToolbar";
+import { AdminRowActions } from "@/components/admin/AdminRowActions";
 import { FullImageFrame } from "@/components/ui/FullImageFrame";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { getBookImageUrl, deleteUnreferencedBookImage } from "@/utils/bookImages";
@@ -31,15 +33,9 @@ import {
 } from "@/utils/sessionCacheCoordinator";
 import {
   BookOpen,
-  Search,
-  Trash2,
   ExternalLink,
-  CheckCircle2,
-  XCircle,
   Loader2,
   RefreshCw,
-  EyeOff,
-  Eye,
 } from "lucide-react";
 
 const CONDITION_LABEL: Record<string, string> = {
@@ -312,6 +308,17 @@ export default function AdminBookManagementPage() {
     }
   };
 
+  const rowActions = (item: BookListingItem) => ({
+    label: item.title,
+    busy: busyId !== null,
+    primary: { label: item.is_hidden ? "Hiện lại" : "Ẩn tin", onClick: () => void handleToggleHidden(item) },
+    actions: [
+      { label: "Xem tin", href: `/books/${item.id}` },
+      { label: item.status === "SOLD" ? "Mở bán lại" : "Đánh dấu đã bán", onClick: () => void handleToggleStatus(item) },
+      { label: "Xóa tin", onClick: () => void handleDeleteListing(item), destructive: true },
+    ],
+  });
+
   return (
     <AdminLayout>
       <div className="space-y-6">
@@ -349,94 +356,19 @@ export default function AdminBookManagementPage() {
           </div>
         </div>
 
-        {/* KPI Stats Cards: Tonal Layering, Tabular Numbers */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle">
-            <div className="text-xs font-medium text-slate-600">
-              Tổng số sách đăng
-            </div>
-            <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-              {stats.total}
-            </div>
-            <div className="text-xs text-slate-500 mt-0.5">Toàn bộ kho tài liệu</div>
-          </div>
-
-          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle">
-            <div className="text-xs font-medium text-slate-600">
-              Đang rao trên chợ
-            </div>
-            <div className="text-2xl font-bold text-emerald-700 mt-1 tabular-nums">
-              {stats.available}
-            </div>
-            <div className="text-xs text-slate-500 mt-0.5">Sinh viên có thể liên hệ</div>
-          </div>
-
-          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle">
-            <div className="text-xs font-medium text-slate-600">
-              Đã giao dịch xong
-            </div>
-            <div className="text-2xl font-bold text-slate-700 mt-1 tabular-nums">
-              {stats.sold}
-            </div>
-            <div className="text-xs text-slate-500 mt-0.5">Đã sang tay sinh viên</div>
-          </div>
-
-          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle">
-            <div className="text-xs font-medium text-slate-600">
-              Sách trao đổi / tặng
-            </div>
-            <div className="text-2xl font-bold text-teal-800 mt-1 tabular-nums">
-              {stats.exchange}
-            </div>
-            <div className="text-xs text-slate-500 mt-0.5">Không thu phí bằng tiền</div>
-          </div>
-        </div>
-
-        {/* Filter Bar */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle flex flex-col md:flex-row gap-3 items-center justify-between">
-          <div className="w-full md:w-80 relative">
-            <Search className="w-4 h-4 stroke-[1.5] text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-            <input
-              type="search"
-              aria-label="Tìm theo tên sách, môn, người bán, SĐT"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Tìm theo tên sách, môn, người bán, SĐT..."
-              className="w-full pl-9 pr-3 py-2 bg-white rounded-lg border border-slate-300 text-sm text-slate-900 placeholder:text-slate-500"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:flex items-center gap-2 w-full md:w-auto">
-            <select
-              aria-label="Lọc theo trạng thái bài đăng"
-              value={statusFilter}
-              onChange={(e) => {
-                const value = e.target.value;
-                if (value === "ALL" || value === "AVAILABLE" || value === "SOLD" || value === "HIDDEN") { setPage(0); setStatusFilter(value); }
-              }}
-              className="w-full md:w-auto min-w-0 px-3 py-2 bg-white rounded-lg border border-slate-300 text-sm text-slate-700 font-medium"
-            >
-              <option value="ALL">Mọi trạng thái</option>
-              <option value="AVAILABLE">Còn sách (AVAILABLE)</option>
-              <option value="SOLD">Đã bán (SOLD)</option>
-              <option value="HIDDEN">Tin đã ẩn</option>
+        <p className="text-sm text-slate-600 tabular-nums">Tổng tin {stats.total} · Đang rao {stats.available} · Đã bán {stats.sold} · Trao đổi {stats.exchange}</p>
+        <AdminWorklistToolbar searchLabel="Tìm tin sách" searchValue={searchInput} onSearchChange={setSearchInput} searchPlaceholder="Tên sách, môn, người bán, SĐT" filters={<>
+          <label className="text-sm text-slate-700">Trạng thái
+            <select value={statusFilter} onChange={(e) => { const value = e.target.value; if (value === "ALL" || value === "AVAILABLE" || value === "SOLD" || value === "HIDDEN") { setPage(0); setStatusFilter(value); } }} className="mt-1 block min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm">
+              <option value="ALL">Tất cả</option><option value="AVAILABLE">Còn sách</option><option value="SOLD">Đã bán</option><option value="HIDDEN">Đã ẩn</option>
             </select>
-
-            <select
-              aria-label="Lọc theo hình thức giao dịch"
-              value={dealFilter}
-              onChange={(e) => {
-                const value = e.target.value;
-                if (value === "ALL" || value === "SALE" || value === "EXCHANGE") { setPage(0); setDealFilter(value); }
-              }}
-              className="w-full md:w-auto min-w-0 px-3 py-2 bg-white rounded-lg border border-slate-300 text-sm text-slate-700 font-medium"
-            >
-              <option value="ALL">Mọi hình thức</option>
-              <option value="SALE">Bán lại (SALE)</option>
-              <option value="EXCHANGE">Trao đổi (EXCHANGE)</option>
+          </label>
+          <label className="text-sm text-slate-700">Hình thức
+            <select value={dealFilter} onChange={(e) => { const value = e.target.value; if (value === "ALL" || value === "SALE" || value === "EXCHANGE") { setPage(0); setDealFilter(value); } }} className="mt-1 block min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm">
+              <option value="ALL">Tất cả</option><option value="SALE">Bán lại</option><option value="EXCHANGE">Trao đổi</option>
             </select>
-          </div>
-        </div>
+          </label>
+        </>} />
 
         {/* Error message */}
         {error && (
@@ -563,51 +495,7 @@ export default function AdminBookManagementPage() {
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-end gap-2">
-                      <button type="button" onClick={() => void handleToggleHidden(item)} disabled={busyId !== null} aria-label={`${item.is_hidden ? "Hiện lại" : "Ẩn"} ${item.title}`} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-800 text-xs font-semibold disabled:opacity-50">
-                        {item.is_hidden ? <Eye className="w-3.5 h-3.5" aria-hidden="true" /> : <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />}
-                        {item.is_hidden ? "Hiện lại" : "Ẩn tin"}
-                      </button>
-                      <Link
-                        href={`/books/${item.id}`}
-                        target="_blank"
-                        aria-label={`Xem chi tiết ${item.title}`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-[#E2E8F0] text-slate-700 text-xs font-semibold transition"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
-                        <span>Xem</span>
-                      </Link>
-
-                      <button
-                        type="button"
-                        onClick={() => handleToggleStatus(item)}
-                        disabled={busyId !== null}
-                        aria-label={isSold ? `Đổi ${item.title} sang Còn sách` : `Đổi ${item.title} sang Đã bán`}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
-                          isSold
-                            ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                            : "bg-slate-100 text-slate-700 hover:bg-[#E2E8F0]"
-                        }`}
-                      >
-                        {isSold ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
-                        ) : (
-                          <XCircle className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
-                        )}
-                        <span>{isSold ? "Mở bán lại" : "Đánh dấu đã bán"}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteListing(item)}
-                        disabled={busyId !== null}
-                        aria-label={`Xóa bài đăng ${item.title}`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold transition"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
-                        <span>Xóa</span>
-                      </button>
-                    </div>
+                    <AdminRowActions {...rowActions(item)} />
                   </div>
                 );
               })}
@@ -736,50 +624,7 @@ export default function AdminBookManagementPage() {
 
                           {/* Thao tác Admin */}
                           <td className="sticky right-0 bg-white py-3 px-4 text-right shadow-[-4px_0_8px_-6px_rgba(15,23,42,0.35)]">
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button type="button" onClick={() => void handleToggleHidden(item)} disabled={busyId !== null} title={item.is_hidden ? "Hiện lại tin" : "Ẩn tin"} aria-label={`${item.is_hidden ? "Hiện lại" : "Ẩn"} ${item.title}`} className="p-1.5 rounded-lg text-amber-800 hover:bg-amber-50 disabled:opacity-50">
-                                {item.is_hidden ? <Eye className="w-3.5 h-3.5" aria-hidden="true" /> : <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />}
-                              </button>
-                              <Link
-                                href={`/books/${item.id}`}
-                                target="_blank"
-                                aria-label={`Xem chi tiết ${item.title}`}
-                                title="Xem chi tiết trên Web"
-                                className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"
-                              >
-                                <ExternalLink className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
-                              </Link>
-
-                              <button
-                                type="button"
-                                onClick={() => handleToggleStatus(item)}
-                                disabled={busyId !== null}
-                                aria-label={isSold ? `Đổi ${item.title} sang Còn sách` : `Đổi ${item.title} sang Đã bán`}
-                                title={isSold ? "Đổi sang Còn sách" : "Đổi sang Đã bán"}
-                                className={`p-1.5 rounded-lg transition ${
-                                  isSold
-                                    ? "text-emerald-700 hover:bg-emerald-50"
-                                    : "text-slate-500 hover:bg-slate-100"
-                                }`}
-                              >
-                                {isSold ? (
-                                  <CheckCircle2 className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
-                                ) : (
-                                  <XCircle className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
-                                )}
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteListing(item)}
-                                disabled={busyId !== null}
-                                aria-label={`Xóa bài đăng ${item.title}`}
-                                title="Xóa bài đăng vi phạm"
-                                className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition"
-                              >
-                                <Trash2 className="w-3.5 h-3.5 stroke-[1.5]" aria-hidden="true" />
-                              </button>
-                            </div>
+                            <AdminRowActions {...rowActions(item)} />
                           </td>
                         </tr>
                       );

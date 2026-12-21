@@ -117,6 +117,11 @@ function IncidentDetailContent() {
   } | null>(null);
 
   const [subMode, setSubMode] = useState<"NONE" | "REJECT" | "DUPLICATE">("NONE");
+  useEffect(() => {
+    const action = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("action");
+    if (action === "reject") setSubMode("REJECT");
+    if (action === "duplicate") setSubMode("DUPLICATE");
+  }, []);
   const [note, setNote] = useState("");
   const [duplicateId, setDuplicateId] = useState("");
   const [loadWarning, setLoadWarning] = useState<string | null>(null);
@@ -503,7 +508,7 @@ function IncidentDetailContent() {
           {/* Core Report Card */}
           <section
             aria-label="Thông tin sự cố"
-            className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-subtle space-y-4"
+            className="scroll-mt-24 bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-subtle space-y-4"
           >
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2.5 py-1 rounded bg-slate-100 text-slate-800 text-xs font-bold tabular-nums">
@@ -674,6 +679,7 @@ function IncidentDetailContent() {
         <div className="lg:col-span-5 min-w-0 space-y-5">
           {/* Fast Action Card */}
           <section
+            id="incident-actions"
             aria-label="Xử lý sự cố"
             className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-subtle space-y-4"
           >

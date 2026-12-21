@@ -6,13 +6,12 @@ import {
   ExternalLink,
   FilePlus2,
   Loader2,
-  Pencil,
   RefreshCw,
-  Search,
   X,
-  XCircle,
 } from "lucide-react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
+import { AdminWorklistToolbar } from "@/components/admin/AdminWorklistToolbar";
+import { AdminRowActions } from "@/components/admin/AdminRowActions";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { getErrorMessage } from "@/utils/errorMessage";
 import {
@@ -574,18 +573,13 @@ export default function AdminKnowledgePage() {
             </button>
           </div>
 
-          <div className="relative w-full md:w-72">
-            <Search aria-hidden="true" className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Lọc theo câu hỏi, điều khoản..."
-              aria-label="Lọc danh sách tri thức"
-              className="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-700"
-            />
-          </div>
         </div>
+
+        <AdminWorklistToolbar searchLabel="Tìm tri thức" searchValue={searchQuery} onSearchChange={setSearchQuery} searchPlaceholder="Câu hỏi, điều khoản" filters={activeTab === "gaps" ? (
+          <label className="text-sm text-slate-700">Trạng thái<select value={gapStatusFilter} onChange={(event) => setGapStatusFilter(event.target.value as typeof gapStatusFilter)} className="mt-1 block min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm"><option value="OPEN">Đang mở</option><option value="RESOLVED">Đã bổ sung</option><option value="DISMISSED">Đã bỏ qua</option><option value="ALL">Tất cả</option></select></label>
+        ) : activeTab === "corpus" ? (
+          <label className="text-sm text-slate-700">Trạng thái<select value={corpusStatusFilter} onChange={(event) => setCorpusStatusFilter(event.target.value as typeof corpusStatusFilter)} className="mt-1 block min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm"><option value="APPROVED">Đã duyệt</option><option value="WITHDRAWN">Đã thu hồi</option><option value="ALL">Tất cả</option></select></label>
+        ) : undefined} />
 
         {activeTab === "gaps" && (
           <section
@@ -598,28 +592,7 @@ export default function AdminKnowledgePage() {
               <p className="text-xs text-slate-600">
                 Chỉ ghi nhận câu hỏi quy chế đã ẩn danh PII khi trợ lý trả lời thiếu căn cứ. Dữ liệu chat của sinh viên không bao giờ tự động đưa vào kho trả lời.
               </p>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(["OPEN", "RESOLVED", "DISMISSED", "ALL"] as const).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setGapStatusFilter(st)}
-                    className={`px-3 py-2 min-h-[44px] rounded-lg text-xs font-medium transition ${
-                      gapStatusFilter === st
-                        ? "bg-slate-900 text-white"
-                        : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
-                    }`}
-                  >
-                    {st === "OPEN"
-                      ? "Đang mở"
-                      : st === "RESOLVED"
-                        ? "Đã bổ sung"
-                        : st === "DISMISSED"
-                          ? "Đã bỏ qua"
-                          : "Tất cả"}
-                  </button>
-                ))}
-              </div>
+
             </div>
 
             {loading ? (
@@ -681,37 +654,7 @@ export default function AdminKnowledgePage() {
                             </span>
                           </td>
                           <td className="py-3.5 px-4 whitespace-nowrap text-right">
-                            <div className="inline-flex items-center justify-end gap-2">
-                              {gap.status !== "RESOLVED" && (
-                                <button
-                                  type="button"
-                                  disabled={isRowLocked}
-                                  onClick={(e) => openNewDraftModal(e.currentTarget, gap)}
-                                  className="px-3 py-2 min-h-[44px] rounded-lg bg-slate-900 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 transition"
-                                >
-                                  Soạn nháp bổ sung
-                                </button>
-                              )}
-                              {gap.status === "OPEN" ? (
-                                <button
-                                  type="button"
-                                  disabled={isRowLocked}
-                                  onClick={() => void handleGapStatus(gap.fingerprint, "DISMISSED")}
-                                  className="px-3 py-2 min-h-[44px] rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
-                                >
-                                  Bỏ qua
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={isRowLocked}
-                                  onClick={() => void handleGapStatus(gap.fingerprint, "OPEN")}
-                                  className="px-3 py-2 min-h-[44px] rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
-                                >
-                                  Mở lại
-                                </button>
-                              )}
-                            </div>
+                            <AdminRowActions label={gap.sample_query} busy={isRowLocked} primary={gap.status !== "RESOLVED" ? { label: "Soạn nháp bổ sung", onClick: (trigger) => openNewDraftModal(trigger, gap) } : undefined} actions={[{ label: gap.status === "OPEN" ? "Bỏ qua" : "Mở lại", onClick: () => void handleGapStatus(gap.fingerprint, gap.status === "OPEN" ? "DISMISSED" : "OPEN") }]} />
                           </td>
                         </tr>
                       );
@@ -784,39 +727,7 @@ export default function AdminKnowledgePage() {
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            disabled={isAnyBusy}
-                            onClick={() => void handleReviewPassage(row, "APPROVED")}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-lg bg-teal-800 text-xs font-semibold text-white hover:bg-teal-900 disabled:opacity-50 transition"
-                          >
-                            {isThisRowBusy ? (
-                              <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" />
-                            ) : (
-                              <CheckCircle2 aria-hidden="true" className="w-4 h-4 stroke-[1.75]" />
-                            )}
-                            <span>Phê duyệt</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isAnyBusy}
-                            onClick={(e) => openEditPassageModal(e.currentTarget, row)}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
-                          >
-                            <Pencil aria-hidden="true" className="w-3.5 h-3.5" />
-                            <span>Chỉnh sửa</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isAnyBusy}
-                            onClick={() => void handleReviewPassage(row, "WITHDRAWN")}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-lg border border-red-200 bg-white text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 transition"
-                          >
-                            <XCircle aria-hidden="true" className="w-3.5 h-3.5" />
-                            <span>Thu hồi</span>
-                          </button>
-                        </div>
+                        <AdminRowActions label={row.document_title} busy={isAnyBusy} primary={{ label: "Phê duyệt", onClick: () => void handleReviewPassage(row, "APPROVED") }} actions={[{ label: "Chỉnh sửa", onClick: (trigger) => openEditPassageModal(trigger, row) }, { label: "Thu hồi", onClick: () => void handleReviewPassage(row, "WITHDRAWN"), destructive: true }]} />
                       </div>
 
                       <blockquote className="rounded-lg bg-slate-50 border-l-4 border-teal-700 px-4 py-3 text-sm text-slate-900 leading-relaxed">
@@ -855,22 +766,7 @@ export default function AdminKnowledgePage() {
               <p className="text-xs text-slate-600">
                 Các đoạn trích Đã duyệt có hiệu lực trong vòng 90 ngày kể từ lần xác minh gần nhất trên UTH Buddy.
               </p>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(["APPROVED", "WITHDRAWN", "ALL"] as const).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setCorpusStatusFilter(st)}
-                    className={`px-3 py-2 min-h-[44px] rounded-lg text-xs font-medium transition ${
-                      corpusStatusFilter === st
-                        ? "bg-slate-900 text-white"
-                        : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
-                    }`}
-                  >
-                    {st === "APPROVED" ? "Đang duyệt" : st === "WITHDRAWN" ? "Đã thu hồi" : "Tất cả"}
-                  </button>
-                ))}
-              </div>
+
             </div>
 
             {loading ? (
@@ -924,34 +820,7 @@ export default function AdminKnowledgePage() {
                           </h2>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            disabled={isAnyBusy}
-                            onClick={() => void handleReviewPassage(row, "APPROVED")}
-                            className="px-3 py-2 min-h-[44px] rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
-                          >
-                            {row.review_status === "APPROVED" ? "Làm mới xác minh" : "Khôi phục duyệt"}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isAnyBusy}
-                            onClick={(e) => openEditPassageModal(e.currentTarget, row)}
-                            className="px-3 py-2 min-h-[44px] rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
-                          >
-                            Sửa sang nháp
-                          </button>
-                          {row.review_status === "APPROVED" && (
-                            <button
-                              type="button"
-                              disabled={isAnyBusy}
-                              onClick={() => void handleReviewPassage(row, "WITHDRAWN")}
-                              className="px-3 py-2 min-h-[44px] rounded-lg border border-red-200 bg-white text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 transition"
-                            >
-                              Thu hồi
-                            </button>
-                          )}
-                        </div>
+                        <AdminRowActions label={row.document_title} busy={isAnyBusy} primary={{ label: row.review_status === "APPROVED" ? "Làm mới xác minh" : "Khôi phục duyệt", onClick: () => void handleReviewPassage(row, "APPROVED") }} actions={[{ label: "Sửa sang nháp", onClick: (trigger) => openEditPassageModal(trigger, row) }, ...(row.review_status === "APPROVED" ? [{ label: "Thu hồi", onClick: () => void handleReviewPassage(row, "WITHDRAWN"), destructive: true }] : [])]} />
                       </div>
 
                       <p className="text-sm text-slate-800 leading-relaxed">{row.excerpt}</p>

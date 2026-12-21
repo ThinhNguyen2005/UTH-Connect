@@ -184,6 +184,7 @@ function find(tree, predicate) {
 test("attendance panel preserves search, selection and loading/empty behavior", () => {
   const Attendance = load("src/components/reports/AttendanceReport.tsx", {
     "lucide-react": new Proxy({}, { get: () => () => null }),
+    "@/components/admin/AdminWorklistToolbar": { AdminWorklistToolbar: ({ searchValue, filters }) => React.createElement("div", null, searchValue, filters) },
   }).default;
   const { renderToStaticMarkup } = require("react-dom/server");
   const props = { events: [{ id: "a", title: "Alpha", start_at: "2026-12-07", current_registered: 1 }, { id: "b", title: "Beta", start_at: "2026-12-07", current_registered: 2 }], selectedEventId: "a", onSelect() {}, searchEvent: "ALP", onSearch() {}, isExporting: false, onExport() {}, loading: false, loadError: false };

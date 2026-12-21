@@ -679,9 +679,10 @@ test("EventAdminRowActions render gọn đúng 1 nút chính + menu cho sự ki�
       onExportCsv: noop,
     })
   );
-  assert.match(completedHtml, />Danh sách</);
-  assert.match(completedHtml, />CSV</);
-  assert.doesNotMatch(completedHtml, /aria-haspopup="menu"/);
+  assert.match(completedHtml, /aria-haspopup="menu"/);
+  assert.match(completedHtml, /aria-label="Thêm thao tác cho Career Fair"/);
+  assert.doesNotMatch(completedHtml, />Danh sách</);
+  assert.doesNotMatch(completedHtml, />CSV</);
 
   const modalHtml = renderToStaticMarkup(
     React.createElement(EventCancelConfirmModal, {

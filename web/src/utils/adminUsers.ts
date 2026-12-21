@@ -131,7 +131,7 @@ function applyProfileFilters(
   studentIdFilter: StudentIdFilter,
   sanitizedSearch: string
 ): ProfilesFilterBuilder {
-  let next = query;
+  let next = query.not("role", "eq", "admin");
   if (roleFilter !== "ALL") {
     next = next.eq("role", roleFilter);
   }
@@ -354,6 +354,10 @@ export async function fetchAdminUsersPage(
   const pageSize = params.pageSize ?? ADMIN_USERS_PAGE_SIZE;
   const sanitizedSearch = sanitizePostgrestSearchTerm(params.searchQuery);
 
+  if (params.roleFilter === "admin") {
+    return { users: [], totalCount: 0, page: 0, profileError: null, requestsError: null };
+  }
+
   if (params.studentIdFilter === "PENDING") {
     return fetchPendingFilteredUsersPage(
       client,
@@ -378,13 +382,12 @@ export async function fetchAdminUsersPage(
 
   const runProfilePageQuery = async (targetPage: number) => {
     const from = Math.max(0, targetPage) * pageSize;
-    const to = from + pageSize - 1;
     let query = client
       .from("profiles")
       .select("id, email, display_name, student_id, student_id_verified, role, created_at", { count: "exact" });
     query = applyProfileFilters(query, params.roleFilter, params.studentIdFilter, sanitizedSearch);
     query = attachAbortSignal(
-      query.order("created_at", { ascending: false }).order("id", { ascending: true }).range(from, to),
+      query.order("student_id_verified", { ascending: true }).order("created_at", { ascending: false }).order("id", { ascending: true }).range(from, from + pageSize - 1),
       params.signal
     );
     return query.returns<ProfileListRow>();
@@ -450,8 +453,8 @@ export async function fetchAdminUsersPage(
     users: profiles.map((profile) => ({
       ...profile,
       pendingStudentRequestId: matchPendingRequestId(profile.student_id, pendingByUser.get(profile.id)),
-    })),
-    totalCount: profileResult.count ?? profiles.length,
+    })).sort((a, b) => Number(Boolean(b.pendingStudentRequestId)) - Number(Boolean(a.pendingStudentRequestId))),
+    totalCount,
     page: currentPage,
     profileError: null,
     requestsError,
