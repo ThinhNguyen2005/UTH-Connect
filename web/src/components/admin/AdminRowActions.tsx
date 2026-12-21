@@ -11,6 +11,7 @@ interface AdminRowAction {
   onClick?: (trigger: HTMLElement) => void;
   disabled?: boolean;
   destructive?: boolean;
+  tone?: "accept" | "progress" | "resolve" | "detail";
 }
 
 interface AdminRowActionsProps {
@@ -61,9 +62,15 @@ export function AdminRowActions({ label, primary, actions, busy = false }: Admin
   }, [open]);
 
   const renderAction = (action: AdminRowAction, inMenu: boolean) => {
+    const toneClass = {
+      accept: "bg-violet-800 text-white hover:bg-violet-900",
+      progress: "bg-cyan-800 text-white hover:bg-cyan-900",
+      resolve: "bg-emerald-800 text-white hover:bg-emerald-900",
+      detail: "border border-slate-400 bg-white text-slate-900 hover:bg-slate-100",
+    }[action.tone ?? "detail"];
     const className = inMenu
       ? `flex min-h-11 w-full items-center rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-uth-navy ${action.destructive ? "text-red-700" : "text-slate-800"}`
-      : "inline-flex min-h-11 items-center justify-center rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-uth-navy";
+      : `inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-uth-navy ${toneClass}`;
     const disabled = busy || action.disabled;
     if (action.href && !disabled) return <Link key={action.label} href={action.href} onClick={() => closeMenu()} className={className}>{action.label}</Link>;
     return <button key={action.label} type="button" disabled={disabled} onClick={(event) => { closeMenu(); action.onClick?.(inMenu ? triggerRef.current ?? event.currentTarget : event.currentTarget); }} className={`${className} disabled:opacity-50`}>{action.label}</button>;

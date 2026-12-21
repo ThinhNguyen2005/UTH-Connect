@@ -289,8 +289,8 @@ function IncidentsContent() {
     const detail = `/admin/incidents/${item.id}`;
     const quick = getQuickIncidentAction(item.status);
     const primary = quick
-      ? { label: busyId === item.id ? "Đang lưu…" : quick.label, onClick: () => handleQuickProgress(item) }
-      : { label: item.status === "IN_PROGRESS" ? "Khắc phục" : "Xem chi tiết", href: detail };
+      ? { label: busyId === item.id ? "Đang lưu…" : quick.label, onClick: () => handleQuickProgress(item), tone: item.status === "SUBMITTED" ? "accept" as const : "progress" as const }
+      : { label: item.status === "IN_PROGRESS" ? "Khắc phục" : "Xem chi tiết", href: detail, tone: item.status === "IN_PROGRESS" ? "resolve" as const : "detail" as const };
     const actions = quick || item.status === "IN_PROGRESS"
       ? [{ label: "Xem chi tiết", href: detail }]
       : [];
@@ -533,14 +533,14 @@ function IncidentsContent() {
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`px-2 py-0.5 rounded text-xs font-semibold ${sevMeta.badgeClass}`}
+                          className={`px-2 py-1 rounded text-sm font-semibold ${sevMeta.badgeClass}`}
                         >
-                          {sevMeta.label}
+                          <span aria-hidden="true">▲ </span>{sevMeta.label}
                         </span>
                         <span
-                          className={`px-2 py-0.5 rounded text-xs font-semibold ${statusMeta.badgeClass}`}
+                          className={`px-2 py-1 rounded text-sm font-semibold ${statusMeta.badgeClass}`}
                         >
-                          {statusMeta.label}
+                          <span aria-hidden="true">● </span>{statusMeta.label}
                         </span>
                         <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-medium">
                           {getIncidentCategoryLabel(item.category)}
@@ -549,19 +549,19 @@ function IncidentsContent() {
 
                       <Link
                         href={`/admin/incidents/${item.id}`}
-                        className="block text-sm font-semibold text-slate-900 hover:text-[#086F73] break-words leading-snug transition"
+                        className="block text-base font-semibold text-slate-900 hover:text-[#086F73] break-words leading-snug transition"
                       >
                         {item.title}
                       </Link>
 
-                      <div className="text-xs text-slate-600 tabular-nums">
+                      <div className="text-sm text-slate-700 tabular-nums">
                         {item.code} · {item.campus} · Phòng {item.room_code}
                       </div>
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <span className="text-xs text-slate-500 tabular-nums">
+                    <span className="text-sm text-slate-700 tabular-nums">
                       {formatIncidentDateTime(item.created_at)}
                     </span>
 
@@ -575,7 +575,7 @@ function IncidentsContent() {
           {/* Desktop Data-Dense Table */}
           <div className="hidden md:block bg-white rounded-xl border border-slate-200 shadow-subtle overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
                   <tr>
                     <th scope="col" className="py-3 px-4">Chọn</th>
@@ -627,7 +627,7 @@ function IncidentsContent() {
                           >
                             {item.code}
                           </Link>
-                          <div className="text-xs text-slate-500 mt-0.5">
+                          <div className="text-sm text-slate-700 mt-0.5">
                             {item.campus} · Phòng {item.room_code}
                           </div>
                         </td>
@@ -635,11 +635,11 @@ function IncidentsContent() {
                         <td className="py-3 px-4 min-w-[220px] max-w-md">
                           <Link
                             href={`/admin/incidents/${item.id}`}
-                            className="font-semibold text-slate-900 hover:text-[#086F73] line-clamp-1 transition"
+                            className="text-base font-semibold text-slate-900 hover:text-[#086F73] line-clamp-1 transition"
                           >
                             {item.title}
                           </Link>
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-700">
                             <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
                               {getIncidentCategoryLabel(item.category)}
                             </span>
@@ -656,17 +656,17 @@ function IncidentsContent() {
 
                         <td className="py-3 px-4 whitespace-nowrap">
                           <span
-                            className={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${sevMeta.badgeClass}`}
+                            className={`inline-block px-2 py-1 rounded text-sm font-semibold ${sevMeta.badgeClass}`}
                           >
-                            {sevMeta.label}
+                            <span aria-hidden="true">▲ </span>{sevMeta.label}
                           </span>
                         </td>
 
                         <td className="py-3 px-4 whitespace-nowrap">
                           <span
-                            className={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${statusMeta.badgeClass}`}
+                            className={`inline-block px-2 py-1 rounded text-sm font-semibold ${statusMeta.badgeClass}`}
                           >
-                            {statusMeta.label}
+                            <span aria-hidden="true">● </span>{statusMeta.label}
                           </span>
                         </td>
 

@@ -67,7 +67,7 @@ export const INCIDENT_STATUS_META: Record<
 > = {
   SUBMITTED: {
     label: "Mới gửi",
-    badgeClass: "bg-amber-50 text-amber-800",
+    badgeClass: "bg-violet-50 text-violet-900 ring-1 ring-inset ring-violet-200",
     isOpen: true,
   },
   ACKNOWLEDGED: {
@@ -77,12 +77,12 @@ export const INCIDENT_STATUS_META: Record<
   },
   IN_PROGRESS: {
     label: "Đang xử lý",
-    badgeClass: "bg-sky-50 text-sky-800",
+    badgeClass: "bg-cyan-50 text-cyan-950 ring-1 ring-inset ring-cyan-200",
     isOpen: true,
   },
   REOPENED: {
     label: "Mở lại",
-    badgeClass: "bg-amber-50 text-amber-800",
+    badgeClass: "bg-orange-50 text-orange-900 ring-1 ring-inset ring-orange-200",
     isOpen: true,
   },
   RESOLVED: {
@@ -118,22 +118,22 @@ export const INCIDENT_SEVERITY_META: Record<
 > = {
   CRITICAL: {
     label: "Khẩn cấp",
-    badgeClass: "bg-red-50 text-red-700",
+    badgeClass: "bg-red-50 text-red-900 ring-1 ring-inset ring-red-200",
     rank: 4,
   },
   HIGH: {
     label: "Cao",
-    badgeClass: "bg-amber-50 text-amber-800",
+    badgeClass: "bg-orange-100 text-orange-950 ring-1 ring-inset ring-orange-300",
     rank: 3,
   },
   MEDIUM: {
     label: "Trung bình",
-    badgeClass: "bg-sky-50 text-sky-800",
+    badgeClass: "bg-blue-50 text-blue-950 ring-1 ring-inset ring-blue-200",
     rank: 2,
   },
   LOW: {
     label: "Thấp",
-    badgeClass: "bg-slate-100 text-slate-600",
+    badgeClass: "bg-slate-100 text-slate-800 ring-1 ring-inset ring-slate-300",
     rank: 1,
   },
 };

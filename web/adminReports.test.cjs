@@ -181,20 +181,26 @@ function find(tree, predicate) {
   for (const child of React.Children.toArray(tree.props?.children)) { const result = find(child, predicate); if (result) return result; }
   return null;
 }
-test("attendance panel preserves search, selection and loading/empty behavior", () => {
+test("attendance panel shows filtered event rows with direct export actions and loading/empty behavior", () => {
   const Attendance = load("src/components/reports/AttendanceReport.tsx", {
     "lucide-react": new Proxy({}, { get: () => () => null }),
     "@/components/admin/AdminWorklistToolbar": { AdminWorklistToolbar: ({ searchValue, filters }) => React.createElement("div", null, searchValue, filters) },
   }).default;
   const { renderToStaticMarkup } = require("react-dom/server");
-  const props = { events: [{ id: "a", title: "Alpha", start_at: "2026-12-07", current_registered: 1 }, { id: "b", title: "Beta", start_at: "2026-12-07", current_registered: 2 }], selectedEventId: "a", onSelect() {}, searchEvent: "ALP", onSearch() {}, isExporting: false, onExport() {}, loading: false, loadError: false };
+  let exportedId;
+  const props = { events: [{ id: "a", title: "Alpha", start_at: "2026-12-07", current_registered: 1 }, { id: "b", title: "Beta", start_at: "2026-12-07", current_registered: 2 }], searchEvent: "ALP", onSearch() {}, isExporting: false, onExport(id) { exportedId = id; }, loading: false, loadError: false };
   const html = renderToStaticMarkup(React.createElement(Attendance, props));
   assert.match(html, /Alpha/); assert.doesNotMatch(html, /Beta/);
+  const tree = Attendance({ ...props, searchEvent: "" });
+  const action = find(tree, node => node.type === "button" && node.props.children === "Tải CSV điểm danh");
+  assert.ok(action); action.props.onClick(); assert.equal(exportedId, "a");
+  assert.match(renderToStaticMarkup(tree), /2 đăng ký/);
   assert.match(renderToStaticMarkup(React.createElement(Attendance, { ...props, searchEvent: "absent" })), /Không có sự kiện phù hợp/);
+  assert.match(renderToStaticMarkup(React.createElement(Attendance, { ...props, events: [] })), /Chưa có sự kiện/);
   const loading = renderToStaticMarkup(React.createElement(Attendance, { ...props, events: [], loading: true }));
-  assert.match(loading, /Đang tải sự kiện/); assert.match(loading, /disabled/);
+  assert.match(loading, /Đang tải sự kiện/); assert.doesNotMatch(loading, /Tải CSV điểm danh/);
 });
-test("report page unlocks after failure, prevents double export and only downloads successful data", async () => {
+test("report page exports the clicked attendance event, unlocks after failure and prevents double export", async () => {
   const states = [], refs = []; let cursor = 0, refCursor = 0, downloads = 0, calls = 0, reject, resolve;
   const Attendance = () => null;
   const Page = load("src/app/admin/reports/page.tsx", {
@@ -203,18 +209,19 @@ test("report page unlocks after failure, prevents double export and only downloa
     "@/components/reports/AttendanceReport": { default: Attendance, __esModule: true },
     "@/features/admin-briefing/components/AdminBriefingCard": { AdminBriefingCard: () => null },
     "@/utils/supabase-client": { supabaseBrowserClient: {} },
-    "@/utils/adminReports": { ...reports, buildAttendanceReport() { calls++; return new Promise((ok, fail) => { resolve = ok; reject = fail; }); } },
+    "@/utils/adminReports": { ...reports, buildAttendanceReport(_db, eventId) { calls++; exportedId = eventId; return new Promise((ok, fail) => { resolve = ok; reject = fail; }); } },
     "@/utils/downloadReportCsv": { downloadReportCsv() { downloads++; } },
     "lucide-react": new Proxy({}, { get: () => () => null }),
   }).default;
   const render = () => { cursor = refCursor = 0; return Page(); };
+  let exportedId;
   const start = find(render(), node => node.type === Attendance).props.onExport;
-  const first = start(); await start(); assert.equal(calls, 1);
+  const first = start("event-b"); await start("event-a"); assert.equal(calls, 1); assert.equal(exportedId, "event-b");
   reject(new Error("denied")); await first;
   assert.equal(downloads, 0); assert.ok(find(render(), node => node.props.role === "alert"));
   const panel = find(render(), node => node.type === Attendance);
   assert.equal(panel.props.isExporting, false);
-  const retry = panel.props.onExport(); resolve({ filename: "test.csv", csv: "test", message: "Exported" }); await retry;
+  const retry = panel.props.onExport("event-a"); resolve({ filename: "test.csv", csv: "test", message: "Exported" }); await retry;
   assert.equal(downloads, 1); assert.equal(calls, 2);
   assert.equal(find(render(), node => node.type === Attendance).props.isExporting, false);
 });
