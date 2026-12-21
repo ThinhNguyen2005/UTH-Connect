@@ -137,8 +137,13 @@ test("incident worklist returns bounded priority pages and exact facet counts", 
   assert.equal(first.severityCounts.CRITICAL, 10);
   assert.equal(first.statusCounts.ALL, 40);
   assert.equal(first.statusCounts.OPEN, 20);
-  assert.equal(first.items[0].severity, "CRITICAL");
-  assert.equal(first.items[5].severity, "HIGH");
+  const open = [...first.items, ...second.items].slice(0, 20);
+  assert.ok(open.every(item => ["SUBMITTED", "ACKNOWLEDGED", "IN_PROGRESS", "REOPENED"].includes(item.status)));
+  assert.deepEqual([...new Set(open.map(item => item.severity))], ["CRITICAL", "HIGH", "MEDIUM", "LOW"]);
+  for (const severity of ["CRITICAL", "HIGH", "MEDIUM", "LOW"]) {
+    const group = open.filter(item => item.severity === severity);
+    assert.ok(group.findIndex(item => item.status === "SUBMITTED") < group.findIndex(item => item.status !== "SUBMITTED"));
+  }
   assert.ok(client.queries.filter(query => !query.options.head).every(query => query.ranges[0][1] - query.ranges[0][0] < 25));
 });
 

@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.presentation.navigation
 
 import android.provider.Settings
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -13,11 +14,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,31 +24,31 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -57,8 +56,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -66,14 +65,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.component.UthBrandMark
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
+import com.giathinh.uthconnect.core.designsystem.theme.UthHeaderGradientEndDark
+import com.giathinh.uthconnect.core.designsystem.theme.UthNavyContainerDark
+import com.giathinh.uthconnect.core.designsystem.theme.UthNavyOnDark
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
+import com.giathinh.uthconnect.core.designsystem.theme.UthSurfaceDark
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 // ---- Dimension & Timing Tokens (Tránh MagicNumber) -------------------------
 private const val GLYPH_SIZE_DP = 20
@@ -82,28 +86,20 @@ private const val BORDER_WIDTH_DP = 1
 
 private const val IDLE_INITIAL_DELAY_MS = 400L
 private const val IDLE_REST_MS = 1800L
-private const val QR_HOLD_BEFORE_FLIP_MS = 550L
+private const val QR_HOLD_BEFORE_SLIDE_MS = 550L
 private const val UTH_HOLD_MS = 1600L
 private const val POST_RETURN_DELAY_MS = 220L
 
-private const val PULSE_DURATION_MS = 900
 private const val BREATH_OUT_MS = 340
 private const val BREATH_IN_MS = 440
 private const val LASER_FADE_IN_MS = 110
 private const val SWEEP_DOWN_MS = 480
 private const val SWEEP_UP_MS = 480
 private const val FADE_DURATION_MS = 180
-private const val HOP_UP_MS = 220
-private const val FLIP_DURATION_MS = 520
-private const val SHEEN_DURATION_MS = 580
-
-private const val QUARTER_ROTATION_DEG = 90f
-private const val HALF_ROTATION_DEG = 180f
-private const val THREE_QUARTER_ROTATION_DEG = 270f
-private const val FULL_ROTATION_DEG = 360f
-private const val FLIP_CAMERA_DISTANCE = 12f
-private const val HOP_HEIGHT_DP = 6.0f
-private const val HOP_SCALE_BOOST = 0.06f
+private const val SLIDE_DAMPING_RATIO = 0.82f
+private const val SLIDE_STIFFNESS = 380f
+private const val BLUR_VELOCITY_FACTOR = 0.7f
+private const val BLUR_LEVELS = 3
 
 private const val ACTIVE_SCALE = 1.0f
 private const val INACTIVE_SCALE = 0.94f
@@ -114,9 +110,6 @@ private const val INACTIVE_BORDER_ALPHA = 0.50f
 private const val LIGHT_SPECULAR_ALPHA = 0.38f
 private const val DARK_RIM_ALPHA = 0.50f
 private const val UTH_LIGHT_BORDER_ALPHA = 0.25f
-
-private const val HALO_EXPAND_DP = 16.0f
-private const val HALO_MAX_ALPHA = 0.24f
 
 private const val BREATH_OFFSET_DP = 0.65f
 
@@ -139,53 +132,37 @@ private const val LASER_CURTAIN_RATIO = 0.24f
 private const val LASER_CURTAIN_ALPHA = 0.34f
 private const val LASER_STROKE_RATIO = 0.068f
 
-private const val SHEEN_BAND_WIDTH_RATIO = 0.55f
-private const val SHEEN_MAX_ALPHA = 0.45f
-
 @Stable
 private class QrScanAnimatables {
     val laserProgress: Animatable<Float, AnimationVector1D> = Animatable(LASER_START_Y_RATIO)
     val laserAlpha: Animatable<Float, AnimationVector1D> = Animatable(0f)
     val cornerBreath: Animatable<Float, AnimationVector1D> = Animatable(0f)
-    val pulseProgress: Animatable<Float, AnimationVector1D> = Animatable(0f)
     val laserDirection = mutableFloatStateOf(1f)
-    val flipAngle: Animatable<Float, AnimationVector1D> = Animatable(0f)
-    val hopProgress: Animatable<Float, AnimationVector1D> = Animatable(0f)
-    val sheenProgress: Animatable<Float, AnimationVector1D> = Animatable(0f)
+    val slideProgress: Animatable<Float, AnimationVector1D> = Animatable(0f)
 }
 
 @Composable
 private fun rememberQrScanAnimatables(
     reduceMotion: Boolean,
-    enableFlip: Boolean,
+    enableBrandSlide: Boolean,
 ): QrScanAnimatables {
     val lifecycleOwner = LocalLifecycleOwner.current
     val anims = remember { QrScanAnimatables() }
 
-    LaunchedEffect(lifecycleOwner, reduceMotion, enableFlip) {
+    LaunchedEffect(lifecycleOwner, reduceMotion, enableBrandSlide) {
         if (reduceMotion) {
-            anims.flipAngle.snapTo(0f)
-            anims.hopProgress.snapTo(0f)
-            anims.sheenProgress.snapTo(0f)
+            anims.slideProgress.snapTo(0f)
             anims.laserAlpha.snapTo(0f)
             anims.cornerBreath.snapTo(0f)
-            anims.pulseProgress.snapTo(0f)
             anims.laserProgress.snapTo(LASER_START_Y_RATIO)
             anims.laserDirection.floatValue = 1f
             return@LaunchedEffect
         }
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            anims.slideProgress.snapTo(0f)
             delay(IDLE_INITIAL_DELAY_MS)
             while (true) {
                 coroutineScope {
-                    launch {
-                        anims.pulseProgress.snapTo(0f)
-                        anims.pulseProgress.animateTo(
-                            targetValue = 1f,
-                            animationSpec = tween(PULSE_DURATION_MS, easing = FastOutSlowInEasing),
-                        )
-                        anims.pulseProgress.snapTo(0f)
-                    }
                     launch {
                         anims.cornerBreath.animateTo(
                             targetValue = 1f,
@@ -213,21 +190,20 @@ private fun rememberQrScanAnimatables(
                         animationSpec = tween(FADE_DURATION_MS, easing = LinearOutSlowInEasing),
                     )
                 }
-                if (!enableFlip) {
+                if (!enableBrandSlide) {
                     delay(IDLE_REST_MS)
                     continue
                 }
-                delay(QR_HOLD_BEFORE_FLIP_MS)
-                runHopAndFlip(anims, targetAngle = HALF_ROTATION_DEG)
-                anims.sheenProgress.snapTo(0f)
-                anims.sheenProgress.animateTo(
+                delay(QR_HOLD_BEFORE_SLIDE_MS)
+                anims.slideProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(SHEEN_DURATION_MS, easing = FastOutSlowInEasing),
+                    animationSpec = spring(dampingRatio = SLIDE_DAMPING_RATIO, stiffness = SLIDE_STIFFNESS),
                 )
-                anims.sheenProgress.snapTo(0f)
                 delay(UTH_HOLD_MS)
-                runHopAndFlip(anims, targetAngle = FULL_ROTATION_DEG)
-                anims.flipAngle.snapTo(0f)
+                anims.slideProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(dampingRatio = SLIDE_DAMPING_RATIO, stiffness = SLIDE_STIFFNESS),
+                )
                 delay(POST_RETURN_DELAY_MS)
             }
         }
@@ -236,46 +212,23 @@ private fun rememberQrScanAnimatables(
     return anims
 }
 
-private suspend fun runHopAndFlip(
-    anims: QrScanAnimatables,
-    targetAngle: Float,
-) {
-    coroutineScope {
-        launch {
-            anims.hopProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(HOP_UP_MS, easing = FastOutSlowInEasing),
-            )
-            anims.hopProgress.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-            )
-        }
-        anims.flipAngle.animateTo(
-            targetValue = targetAngle,
-            animationSpec = tween(FLIP_DURATION_MS, easing = FastOutSlowInEasing),
-        )
-    }
-}
-
 /**
  * Nút quét QR nổi giữa thanh điều hướng đáy theo phong cách MoMo + Shopee:
  * dáng squircle đồng tâm nhô lên trên mép bar, luân phiên nhịp quét QR laser
- * và lật 3D nhảy nhẹ sang huy hiệu UTH có vệt sáng lướt qua.
+ * và trượt sang huy hiệu UTH.
  */
 @Composable
 fun FloatingQrScannerButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    darkDock: Boolean = !UthTheme.extendedColors.isLight,
 ) {
     val reduceMotion = rememberReduceMotion()
-    val anims = rememberQrScanAnimatables(reduceMotion = reduceMotion, enableFlip = true)
+    val anims = rememberQrScanAnimatables(reduceMotion = reduceMotion, enableBrandSlide = true)
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val isFocused = remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
 
     val pressScale by animateFloatAsState(
@@ -287,112 +240,107 @@ fun FloatingQrScannerButton(
         label = "QrFabPressScale",
     )
 
-    val showUthFace by remember(anims) {
-        derivedStateOf {
-            val normalized = anims.flipAngle.value % FULL_ROTATION_DEG
-            normalized > QUARTER_ROTATION_DEG && normalized < THREE_QUARTER_ROTATION_DEG
+    val extended = UthTheme.extendedColors
+    val shadowColor = extended.brandVibrant
+    val surfaceRingColor by animateColorAsState(
+        targetValue = if (darkDock) UthSurfaceDark else MaterialTheme.colorScheme.surface,
+        animationSpec = tween(UthDimens.Motion.DockTintMillis),
+        label = "QrDockRingColor",
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (darkDock) UthNavyOnDark else MaterialTheme.colorScheme.primary,
+        animationSpec = tween(UthDimens.Motion.DockTintMillis),
+        label = "QrDockLabelColor",
+    )
+    val outerShape = remember { RoundedCornerShape(UthDimens.Size.QrFabOuterRadius) }
+    val innerShape = remember { RoundedCornerShape(UthDimens.Size.QrFabInnerRadius) }
+    val density = LocalDensity.current
+    val blurEffects = remember(density) {
+        List<RenderEffect?>(BLUR_LEVELS + 1) { level ->
+            if (level == 0) null else BlurEffect(level * density.density, 0.4f * density.density)
         }
     }
 
-    val extended = UthTheme.extendedColors
-    val haloColor = extended.brandVibrant
-    val surfaceRingColor = MaterialTheme.colorScheme.surface
-    val outerShape = remember { RoundedCornerShape(UthDimens.Size.QrFabOuterRadius) }
-    val innerShape = remember { RoundedCornerShape(UthDimens.Size.QrFabInnerRadius) }
-
     Column(
-        modifier = modifier.clickable(
-            interactionSource = interactionSource,
-            indication = null,
-            role = Role.Tab,
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            },
-        ),
+        modifier = modifier
+            .onFocusChanged { isFocused.value = it.isFocused }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Tab,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            modifier = Modifier.size(UthDimens.Size.QrFabButton),
+            modifier = Modifier
+                .size(UthDimens.Size.QrFabButton)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
+                .shadow(
+                    elevation = UthDimens.Elevation.QrFab,
+                    shape = outerShape,
+                    ambientColor = shadowColor,
+                    spotColor = shadowColor,
+                )
+                .clip(outerShape)
+                .background(surfaceRingColor)
+                .then(
+                    if (isFocused.value) {
+                        Modifier.border(UthDimens.Size.Stroke, labelColor, outerShape)
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(UthDimens.Size.QrFabRingBorder)
+                .clip(innerShape),
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(modifier = Modifier.requiredSize(UthDimens.Size.QrFabHaloCanvas)) {
-                val p = anims.pulseProgress.value
-                if (p > 0f) {
-                    val baseSize = UthDimens.Size.QrFabButton.toPx()
-                    val expand = p * HALO_EXPAND_DP.dp.toPx()
-                    val rectSize = baseSize + expand
-                    val offset = (size.minDimension - rectSize) / 2f
-                    val corner = UthDimens.Size.QrFabOuterRadius.toPx() + (expand / 2f)
-                    drawRoundRect(
-                        color = haloColor.copy(alpha = (1f - p) * HALO_MAX_ALPHA),
-                        topLeft = Offset(offset, offset),
-                        size = Size(rectSize, rectSize),
-                        cornerRadius = CornerRadius(corner),
-                    )
-                }
-            }
-
+            val glyphColor = extended.brandInk
+            val rimTopColor = Color.White.copy(alpha = LIGHT_SPECULAR_ALPHA)
             Box(
                 modifier = Modifier
-                    .size(UthDimens.Size.QrFabButton)
+                    .fillMaxSize()
                     .graphicsLayer {
-                        val hop = anims.hopProgress.value
-                        val totalScale = pressScale * (1f + hop * HOP_SCALE_BOOST)
-                        scaleX = totalScale
-                        scaleY = totalScale
-                        translationY = -hop * HOP_HEIGHT_DP.dp.toPx()
-                        rotationY = anims.flipAngle.value
-                        cameraDistance = FLIP_CAMERA_DISTANCE * density
+                        translationX = -anims.slideProgress.value * size.width
+                        val level = (abs(anims.slideProgress.velocity) * BLUR_VELOCITY_FACTOR)
+                            .roundToInt().coerceIn(0, BLUR_LEVELS)
+                        renderEffect = blurEffects[level]
                     }
-                    .shadow(
-                        elevation = UthDimens.Elevation.QrFab,
-                        shape = outerShape,
-                        ambientColor = haloColor,
-                        spotColor = haloColor,
-                    )
-                    .clip(outerShape)
-                    .background(surfaceRingColor)
-                    .padding(UthDimens.Size.QrFabRingBorder)
-                    .clip(innerShape)
-                    .indication(
-                        interactionSource = interactionSource,
-                        indication = ripple(bounded = true, color = extended.brandInk),
+                    .background(extended.brandVibrant)
+                    .border(
+                        width = UthDimens.Size.Stroke,
+                        brush = Brush.verticalGradient(colors = listOf(rimTopColor, Color.Transparent)),
+                        shape = innerShape,
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                if (showUthFace) {
-                    UthEmblemFace(
-                        innerShape = innerShape,
-                        sheenProgress = { anims.sheenProgress.value },
+                Canvas(modifier = Modifier.size(UthDimens.Size.QrFabGlyph)) {
+                    drawQrCorners(color = glyphColor, breathProgress = anims.cornerBreath.value)
+                    drawQrMatrix(color = glyphColor)
+                    drawQrLaser(
+                        beamColor = glyphColor,
+                        progress = anims.laserProgress.value,
+                        alpha = anims.laserAlpha.value,
+                        direction = anims.laserDirection.floatValue,
                     )
-                } else {
-                    val glyphColor = extended.brandInk
-                    val rimTopColor = Color.White.copy(alpha = LIGHT_SPECULAR_ALPHA)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(extended.brandVibrant)
-                            .border(
-                                width = UthDimens.Size.Stroke,
-                                brush = Brush.verticalGradient(colors = listOf(rimTopColor, Color.Transparent)),
-                                shape = innerShape,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Canvas(modifier = Modifier.size(UthDimens.Size.QrFabGlyph)) {
-                            drawQrCorners(color = glyphColor, breathProgress = anims.cornerBreath.value)
-                            drawQrMatrix(color = glyphColor)
-                            drawQrLaser(
-                                beamColor = glyphColor,
-                                progress = anims.laserProgress.value,
-                                alpha = anims.laserAlpha.value,
-                                direction = anims.laserDirection.floatValue,
-                            )
-                        }
-                    }
                 }
             }
+            UthEmblemFace(
+                modifier = Modifier.graphicsLayer {
+                    translationX = (1f - anims.slideProgress.value) * size.width
+                    val level = (abs(anims.slideProgress.velocity) * BLUR_VELOCITY_FACTOR)
+                        .roundToInt().coerceIn(0, BLUR_LEVELS)
+                    renderEffect = blurEffects[level]
+                },
+                innerShape = innerShape,
+                darkDock = darkDock,
+            )
         }
 
         Spacer(modifier = Modifier.height(UthDimens.Spacing.Xs))
@@ -401,7 +349,7 @@ fun FloatingQrScannerButton(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
+            color = labelColor,
             maxLines = 1,
         )
     }
@@ -409,11 +357,11 @@ fun FloatingQrScannerButton(
 
 @Composable
 private fun UthEmblemFace(
+    modifier: Modifier,
     innerShape: RoundedCornerShape,
-    sheenProgress: () -> Float,
+    darkDock: Boolean,
 ) {
-    val extended = UthTheme.extendedColors
-    val faceBrush = if (extended.isLight) {
+    val faceBrush = if (!darkDock) {
         Brush.linearGradient(
             colors = listOf(
                 MaterialTheme.colorScheme.surface,
@@ -425,51 +373,26 @@ private fun UthEmblemFace(
     } else {
         Brush.linearGradient(
             colors = listOf(
-                MaterialTheme.colorScheme.primaryContainer,
-                extended.headerGradientEnd,
+                UthNavyContainerDark,
+                UthHeaderGradientEndDark,
             ),
             start = Offset.Zero,
             end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
         )
     }
-    val borderColor = if (extended.isLight) {
+    val borderColor = if (!darkDock) {
         MaterialTheme.colorScheme.primary.copy(alpha = UTH_LIGHT_BORDER_ALPHA)
     } else {
-        MaterialTheme.colorScheme.primary.copy(alpha = DARK_RIM_ALPHA)
+        UthNavyOnDark.copy(alpha = DARK_RIM_ALPHA)
     }
-    val sheenColor = extended.headerOnGradient
-
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
-            .graphicsLayer { rotationY = HALF_ROTATION_DEG }
             .background(faceBrush)
             .border(width = UthDimens.Size.Stroke, color = borderColor, shape = innerShape),
         contentAlignment = Alignment.Center,
     ) {
         UthBrandMark(showBackground = false)
-
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val progress = sheenProgress()
-            if (progress > 0f && progress < 1f) {
-                val w = size.width
-                val h = size.height
-                val bandWidth = w * SHEEN_BAND_WIDTH_RATIO
-                val lead = (w + h + bandWidth) * progress
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            sheenColor.copy(alpha = SHEEN_MAX_ALPHA),
-                            Color.Transparent,
-                        ),
-                        start = Offset(lead - bandWidth, 0f),
-                        end = Offset(lead, bandWidth),
-                    ),
-                    size = size,
-                )
-            }
-        }
     }
 }
 
@@ -482,7 +405,7 @@ fun AnimatedQrScannerIcon(
     modifier: Modifier = Modifier,
 ) {
     val reduceMotion = rememberReduceMotion()
-    val anims = rememberQrScanAnimatables(reduceMotion = reduceMotion, enableFlip = false)
+    val anims = rememberQrScanAnimatables(reduceMotion = reduceMotion, enableBrandSlide = false)
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val scale by animateFloatAsState(

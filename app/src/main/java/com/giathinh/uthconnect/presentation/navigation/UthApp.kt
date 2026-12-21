@@ -3,7 +3,8 @@ package com.giathinh.uthconnect.presentation.navigation
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.compose.foundation.background
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -23,20 +24,15 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -99,6 +95,8 @@ import com.giathinh.uthconnect.presentation.tickets.TicketsDestination
 import com.giathinh.uthconnect.presentation.tickets.ticketsGraph
 import com.giathinh.uthconnect.presentation.utilities.SettingsRoute
 import com.giathinh.uthconnect.presentation.utilities.UtilitiesRoute
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 /**
  * Cửa vào app: các tab chỉ mở sau khi xác thực demo.
@@ -223,6 +221,11 @@ private fun SignedInUthApp(
     val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
     val useFrostedOverlay = showBottomBar && !largeText
     val isImmersiveReels = selectedDestination == UthDestination.REELS
+    val systemBarBackdrop = animateColorAsState(
+        targetValue = if (isImmersiveReels) Color.Black else Color.Transparent,
+        animationSpec = tween(UthDimens.Motion.RouteFadeMillis),
+        label = "ReelsSystemBarBackdrop",
+    )
     var assistantBubblePlacement by rememberAssistantBubblePlacement()
     val showAssistantBubble = studentAssistantEnabled && showBottomBar && !isImmersiveReels
     val openStudentAssistant: () -> Unit = {
@@ -232,8 +235,9 @@ private fun SignedInUthApp(
     }
     // Hardware-accelerated WebView video renders black inside GraphicsLayer.record,
     // so bypass backdrop recording while Reels is active.
-    val recordBackdrop = useFrostedOverlay && !isImmersiveReels
     val view = LocalView.current
+    val recordBackdrop = useFrostedOverlay && !isImmersiveReels &&
+        view.isHardwareAccelerated && !LocalInspectionMode.current
     val isLightTheme = UthTheme.extendedColors.isLight
     DisposableEffect(view, isImmersiveReels, isLightTheme) {
         val window = view.context.findActivity()?.window
@@ -250,8 +254,7 @@ private fun SignedInUthApp(
             }
         }
     }
-    val backdropLayer = rememberGraphicsLayer()
-    var rootWindowOffset by remember { mutableStateOf(Offset.Zero) }
+    val backdropLayer = rememberLayerBackdrop()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomBarContentPadding = if (useFrostedOverlay) {
         UthDimens.Size.BottomBarGlassClearance + navBarBottom
@@ -280,7 +283,6 @@ private fun SignedInUthApp(
         }
     }
 
-    val rootContentColor = if (isImmersiveReels) Color.White else MaterialTheme.colorScheme.onBackground
     val navHostSlot = remember(navController, screenReporter, badgeViewModel, navigateToTab) {
         movableContentOf<NavHostSlotParams> { params ->
             UthNavHost(
@@ -298,7 +300,7 @@ private fun SignedInUthApp(
     }
     CompositionLocalProvider(
         LocalUthBottomBarPadding provides bottomBarContentPadding,
-        LocalContentColor provides rootContentColor,
+        LocalContentColor provides MaterialTheme.colorScheme.onBackground,
     ) {
         if (showBottomBar && largeText) {
             val scaffoldInsets = if (drawsEdgeToEdgeHeader) {
@@ -307,23 +309,17 @@ private fun SignedInUthApp(
                 ScaffoldDefaults.contentWindowInsets
             }
             Scaffold(
-                containerColor = if (isImmersiveReels) Color.Black else Color.Transparent,
+                modifier = Modifier.drawBehind { drawRect(systemBarBackdrop.value) },
+                containerColor = Color.Transparent,
                 contentWindowInsets = scaffoldInsets,
                 bottomBar = {
                     val renderBottomBar: @Composable () -> Unit = {
                         UthFrostedBottomBar(
                             selected = selectedDestination,
                             onSelect = navigateToTab,
-                            backdropLayer = backdropLayer,
-                            isBackdropReady = false,
-                            rootWindowOffset = { rootWindowOffset },
                         )
                     }
-                    if (isImmersiveReels) {
-                        UTHConnectTheme(darkTheme = true, content = renderBottomBar)
-                    } else {
-                        renderBottomBar()
-                    }
+                    renderBottomBar()
                 },
             ) { innerPadding ->
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -356,22 +352,14 @@ private fun SignedInUthApp(
                 else -> Modifier.fillMaxSize().systemBarsPadding()
             }
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(if (isImmersiveReels) Color.Black else Color.Transparent)
-                    .onGloballyPositioned { rootWindowOffset = it.positionInWindow() },
+                modifier = Modifier.fillMaxSize().drawBehind { drawRect(systemBarBackdrop.value) },
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .then(
                             if (recordBackdrop) {
-                                Modifier.drawWithContent {
-                                    backdropLayer.record {
-                                        this@drawWithContent.drawContent()
-                                    }
-                                    drawLayer(backdropLayer)
-                                }
+                                Modifier.layerBackdrop(backdropLayer)
                             } else {
                                 Modifier
                             },
@@ -390,27 +378,12 @@ private fun SignedInUthApp(
 
                 if (useFrostedOverlay) {
                     val dockModifier = Modifier.align(Alignment.BottomCenter)
-                    if (isImmersiveReels) {
-                        UTHConnectTheme(darkTheme = true) {
-                            UthFrostedBottomBar(
-                                selected = selectedDestination,
-                                onSelect = navigateToTab,
-                                backdropLayer = backdropLayer,
-                                isBackdropReady = false,
-                                rootWindowOffset = { rootWindowOffset },
-                                modifier = dockModifier,
-                            )
-                        }
-                    } else {
-                        UthFrostedBottomBar(
-                            selected = selectedDestination,
-                            onSelect = navigateToTab,
-                            backdropLayer = backdropLayer,
-                            isBackdropReady = recordBackdrop,
-                            rootWindowOffset = { rootWindowOffset },
-                            modifier = dockModifier,
-                        )
-                    }
+                    UthFrostedBottomBar(
+                        selected = selectedDestination,
+                        onSelect = navigateToTab,
+                        backdrop = if (recordBackdrop) backdropLayer else null,
+                        modifier = dockModifier,
+                    )
                 }
 
                 if (showAssistantBubble) {

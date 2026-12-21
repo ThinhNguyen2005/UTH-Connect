@@ -186,6 +186,8 @@ test("AdminKnowledgePage renders Anti-AI compliant workspace without low-contras
     react: React,
     "lucide-react": new Proxy({}, { get: () => () => null }),
     "@/components/layout/AdminLayout": { AdminLayout: ({ children }) => React.createElement("main", null, children) },
+    "@/components/admin/AdminWorklistToolbar": { AdminWorklistToolbar: ({ searchValue, filters }) => React.createElement("div", null, searchValue, filters) },
+    "@/components/admin/AdminRowActions": { AdminRowActions: ({ primary, actions }) => React.createElement("div", null, primary?.label, actions.map((action) => action.label).join(" ")) },
     "@/utils/supabase-client": {
       supabaseBrowserClient: {
         rpc: async () => ({ data: [], error: null }),

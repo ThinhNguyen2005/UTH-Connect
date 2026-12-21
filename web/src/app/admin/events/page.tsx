@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import { useGetIdentity } from "@refinedev/core";
 import { AdminLayout } from "@/components/layout/AdminLayout";
+import { AdminWorklistToolbar } from "@/components/admin/AdminWorklistToolbar";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { normalizeRole } from "@/utils/roles";
 import { EventCheckInQrModal } from "@/components/events/EventCheckInQrModal";
@@ -40,7 +41,6 @@ import {
   ExternalLink,
   Plus,
   RefreshCw,
-  Search,
   X,
 } from "lucide-react";
 
@@ -423,78 +423,19 @@ export default function AdminEventsPage() {
           </div>
         )}
 
-        <section
-          aria-label="Lọc và tìm kiếm sự kiện"
-          className="bg-white rounded-xl border border-slate-200 p-4 shadow-subtle"
-        >
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-            <div
-              className="flex flex-wrap items-center gap-1.5"
-              role="group"
-              aria-label="Lọc theo trạng thái sự kiện"
-            >
-              {STATUS_FILTERS.map((filter) => {
-                const active = statusFilter === filter.value;
-                return (
-                  <button
-                    key={filter.value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setStatusFilter(filter.value)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums whitespace-nowrap transition ${
-                      active
-                        ? "bg-teal-700 text-white"
-                        : "bg-slate-100 text-slate-700 hover:bg-[#E2E8F0]"
-                    }`}
-                  >
-                    {filter.label} ({statusCounts[filter.value]})
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
-              <select
-                aria-label="Lọc theo cơ sở tổ chức"
-                value={campusFilter}
-                onChange={(e) => setCampusFilter(e.target.value)}
-                className="w-full sm:w-auto px-3 py-1.5 bg-slate-100 rounded-lg text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
-              >
-                {CAMPUS_FILTERS.map((filter) => (
-                  <option key={filter.value} value={filter.value}>
-                    {filter.label}
-                  </option>
-                ))}
-              </select>
-
-              <div className="relative w-full sm:w-60">
-                <Search
-                  className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  type="text"
-                  aria-label="Tìm theo tên sự kiện"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Tìm theo tên sự kiện..."
-                  className="w-full pl-8 pr-3 py-1.5 bg-slate-100 rounded-lg text-xs text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 transition"
-                />
-              </div>
-
-              {hasActiveFilter && (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-[#E2E8F0] text-xs font-semibold text-slate-700 whitespace-nowrap transition"
-                >
-                  <X className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
-                  <span>Xóa bộ lọc</span>
-                </button>
-              )}
-            </div>
-          </div>
-        </section>
+        <AdminWorklistToolbar searchLabel="Tìm sự kiện" searchValue={search} onSearchChange={setSearch} searchPlaceholder="Tên sự kiện" filters={<>
+          <label className="text-sm text-slate-700">Trạng thái
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)} className="mt-1 block min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm">
+              {STATUS_FILTERS.map((filter) => <option key={filter.value} value={filter.value}>{filter.label} ({statusCounts[filter.value]})</option>)}
+            </select>
+          </label>
+          <label className="text-sm text-slate-700">Cơ sở
+            <select value={campusFilter} onChange={(event) => setCampusFilter(event.target.value)} className="mt-1 block min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm">
+              {CAMPUS_FILTERS.map((filter) => <option key={filter.value} value={filter.value}>{filter.label}</option>)}
+            </select>
+          </label>
+          {hasActiveFilter && <button type="button" onClick={resetFilters} className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700">Xóa bộ lọc</button>}
+        </>} />
 
         {loading ? (
           <div

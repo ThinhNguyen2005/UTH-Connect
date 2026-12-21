@@ -53,11 +53,11 @@ class UthDestinationTest {
     @Test
     fun `classifyNavTransition selects horizontal direction for tabs and hierarchical depth`() {
         assertEquals(
-            NavTransitionKind.TAB_FORWARD,
+            NavTransitionKind.REELS_FADE,
             classifyNavTransition(UthDestination.HOME, UthDestination.REELS, isPop = false),
         )
         assertEquals(
-            NavTransitionKind.TAB_FORWARD,
+            NavTransitionKind.REELS_FADE,
             classifyNavTransition(UthDestination.REELS, UthDestination.UTILITIES, isPop = false),
         )
         assertEquals(
@@ -65,8 +65,16 @@ class UthDestinationTest {
             classifyNavTransition(UthDestination.PROFILE, UthDestination.UTILITIES, isPop = false),
         )
         assertEquals(
-            NavTransitionKind.TAB_BACKWARD,
+            NavTransitionKind.REELS_FADE,
             classifyNavTransition(UthDestination.REELS, UthDestination.HOME, isPop = true),
+        )
+        assertEquals(
+            NavTransitionKind.REELS_FADE,
+            classifyNavTransition(UthDestination.HOME, UthDestination.REELS, isPop = true),
+        )
+        assertEquals(
+            NavTransitionKind.REELS_FADE,
+            classifyNavTransition(null, UthDestination.REELS, isPop = false),
         )
         assertEquals(
             NavTransitionKind.HIERARCHICAL_PUSH,
@@ -100,6 +108,18 @@ class UthDestinationTest {
     }
 
     @Test
+    fun `dock capsule fits its slot on narrow screens`() {
+        val insetPx = 1f
+        val narrowWidth = 280f
+        val pillWidth = calculateDockPillWidthPx(narrowWidth, insetPx)
+        assertEquals(54f, pillWidth, DELTA)
+        assertEquals(1f, calculateDockPillTranslationXPx(0f, narrowWidth, pillWidth), DELTA)
+        assertEquals(225f, calculateDockPillTranslationXPx(4f, narrowWidth, pillWidth), DELTA)
+        assertEquals(113f, calculateDockPillTranslationXPx(2f, narrowWidth, pillWidth), DELTA)
+        assertEquals(0f, calculateDockPillWidthPx(0f, insetPx), DELTA)
+    }
+
+    @Test
     fun `pointerXToDockSlot clamps smoothly across 5 dock slots`() {
         val trackWidth = 500f
         assertEquals(0f, pointerXToDockSlot(-40f, trackWidth), DELTA)
@@ -123,5 +143,17 @@ class UthDestinationTest {
         assertEquals(UthDestination.UTILITIES, resolveNearestSideTab(260f, trackWidth))
         assertEquals(UthDestination.UTILITIES, resolveNearestSideTab(220f, trackWidth, isRtl = true))
         assertEquals(UthDestination.REELS, resolveNearestSideTab(270f, trackWidth, isRtl = true))
+    }
+
+    @Test
+    fun `drag across scanner never selects camera in either direction`() {
+        for (rtl in listOf(false, true)) {
+            for (pixel in 0..500) {
+                val x = pixel.toFloat()
+                assertNotEquals(UthDestination.SCANNER, resolveHoveredSideTab(x, 500f, rtl))
+                assertNotEquals(UthDestination.SCANNER, resolveNearestSideTab(x, 500f, rtl))
+                if (pixel in 201..299) assertNull(resolveHoveredSideTab(x, 500f, rtl))
+            }
+        }
     }
 }

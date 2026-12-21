@@ -159,18 +159,17 @@ async function countRows(client: IncidentWorklistClient, filters: IncidentFilter
 }
 
 function priorityBuckets(criteria: IncidentFilters): Array<{ severity: IncidentSeverity | "ALL"; statuses: string[] }> {
-  const openStatuses = statusesForGroup(criteria.statusGroup);
-  const openAllowed = openStatuses === null || openStatuses.some(status => INCIDENT_OPEN_STATUSES.includes(status as never));
-  const closedAllowed = openStatuses === null || openStatuses.some(status => CLOSED_STATUSES.includes(status));
+  const allowed = statusesForGroup(criteria.statusGroup);
+  const includes = (statuses: string[]) => allowed === null || statuses.some(status => allowed.includes(status));
   const severities = criteria.severity === "ALL" ? INCIDENT_SEVERITY_ORDER : [criteria.severity];
   const buckets: Array<{ severity: IncidentSeverity | "ALL"; statuses: string[] }> = [];
 
-  if (openAllowed) {
-    for (const severity of severities) {
-      buckets.push({ severity, statuses: INCIDENT_OPEN_STATUSES });
+  for (const severity of severities) {
+    for (const statuses of [["SUBMITTED"], ["ACKNOWLEDGED", "IN_PROGRESS", "REOPENED"]]) {
+      if (includes(statuses)) buckets.push({ severity, statuses });
     }
   }
-  if (closedAllowed) buckets.push({ severity: criteria.severity, statuses: CLOSED_STATUSES });
+  if (includes(CLOSED_STATUSES)) buckets.push({ severity: criteria.severity, statuses: CLOSED_STATUSES });
   return buckets;
 }
 

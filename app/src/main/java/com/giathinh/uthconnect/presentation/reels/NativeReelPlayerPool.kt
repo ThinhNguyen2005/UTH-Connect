@@ -39,6 +39,7 @@ import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
+import coil3.compose.AsyncImage
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.repository.ResolvedReelStream
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -223,6 +224,7 @@ class NativeReelPlayerPool @Inject constructor(
 internal fun NativeReelSurface(
     slotIndex: Int,
     cacheKeyId: String,
+    thumbnailUrl: String?,
     stream: ResolvedReelStream,
     isActivePage: Boolean,
     shouldPlay: Boolean,
@@ -325,6 +327,14 @@ internal fun NativeReelSurface(
                     .background(Color.Black),
                 contentAlignment = Alignment.Center,
             ) {
+                if (thumbnailUrl != null) {
+                    AsyncImage(
+                        model = thumbnailUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
                 if (showBufferSpinner) {
                     CircularProgressIndicator(color = UthTheme.extendedColors.brandVibrant)
                 }

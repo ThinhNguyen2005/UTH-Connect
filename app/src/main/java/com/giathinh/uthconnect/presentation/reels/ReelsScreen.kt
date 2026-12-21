@@ -95,7 +95,6 @@ import com.giathinh.uthconnect.core.designsystem.component.UthEmptyState
 import com.giathinh.uthconnect.core.designsystem.component.UthSkeletonBlock
 import com.giathinh.uthconnect.core.designsystem.component.rememberUthSkeletonProgress
 import com.giathinh.uthconnect.core.designsystem.theme.LocalUthBottomBarPadding
-import com.giathinh.uthconnect.core.designsystem.theme.UTHConnectTheme
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -154,10 +153,9 @@ fun ReelsScreen(
         }
     }
     val bottomBarPadding = LocalUthBottomBarPadding.current
-    val hasContent = !state.isLoading && !state.failed && state.videos.isNotEmpty()
     Scaffold(
         modifier = modifier,
-        containerColor = if (hasContent) Color.Black else MaterialTheme.colorScheme.background,
+        containerColor = Color.Black,
         contentWindowInsets = WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = bottomBarPadding)) },
     ) { padding ->
@@ -312,7 +310,7 @@ private fun ReelsPager(
     val focusedPage = pager.settledPage
     VerticalPager(
         state = pager,
-        beyondViewportPageCount = 1,
+        beyondViewportPageCount = if (lifecycle == Lifecycle.State.RESUMED) 1 else 0,
         key = { state.videos[it].id },
         modifier = modifier.background(Color.Black),
     ) { page ->
@@ -321,7 +319,13 @@ private fun ReelsPager(
         val displayTitle = reel.effectiveTitle(sourceMetadata)
         val pageRole = when (page) {
             focusedPage -> ReelPageRole.ACTIVE
-            focusedPage + 1 -> ReelPageRole.PRELOAD_NEXT
+
+            focusedPage + 1 -> if (lifecycle == Lifecycle.State.RESUMED) {
+                ReelPageRole.PRELOAD_NEXT
+            } else {
+                ReelPageRole.INACTIVE
+            }
+
             else -> ReelPageRole.INACTIVE
         }
         Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
@@ -521,79 +525,77 @@ private fun ReelActionRail(
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
-    UTHConnectTheme(darkTheme = true) {
-        Column(
-            modifier = modifier,
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
-        ) {
-            ReelActionIconButton(
-                label = reel.likeCount.toString(),
-                contentDescription = stringResource(
-                    if (reel.isLiked) R.string.reels_liked else R.string.reels_like,
-                    reel.likeCount,
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
+    ) {
+        ReelActionIconButton(
+            label = reel.likeCount.toString(),
+            contentDescription = stringResource(
+                if (reel.isLiked) R.string.reels_liked else R.string.reels_like,
+                reel.likeCount,
+            ),
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggleLike()
+            },
+            highlighted = reel.isLiked,
+            tabular = true,
+        ) { tint ->
+            Icon(
+                imageVector = if (reel.isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(UthDimens.Size.Icon),
+            )
+        }
+        ReelActionIconButton(
+            label = stringResource(if (muted) R.string.reels_unmute else R.string.reels_mute),
+            onClick = onToggleMute,
+        ) { tint ->
+            Icon(
+                painter = painterResource(
+                    if (muted) R.drawable.ic_reel_volume_off else R.drawable.ic_reel_volume_on,
                 ),
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onToggleLike()
-                },
-                highlighted = reel.isLiked,
-                tabular = true,
-            ) { tint ->
-                Icon(
-                    imageVector = if (reel.isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(UthDimens.Size.Icon),
-                )
-            }
-            ReelActionIconButton(
-                label = stringResource(if (muted) R.string.reels_unmute else R.string.reels_mute),
-                onClick = onToggleMute,
-            ) { tint ->
-                Icon(
-                    painter = painterResource(
-                        if (muted) R.drawable.ic_reel_volume_off else R.drawable.ic_reel_volume_on,
-                    ),
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(UthDimens.Size.Icon),
-                )
-            }
-            ReelActionIconButton(
-                label = stringResource(R.string.reels_share),
-                onClick = { onLink(ReelLinkAction.SHARE) },
-            ) { tint ->
-                Icon(
-                    imageVector = Icons.Filled.Share,
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(UthDimens.Size.Icon),
-                )
-            }
-            ReelActionIconButton(
-                label = stringResource(R.string.reels_copy),
-                onClick = { onLink(ReelLinkAction.COPY) },
-            ) { tint ->
-                Icon(
-                    painter = painterResource(R.drawable.ic_ticket_copy),
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(UthDimens.Size.Icon),
-                )
-            }
-            ReelActionIconButton(
-                label = stringResource(R.string.reels_open_short),
-                contentDescription = stringResource(R.string.reels_open),
-                onClick = { onLink(ReelLinkAction.OPEN) },
-            ) { tint ->
-                Icon(
-                    painter = painterResource(R.drawable.ic_nav_reels_outlined),
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(UthDimens.Size.Icon),
-                )
-            }
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(UthDimens.Size.Icon),
+            )
+        }
+        ReelActionIconButton(
+            label = stringResource(R.string.reels_share),
+            onClick = { onLink(ReelLinkAction.SHARE) },
+        ) { tint ->
+            Icon(
+                imageVector = Icons.Filled.Share,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(UthDimens.Size.Icon),
+            )
+        }
+        ReelActionIconButton(
+            label = stringResource(R.string.reels_copy),
+            onClick = { onLink(ReelLinkAction.COPY) },
+        ) { tint ->
+            Icon(
+                painter = painterResource(R.drawable.ic_ticket_copy),
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(UthDimens.Size.Icon),
+            )
+        }
+        ReelActionIconButton(
+            label = stringResource(R.string.reels_open_short),
+            contentDescription = stringResource(R.string.reels_open),
+            onClick = { onLink(ReelLinkAction.OPEN) },
+        ) { tint ->
+            Icon(
+                painter = painterResource(R.drawable.ic_nav_reels_outlined),
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(UthDimens.Size.Icon),
+            )
         }
     }
 }

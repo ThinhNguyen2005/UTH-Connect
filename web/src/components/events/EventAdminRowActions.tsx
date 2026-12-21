@@ -49,28 +49,23 @@ const PRIMARY_TONE_CLASS: Record<string, string> = {
 const UTILITY_META: Record<
   EventUtilityActionId,
   {
-    inlineLabel: string;
     menuLabel: string;
     Icon: LucideIcon;
   }
 > = {
   qr: {
-    inlineLabel: "QR",
     menuLabel: "Mã QR điểm danh",
     Icon: QrCode,
   },
   roster: {
-    inlineLabel: "Danh sách",
     menuLabel: "Danh sách đăng ký",
     Icon: Users,
   },
   edit: {
-    inlineLabel: "Sửa",
     menuLabel: "Sửa sự kiện",
     Icon: Pencil,
   },
   csv: {
-    inlineLabel: "CSV",
     menuLabel: "Xuất CSV điểm danh",
     Icon: Download,
   },
@@ -93,7 +88,8 @@ export const EventAdminRowActions: React.FC<EventAdminRowActionsProps> = ({
   onExportCsv,
 }) => {
   const plan = getEventRowActionPlan(event.status);
-  const hasMenu = plan.menuUtilities.length > 0 || plan.cancelAction !== null;
+  const menuUtilities = [...plan.inlineUtilities, ...plan.menuUtilities];
+  const hasMenu = menuUtilities.length > 0 || plan.cancelAction !== null;
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPosition, setMenuPosition] = useState<MenuPosition | null>(null);
@@ -117,7 +113,7 @@ export const EventAdminRowActions: React.FC<EventAdminRowActionsProps> = ({
     if (trigger && typeof window !== "undefined") {
       const rect = trigger.getBoundingClientRect();
       const estimatedMenuHeight =
-        plan.menuUtilities.length * 36 + (plan.cancelAction ? 48 : 0) + 16;
+        menuUtilities.length * 44 + (plan.cancelAction ? 48 : 0) + 16;
       const spaceBelow = window.innerHeight - rect.bottom;
       const openUpward =
         spaceBelow < estimatedMenuHeight && rect.top > estimatedMenuHeight;
@@ -134,6 +130,7 @@ export const EventAdminRowActions: React.FC<EventAdminRowActionsProps> = ({
 
   useEffect(() => {
     if (!menuOpen) return;
+    menuRef.current?.querySelector<HTMLElement>("button")?.focus();
 
     const handlePointerDown = (e: MouseEvent) => {
       const target = e.target as Node | null;
@@ -150,6 +147,14 @@ export const EventAdminRowActions: React.FC<EventAdminRowActionsProps> = ({
       if (e.key === "Escape") {
         e.preventDefault();
         closeMenu(true);
+      } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) && menuRef.current?.contains(document.activeElement)) {
+        const items = Array.from(menuRef.current.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'));
+        if (items.length === 0) return;
+        e.preventDefault();
+        const current = items.indexOf(document.activeElement as HTMLButtonElement);
+        const next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 :
+          (current + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+        items[next]?.focus();
       }
     };
 
@@ -201,7 +206,7 @@ export const EventAdminRowActions: React.FC<EventAdminRowActionsProps> = ({
             }}
             className="z-50 w-52 rounded-xl bg-white p-1.5 shadow-ambient ring-1 ring-slate-200/80"
           >
-            {plan.menuUtilities.map((utilityId) => {
+            {menuUtilities.map((utilityId) => {
               const { menuLabel, Icon } = UTILITY_META[utilityId];
               return (
                 <button
@@ -210,7 +215,7 @@ export const EventAdminRowActions: React.FC<EventAdminRowActionsProps> = ({
                   role="menuitem"
                   disabled={busy}
                   onClick={() => runUtility(utilityId)}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-[#F1F5F9] hover:text-slate-900 transition disabled:opacity-50"
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition disabled:opacity-50"
                 >
                   <Icon
                     className="w-3.5 h-3.5 stroke-[1.75] text-slate-500 shrink-0"
@@ -223,9 +228,8 @@ export const EventAdminRowActions: React.FC<EventAdminRowActionsProps> = ({
 
             {plan.cancelAction && (
               <>
-                {plan.menuUtilities.length > 0 && (
+                {menuUtilities.length > 0 && (
                   <div
-                    role="separator"
                     className="my-1 h-px bg-slate-100"
                   />
                 )}
@@ -237,7 +241,7 @@ export const EventAdminRowActions: React.FC<EventAdminRowActionsProps> = ({
                     closeMenu(false);
                     onRequestCancel();
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-red-700 hover:bg-red-50 transition disabled:opacity-50"
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-semibold text-red-700 hover:bg-red-50 transition disabled:opacity-50"
                 >
                   <Ban
                     className="w-3.5 h-3.5 stroke-[1.75] text-red-600 shrink-0"
@@ -259,7 +263,7 @@ export const EventAdminRowActions: React.FC<EventAdminRowActionsProps> = ({
           type="button"
           onClick={() => onStatusChange(event.id, plan.primaryAction!.status)}
           disabled={busy}
-          className={`inline-flex items-center justify-center whitespace-nowrap px-3 py-1.5 rounded-lg text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50 ${
+          className={`inline-flex min-h-11 items-center justify-center whitespace-nowrap px-3 py-1.5 rounded-lg text-sm font-semibold transition disabled:opacity-50 ${
             PRIMARY_TONE_CLASS[plan.primaryAction.tone] ??
             PRIMARY_TONE_CLASS.neutral
           }`}
@@ -267,22 +271,6 @@ export const EventAdminRowActions: React.FC<EventAdminRowActionsProps> = ({
           {plan.primaryAction.label}
         </button>
       )}
-
-      {plan.inlineUtilities.map((utilityId) => {
-        const { inlineLabel, Icon } = UTILITY_META[utilityId];
-        return (
-          <button
-            key={utilityId}
-            type="button"
-            onClick={() => runUtility(utilityId)}
-            disabled={busy}
-            className="inline-flex items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700 text-[11px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
-          >
-            <Icon className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden={true} />
-            <span>{inlineLabel}</span>
-          </button>
-        );
-      })}
 
       {hasMenu && (
         <button
@@ -294,7 +282,7 @@ export const EventAdminRowActions: React.FC<EventAdminRowActionsProps> = ({
           aria-expanded={menuOpen}
           aria-label={`Thêm thao tác cho ${event.title}`}
           title="Thêm thao tác"
-          className={`inline-flex items-center justify-center p-1.5 rounded-lg transition active:scale-[0.98] disabled:opacity-50 ${
+          className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg transition disabled:opacity-50 ${
             menuOpen
               ? "bg-slate-900 text-white"
               : "bg-[#F1F5F9] hover:bg-[#E2E8F0] text-slate-700"

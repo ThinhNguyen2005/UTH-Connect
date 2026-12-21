@@ -30,6 +30,16 @@ function loadTsModule(relativePath, mocks = {}) {
     if (id === "@/utils/incidentListActions") return loadTsModule("src/utils/incidentListActions.ts");
     if (id === "@/utils/downloadReportCsv") return loadTsModule("src/utils/downloadReportCsv.ts");
     if (id === "@/utils/incidentWorklist") return emptyIncidentWorklist;
+    if (id === "@/components/admin/AdminWorklistToolbar") return {
+      AdminWorklistToolbar: ({ searchLabel, filters }) => React.createElement("div", null, searchLabel, filters),
+    };
+    if (id === "@/components/admin/AdminRowActions") return {
+      AdminRowActions: function AdminRowActionsStub({ primary, actions, busy }) {
+        return React.createElement("div", null, [primary, ...actions].filter(Boolean).map(action =>
+          React.createElement("button", { key: action.label, disabled: Boolean(busy || action.disabled), onClick: action.onClick }, action.label)
+        ));
+      },
+    };
     if (id === "@/components/ui/FullImageFrame") {
       return {
         FullImageFrame: ({ src, alt, fallback, overlay }) =>
@@ -362,7 +372,7 @@ test("AdminIncidentsPage & AdminIncidentDetailPage: tách sang trang riêng, đ�
     /href="\/admin\/incidents\/11111111-2222-3333-4444-555555555555"/
   );
   assert.match(listHtml, /Tiếp nhận/);
-  assert.match(listHtml, /<option value="11111111-2222-3333-4444-555555555555"/);
+  assert.doesNotMatch(listHtml, /<option value="11111111-2222-3333-4444-555555555555"/, "bulk merge options stay hidden until selection");
   assert.doesNotMatch(listHtml, /<option value="duplicate-target"/);
   assert.doesNotMatch(listHtml, /Đóng chi tiết/);
   assert.doesNotMatch(listHtml, /Đơn vị xử lý/);
@@ -503,6 +513,7 @@ function findElements(node, predicate, out = []) {
     return out;
   }
   if (predicate(node)) out.push(node);
+  if (node.type?.name === "AdminRowActionsStub") findElements(node.type(node.props), predicate, out);
   if (node.props && node.props.children) {
     findElements(node.props.children, predicate, out);
   }
@@ -527,13 +538,16 @@ test("AdminIncidentsPage: khóa thao tác nhanh khi đang loading và dùng row_
   let stateCursor = 0;
   let refCursor = 0;
   let rpcCalls = 0;
+  let rpcArgs;
+  let worklistLoads = 0;
 
   const mockSupabase = {
     storage: {
       from: () => ({ getPublicUrl: () => ({ data: { publicUrl: "" } }) }),
     },
-    rpc: async () => {
+    rpc: async (_name, args) => {
       rpcCalls += 1;
+      rpcArgs = args;
       return { data: 9, error: null };
     },
     from: () => ({
@@ -575,6 +589,15 @@ test("AdminIncidentsPage: khóa thao tác nhanh khi đang loading và dùng row_
     "next/link": ({ children, ...props }) => React.createElement("a", props, children),
     "lucide-react": new Proxy({}, { get: () => () => null }),
     "@/components/layout/AdminLayout": { AdminLayout: ({ children }) => children },
+    "@/utils/incidentWorklist": {
+      incidentStatusGroupFromQuery: () => "ALL",
+      loadIncidentWorklistPage: async () => {
+        worklistLoads += 1;
+        return { items: [{ ...sample, status: "ACKNOWLEDGED", row_version: 9 }], totalCount: 1,
+          severityCounts: { CRITICAL: 0, HIGH: 1, MEDIUM: 0, LOW: 0 },
+          statusCounts: { ALL: 1, OPEN: 1, SUBMITTED: 0, PROCESSING: 1, RESOLVED: 0, CLOSED_OTHER: 0 } };
+      },
+    },
     "@/utils/supabase-client": { supabaseBrowserClient: mockSupabase },
     "@/utils/eventAdmin": eventAdmin,
     "@/utils/supabasePaged": supabasePaged,
@@ -609,6 +632,8 @@ test("AdminIncidentsPage: khóa thao tác nhanh khi đang loading và dùng row_
   assert.ok(readyQuickButtons.every((btn) => btn.props.disabled === false));
   await readyQuickButtons[0].props.onClick();
   assert.equal(rpcCalls, 1);
+  assert.equal(rpcArgs.p_expected_version, 2);
+  assert.equal(worklistLoads, 1);
   assert.equal(states[5], false);
   assert.equal(states[0][0].status, "ACKNOWLEDGED");
   assert.equal(states[0][0].row_version, 9);

@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.giathinh.uthconnect.core.designsystem.theme.UTHConnectTheme
 
 @Composable
 fun ReelsRoute(
@@ -14,15 +15,17 @@ fun ReelsRoute(
     viewModel: ReelsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    ReelsScreen(
-        state = state,
-        onAction = viewModel::onAction,
-        isTabActive = isTabActive,
-        isHostResumed = isHostResumed,
-        nativePool = viewModel.nativePlayerPool,
-        onPeekStream = viewModel::peekStream,
-        onResolveStream = viewModel::resolveStream,
-        onPrefetchStreams = viewModel::prefetchStreams,
-        modifier = modifier,
-    )
+    UTHConnectTheme(darkTheme = true) {
+        ReelsScreen(
+            state = state,
+            onAction = viewModel::onAction,
+            isTabActive = isTabActive,
+            isHostResumed = isHostResumed,
+            nativePool = viewModel.nativePlayerPool,
+            onPeekStream = viewModel::peekStream,
+            onResolveStream = viewModel::resolveStream,
+            onPrefetchStreams = viewModel::prefetchStreams,
+            modifier = modifier,
+        )
+    }
 }

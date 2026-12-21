@@ -20,7 +20,6 @@ import {
 export default function AdminReportsPage() {
   const [activeTab, setActiveTab] = useState<"attendance" | "events" | "users" | "community">("attendance");
   const [events, setEvents] = useState<EventItem[]>([]);
-  const [selectedEventId, setSelectedEventId] = useState<string>("");
   const [searchEvent, setSearchEvent] = useState("");
   const [isExporting, setIsExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
@@ -39,11 +38,9 @@ export default function AdminReportsPage() {
         const data = await loadReportEvents(supabaseBrowserClient);
         if (!active) return;
         setEvents(data);
-        setSelectedEventId(data[0]?.id ?? "");
       } catch {
         if (active) {
           setEvents([]);
-          setSelectedEventId("");
           setLoadError(true);
         }
       } finally {
@@ -71,7 +68,7 @@ export default function AdminReportsPage() {
       setIsExporting(false);
     }
   };
-  const handleExportAttendance = () => runExport(() => buildAttendanceReport(supabaseBrowserClient, selectedEventId, events));
+  const handleExportAttendance = (eventId: string) => runExport(() => buildAttendanceReport(supabaseBrowserClient, eventId, events));
   const handleExportEvents = () => runExport(() => buildEventsReport(supabaseBrowserClient));
   const handleExportUsers = () => runExport(() => buildUsersReport(supabaseBrowserClient));
   const handleExportHousing = () => runExport(() => buildHousingReport(supabaseBrowserClient));
@@ -118,7 +115,7 @@ export default function AdminReportsPage() {
           type="button"
           aria-pressed={activeTab === "attendance"}
           onClick={() => setActiveTab("attendance")}
-          className={`px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
+          className={`min-h-11 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "attendance"
               ? "bg-teal-700 text-white"
               : "bg-white text-slate-600 hover:bg-slate-100"
@@ -132,7 +129,7 @@ export default function AdminReportsPage() {
           type="button"
           aria-pressed={activeTab === "events"}
           onClick={() => setActiveTab("events")}
-          className={`px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
+          className={`min-h-11 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "events"
               ? "bg-teal-700 text-white"
               : "bg-white text-slate-600 hover:bg-slate-100"
@@ -146,7 +143,7 @@ export default function AdminReportsPage() {
           type="button"
           aria-pressed={activeTab === "users"}
           onClick={() => setActiveTab("users")}
-          className={`px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
+          className={`min-h-11 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "users"
               ? "bg-teal-700 text-white"
               : "bg-white text-slate-600 hover:bg-slate-100"
@@ -160,7 +157,7 @@ export default function AdminReportsPage() {
           type="button"
           aria-pressed={activeTab === "community"}
           onClick={() => setActiveTab("community")}
-          className={`px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
+          className={`min-h-11 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-2 transition ${
             activeTab === "community"
               ? "bg-teal-700 text-white"
               : "bg-white text-slate-600 hover:bg-slate-100"
@@ -173,7 +170,7 @@ export default function AdminReportsPage() {
 
       {/* Tab 1: Điểm danh Sự kiện */}
       {activeTab === "attendance" && (
-        <AttendanceReport events={events} selectedEventId={selectedEventId} onSelect={setSelectedEventId} searchEvent={searchEvent} onSearch={setSearchEvent} isExporting={isExporting} onExport={handleExportAttendance} loading={loading} loadError={loadError} />
+        <AttendanceReport events={events} searchEvent={searchEvent} onSearch={setSearchEvent} isExporting={isExporting} onExport={handleExportAttendance} loading={loading} loadError={loadError} />
       )}
 
       {/* Tab 2: Tất cả Sự kiện */}

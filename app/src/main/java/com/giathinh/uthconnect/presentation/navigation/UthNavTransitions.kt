@@ -15,6 +15,7 @@ import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 private const val PARALLAX_OFFSET_DIVISOR = 4
 
 internal enum class NavTransitionKind {
+    REELS_FADE,
     TAB_FORWARD,
     TAB_BACKWARD,
     HIERARCHICAL_PUSH,
@@ -26,6 +27,8 @@ internal fun classifyNavTransition(
     targetTab: UthDestination?,
     isPop: Boolean,
 ): NavTransitionKind = when {
+    initialTab == UthDestination.REELS || targetTab == UthDestination.REELS -> NavTransitionKind.REELS_FADE
+
     initialTab != null && targetTab != null -> {
         if (targetTab.ordinal >= initialTab.ordinal) {
             NavTransitionKind.TAB_FORWARD
@@ -41,7 +44,7 @@ internal fun classifyNavTransition(
 
 /**
  * Uses `AnimatedContentTransitionScope.slideIntoContainer` / `slideOutOfContainer` so container-sized
- * GPU layer translations match dock tab order and support Navigation Compose Predictive Back natively.
+ * GPU layer translations match dock tab order; video routes fade without translating the texture.
  */
 internal fun uthNavEnterTransition(): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
     resolveEnterTransition(
@@ -95,6 +98,8 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.resolveEnterTransi
         easing = FastOutSlowInEasing,
     )
     return when (kind) {
+        NavTransitionKind.REELS_FADE -> fadeIn(fadeSpec)
+
         NavTransitionKind.TAB_FORWARD ->
             slideIntoContainer(towards = SlideDirection.Start, animationSpec = slideSpec) + fadeIn(fadeSpec)
 
@@ -123,6 +128,8 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.resolveExitTransit
         easing = FastOutSlowInEasing,
     )
     return when (kind) {
+        NavTransitionKind.REELS_FADE -> fadeOut(fadeSpec)
+
         NavTransitionKind.TAB_FORWARD ->
             slideOutOfContainer(towards = SlideDirection.Start, animationSpec = slideSpec) + fadeOut(fadeSpec)
 
