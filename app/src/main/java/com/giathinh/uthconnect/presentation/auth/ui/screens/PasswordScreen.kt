@@ -46,7 +46,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import com.giathinh.uthconnect.R
-import com.giathinh.uthconnect.presentation.auth.ui.authEntrance
 import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
@@ -54,6 +53,7 @@ import com.giathinh.uthconnect.presentation.auth.contract.AuthAction
 import com.giathinh.uthconnect.presentation.auth.contract.AuthFailure
 import com.giathinh.uthconnect.presentation.auth.contract.AuthScreenStep
 import com.giathinh.uthconnect.presentation.auth.contract.AuthUiState
+import com.giathinh.uthconnect.presentation.auth.ui.authEntrance
 import com.giathinh.uthconnect.presentation.auth.ui.components.ModernPrimaryButton
 import com.giathinh.uthconnect.presentation.auth.ui.components.PendingStudentVerification
 import com.giathinh.uthconnect.presentation.auth.ui.failureRes

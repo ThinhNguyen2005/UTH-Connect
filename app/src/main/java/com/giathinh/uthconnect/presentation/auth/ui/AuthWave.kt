@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -39,19 +40,30 @@ internal fun Modifier.authEntrance(delay: Int, distance: Float = 12f): Modifier 
     }
 }
 
+private const val PASSWORD_PHASE = 0.48f
+
+internal fun authDirection(from: AuthScreenStep, to: AuthScreenStep): Int {
+    if (from.isRecovery() || to.isRecovery()) return 0
+    return to.wavePosition().compareTo(from.wavePosition())
+}
+
+private fun AuthScreenStep.isRecovery(): Boolean =
+    this == AuthScreenStep.ResetPassword || this == AuthScreenStep.VerifyEmail
+
 internal fun AuthScreenStep.wavePosition(): Float = when (this) {
     AuthScreenStep.FirstTimeSetup -> 1f
-    AuthScreenStep.Password -> 0.48f
+    AuthScreenStep.Password -> PASSWORD_PHASE
     else -> 0f
 }
 
 /** Decorative only. Shares scroll with the header, never installs a pointer handler. */
 @Composable
 internal fun AuthWave(step: AuthScreenStep) {
+    if (step.isRecovery()) return
     val owner = LocalLifecycleOwner.current
-    val preview = LocalInspectionMode.current
+    val preview = LocalInspectionMode.current || !LocalView.current.isHardwareAccelerated
     val field = remember(preview) {
-        if (!preview && Build.VERSION.SDK_INT >= 33) createAuthField() else null
+        if (!preview && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) createAuthField() else null
     }
     val phase = remember { Animatable(-0.6f) }
     val seconds = remember { mutableFloatStateOf(0f) }
@@ -93,7 +105,8 @@ internal fun AuthWave(step: AuthScreenStep) {
             path.cubicTo(
                 w * 0.32f, y + h * (0.68f - k),
                 w * 0.64f, y + h * (k - 0.58f),
-                w, y - h * 0.12f * k,
+                w,
+                y - h * 0.12f * k,
             )
             path.lineTo(w, h * (0.92f - k * 0.09f))
             path.cubicTo(w * 0.65f, h * 0.65f, w * 0.38f, h * 1.13f, 0f, h * 0.88f)
@@ -110,7 +123,8 @@ internal fun AuthWave(step: AuthScreenStep) {
                         val start = Offset(x * pitch, y * pitch)
                         drawLine(
                             scheme.onPrimary.copy(alpha = 0.38f),
-                            start, start + Offset(pitch * 0.38f, pitch * 0.22f * sin(x * 0.25f)),
+                            start,
+                            start + Offset(pitch * 0.38f, pitch * 0.22f * sin(x * 0.25f)),
                             1.dp.toPx(),
                         )
                     }

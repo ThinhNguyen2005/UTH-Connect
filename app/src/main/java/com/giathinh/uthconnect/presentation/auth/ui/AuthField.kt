@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.presentation.auth.ui
 
 import android.graphics.RuntimeShader
+import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -10,7 +11,7 @@ internal fun interface AuthField {
 }
 
 // Compile once per header. No sampled UI layer or intermediate bitmap.
-@RequiresApi(33)
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal fun createAuthField(): AuthField? {
     val shader = try {
         RuntimeShader(FIELD)
