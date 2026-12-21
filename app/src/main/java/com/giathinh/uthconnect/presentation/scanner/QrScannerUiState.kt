@@ -40,6 +40,9 @@ data class QrScannerUiState(
 
     val torchOn: Boolean = false,
     val torchAvailable: Boolean = false,
+    val zoomRatio: Float = 1f,
+    val maxZoomRatio: Float = 10f,
+    val accountRoleLabel: String? = null,
     val hintOverride: String? = null,
     val countTextOverride: String? = null,
 ) {

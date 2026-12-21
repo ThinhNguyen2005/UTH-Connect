@@ -16,6 +16,9 @@ sealed interface QrScannerAction {
 
     data object ToggleTorch : QrScannerAction
 
+    /** Đổi mức zoom camera theo vòng (1x → 2x → 3x … tối đa 10x). */
+    data object CycleZoom : QrScannerAction
+
     /** Người dùng đã xem xong kết quả một lượt, cho phép quét mã tiếp. */
     data object ContinueScanning : QrScannerAction
 }

@@ -1388,6 +1388,11 @@
     <string name="scanner_hint_student">Align the organizer\'s event QR inside the frame</string>
     <string name="scanner_hint_two_way">Scan a student ticket QR or an event QR (2-way)</string>
     <string name="scanner_count_student">Checked in to %1$d event(s) this session</string>
+    <string name="scanner_zoom">Change camera zoom</string>
+    <string name="scanner_account_role">Scanning as: %1$s</string>
+    <string name="scanner_role_admin">Admin</string>
+    <string name="scanner_role_organizer">Organizer</string>
+    <string name="scanner_role_student">Student</string>
 
     <!-- Home Community Sections -->
     <string name="home_community_housing_title">Housing &amp; Roommates</string>

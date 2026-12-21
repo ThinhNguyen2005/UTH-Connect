@@ -33,7 +33,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
@@ -115,36 +114,6 @@ fun StudentAssistantScreen(
             subtitle = stringResource(R.string.student_assistant_scope),
             onNavigateBack = onBack,
             leadingBrand = { AssistantAvatarBadge(size = UthDimens.Size.Avatar) },
-            trailingAction = {
-                IconButton(
-                    onClick = { onAction(StudentAssistantAction.Clear) },
-                    enabled = !state.isSubmitting,
-                    modifier = Modifier.size(UthDimens.Size.MinTouchTarget),
-                ) {
-                    Surface(
-                        modifier = Modifier.size(UthDimens.Size.HeaderAction),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.onPrimary.copy(
-                            alpha = UthDimens.Opacity.HeaderActionFill,
-                        ),
-                        border = BorderStroke(
-                            width = UthDimens.Size.Stroke,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(
-                                alpha = UthDimens.Opacity.HeaderActionBorder,
-                            ),
-                        ),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = stringResource(R.string.student_assistant_new_search),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(UthDimens.Size.IconInline),
-                            )
-                        }
-                    }
-                }
-            },
         )
 
         Column(

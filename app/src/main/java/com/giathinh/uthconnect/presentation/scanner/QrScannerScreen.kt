@@ -3,7 +3,9 @@ package com.giathinh.uthconnect.presentation.scanner
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,9 +14,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -31,28 +35,41 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 
+private const val CAMERA_HEIGHT_WEIGHT = 0.75f
+private const val BOTTOM_HEIGHT_WEIGHT = 0.25f
+private const val FRAME_TOP_FRACTION = 0.26f
+private const val CORNER_RADIUS_DP = 24f
+private const val CORNER_ARM_DP = 36f
+private const val CORNER_STROKE_DP = 4f
+private const val TOP_CONTROL_SCRIM_ALPHA = 0.45f
+private const val ZOOM_PILL_BORDER_ALPHA = 0.28f
+
 /**
- * Máy quét QR điểm danh chạy trực tiếp trong app: frame của camera được [Route]
- * đưa vào qua slot [cameraPreview], màn hình này chỉ vẽ lớp phủ căn khung, vạch
- * quét, bảng kết quả và trạng thái quyền.
- *
- * Screen không đụng ViewModel/Context theo quy ước presentation: toàn bộ side effect
- * (CameraX, quyền, beep, gọi RPC) nằm trong [QrScannerRoute].
+ * Máy quét QR phong cách ZaloPay: camera tràn viền chiếm 3/4 trên (không top bar),
+ * thanh điều khiển nổi gồm Đóng / Zoom `1x..10x` / Flash tia sét, 4 góc bo tròn
+ * đặt xích lên trên, và vùng đen 1/4 dưới hiển thị rõ tài khoản đang quét.
  */
 @Composable
 fun QrScannerScreen(
@@ -63,20 +80,42 @@ fun QrScannerScreen(
 ) {
     Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
         if (state.permissionGranted && state.cameraError == null) {
-            cameraPreview(Modifier.fillMaxSize())
-            ScannerViewfinder(active = state.scanning)
-            ScannerResultBanner(
-                state = state,
-                onContinue = { onAction(QrScannerAction.ContinueScanning) },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
+            Column(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(CAMERA_HEIGHT_WEIGHT),
+                ) {
+                    cameraPreview(Modifier.fillMaxSize())
+                    ScannerViewfinder(active = state.scanning)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color.Transparent, Color.Black),
+                                ),
+                            ),
+                    )
+                    ScannerFloatingControls(
+                        state = state,
+                        onDismiss = { onAction(QrScannerAction.Dismiss) },
+                        onCycleZoom = { onAction(QrScannerAction.CycleZoom) },
+                        onToggleTorch = { onAction(QrScannerAction.ToggleTorch) },
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                }
+                ScannerBottomPanel(
+                    state = state,
+                    onContinue = { onAction(QrScannerAction.ContinueScanning) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(BOTTOM_HEIGHT_WEIGHT),
+                )
+            }
         }
-        ScannerTopBar(
-            state = state,
-            onDismiss = { onAction(QrScannerAction.Dismiss) },
-            onToggleTorch = { onAction(QrScannerAction.ToggleTorch) },
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
         when {
             !state.permissionGranted -> ScannerPermissionPanel(
                 blocked = state.permissionBlocked,
@@ -95,9 +134,7 @@ fun QrScannerScreen(
 }
 
 /**
- * Lớp phủ nhân tạo đè lên hình camera thật: bốn dải làm tối chung quanh, bốn chữ L
- * định vị ([UthDimens.Size.QrDesignator]) và một vạch quét chạy trong khung khi
- * [active]. Vạch không phải hướng dẫn bắt buộc, chỉ giúp người quét biết máy còn sống.
+ * 4 góc bo tròn trắng như ZaloPay đặt ở phần trên của khung camera (không vẽ ô vuông kín).
  */
 @Composable
 private fun ScannerViewfinder(active: Boolean, modifier: Modifier = Modifier) {
@@ -112,33 +149,33 @@ private fun ScannerViewfinder(active: Boolean, modifier: Modifier = Modifier) {
         }
     }
     val side = UthDimens.Size.ScannerFrame
-    val stroke = UthDimens.Size.ScannerStroke
-    val arm = UthDimens.Size.QrDesignator
     Box(
         modifier = modifier
             .fillMaxSize()
             .drawBehind {
-                val frame = side.toPx()
+                val frame = side.toPx().coerceAtMost(size.width * 0.78f).coerceAtMost(size.height * 0.58f)
                 val inset = ((size.width - frame) / 2f).coerceAtLeast(0f)
-                val top = ((size.height - frame) / 2f).coerceAtLeast(0f)
-                val scrim = Color.Black.copy(alpha = UthDimens.Opacity.ScannerScrim)
-                drawRect(scrim, size = Size(size.width, top))
-                drawRect(scrim, topLeft = Offset(0f, top + frame), size = Size(size.width, size.height - top - frame))
-                drawRect(scrim, topLeft = Offset(0f, top), size = Size(inset, frame))
-                drawRect(
-                    scrim,
-                    topLeft = Offset(inset + frame, top),
-                    size = Size(size.width - inset - frame, frame),
+                val top = (size.height * FRAME_TOP_FRACTION).coerceAtMost(size.height - frame)
+                val armPx = CORNER_ARM_DP.dp.toPx()
+                val radiusPx = CORNER_RADIUS_DP.dp.toPx().coerceAtMost(armPx)
+                val strokePx = CORNER_STROKE_DP.dp.toPx()
+
+                drawRoundedCornerBrackets(
+                    origin = Offset(inset, top),
+                    side = frame,
+                    arm = armPx,
+                    radius = radiusPx,
+                    stroke = strokePx,
+                    color = Color.White,
                 )
-                drawViewfinderCorners(Offset(inset, top), frame, arm.toPx(), stroke.toPx(), colors.primary)
                 if (active) {
-                    val margin = stroke.toPx() * 2f
+                    val margin = strokePx * 3f
                     val y = top + margin + (frame - margin * 2f) * sweep.value
                     drawLine(
-                        color = colors.primary,
+                        color = colors.primary.copy(alpha = 0.85f),
                         start = Offset(inset + margin, y),
                         end = Offset(inset + frame - margin, y),
-                        strokeWidth = stroke.toPx(),
+                        strokeWidth = strokePx * 0.7f,
                         cap = StrokeCap.Round,
                     )
                 }
@@ -146,96 +183,163 @@ private fun ScannerViewfinder(active: Boolean, modifier: Modifier = Modifier) {
     )
 }
 
-private fun DrawScope.drawViewfinderCorners(
+private fun DrawScope.drawRoundedCornerBrackets(
     origin: Offset,
     side: Float,
     arm: Float,
+    radius: Float,
     stroke: Float,
     color: Color,
 ) {
-    val right = origin.x + side
-    val bottom = origin.y + side
-    val topLeft = origin
-    val topRight = Offset(right, origin.y)
-    val bottomLeft = Offset(origin.x, bottom)
-    val bottomRight = Offset(right, bottom)
-    drawLine(color, topLeft, Offset(origin.x + arm, origin.y), strokeWidth = stroke, cap = StrokeCap.Round)
-    drawLine(color, topLeft, Offset(origin.x, origin.y + arm), strokeWidth = stroke, cap = StrokeCap.Round)
-    drawLine(color, topRight, Offset(right - arm, origin.y), strokeWidth = stroke, cap = StrokeCap.Round)
-    drawLine(color, topRight, Offset(right, origin.y + arm), strokeWidth = stroke, cap = StrokeCap.Round)
-    drawLine(color, bottomLeft, Offset(origin.x + arm, bottom), strokeWidth = stroke, cap = StrokeCap.Round)
-    drawLine(color, bottomLeft, Offset(origin.x, bottom - arm), strokeWidth = stroke, cap = StrokeCap.Round)
-    drawLine(color, bottomRight, Offset(right - arm, bottom), strokeWidth = stroke, cap = StrokeCap.Round)
-    drawLine(color, bottomRight, Offset(right, bottom - arm), strokeWidth = stroke, cap = StrokeCap.Round)
+    val style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val left = origin.x
+    val top = origin.y
+    val right = left + side
+    val bottom = top + side
+
+    val path = Path().apply {
+        // Top-left
+        moveTo(left, top + arm)
+        lineTo(left, top + radius)
+        quadraticTo(left, top, left + radius, top)
+        lineTo(left + arm, top)
+        // Top-right
+        moveTo(right - arm, top)
+        lineTo(right - radius, top)
+        quadraticTo(right, top, right, top + radius)
+        lineTo(right, top + arm)
+        // Bottom-left
+        moveTo(left, bottom - arm)
+        lineTo(left, bottom - radius)
+        quadraticTo(left, bottom, left + radius, bottom)
+        lineTo(left + arm, bottom)
+        // Bottom-right
+        moveTo(right - arm, bottom)
+        lineTo(right - radius, bottom)
+        quadraticTo(right, bottom, right, bottom - radius)
+        lineTo(right, bottom - arm)
+    }
+    drawPath(path = path, color = color, style = style)
 }
 
-/** Thanh trên cùng: đóng màn quét, tiêu đề, bộ đếm lượt và đèn pin khi camera có flash. */
+/** Điều khiển nổi trên camera: Đóng (trái) · Zoom 1x..10x (giữa) · Flash tia sét (phải). */
 @Composable
-private fun ScannerTopBar(
+private fun ScannerFloatingControls(
     state: QrScannerUiState,
     onDismiss: () -> Unit,
+    onCycleZoom: () -> Unit,
     onToggleTorch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = UthDimens.Opacity.ScannerPanel),
+    val zoomLabel = "${state.zoomRatio.toInt().coerceAtLeast(1)}x"
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = UthDimens.Spacing.Sm, vertical = UthDimens.Spacing.Sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
-            modifier = Modifier.padding(
-                start = UthDimens.Spacing.Xs,
-                end = UthDimens.Spacing.Xs,
-                top = UthDimens.Spacing.Sm,
-                bottom = UthDimens.Spacing.Sm,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
+        IconButton(onClick = onDismiss) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = stringResource(R.string.scanner_close),
+                tint = Color.White,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = Color.Black.copy(alpha = TOP_CONTROL_SCRIM_ALPHA),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = ZOOM_PILL_BORDER_ALPHA)),
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable(role = Role.Button, onClick = onCycleZoom),
         ) {
-            IconButton(onClick = onDismiss) {
-                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.scanner_close))
-            }
-            Spacer(Modifier.width(UthDimens.Spacing.Sm))
-            Column(Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_housing_camera),
+                    contentDescription = stringResource(R.string.scanner_zoom),
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
                 Text(
-                    stringResource(R.string.scanner_title),
-                    style = MaterialTheme.typography.titleMedium,
+                    text = zoomLabel,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = if (state.checkedInCount > 0) {
-                        state.countTextOverride ?: stringResource(R.string.scanner_count, state.checkedInCount)
-                    } else {
-                        state.hintOverride ?: stringResource(R.string.scanner_hint)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Color.White,
                 )
             }
-            if (state.torchAvailable) {
-                IconButton(
-                    onClick = onToggleTorch,
-                    modifier = Modifier.size(UthDimens.Size.ScannerIconButton),
-                ) {
-                    Icon(
-                        painter = painterResource(
-                            if (state.torchOn) R.drawable.ic_scanner_torch_on else R.drawable.ic_scanner_torch_off,
-                        ),
-                        contentDescription = stringResource(R.string.scanner_torch),
-                        tint = if (state.torchOn) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
+        }
+
+        if (state.torchAvailable) {
+            IconButton(
+                onClick = onToggleTorch,
+                modifier = Modifier.size(UthDimens.Size.ScannerIconButton),
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (state.torchOn) R.drawable.ic_scanner_torch_on else R.drawable.ic_scanner_torch_off,
+                    ),
+                    contentDescription = stringResource(R.string.scanner_torch),
+                    tint = if (state.torchOn) Color(0xFFFFD54F) else Color.White,
+                    modifier = Modifier.size(26.dp),
+                )
             }
+        } else {
+            Spacer(Modifier.size(UthDimens.Size.ScannerIconButton))
+        }
+    }
+}
+
+/** Vùng đen 1/4 phía dưới: hiển thị rõ tài khoản đang quét + gợi ý/đếm lượt hoặc kết quả quét. */
+@Composable
+private fun ScannerBottomPanel(
+    state: QrScannerUiState,
+    onContinue: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .background(Color.Black)
+            .navigationBarsPadding()
+            .padding(horizontal = UthDimens.Spacing.Xl, vertical = UthDimens.Spacing.Md),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (state.outcome != QrScannerOutcome.Idle) {
+            ScannerResultBanner(state = state, onContinue = onContinue)
+        } else {
+            val roleLabel = state.accountRoleLabel ?: stringResource(R.string.scanner_role_student)
+            Text(
+                text = stringResource(R.string.scanner_account_role, roleLabel),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(UthDimens.Spacing.Xs))
+            Text(
+                text = if (state.checkedInCount > 0) {
+                    state.countTextOverride ?: stringResource(R.string.scanner_count, state.checkedInCount)
+                } else {
+                    state.hintOverride ?: stringResource(R.string.scanner_hint)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.72f),
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
 
 /**
- * Bảng kết quả sát đáy màn hình. Thành công/cách biệt bằng `secondaryContainer`,
- * thất bại dùng `errorContainer` — cùng cặp màu M3 với các badge trạng thái trong app.
- * Server là nguồn sự thật nên nhãn luôn lấy từ `EventsUiState`, màn này không tự đoán.
+ * Bảng kết quả hiển thị trong vùng đen phía dưới khi đang xử lý hoặc đã có phản hồi server.
  */
 @Composable
 private fun ScannerResultBanner(
@@ -248,13 +352,13 @@ private fun ScannerResultBanner(
         QrScannerOutcome.Success -> colors.secondaryContainer
         QrScannerOutcome.AlreadyCheckedIn -> colors.tertiaryContainer
         QrScannerOutcome.Failure -> colors.errorContainer
-        else -> colors.surface.copy(alpha = UthDimens.Opacity.ScannerPanel)
+        else -> Color(0xFF1F2428)
     }
     val onContainer = when (state.outcome) {
         QrScannerOutcome.Success -> colors.onSecondaryContainer
         QrScannerOutcome.AlreadyCheckedIn -> colors.onTertiaryContainer
         QrScannerOutcome.Failure -> colors.onErrorContainer
-        else -> colors.onSurface
+        else -> Color.White
     }
     val label = when (state.outcome) {
         QrScannerOutcome.Success -> stringResource(R.string.scanner_state_success)
@@ -264,7 +368,7 @@ private fun ScannerResultBanner(
         QrScannerOutcome.Idle -> stringResource(R.string.scanner_state_idle)
     }
     Surface(
-        modifier = modifier.fillMaxWidth().padding(UthDimens.Spacing.Lg),
+        modifier = modifier.fillMaxWidth(),
         shape = UthDimens.Radius.LgShape,
         color = container,
     ) {
@@ -394,7 +498,7 @@ private fun ScannerPreview(state: QrScannerUiState) = UthPreview {
             Box(
                 previewModifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(Color(0xFF263238)),
             )
         },
     )
@@ -403,7 +507,12 @@ private fun ScannerPreview(state: QrScannerUiState) = UthPreview {
 @Preview(name = "Scanner live light", showBackground = true)
 @Composable
 private fun ScannerLivePreview() = ScannerPreview(
-    QrScannerUiState(permissionAsked = true, permissionGranted = true, torchAvailable = true),
+    QrScannerUiState(
+        permissionAsked = true,
+        permissionGranted = true,
+        torchAvailable = true,
+        accountRoleLabel = "Sinh viên",
+    ),
 )
 
 @Preview(name = "Scanner success light", showBackground = true)
@@ -417,6 +526,8 @@ private fun ScannerSuccessPreview() = ScannerPreview(
         checkedInCount = 7,
         torchAvailable = true,
         torchOn = true,
+        zoomRatio = 2f,
+        accountRoleLabel = "Admin",
     ),
 )
 

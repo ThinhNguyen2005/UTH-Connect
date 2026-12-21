@@ -300,7 +300,7 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `mở tab - nạp thành công các bài đăng tiện ích cộng đồng`() {
+    fun `mở tab - không gọi trước API tiện ích cộng đồng để giảm tải`() {
         val housing = sampleHousing(id = "h1", status = HousingListingStatus.OPEN)
         val book = sampleBook(id = "b1", status = BookListingStatus.AVAILABLE)
         val lost = sampleLostFound(id = "l1", isResolved = false)
@@ -315,9 +315,9 @@ class HomeViewModelTest {
 
         viewModel.onAction(HomeAction.SelectCategory(AnnouncementCategory.TUITION))
 
-        assertEquals(listOf("h1"), viewModel.uiState.value.visibleHousingListings.map { it.id })
-        assertEquals(listOf("b1"), viewModel.uiState.value.visibleBookListings.map { it.id })
-        assertEquals(listOf("l1"), viewModel.uiState.value.visibleLostFoundListings.map { it.id })
+        assertTrue(viewModel.uiState.value.visibleHousingListings.isEmpty())
+        assertTrue(viewModel.uiState.value.visibleBookListings.isEmpty())
+        assertTrue(viewModel.uiState.value.visibleLostFoundListings.isEmpty())
     }
 
     @Test
@@ -365,13 +365,9 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `refreshLostFound tải một lần khi khởi tạo và giữ bản mới khi phản hồi cũ về sau`() {
-        val staleItem = sampleLostFound(id = "l_old", isResolved = false)
-        val freshItem = sampleLostFound(id = "l_new", isResolved = false)
-        val firstResponse = CompletableDeferred<Result<List<LostFoundListing>>>()
-        val secondResponse = CompletableDeferred<Result<List<LostFoundListing>>>()
+    fun `onHomeResumed không gọi API Đồ thất lạc trên Trang chủ`() {
         val lostFoundRepo = ControllableLostFoundRepository(
-            responses = ArrayDeque(listOf(firstResponse, secondResponse)),
+            responses = ArrayDeque(),
         )
 
         val viewModel = HomeViewModel(
@@ -379,27 +375,11 @@ class HomeViewModelTest {
             eventRepository = FakeEventRepository(),
             lostFoundRepository = lostFoundRepo,
         )
-        assertEquals(
-            "Khởi tạo chỉ được kích hoạt tải Đồ thất lạc đúng một lần",
-            1,
-            lostFoundRepo.getListingsCalls,
-        )
+        assertEquals(0, lostFoundRepo.getListingsCalls)
 
-        // Quay lại Trang chủ kích hoạt làm mới Đồ thất lạc độc lập với luồng thông báo realtime.
         viewModel.onHomeResumed()
         viewModel.onHomeResumed()
-        assertEquals(2, lostFoundRepo.getListingsCalls)
-
-        // Phản hồi mới hoàn tất trước, phản hồi cũ hoàn tất sau.
-        secondResponse.complete(Result.success(listOf(freshItem)))
-        assertEquals(listOf("l_new"), viewModel.uiState.value.lostFoundListings.map { it.id })
-
-        firstResponse.complete(Result.success(listOf(staleItem)))
-        assertEquals(
-            "Phản hồi cũ hoàn tất sau không được ghi đè danh sách mới",
-            listOf("l_new"),
-            viewModel.uiState.value.lostFoundListings.map { it.id },
-        )
+        assertEquals(0, lostFoundRepo.getListingsCalls)
     }
 
     private fun sampleHousing(id: String, status: HousingListingStatus) = HousingListing(

@@ -1386,6 +1386,11 @@
     <string name="scanner_hint_student">Đưa mã QR sự kiện của Ban tổ chức vào giữa khung</string>
     <string name="scanner_hint_two_way">Quét vé QR sinh viên hoặc mã QR sự kiện (2 chiều)</string>
     <string name="scanner_count_student">Đã điểm danh %1$d sự kiện trong phiên này</string>
+    <string name="scanner_zoom">Đổi mức zoom camera</string>
+    <string name="scanner_account_role">Tài khoản đang quét: %1$s</string>
+    <string name="scanner_role_admin">Admin</string>
+    <string name="scanner_role_organizer">Ban tổ chức</string>
+    <string name="scanner_role_student">Sinh viên</string>
 
     <!-- Home Community Sections -->
     <string name="home_community_housing_title">Tìm trọ &amp; Ở ghép</string>
