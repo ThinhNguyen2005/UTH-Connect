@@ -8,19 +8,27 @@ package com.giathinh.uthconnect.core.designsystem.background
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PaintingStyle
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RadialGradientShader
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.State
-import androidx.compose.ui.graphics.luminance
+import com.giathinh.uthconnect.core.designsystem.theme.SnowFlakeLight
+import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -44,14 +52,14 @@ internal fun SnowBackground(
     animatedTime: State<Float>,
     modifier: Modifier = Modifier,
     enableParallax: Boolean = true,
-    patchingCompleted: Boolean = false
+    patchingCompleted: Boolean = false,
 ) {
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val snowColor = if (isDarkTheme) Color.White else Color(0xFF4A5F7A)
+    val snowColor = if (isDarkTheme) Color.White else SnowFlakeLight
 
     val parallaxState = rememberParallaxState(
         enableParallax = enableParallax,
-        sensitivity = 0.2f
+        sensitivity = 0.2f,
     )
 
     // Create cached snowflake bitmaps with different detail levels, sized in dp so a flake looks
@@ -59,9 +67,9 @@ internal fun SnowBackground(
     val density = LocalDensity.current.density
     val snowflakeBitmaps = remember(snowColor, density) {
         listOf(
-            createDetailedSnowflakeBitmap(flakePx(13.3f, density), snowColor, DetailLevel.HIGH),   // Close - highly detailed
-            createDetailedSnowflakeBitmap(flakePx(10f, density), snowColor, DetailLevel.MEDIUM),   // Middle - medium detail
-            createDetailedSnowflakeBitmap(flakePx(6.7f, density), snowColor, DetailLevel.LOW)      // Far - simple
+            createDetailedSnowflakeBitmap(flakePx(13.3f, density), snowColor, DetailLevel.HIGH),
+            createDetailedSnowflakeBitmap(flakePx(10f, density), snowColor, DetailLevel.MEDIUM),
+            createDetailedSnowflakeBitmap(flakePx(6.7f, density), snowColor, DetailLevel.LOW),
         )
     }
     // The far layer is out of focus, so it is drawn as soft dots rather than as flakes
@@ -74,15 +82,23 @@ internal fun SnowBackground(
             // layers that set size and speed have to follow the same direction
             val depth = Random.nextFloat()
             val layer = when {
-                depth > 0.66f -> 0  // Close layer
-                depth > 0.33f -> 1  // Middle layer
-                else -> 2           // Far layer
+                depth > 0.66f -> 0
+
+                // Close layer
+                depth > 0.33f -> 1
+
+                // Middle layer
+                else -> 2 // Far layer
             }
 
             // Milliseconds per fall down the screen
             val fallMs = when (layer) {
-                0 -> 15000f + Random.nextInt(5000)    // Fast (close)
-                1 -> 22000f + Random.nextInt(6000)    // Medium
+                0 -> 15000f + Random.nextInt(5000)
+
+                // Fast (close)
+                1 -> 22000f + Random.nextInt(6000)
+
+                // Medium
                 else -> 30000f + Random.nextInt(8000) // Slow (far)
             }
             val passes = wholeLoops(fallMs)
@@ -101,8 +117,12 @@ internal fun SnowBackground(
                 },
                 sways = (passes * swaysPerPass).roundToInt(),
                 size = when (layer) {
-                    0 -> 0.75f + Random.nextFloat() * 0.35f  // 0.75-1.1
-                    1 -> 0.6f + Random.nextFloat() * 0.25f   // 0.6-0.85
+                    0 -> 0.75f + Random.nextFloat() * 0.35f
+
+                    // 0.75-1.1
+                    1 -> 0.6f + Random.nextFloat() * 0.25f
+
+                    // 0.6-0.85
                     else -> 0.45f + Random.nextFloat() * 0.2f // 0.45-0.65
                 },
                 turns = wholeLoops(turnMs) * (if (Random.nextBoolean()) 1 else -1),
@@ -110,7 +130,7 @@ internal fun SnowBackground(
                 swayPhaseOffset = Random.nextFloat() * TWO_PI,
                 seed = Random.nextFloat() * 1000f,
                 depth = depth,
-                layer = layer
+                layer = layer,
             )
         }.sortedBy { it.depth }
     }
@@ -133,12 +153,12 @@ internal fun SnowBackground(
         val loop = time / BACKGROUND_LOOP_MS
         val bp = burstProgress.value
         val burstFade = if (bp > 0f) (1f - bp).coerceIn(0f, 1f) else 1f
-        val edge = 17.dp.toPx()
+        val edge = UthDimens.Size.SnowfallEdgeMargin.toPx()
 
         // Wind: two slow waves, both whole fractions of the loop, make gusts that come and go.
         // Squaring keeps the calm stretches calm and lets the gusts stand out
         val wave = 0.65f * sin(time * TWO_PI / 24000f) +
-                0.35f * sin(time * TWO_PI / 8000f + 1.3f)
+            0.35f * sin(time * TWO_PI / 8000f + 1.3f)
         val gust = wave * abs(wave)
 
         snowflakes.forEach { flake ->
@@ -210,7 +230,7 @@ internal fun SnowBackground(
                         srcSize = IntSize(bitmap.width, bitmap.height),
                         dstOffset = IntOffset((-drawSize / 2).toInt(), (-drawSize / 2).toInt()),
                         dstSize = IntSize(drawSize.toInt(), drawSize.toInt()),
-                        paint = flakePaint.apply { alpha = finalAlpha }
+                        paint = flakePaint.apply { alpha = finalAlpha },
                     )
 
                     canvas.restore()
@@ -227,14 +247,36 @@ private fun flakePx(dp: Float, density: Float) = (dp * density).roundToInt().coe
 // in and out each take
 private const val MELT_FROM = 0.4f
 private const val FLAKE_FADE = 0.12f
+private const val SNOWFLAKE_ARM_COUNT = 6
+private const val SNOWFLAKE_ARM_DEGREES = 60f
+private const val DEGREES_PER_HALF_TURN = 180f
+private const val MAIN_RADIUS_DIVISOR = 2.2f
+private const val HIGH_BRANCH_RADIUS_RATIO = 0.4f
+private const val HIGH_MAIN_STROKE_DIVISOR = 15f
+private const val HIGH_BRANCH_STROKE_DIVISOR = 25f
+private const val HIGH_BRANCH_PAIRS = 2
+private const val HIGH_BRANCH_STEP_DIVISOR = 3f
+private const val HIGH_BRANCH_ANGLE_DIVISOR = 4f
+private const val HIGH_TIP_RADIUS_DIVISOR = 20f
+private const val HIGH_HEX_RADIUS_DIVISOR = 8f
+private const val MEDIUM_BRANCH_RADIUS_RATIO = 0.25f
+private const val MEDIUM_MAIN_STROKE_DIVISOR = 18f
+private const val MEDIUM_BRANCH_STROKE_DIVISOR = 30f
+private const val MEDIUM_BRANCH_START = 0.5f
+private const val MEDIUM_BRANCH_ANGLE_DIVISOR = 3f
+private const val MEDIUM_CENTER_DOT_DIVISOR = 12f
+private const val LOW_STROKE_DIVISOR = 20f
+private const val LOW_CENTER_DOT_DIVISOR = 15f
+private const val BOKEH_MID_ALPHA = 0.6f
+private const val BOKEH_MID_STOP = 0.45f
 
 /**
  * Detail level for snowflake rendering.
  */
 private enum class DetailLevel {
-    HIGH,    // Close - full detail with branches
-    MEDIUM,  // Middle - main arms with minimal branches
-    LOW      // Far - simple star shape
+    HIGH, // Close - full detail with branches
+    MEDIUM, // Middle - main arms with minimal branches
+    LOW, // Far - simple star shape
 }
 
 /**
@@ -247,140 +289,128 @@ private fun createDetailedSnowflakeBitmap(size: Int, color: Color, detail: Detai
         this.color = color
         strokeCap = StrokeCap.Round
     }
-
     val center = size / 2f
-    val mainRadius = size / 2.2f
+    val mainRadius = size / MAIN_RADIUS_DIVISOR
 
     when (detail) {
-        DetailLevel.HIGH -> {
-            // Full detail with branches and decorations
-            val branchRadius = mainRadius * 0.4f
-
-            // Draw 6 main arms with branches
-            for (i in 0..5) {
-                val angle = (i * 60f) * (PI / 180f).toFloat()
-                val endX = center + cos(angle) * mainRadius
-                val endY = center + sin(angle) * mainRadius
-
-                // Main arm
-                paint.strokeWidth = size / 15f
-                canvas.drawLine(
-                    Offset(center, center),
-                    Offset(endX, endY),
-                    paint
-                )
-
-                // Side branches
-                paint.strokeWidth = size / 25f
-                for (j in 1..2) {
-                    val branchStart = j / 3f
-                    val branchX = center + cos(angle) * mainRadius * branchStart
-                    val branchY = center + sin(angle) * mainRadius * branchStart
-
-                    // Left branch
-                    val leftAngle = angle - PI.toFloat() / 4
-                    val leftEndX = branchX + cos(leftAngle) * branchRadius
-                    val leftEndY = branchY + sin(leftAngle) * branchRadius
-                    canvas.drawLine(
-                        Offset(branchX, branchY),
-                        Offset(leftEndX, leftEndY),
-                        paint
-                    )
-
-                    // Right branch
-                    val rightAngle = angle + PI.toFloat() / 4
-                    val rightEndX = branchX + cos(rightAngle) * branchRadius
-                    val rightEndY = branchY + sin(rightAngle) * branchRadius
-                    canvas.drawLine(
-                        Offset(branchX, branchY),
-                        Offset(rightEndX, rightEndY),
-                        paint
-                    )
-                }
-
-                // Tip decoration
-                paint.style = PaintingStyle.Fill
-                canvas.drawCircle(Offset(endX, endY), size / 20f, paint)
-                paint.style = PaintingStyle.Stroke
-            }
-
-            // Center hexagon
-            paint.style = PaintingStyle.Fill
-            val hexRadius = size / 8f
-            val hexPath = Path().apply {
-                for (i in 0..5) {
-                    val hexAngle = (i * 60f) * (PI / 180f).toFloat()
-                    val x = center + cos(hexAngle) * hexRadius
-                    val y = center + sin(hexAngle) * hexRadius
-                    if (i == 0) moveTo(x, y) else lineTo(x, y)
-                }
-                close()
-            }
-            canvas.drawPath(hexPath, paint)
-        }
-
-        DetailLevel.MEDIUM -> {
-            // Medium detail - main arms with single short branches
-            val branchRadius = mainRadius * 0.25f
-
-            for (i in 0..5) {
-                val angle = (i * 60f) * (PI / 180f).toFloat()
-                val endX = center + cos(angle) * mainRadius
-                val endY = center + sin(angle) * mainRadius
-
-                // Main arm
-                paint.strokeWidth = size / 18f
-                canvas.drawLine(
-                    Offset(center, center),
-                    Offset(endX, endY),
-                    paint
-                )
-
-                // Single pair of branches at midpoint
-                paint.strokeWidth = size / 30f
-                val branchStart = 0.5f
-                val branchX = center + cos(angle) * mainRadius * branchStart
-                val branchY = center + sin(angle) * mainRadius * branchStart
-
-                val leftAngle = angle - PI.toFloat() / 3
-                val leftEndX = branchX + cos(leftAngle) * branchRadius
-                val leftEndY = branchY + sin(leftAngle) * branchRadius
-                canvas.drawLine(Offset(branchX, branchY), Offset(leftEndX, leftEndY), paint)
-
-                val rightAngle = angle + PI.toFloat() / 3
-                val rightEndX = branchX + cos(rightAngle) * branchRadius
-                val rightEndY = branchY + sin(rightAngle) * branchRadius
-                canvas.drawLine(Offset(branchX, branchY), Offset(rightEndX, rightEndY), paint)
-            }
-
-            // Small center dot
-            paint.style = PaintingStyle.Fill
-            canvas.drawCircle(Offset(center, center), size / 12f, paint)
-        }
-
-        DetailLevel.LOW -> {
-            // Simple detail - just 6 arms with center dot
-            paint.strokeWidth = size / 20f
-
-            for (i in 0..5) {
-                val angle = (i * 60f) * (PI / 180f).toFloat()
-                val endX = center + cos(angle) * mainRadius
-                val endY = center + sin(angle) * mainRadius
-
-                canvas.drawLine(
-                    Offset(center, center),
-                    Offset(endX, endY),
-                    paint
-                )
-            }
-
-            // Center dot
-            paint.style = PaintingStyle.Fill
-            canvas.drawCircle(Offset(center, center), size / 15f, paint)
-        }
+        DetailLevel.HIGH -> drawHighDetailSnowflake(canvas, paint, size, center, mainRadius)
+        DetailLevel.MEDIUM -> drawMediumDetailSnowflake(canvas, paint, size, center, mainRadius)
+        DetailLevel.LOW -> drawLowDetailSnowflake(canvas, paint, size, center, mainRadius)
     }
 
     return bitmap
+}
+
+private fun armAngle(index: Int): Float = (index * SNOWFLAKE_ARM_DEGREES) * (PI / DEGREES_PER_HALF_TURN).toFloat()
+
+private fun drawHighDetailSnowflake(
+    canvas: Canvas,
+    paint: Paint,
+    size: Int,
+    center: Float,
+    mainRadius: Float,
+) {
+    val branchRadius = mainRadius * HIGH_BRANCH_RADIUS_RATIO
+    for (i in 0 until SNOWFLAKE_ARM_COUNT) {
+        val angle = armAngle(i)
+        val endX = center + cos(angle) * mainRadius
+        val endY = center + sin(angle) * mainRadius
+
+        paint.strokeWidth = size / HIGH_MAIN_STROKE_DIVISOR
+        canvas.drawLine(Offset(center, center), Offset(endX, endY), paint)
+
+        paint.strokeWidth = size / HIGH_BRANCH_STROKE_DIVISOR
+        val branchOffset = PI.toFloat() / HIGH_BRANCH_ANGLE_DIVISOR
+        for (j in 1..HIGH_BRANCH_PAIRS) {
+            val branchStart = j / HIGH_BRANCH_STEP_DIVISOR
+            val branchX = center + cos(angle) * mainRadius * branchStart
+            val branchY = center + sin(angle) * mainRadius * branchStart
+            canvas.drawBranchPair(paint, Offset(branchX, branchY), angle, branchOffset, branchRadius)
+        }
+
+        paint.style = PaintingStyle.Fill
+        canvas.drawCircle(Offset(endX, endY), size / HIGH_TIP_RADIUS_DIVISOR, paint)
+        paint.style = PaintingStyle.Stroke
+    }
+
+    paint.style = PaintingStyle.Fill
+    val hexRadius = size / HIGH_HEX_RADIUS_DIVISOR
+    val hexPath = Path().apply {
+        for (i in 0 until SNOWFLAKE_ARM_COUNT) {
+            val hexAngle = armAngle(i)
+            val x = center + cos(hexAngle) * hexRadius
+            val y = center + sin(hexAngle) * hexRadius
+            if (i == 0) moveTo(x, y) else lineTo(x, y)
+        }
+        close()
+    }
+    canvas.drawPath(hexPath, paint)
+}
+
+private fun drawMediumDetailSnowflake(
+    canvas: Canvas,
+    paint: Paint,
+    size: Int,
+    center: Float,
+    mainRadius: Float,
+) {
+    val branchRadius = mainRadius * MEDIUM_BRANCH_RADIUS_RATIO
+    val branchOffset = PI.toFloat() / MEDIUM_BRANCH_ANGLE_DIVISOR
+    for (i in 0 until SNOWFLAKE_ARM_COUNT) {
+        val angle = armAngle(i)
+        val endX = center + cos(angle) * mainRadius
+        val endY = center + sin(angle) * mainRadius
+
+        paint.strokeWidth = size / MEDIUM_MAIN_STROKE_DIVISOR
+        canvas.drawLine(Offset(center, center), Offset(endX, endY), paint)
+
+        paint.strokeWidth = size / MEDIUM_BRANCH_STROKE_DIVISOR
+        val branchX = center + cos(angle) * mainRadius * MEDIUM_BRANCH_START
+        val branchY = center + sin(angle) * mainRadius * MEDIUM_BRANCH_START
+        canvas.drawBranchPair(paint, Offset(branchX, branchY), angle, branchOffset, branchRadius)
+    }
+
+    paint.style = PaintingStyle.Fill
+    canvas.drawCircle(Offset(center, center), size / MEDIUM_CENTER_DOT_DIVISOR, paint)
+}
+
+private fun drawLowDetailSnowflake(
+    canvas: Canvas,
+    paint: Paint,
+    size: Int,
+    center: Float,
+    mainRadius: Float,
+) {
+    paint.strokeWidth = size / LOW_STROKE_DIVISOR
+    for (i in 0 until SNOWFLAKE_ARM_COUNT) {
+        val angle = armAngle(i)
+        val endX = center + cos(angle) * mainRadius
+        val endY = center + sin(angle) * mainRadius
+        canvas.drawLine(Offset(center, center), Offset(endX, endY), paint)
+    }
+    paint.style = PaintingStyle.Fill
+    canvas.drawCircle(Offset(center, center), size / LOW_CENTER_DOT_DIVISOR, paint)
+}
+
+private fun Canvas.drawBranchPair(
+    paint: Paint,
+    origin: Offset,
+    angle: Float,
+    branchOffset: Float,
+    branchRadius: Float,
+) {
+    val leftAngle = angle - branchOffset
+    drawLine(
+        origin,
+        Offset(origin.x + cos(leftAngle) * branchRadius, origin.y + sin(leftAngle) * branchRadius),
+        paint,
+    )
+    val rightAngle = angle + branchOffset
+    drawLine(
+        origin,
+        Offset(origin.x + cos(rightAngle) * branchRadius, origin.y + sin(rightAngle) * branchRadius),
+        paint,
+    )
 }
 
 /**
@@ -396,10 +426,10 @@ private fun createBokehBitmap(size: Int, color: Color): ImageBitmap {
             shader = RadialGradientShader(
                 center = Offset(center, center),
                 radius = center,
-                colors = listOf(color, color.copy(alpha = 0.6f), Color.Transparent),
-                colorStops = listOf(0f, 0.45f, 1f)
+                colors = listOf(color, color.copy(alpha = BOKEH_MID_ALPHA), Color.Transparent),
+                colorStops = listOf(0f, BOKEH_MID_STOP, 1f),
             )
-        }
+        },
     )
     return bitmap
 }
@@ -407,14 +437,19 @@ private fun createBokehBitmap(size: Int, color: Color): ImageBitmap {
 private data class SnowflakeData(
     val x: Float,
     val initialProgress: Float,
-    val passes: Int, // Falls down the screen per loop of the clock
+    // Falls down the screen per loop of the clock
+    val passes: Int,
     val swayAmplitude: Float,
-    val sways: Int, // Sways per loop of the clock
+    // Sways per loop of the clock
+    val sways: Int,
     val size: Float,
-    val turns: Int, // Turns per loop of the clock, negative for counterclockwise
+    // Turns per loop of the clock, negative for counterclockwise
+    val turns: Int,
     val initialRotation: Float,
     val swayPhaseOffset: Float,
-    val seed: Float, // Varies where each pass of the flake starts and melts
+    // Varies where each pass of the flake starts and melts
+    val seed: Float,
     val depth: Float,
-    val layer: Int // 0 = close, 1 = middle, 2 = far
+    // 0 = close, 1 = middle, 2 = far
+    val layer: Int,
 )

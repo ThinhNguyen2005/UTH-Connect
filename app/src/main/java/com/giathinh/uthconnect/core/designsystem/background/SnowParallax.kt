@@ -12,8 +12,17 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.view.Surface
-import androidx.compose.animation.core.*
-import androidx.compose.runtime.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -36,8 +45,7 @@ internal const val BACKGROUND_LOOP_MS = 3_600_000f
 internal const val TWO_PI = 2f * PI.toFloat()
 
 /** How many times a motion of about [periodMs] fits into [BACKGROUND_LOOP_MS], at least once. */
-internal fun wholeLoops(periodMs: Float): Int =
-    (BACKGROUND_LOOP_MS / periodMs).roundToInt().coerceAtLeast(1)
+internal fun wholeLoops(periodMs: Float): Int = (BACKGROUND_LOOP_MS / periodMs).roundToInt().coerceAtLeast(1)
 
 internal fun fract(value: Float) = value - floor(value)
 
@@ -47,7 +55,7 @@ internal fun rememberCompletionPulse(
     riseMillis: Int,
     fallMillis: Int,
     peak: Float = 1f,
-    riseEasing: Easing = FastOutSlowInEasing
+    riseEasing: Easing = FastOutSlowInEasing,
 ): State<Float> {
     val pulse = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -69,7 +77,7 @@ internal fun rememberCompletionPulse(
 internal data class ParallaxState(
     val tiltX: State<Float>,
     val tiltY: State<Float>,
-    val maxTilt: Float
+    val maxTilt: Float,
 )
 
 /**
@@ -82,7 +90,7 @@ internal data class ParallaxState(
 @Composable
 internal fun rememberParallaxState(
     enableParallax: Boolean,
-    sensitivity: Float = 0.3f
+    sensitivity: Float = 0.3f,
 ): ParallaxState {
     val smoothTiltX = remember { Animatable(0f) }
     val smoothTiltY = remember { Animatable(0f) }
@@ -105,8 +113,8 @@ internal fun rememberParallaxState(
                         targetValue = target.x,
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessLow
-                        )
+                            stiffness = Spring.StiffnessLow,
+                        ),
                     )
                 }
                 launch {
@@ -114,8 +122,8 @@ internal fun rememberParallaxState(
                         targetValue = target.y,
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessLow
-                        )
+                            stiffness = Spring.StiffnessLow,
+                        ),
                     )
                 }
             }
@@ -167,14 +175,16 @@ internal fun rememberParallaxState(
                     }
                 }
 
-                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+                    // Ignored: accuracy updates do not affect the spring parallax baseline.
+                }
             }
 
             // The spring does the smoothing, so a faster stream only produces targets it never reaches
             sensorManager.registerListener(
                 listener,
                 accelerometer,
-                SensorManager.SENSOR_DELAY_UI
+                SensorManager.SENSOR_DELAY_UI,
             )
             try {
                 awaitCancellation()
@@ -188,7 +198,7 @@ internal fun rememberParallaxState(
     return ParallaxState(
         tiltX = smoothTiltX.asState(),
         tiltY = smoothTiltY.asState(),
-        maxTilt = MAX_TILT_ACCELERATION * sensitivity
+        maxTilt = MAX_TILT_ACCELERATION * sensitivity,
     )
 }
 
@@ -200,9 +210,9 @@ private fun SensorEvent.toScreenAxes(rotation: Int): Pair<Float, Float> {
     val x = values[0]
     val y = values[1]
     return when (rotation) {
-        Surface.ROTATION_90  -> -y to x
+        Surface.ROTATION_90 -> -y to x
         Surface.ROTATION_180 -> -x to -y
         Surface.ROTATION_270 -> y to -x
-        else                 -> x to y
+        else -> x to y
     }
 }

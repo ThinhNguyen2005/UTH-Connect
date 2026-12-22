@@ -113,8 +113,11 @@ fun AuthRoute(
         modifier.fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .then(
-                if (effect != BackgroundEffect.WAVES) Modifier
-                else Modifier.authDotMatrix(responsive = state.student == null && !state.isRestoring),
+                if (effect != BackgroundEffect.WAVES) {
+                    Modifier
+                } else {
+                    Modifier.authDotMatrix(responsive = state.student == null && !state.isRestoring)
+                },
             ),
     ) {
         if (state.isRestoring) {

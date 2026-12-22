@@ -52,7 +52,11 @@ internal class BackgroundPreference(context: Context) {
     }
 }
 
-internal fun isSnowfallSeason(date: LocalDate): Boolean = (date.month == Month.DECEMBER && date.dayOfMonth >= SNOWFALL_START_DAY) || (date.month == Month.JANUARY && date.dayOfMonth <= SNOWFALL_END_DAY)
+internal fun isSnowfallSeason(date: LocalDate): Boolean {
+    val inDecember = date.month == Month.DECEMBER && date.dayOfMonth >= SNOWFALL_START_DAY
+    val inJanuary = date.month == Month.JANUARY && date.dayOfMonth <= SNOWFALL_END_DAY
+    return inDecember || inJanuary
+}
 
 private const val SNOWFALL_START_DAY = 20
 private const val SNOWFALL_END_DAY = 7
