@@ -57,6 +57,7 @@ data class HomeUiState(
                 .filter { it.endAt >= now }
                 .filter { selectedCampus.isNullOrBlank() || selectedCampus == "Tất cả" || it.campus == selectedCampus }
                 .sortedBy { it.startAt }
+                .take(HOME_EVENTS_LIMIT)
         }
 
     /** Danh sách tin ghép trọ đang mở hiển thị trên trang chủ. */
@@ -111,3 +112,5 @@ enum class HomeFailure {
     /** Không đọc được bảng tin từ repository. */
     LoadFailed,
 }
+
+private const val HOME_EVENTS_LIMIT = 5

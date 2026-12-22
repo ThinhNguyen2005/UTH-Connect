@@ -115,6 +115,20 @@ internal fun LazyListScope.homeFeed(
         )
     }
 
+    if (state.visibleEvents.isNotEmpty()) {
+        item(key = HomeKey.Events) {
+            HomeEventsSection(
+                events = state.visibleEvents,
+                registeredIds = state.registeredEventIds,
+                selectedCampus = state.selectedCampus,
+                onSelectCampus = { onAction(HomeAction.SelectCampus(it)) },
+                onOpenEvent = { onAction(HomeAction.OpenEvent(it)) },
+                onOpenAllEvents = { onAction(HomeAction.OpenAllEvents) },
+                modifier = Modifier.padding(top = UthDimens.Spacing.Xl),
+            )
+        }
+    }
+
     homeAnnouncements(state = state, onAction = onAction)
 }
 
@@ -176,7 +190,7 @@ private fun LazyListScope.homeAnnouncementPreview(
     }
 }
 
-private const val HOME_PREVIEW_SIZE = 3
+private const val HOME_PREVIEW_SIZE = 5
 
 /**
  * Light Minimal Top Bar: lời chào + pill vai trò RBAC + nút Chuông thông báo,
@@ -578,6 +592,7 @@ internal object HomeKey {
     const val Header = "home_header"
     const val Hero = "home_hero"
     const val QuickActions = "home_quick_actions"
+    const val Events = "home_events"
     const val FeedHeader = "home_feed_header"
     const val Categories = "home_categories"
     const val FeedList = "home_feed_list"

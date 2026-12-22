@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +72,7 @@ fun QrScannerDialog(
     onToken: (String) -> Unit,
     hintOverride: String? = null,
     countTextOverride: String? = null,
+    accountRoleLabel: String? = null,
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -88,6 +90,7 @@ fun QrScannerDialog(
             modifier = Modifier.fillMaxSize(),
             hintOverride = hintOverride,
             countTextOverride = countTextOverride,
+            accountRoleLabel = accountRoleLabel,
         )
     }
 }
@@ -105,6 +108,7 @@ fun QrScannerContent(
     modifier: Modifier = Modifier,
     hintOverride: String? = null,
     countTextOverride: String? = null,
+    accountRoleLabel: String? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -119,6 +123,8 @@ fun QrScannerContent(
     var bindAttempt by remember { mutableIntStateOf(0) }
     var torchOn by remember { mutableStateOf(false) }
     var torchAvailable by remember { mutableStateOf(false) }
+    var zoomRatio by remember { mutableFloatStateOf(1f) }
+    var maxZoomRatio by remember { mutableFloatStateOf(MAX_SUPPORTED_ZOOM) }
     var pendingToken by remember { mutableStateOf<String?>(null) }
     var lastToken by remember { mutableStateOf<String?>(null) }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -139,6 +145,9 @@ fun QrScannerContent(
         checkedInCount = checkedInCount,
         torchOn = torchOn,
         torchAvailable = torchAvailable,
+        zoomRatio = zoomRatio,
+        maxZoomRatio = maxZoomRatio,
+        accountRoleLabel = accountRoleLabel,
         hintOverride = hintOverride,
         countTextOverride = countTextOverride,
     )
@@ -192,6 +201,12 @@ fun QrScannerContent(
             }
 
             QrScannerAction.ToggleTorch -> torchOn = !torchOn
+
+            QrScannerAction.CycleZoom -> {
+                val upper = maxZoomRatio.toInt().coerceIn(1, MAX_SUPPORTED_ZOOM.toInt())
+                val next = zoomRatio.toInt() + 1
+                zoomRatio = if (next > upper) 1f else next.toFloat()
+            }
 
             QrScannerAction.ContinueScanning -> {
                 pendingToken = null
@@ -258,6 +273,9 @@ fun QrScannerContent(
                 analysis,
             )
             torchAvailable = camera?.cameraInfo?.hasFlashUnit() == true
+            val cameraMaxZoom = camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: MAX_SUPPORTED_ZOOM
+            maxZoomRatio = cameraMaxZoom.coerceIn(1f, MAX_SUPPORTED_ZOOM)
+            if (zoomRatio > maxZoomRatio) zoomRatio = 1f
         } catch (error: Exception) {
             analysis.clearAnalyzer()
             camera = null
@@ -276,6 +294,7 @@ fun QrScannerContent(
     }
 
     LaunchedEffect(camera, torchOn) { camera?.cameraControl?.enableTorch(torchOn) }
+    LaunchedEffect(camera, zoomRatio) { camera?.cameraControl?.setZoomRatio(zoomRatio) }
 
     LaunchedEffect(pendingToken, outcome, granted) {
         val token = pendingToken ?: return@LaunchedEffect
@@ -339,3 +358,5 @@ private val ANALYSIS_TARGET_SIZE = Size(640, 480)
 
 /** Bíp đủ ngắn để không chồng lên bíp của lượt quét kế tiếp khi BTC quét liên tục. */
 private const val TONE_DURATION_MS = 150
+
+private const val MAX_SUPPORTED_ZOOM = 10f

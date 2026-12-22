@@ -2,15 +2,11 @@ package com.giathinh.uthconnect.presentation.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.giathinh.uthconnect.domain.repository.BookListingRepository
 import com.giathinh.uthconnect.domain.repository.EventRepository
-import com.giathinh.uthconnect.domain.repository.HousingRepository
-import com.giathinh.uthconnect.domain.repository.LostFoundRepository
 import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.usecase.GetHomeFeedUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,9 +32,6 @@ import javax.inject.Inject
 class HomeViewModel @Inject constructor(
     private val getHomeFeed: GetHomeFeedUseCase,
     private val eventRepository: EventRepository,
-    private val housingRepository: HousingRepository? = null,
-    private val bookListingRepository: BookListingRepository? = null,
-    private val lostFoundRepository: LostFoundRepository? = null,
     private val sessionRepository: SessionRepository? = null,
 ) : ViewModel() {
 
@@ -48,8 +41,6 @@ class HomeViewModel @Inject constructor(
     private val feedRefreshes = Channel<Unit>(Channel.CONFLATED)
     private var showLoadingOnNextRefresh = false
     private var hasResumedHome = false
-    private var lostFoundJob: Job? = null
-    private var lostFoundRequestId = 0L
 
     init {
         load()
@@ -58,10 +49,7 @@ class HomeViewModel @Inject constructor(
     /** Điểm vào duy nhất: Screen chỉ phát action, không tự nạp lại. */
     fun onAction(action: HomeAction) {
         when (action) {
-            HomeAction.Retry -> {
-                refreshFeed()
-                refreshLostFound()
-            }
+            HomeAction.Retry -> refreshFeed()
 
             is HomeAction.SelectCategory -> _uiState.update { it.copy(selectedCategory = action.category) }
 
@@ -102,9 +90,7 @@ class HomeViewModel @Inject constructor(
         }
         refreshFeed()
         loadEvents()
-        loadCommunity()
         eventRepository.refresh()
-        bookListingRepository?.refresh()
     }
 
     private fun observeSession() {
@@ -126,7 +112,6 @@ class HomeViewModel @Inject constructor(
     fun onHomeResumed() {
         if (hasResumedHome) {
             refreshFeed(silent = true)
-            refreshLostFound()
         }
         hasResumedHome = true
     }
@@ -174,49 +159,6 @@ class HomeViewModel @Inject constructor(
                 .collect { ids ->
                     _uiState.update { it.copy(registeredEventIds = ids) }
                 }
-        }
-    }
-
-    private fun loadCommunity() {
-        viewModelScope.launch {
-            housingRepository?.getListings()?.fold(
-                onSuccess = { listings ->
-                    _uiState.update { it.copy(housingListings = listings) }
-                },
-                onFailure = {
-                    // Non-fatal: tiện ích bổ trợ không làm hỏng toàn bộ màn hình chính
-                },
-            )
-        }
-
-        viewModelScope.launch {
-            bookListingRepository?.observeListings()
-                ?.catch { error ->
-                    if (error is CancellationException) throw error
-                }
-                ?.collect { listings ->
-                    _uiState.update { it.copy(bookListings = listings) }
-                }
-        }
-
-        refreshLostFound()
-    }
-
-    private fun refreshLostFound() {
-        val repo = lostFoundRepository ?: return
-        lostFoundJob?.cancel()
-        val requestId = ++lostFoundRequestId
-        lostFoundJob = viewModelScope.launch {
-            repo.getListings(homePreview = true).fold(
-                onSuccess = { listings ->
-                    if (requestId == lostFoundRequestId) {
-                        _uiState.update { it.copy(lostFoundListings = listings) }
-                    }
-                },
-                onFailure = {
-                    // Non-fatal
-                },
-            )
         }
     }
 }
