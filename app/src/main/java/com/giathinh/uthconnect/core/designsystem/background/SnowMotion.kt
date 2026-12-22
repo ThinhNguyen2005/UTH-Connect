@@ -9,12 +9,12 @@ import android.view.View
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
@@ -60,7 +60,9 @@ private class SnowMotion {
             }
         }
         ContextCompat.registerReceiver(
-            context, receiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+            context,
+            receiver,
+            IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         try {
@@ -79,17 +81,24 @@ private class SnowMotion {
         running.value = true
         try {
             var last = withInfiniteAnimationFrameMillis { it }
-            var deadline = last + 1000.0 / 60
+            var deadline = last + FRAME_INTERVAL_MS
             while (true) {
                 val now = withInfiniteAnimationFrameMillis { it }
-                if (now + 1 < deadline) continue
-                val dt = (now - last).coerceIn(0L, 64L)
+                if (now + FRAME_TOLERANCE_MS < deadline) continue
+                val dt = (now - last).coerceIn(MIN_FRAME_MS, MAX_FRAME_MS)
                 last = now
-                deadline = maxOf(deadline + 1000.0 / 60, now.toDouble() + 1)
+                deadline = maxOf(deadline + FRAME_INTERVAL_MS, now.toDouble() + FRAME_TOLERANCE_MS)
                 time.floatValue = (time.floatValue + dt / scale) % BACKGROUND_LOOP_MS
             }
         } finally {
             running.value = false
         }
+    }
+
+    private companion object {
+        const val FRAME_INTERVAL_MS = 1000.0 / 60
+        const val FRAME_TOLERANCE_MS = 1
+        const val MIN_FRAME_MS = 0L
+        const val MAX_FRAME_MS = 64L
     }
 }

@@ -49,8 +49,11 @@ internal fun FallingPetals(animatedTime: State<Float>, enableParallax: Boolean, 
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val tint = remember(dark) {
         Brush.linearGradient(
-            colors = if (dark) listOf(Color(0xFFFFDFDB), Color(0xFFFF85A9))
-            else listOf(Color(0xFFFFB5C3), Color(0xFFD94D79)),
+            colors = if (dark) {
+                listOf(Color(0xFFFFDFDB), Color(0xFFFF85A9))
+            } else {
+                listOf(Color(0xFFFFB5C3), Color(0xFFD94D79))
+            },
             start = Offset(-0.5f, -1f),
             end = Offset(0.4f, 1f),
         )
