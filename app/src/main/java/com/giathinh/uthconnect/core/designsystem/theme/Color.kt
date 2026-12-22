@@ -163,3 +163,11 @@ val ErrorOnContainerDark = Color(0xFFFCA5A5)
 val InfoMainDark = Color(0xFF4DD8DC)
 val InfoContainerDark = Color(0xFF0D383B)
 val InfoOnContainerDark = Color(0xFFB2F0F2)
+
+// ───────────────────────── Background effects ─────────────────────────
+
+val SnowFlakeLight = Color(0xFF4A5F7A)
+val PetalHighlightDark = Color(0xFFFFDFDB)
+val PetalShadowDark = Color(0xFFFF85A9)
+val PetalHighlightLight = Color(0xFFFFB5C3)
+val PetalShadowLight = Color(0xFFD94D79)

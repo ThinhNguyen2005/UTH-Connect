@@ -27,6 +27,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.background.BackgroundEffect
+import com.giathinh.uthconnect.core.designsystem.background.rememberBackgroundPreference
 import com.giathinh.uthconnect.core.designsystem.component.UthMinimalTopBar
 import com.giathinh.uthconnect.core.designsystem.component.UthPillTab
 import com.giathinh.uthconnect.core.designsystem.component.UthSectionHeader
@@ -171,13 +173,14 @@ private fun SettingsAppearanceGroup(
     languageTag: String,
     onSelectLanguage: (String) -> Unit,
 ) {
+    val preference = rememberBackgroundPreference()
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xxs),
     ) {
         UthSegmentedListItem(
             index = 0,
-            count = 1,
+            count = 2,
             headlineContent = {
                 Text(
                     text = stringResource(R.string.settings_language_title),
@@ -194,6 +197,29 @@ private fun SettingsAppearanceGroup(
                     ),
                     selectedIndex = selectedLanguageIndex(languageTag),
                     onSelectOption = { index -> onSelectLanguage(languageTagAt(index)) },
+                )
+            },
+        )
+        UthSegmentedListItem(
+            index = 1,
+            count = 2,
+            headlineContent = {
+                Text(
+                    text = stringResource(R.string.settings_visual_background),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            },
+            supportingContent = {
+                SettingsPillChoices(
+                    description = stringResource(R.string.settings_visual_background_hint),
+                    options = listOf(
+                        stringResource(R.string.background_line_waves),
+                        stringResource(R.string.background_snowfall),
+                        stringResource(R.string.background_falling_petals),
+                    ),
+                    selectedIndex = preference.effect.ordinal,
+                    onSelectOption = { preference.select(BackgroundEffect.entries[it]) },
                 )
             },
         )

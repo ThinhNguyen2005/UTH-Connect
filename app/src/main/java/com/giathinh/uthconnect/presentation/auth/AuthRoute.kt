@@ -29,6 +29,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.background.BackgroundEffect
+import com.giathinh.uthconnect.core.designsystem.background.FallingBackground
+import com.giathinh.uthconnect.core.designsystem.background.rememberBackgroundPreference
 import com.giathinh.uthconnect.core.designsystem.component.UthStartupBrandMark
 import com.giathinh.uthconnect.core.designsystem.component.uthScreenTransitionSpec
 import com.giathinh.uthconnect.data.repository.GoogleIdTokenResult
@@ -52,6 +55,7 @@ fun AuthRoute(
     onScreen: (AnalyticsScreen) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: AuthViewModel = hiltViewModel(),
+    backgroundPaused: Boolean = false,
     onRestoringChanged: (Boolean) -> Unit = {},
     showRestoringIndicator: Boolean = true,
 ) {
@@ -104,10 +108,17 @@ fun AuthRoute(
         }
     }
 
+    val effect = rememberBackgroundPreference().effect
     Box(
         modifier.fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .authDotMatrix(responsive = state.student == null && !state.isRestoring),
+            .then(
+                if (effect != BackgroundEffect.WAVES) {
+                    Modifier
+                } else {
+                    Modifier.authDotMatrix(responsive = state.student == null && !state.isRestoring)
+                },
+            ),
     ) {
         if (state.isRestoring) {
             if (showRestoringIndicator) {
@@ -115,12 +126,13 @@ fun AuthRoute(
             }
             return@Box
         }
-        AuthWave(
-            step = state.screenStep,
-            signedIn = state.student != null,
-            paused = state.isSigningIn || state.isSigningInWithGoogle ||
-                state.isSwitchingAccount || state.forgotDialogOpen,
-        )
+        val paused = state.isSigningIn || state.isSigningInWithGoogle ||
+            state.isSwitchingAccount || state.forgotDialogOpen
+        if (effect != BackgroundEffect.WAVES) {
+            FallingBackground(effect, paused = paused || backgroundPaused)
+        } else {
+            AuthWave(step = state.screenStep, signedIn = state.student != null, paused = paused)
+        }
         val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
         AnimatedContent(
             targetState = state.student != null,

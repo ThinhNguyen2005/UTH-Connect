@@ -176,6 +176,9 @@ object UthDimens {
         val SplashExitTravel: Dp = 88.dp
         val SplashContentRevealOffset: Dp = 24.dp
 
+        /** Khoảng đệm ngoài màn cho hạt tuyết tan dần ở mép khung hình. */
+        val SnowfallEdgeMargin: Dp = 17.dp
+
         /** Chiều cao thanh segmented control chuyển đổi mode đăng nhập (≥ 48dp). */
         val SegmentedControlHeight: Dp = 48.dp
 

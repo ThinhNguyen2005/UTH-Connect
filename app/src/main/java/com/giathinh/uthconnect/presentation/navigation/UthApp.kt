@@ -24,6 +24,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -126,12 +127,15 @@ fun UthApp(
             screenReporter.onPaused()
         }
     }
+    val reelsVisible = remember { mutableStateOf(false) }
     AuthRoute(
+        backgroundPaused = reelsVisible.value,
         onScreen = screenReporter::report,
         onRestoringChanged = onAuthRestoringChanged,
         showRestoringIndicator = showAuthRestoringIndicator,
         signedInContent = {
             SignedInUthApp(
+                onReelsVisibility = { reelsVisible.value = it },
                 screenReporter = screenReporter,
                 studentAssistantEnabled = studentAssistantEnabled,
                 pushNotificationId = pushNotificationId,
@@ -155,6 +159,7 @@ fun UthApp(
  */
 @Composable
 private fun SignedInUthApp(
+    onReelsVisibility: (Boolean) -> Unit,
     screenReporter: AnalyticsScreenReporter,
     studentAssistantEnabled: Boolean = false,
     navController: NavHostController = rememberNavController(),
@@ -225,6 +230,10 @@ private fun SignedInUthApp(
     val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
     val useFrostedOverlay = showBottomBar && !largeText
     val isImmersiveReels = selectedDestination == UthDestination.REELS
+    DisposableEffect(isImmersiveReels) {
+        onReelsVisibility(isImmersiveReels)
+        onDispose { onReelsVisibility(false) }
+    }
     val systemBarBackdrop = animateColorAsState(
         targetValue = if (isImmersiveReels) Color.Black else Color.Transparent,
         animationSpec = tween(UthDimens.Motion.RouteFadeMillis),
