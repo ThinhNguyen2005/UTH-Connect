@@ -214,3 +214,25 @@ configurations.all {
         force("androidx.concurrent:concurrent-futures:1.2.0")
     }
 }
+
+if (isCiBuild) {
+    // Prefetch via Gradle so CI caches and retries the SDK jar instead of Robolectric's raw HttpURLConnection; update with robolectric / @Config(sdk).
+    val robolectricSdkVersion = "12-robolectric-7732740-i7"
+    val robolectricSdk = configurations.create("robolectricSdk") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+        isTransitive = false
+    }
+    dependencies {
+        add(robolectricSdk.name, "org.robolectric:android-all-instrumented:$robolectricSdkVersion")
+    }
+    val robolectricM2Dir = layout.buildDirectory.dir("robolectric-m2")
+    val prepareRobolectricM2 = tasks.register<Sync>("prepareRobolectricM2") {
+        from(robolectricSdk)
+        into(robolectricM2Dir.map { it.dir("org/robolectric/android-all-instrumented/$robolectricSdkVersion") })
+    }
+    tasks.withType<Test>().configureEach {
+        dependsOn(prepareRobolectricM2)
+        systemProperty("maven.repo.local", robolectricM2Dir.get().asFile.absolutePath)
+    }
+}
