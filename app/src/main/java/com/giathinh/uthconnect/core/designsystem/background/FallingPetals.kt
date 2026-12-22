@@ -9,10 +9,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.luminance
+import com.giathinh.uthconnect.core.designsystem.theme.PetalHighlightDark
+import com.giathinh.uthconnect.core.designsystem.theme.PetalHighlightLight
+import com.giathinh.uthconnect.core.designsystem.theme.PetalShadowDark
+import com.giathinh.uthconnect.core.designsystem.theme.PetalShadowLight
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -50,9 +53,9 @@ internal fun FallingPetals(animatedTime: State<Float>, enableParallax: Boolean, 
     val tint = remember(dark) {
         Brush.linearGradient(
             colors = if (dark) {
-                listOf(Color(0xFFFFDFDB), Color(0xFFFF85A9))
+                listOf(PetalHighlightDark, PetalShadowDark)
             } else {
-                listOf(Color(0xFFFFB5C3), Color(0xFFD94D79))
+                listOf(PetalHighlightLight, PetalShadowLight)
             },
             start = Offset(-0.5f, -1f),
             end = Offset(0.4f, 1f),

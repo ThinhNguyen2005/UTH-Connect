@@ -110,6 +110,8 @@ fun UthApp(
     analyticsTracker: AnalyticsTracker,
     studentAssistantEnabled: Boolean = false,
     pushNotificationId: String? = null,
+    onAuthRestoringChanged: (Boolean) -> Unit = {},
+    showAuthRestoringIndicator: Boolean = true,
     onPushNavigationHandled: (String) -> Unit = {},
 ) {
     val screenReporter = remember(analyticsTracker) {
@@ -129,6 +131,8 @@ fun UthApp(
     AuthRoute(
         backgroundPaused = reelsVisible.value,
         onScreen = screenReporter::report,
+        onRestoringChanged = onAuthRestoringChanged,
+        showRestoringIndicator = showAuthRestoringIndicator,
         signedInContent = {
             SignedInUthApp(
                 onReelsVisibility = { reelsVisible.value = it },

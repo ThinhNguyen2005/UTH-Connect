@@ -27,7 +27,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
+import com.giathinh.uthconnect.core.designsystem.theme.SnowFlakeLight
+import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -54,7 +55,7 @@ internal fun SnowBackground(
     patchingCompleted: Boolean = false,
 ) {
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val snowColor = if (isDarkTheme) Color.White else Color(0xFF4A5F7A)
+    val snowColor = if (isDarkTheme) Color.White else SnowFlakeLight
 
     val parallaxState = rememberParallaxState(
         enableParallax = enableParallax,
@@ -152,7 +153,7 @@ internal fun SnowBackground(
         val loop = time / BACKGROUND_LOOP_MS
         val bp = burstProgress.value
         val burstFade = if (bp > 0f) (1f - bp).coerceIn(0f, 1f) else 1f
-        val edge = 17.dp.toPx()
+        val edge = UthDimens.Size.SnowfallEdgeMargin.toPx()
 
         // Wind: two slow waves, both whole fractions of the loop, make gusts that come and go.
         // Squaring keeps the calm stretches calm and lets the gusts stand out
