@@ -225,6 +225,9 @@ object UthDimens {
 
         /** Vòng bao hình chữ nhật của nút đèn pin / đóng trên nền camera. */
         val ScannerIconButton: Dp = 44.dp
+        val ScannerBottomScrimHeight: Dp = 64.dp
+        val ScannerCloseIcon: Dp = 28.dp
+        val ScannerTorchIcon: Dp = 26.dp
 
         /**
          * Filter chip cao 32.dp (`docs/Design-system.md` mục 4.4). Phần nhìn thấy cao

@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -54,6 +55,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.theme.ScannerNeutralBanner
+import com.giathinh.uthconnect.core.designsystem.theme.ScannerPreviewBackground
+import com.giathinh.uthconnect.core.designsystem.theme.ScannerTorchActive
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthPreview
 
@@ -92,7 +96,7 @@ fun QrScannerScreen(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .height(64.dp)
+                            .height(UthDimens.Size.ScannerBottomScrimHeight)
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(Color.Transparent, Color.Black),
@@ -161,8 +165,7 @@ private fun ScannerViewfinder(active: Boolean, modifier: Modifier = Modifier) {
                 val strokePx = CORNER_STROKE_DP.dp.toPx()
 
                 drawRoundedCornerBrackets(
-                    origin = Offset(inset, top),
-                    side = frame,
+                    frameRect = Rect(offset = Offset(inset, top), size = Size(frame, frame)),
                     arm = armPx,
                     radius = radiusPx,
                     stroke = strokePx,
@@ -184,18 +187,17 @@ private fun ScannerViewfinder(active: Boolean, modifier: Modifier = Modifier) {
 }
 
 private fun DrawScope.drawRoundedCornerBrackets(
-    origin: Offset,
-    side: Float,
+    frameRect: Rect,
     arm: Float,
     radius: Float,
     stroke: Float,
     color: Color,
 ) {
     val style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    val left = origin.x
-    val top = origin.y
-    val right = left + side
-    val bottom = top + side
+    val left = frameRect.left
+    val top = frameRect.top
+    val right = frameRect.right
+    val bottom = frameRect.bottom
 
     val path = Path().apply {
         // Top-left
@@ -245,28 +247,28 @@ private fun ScannerFloatingControls(
                 imageVector = Icons.Default.Close,
                 contentDescription = stringResource(R.string.scanner_close),
                 tint = Color.White,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(UthDimens.Size.ScannerCloseIcon),
             )
         }
 
         Surface(
             shape = RoundedCornerShape(50),
             color = Color.Black.copy(alpha = TOP_CONTROL_SCRIM_ALPHA),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = ZOOM_PILL_BORDER_ALPHA)),
+            border = BorderStroke(UthDimens.Size.Stroke, Color.White.copy(alpha = ZOOM_PILL_BORDER_ALPHA)),
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
                 .clickable(role = Role.Button, onClick = onCycleZoom),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = UthDimens.Spacing.Lg, vertical = UthDimens.Spacing.Sm),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_housing_camera),
                     contentDescription = stringResource(R.string.scanner_zoom),
                     tint = Color.White,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(UthDimens.Size.IconInline),
                 )
                 Text(
                     text = zoomLabel,
@@ -287,8 +289,8 @@ private fun ScannerFloatingControls(
                         if (state.torchOn) R.drawable.ic_scanner_torch_on else R.drawable.ic_scanner_torch_off,
                     ),
                     contentDescription = stringResource(R.string.scanner_torch),
-                    tint = if (state.torchOn) Color(0xFFFFD54F) else Color.White,
-                    modifier = Modifier.size(26.dp),
+                    tint = if (state.torchOn) ScannerTorchActive else Color.White,
+                    modifier = Modifier.size(UthDimens.Size.ScannerTorchIcon),
                 )
             }
         } else {
@@ -352,7 +354,7 @@ private fun ScannerResultBanner(
         QrScannerOutcome.Success -> colors.secondaryContainer
         QrScannerOutcome.AlreadyCheckedIn -> colors.tertiaryContainer
         QrScannerOutcome.Failure -> colors.errorContainer
-        else -> Color(0xFF1F2428)
+        else -> ScannerNeutralBanner
     }
     val onContainer = when (state.outcome) {
         QrScannerOutcome.Success -> colors.onSecondaryContainer
@@ -498,7 +500,7 @@ private fun ScannerPreview(state: QrScannerUiState) = UthPreview {
             Box(
                 previewModifier
                     .fillMaxSize()
-                    .background(Color(0xFF263238)),
+                    .background(ScannerPreviewBackground),
             )
         },
     )

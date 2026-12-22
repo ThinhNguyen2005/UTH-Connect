@@ -5,43 +5,26 @@ import com.giathinh.uthconnect.domain.model.AnnouncementCategory
 import com.giathinh.uthconnect.domain.model.AnnouncementCursor
 import com.giathinh.uthconnect.domain.model.AnnouncementDetail
 import com.giathinh.uthconnect.domain.model.AnnouncementPage
-import com.giathinh.uthconnect.domain.model.BookCondition
-import com.giathinh.uthconnect.domain.model.BookDealType
-import com.giathinh.uthconnect.domain.model.BookListing
-import com.giathinh.uthconnect.domain.model.BookListingStatus
 import com.giathinh.uthconnect.domain.model.Event
 import com.giathinh.uthconnect.domain.model.EventDraft
 import com.giathinh.uthconnect.domain.model.EventStatus
-import com.giathinh.uthconnect.domain.model.GenderPreference
 import com.giathinh.uthconnect.domain.model.HomeBanner
 import com.giathinh.uthconnect.domain.model.HomeFeed
-import com.giathinh.uthconnect.domain.model.HousingListing
-import com.giathinh.uthconnect.domain.model.HousingListingStatus
-import com.giathinh.uthconnect.domain.model.HousingListingType
-import com.giathinh.uthconnect.domain.model.ItemCategory
-import com.giathinh.uthconnect.domain.model.ListingKind
-import com.giathinh.uthconnect.domain.model.LostFoundListing
 import com.giathinh.uthconnect.domain.model.StudentProfile
 import com.giathinh.uthconnect.domain.model.UserRole
-import com.giathinh.uthconnect.domain.model.UthCampus
 import com.giathinh.uthconnect.domain.repository.AnnouncementRepository
-import com.giathinh.uthconnect.domain.repository.BookListingRepository
 import com.giathinh.uthconnect.domain.repository.EventRepository
-import com.giathinh.uthconnect.domain.repository.HousingRepository
-import com.giathinh.uthconnect.domain.repository.LostFoundRepository
 import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.StudentSession
 import com.giathinh.uthconnect.domain.usecase.GetHomeFeedUseCase
 import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -300,17 +283,10 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `mở tab - không gọi trước API tiện ích cộng đồng để giảm tải`() {
-        val housing = sampleHousing(id = "h1", status = HousingListingStatus.OPEN)
-        val book = sampleBook(id = "b1", status = BookListingStatus.AVAILABLE)
-        val lost = sampleLostFound(id = "l1", isResolved = false)
-
+    fun `mở tab - không nạp sẵn tiện ích cộng đồng để giảm tải`() {
         val viewModel = HomeViewModel(
             getHomeFeed = GetHomeFeedUseCase(FakeRepository(feed)),
             eventRepository = FakeEventRepository(),
-            housingRepository = FakeHousingRepository(listOf(housing)),
-            bookListingRepository = FakeBookListingRepository(listOf(book)),
-            lostFoundRepository = FakeLostFoundRepository(listOf(lost)),
         )
 
         viewModel.onAction(HomeAction.SelectCategory(AnnouncementCategory.TUITION))
@@ -365,151 +341,16 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `onHomeResumed không gọi API Đồ thất lạc trên Trang chủ`() {
-        val lostFoundRepo = ControllableLostFoundRepository(
-            responses = ArrayDeque(),
-        )
-
+    fun `onHomeResumed không nạp Đồ thất lạc trên Trang chủ`() {
         val viewModel = HomeViewModel(
             getHomeFeed = GetHomeFeedUseCase(FakeRepository(feed)),
             eventRepository = FakeEventRepository(),
-            lostFoundRepository = lostFoundRepo,
         )
-        assertEquals(0, lostFoundRepo.getListingsCalls)
 
         viewModel.onHomeResumed()
         viewModel.onHomeResumed()
-        assertEquals(0, lostFoundRepo.getListingsCalls)
-    }
 
-    private fun sampleHousing(id: String, status: HousingListingStatus) = HousingListing(
-        id = id,
-        type = HousingListingType.ROOM_FOR_RENT,
-        campus = UthCampus.CS1_QUANG_TRUNG,
-        title = "Phòng trọ $id",
-        description = "Mô tả",
-        hostName = "Thịnh",
-        monthlyRentVnd = 2000000,
-        depositVnd = 2000000,
-        utilitiesIncluded = true,
-        availableSlots = 1,
-        genderPreference = GenderPreference.ANY,
-        scheduleNote = "",
-        addressLabel = "123 Đường Số 1",
-        latitude = 10.8,
-        longitude = 106.7,
-        status = status,
-    )
-
-    private fun sampleBook(id: String, status: BookListingStatus) = BookListing(
-        id = id,
-        title = "Sách $id",
-        subject = "Toán",
-        condition = BookCondition.GOOD,
-        dealType = BookDealType.SALE,
-        priceVnd = 50000L,
-        description = "Mô tả sách",
-        sellerName = "Thịnh",
-        contact = "0900000000",
-        status = status,
-    )
-
-    private fun sampleLostFound(id: String, isResolved: Boolean) = LostFoundListing(
-        id = id,
-        title = "Đồ thất lạc $id",
-        description = "Mô tả đồ",
-        kind = ListingKind.LOST,
-        category = ItemCategory.STUDENT_CARD,
-        location = "CS1",
-        date = "23/11/2026",
-        contactName = "Thịnh",
-        contactPhone = "0900000000",
-        isResolved = isResolved,
-    )
-
-    private class FakeHousingRepository(
-        private val listings: List<HousingListing> = emptyList(),
-    ) : HousingRepository {
-        override suspend fun getListings(): Result<List<HousingListing>> = Result.success(listings)
-        override suspend fun getMyListings(): Result<List<HousingListing>> = Result.success(listings)
-        override suspend fun getListingById(id: String): Result<HousingListing> = Result.success(listings.first())
-        override suspend fun createListing(listing: HousingListing): Result<HousingListing> = Result.success(listing)
-        override suspend fun updateListing(listing: HousingListing): Result<HousingListing> = Result.success(listing)
-        override suspend fun markListingFulfilled(id: String): Result<Unit> = Result.success(Unit)
-        override suspend fun deleteListing(id: String): Result<Unit> = Result.success(Unit)
-        override suspend fun reportListing(listingId: String, reason: String): Result<Unit> = Result.success(Unit)
-    }
-
-    private class FakeBookListingRepository(
-        private val listings: List<BookListing> = emptyList(),
-    ) : BookListingRepository {
-        override fun currentUserId(): String? = "u1"
-        override fun observeListings(): Flow<List<BookListing>> = flowOf(listings)
-        override suspend fun saveListing(listing: BookListing): Result<Unit> = Result.success(Unit)
-        override suspend fun updateStatus(id: String, status: BookListingStatus): Result<Unit> = Result.success(Unit)
-        override suspend fun deleteListing(id: String): Result<Unit> = Result.success(Unit)
-        override fun refresh() = Unit
-    }
-
-    private class ControllableLostFoundRepository(
-        private val responses: ArrayDeque<CompletableDeferred<Result<List<LostFoundListing>>>>,
-    ) : LostFoundRepository {
-        var getListingsCalls: Int = 0
-            private set
-
-        override suspend fun getListings(
-            id: String?,
-            homePreview: Boolean,
-        ): Result<List<LostFoundListing>> {
-            getListingsCalls++
-            val deferred = responses.removeFirst()
-            return withContext(NonCancellable) { deferred.await() }
-        }
-
-        override suspend fun reportItem(
-            item: LostFoundListing,
-            imageBytes: ByteArray?,
-            imageMimeType: String?,
-        ): Result<LostFoundListing> = Result.success(item)
-
-        override suspend fun updateItem(
-            item: LostFoundListing,
-            imageBytes: ByteArray?,
-            imageMimeType: String?,
-            removeExistingImage: Boolean,
-        ): Result<LostFoundListing> = Result.success(item)
-
-        override suspend fun deleteItem(
-            id: String,
-            imageUrl: String?,
-        ): Result<Unit> = Result.success(Unit)
-
-        override suspend fun toggleResolved(id: String, isResolved: Boolean): Result<Unit> = Result.success(Unit)
-    }
-
-    private class FakeLostFoundRepository(
-        private val listings: List<LostFoundListing> = emptyList(),
-    ) : LostFoundRepository {
-        override suspend fun getListings(
-            id: String?,
-            homePreview: Boolean,
-        ): Result<List<LostFoundListing>> = Result.success(listings)
-        override suspend fun reportItem(
-            item: LostFoundListing,
-            imageBytes: ByteArray?,
-            imageMimeType: String?,
-        ): Result<LostFoundListing> = Result.success(item)
-        override suspend fun updateItem(
-            item: LostFoundListing,
-            imageBytes: ByteArray?,
-            imageMimeType: String?,
-            removeExistingImage: Boolean,
-        ): Result<LostFoundListing> = Result.success(item)
-        override suspend fun deleteItem(
-            id: String,
-            imageUrl: String?,
-        ): Result<Unit> = Result.success(Unit)
-        override suspend fun toggleResolved(id: String, isResolved: Boolean): Result<Unit> = Result.success(Unit)
+        assertTrue(viewModel.uiState.value.visibleLostFoundListings.isEmpty())
     }
 
     private fun announcement(

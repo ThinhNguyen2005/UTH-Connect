@@ -255,19 +255,10 @@ fun EventsScreen(
                             EventCard(
                                 event = event,
                                 registered = registered,
-                                busy = state.busyEvent != null,
                                 canManage = canManageEvent,
                                 onOpen = { onOpenDetail(event.id) },
-                                onEdit = { editor = EventEditorTarget(event) },
                                 onOpenAttendance = { onOpenAttendance(event.id) },
                                 onShowEventQr = { onOpenEventQr(event) },
-                                onSetStatus = { status ->
-                                    if (status == EventStatus.CANCELLED) {
-                                        cancelEvent = event
-                                    } else {
-                                        onSetStatus(event.id, status)
-                                    }
-                                },
                             )
                         }
                     }
@@ -388,13 +379,10 @@ private fun campusFilterLabel(campus: String?): String = when (campus) {
 private fun EventCard(
     event: Event,
     registered: Boolean,
-    busy: Boolean,
     canManage: Boolean,
     onOpen: () -> Unit,
-    onEdit: () -> Unit,
     onOpenAttendance: () -> Unit,
     onShowEventQr: () -> Unit = {},
-    onSetStatus: (EventStatus) -> Unit,
 ) {
     val eventInstant = Instant.ofEpochMilli(event.startAt)
     val zonedDateTime = eventInstant.atZone(ZoneId.of("Asia/Ho_Chi_Minh"))

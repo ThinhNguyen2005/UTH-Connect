@@ -2,15 +2,11 @@ package com.giathinh.uthconnect.presentation.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.giathinh.uthconnect.domain.repository.BookListingRepository
 import com.giathinh.uthconnect.domain.repository.EventRepository
-import com.giathinh.uthconnect.domain.repository.HousingRepository
-import com.giathinh.uthconnect.domain.repository.LostFoundRepository
 import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.usecase.GetHomeFeedUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,9 +32,6 @@ import javax.inject.Inject
 class HomeViewModel @Inject constructor(
     private val getHomeFeed: GetHomeFeedUseCase,
     private val eventRepository: EventRepository,
-    private val housingRepository: HousingRepository? = null,
-    private val bookListingRepository: BookListingRepository? = null,
-    private val lostFoundRepository: LostFoundRepository? = null,
     private val sessionRepository: SessionRepository? = null,
 ) : ViewModel() {
 
@@ -48,8 +41,6 @@ class HomeViewModel @Inject constructor(
     private val feedRefreshes = Channel<Unit>(Channel.CONFLATED)
     private var showLoadingOnNextRefresh = false
     private var hasResumedHome = false
-    private var lostFoundJob: Job? = null
-    private var lostFoundRequestId = 0L
 
     init {
         load()

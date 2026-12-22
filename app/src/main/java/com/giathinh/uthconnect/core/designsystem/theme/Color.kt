@@ -163,3 +163,9 @@ val ErrorOnContainerDark = Color(0xFFFCA5A5)
 val InfoMainDark = Color(0xFF4DD8DC)
 val InfoContainerDark = Color(0xFF0D383B)
 val InfoOnContainerDark = Color(0xFFB2F0F2)
+
+// ───────────────────────── Scanner overlay ─────────────────────────
+
+val ScannerTorchActive = Color(0xFFFFD54F)
+val ScannerNeutralBanner = Color(0xFF1F2428)
+val ScannerPreviewBackground = Color(0xFF263238)
