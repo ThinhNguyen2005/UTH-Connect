@@ -1,16 +1,17 @@
 package com.giathinh.uthconnect.presentation.auth
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import androidx.activity.ComponentActivity
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -28,6 +29,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.R
+import com.giathinh.uthconnect.core.designsystem.component.UthStartupBrandMark
+import com.giathinh.uthconnect.core.designsystem.component.uthScreenTransitionSpec
 import com.giathinh.uthconnect.data.repository.GoogleIdTokenResult
 import com.giathinh.uthconnect.data.repository.GoogleIdTokenSource
 import com.giathinh.uthconnect.domain.analytics.AnalyticsScreen
@@ -49,11 +52,16 @@ fun AuthRoute(
     onScreen: (AnalyticsScreen) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: AuthViewModel = hiltViewModel(),
+    onRestoringChanged: (Boolean) -> Unit = {},
+    showRestoringIndicator: Boolean = true,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val visibleScreen = state.visibleAnalyticsScreen()
     LaunchedEffect(visibleScreen) {
         visibleScreen?.let(onScreen)
+    }
+    LaunchedEffect(state.isRestoring) {
+        onRestoringChanged(state.isRestoring)
     }
     val context = LocalContext.current
     val scopes = rememberCoroutineScope()
@@ -102,7 +110,9 @@ fun AuthRoute(
             .authDotMatrix(responsive = state.student == null && !state.isRestoring),
     ) {
         if (state.isRestoring) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center))
+            if (showRestoringIndicator) {
+                UthStartupBrandMark(modifier = Modifier.align(Alignment.Center))
+            }
             return@Box
         }
         AuthWave(
@@ -111,31 +121,41 @@ fun AuthRoute(
             paused = state.isSigningIn || state.isSigningInWithGoogle ||
                 state.isSwitchingAccount || state.forgotDialogOpen,
         )
-        if (state.student != null) {
-            signedInContent()
-        } else {
-            AuthScreen(
-                uiState = state,
-                onAction = { action ->
-                    when (action) {
-                        AuthAction.RequestGoogleSignIn -> if (state.canStartGoogleSignIn()) {
-                            launchGoogleSignIn(
-                                activity = findAuthActivity(context),
-                                source = googleIdTokens,
-                                scopes = scopes,
-                                viewModel = viewModel,
-                            )
-                        }
+        val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
+        AnimatedContent(
+            targetState = state.student != null,
+            transitionSpec = { uthScreenTransitionSpec(animationsEnabled) },
+            modifier = Modifier.fillMaxSize(),
+            label = "auth_to_signed_in_transition",
+        ) { isSignedIn ->
+            if (isSignedIn) {
+                signedInContent()
+            } else {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AuthScreen(
+                        uiState = state,
+                        onAction = { action ->
+                            when (action) {
+                                AuthAction.RequestGoogleSignIn -> if (state.canStartGoogleSignIn()) {
+                                    launchGoogleSignIn(
+                                        activity = findAuthActivity(context),
+                                        source = googleIdTokens,
+                                        scopes = scopes,
+                                        viewModel = viewModel,
+                                    )
+                                }
 
-                        else -> viewModel.onAction(action)
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-            SnackbarHost(
-                hostState = snackbars,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding(),
-            )
+                                else -> viewModel.onAction(action)
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    SnackbarHost(
+                        hostState = snackbars,
+                        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding(),
+                    )
+                }
+            }
         }
     }
 }
