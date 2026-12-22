@@ -1,0 +1,7 @@
+<resources>
+    <string name="settings_visual_background">Hiệu ứng nền</string>
+    <string name="settings_visual_background_hint">Chọn hiệu ứng để xem ngay trên nền.</string>
+    <string name="background_line_waves">Line Waves</string>
+    <string name="background_snowfall">Snowfall</string>
+    <string name="background_falling_petals">Falling Petals</string>
+</resources>

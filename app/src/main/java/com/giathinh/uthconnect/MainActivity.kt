@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect
 
+import android.animation.ValueAnimator
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -12,11 +13,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +28,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.giathinh.uthconnect.core.designsystem.component.UthStartupBrandMark
+import com.giathinh.uthconnect.core.designsystem.component.UthStartupSplashOverlay
+import com.giathinh.uthconnect.core.designsystem.component.splashContentReveal
+import com.giathinh.uthconnect.core.designsystem.component.uthScreenTransitionSpec
 import com.giathinh.uthconnect.core.designsystem.theme.UTHConnectTheme
 import com.giathinh.uthconnect.core.util.AppErrorReporter
 import com.giathinh.uthconnect.data.push.PushIntentContract
@@ -117,37 +125,37 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
+        val skipSplash = savedInstanceState != null
         observeRemoteConfig()
         setContent {
             val gateUiState by remoteConfigCoordinator.state.collectAsStateWithLifecycle()
+            val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
+            var isAuthRestoring by remember { mutableStateOf(true) }
+            var splashDismissed by remember { mutableStateOf(skipSplash || !animationsEnabled) }
             UTHConnectTheme(darkTheme = false) {
-                when (val state = gateUiState.availability) {
-                    null -> Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
-
-                    AppAvailability.AVAILABLE -> UthApp(
-                        analyticsTracker = analyticsTracker,
-                        studentAssistantEnabled = gateUiState.studentAssistantEnabled,
-                        pushNotificationId = pushNotificationId,
-                        onPushNavigationHandled = { id ->
-                            if (pushNotificationId == id) {
-                                pushNotificationId = null
-                                intent?.removeExtra(PushIntentContract.NOTIFICATION_ID)
-                            }
-                        },
-                    )
-
-                    else -> AvailabilityScreen(
-                        state = state,
-                        updateUrl = gateUiState.updateUrl,
-                        isRetrying = gateUiState.isChecking,
-                        onRetry = { remoteConfigCoordinator.requestFetch(userInitiated = true) },
-                    )
-                }
+                StartupGateContent(
+                    gateUiState = gateUiState,
+                    isAuthRestoring = isAuthRestoring,
+                    showSplashOverlay = !splashDismissed,
+                    onSplashFinished = { splashDismissed = true },
+                    onRetry = { remoteConfigCoordinator.requestFetch(userInitiated = true) },
+                    animationsEnabled = animationsEnabled,
+                    availableContent = {
+                        UthApp(
+                            analyticsTracker = analyticsTracker,
+                            studentAssistantEnabled = gateUiState.studentAssistantEnabled,
+                            pushNotificationId = pushNotificationId,
+                            onAuthRestoringChanged = { isAuthRestoring = it },
+                            showAuthRestoringIndicator = splashDismissed,
+                            onPushNavigationHandled = { id ->
+                                if (pushNotificationId == id) {
+                                    pushNotificationId = null
+                                    intent?.removeExtra(PushIntentContract.NOTIFICATION_ID)
+                                }
+                            },
+                        )
+                    },
+                )
             }
         }
     }
@@ -210,5 +218,67 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val STATE_PENDING_PUSH_NOTIFICATION_ID = "pending_push_notification_id"
         internal const val RELEASE_FETCH_INTERVAL_SECONDS = 3600L
+    }
+}
+
+@Composable
+internal fun StartupGateContent(
+    gateUiState: RemoteGateUiState,
+    onRetry: () -> Unit,
+    availableContent: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    isAuthRestoring: Boolean = false,
+    showSplashOverlay: Boolean = false,
+    onSplashFinished: () -> Unit = {},
+    animationsEnabled: Boolean = ValueAnimator.areAnimatorsEnabled(),
+) {
+    val isAppReady = when (gateUiState.availability) {
+        null -> false
+        AppAvailability.AVAILABLE -> !isAuthRestoring
+        else -> true
+    }
+    val splashExitProgress = remember { Animatable(0f) }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = gateUiState.availability,
+            transitionSpec = { uthScreenTransitionSpec(animationsEnabled) },
+            modifier = Modifier
+                .fillMaxSize()
+                .splashContentReveal(
+                    active = showSplashOverlay && animationsEnabled,
+                    exitProgress = splashExitProgress,
+                ),
+            label = "startup_gate_transition",
+        ) { state ->
+            when (state) {
+                null -> Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (!showSplashOverlay) {
+                        UthStartupBrandMark(tintWhite = false)
+                    }
+                }
+
+                AppAvailability.AVAILABLE -> availableContent()
+
+                else -> AvailabilityScreen(
+                    state = state,
+                    updateUrl = gateUiState.updateUrl,
+                    isRetrying = gateUiState.isChecking,
+                    onRetry = onRetry,
+                )
+            }
+        }
+
+        if (showSplashOverlay) {
+            UthStartupSplashOverlay(
+                appReady = isAppReady,
+                onFinished = onSplashFinished,
+                exitProgress = splashExitProgress,
+                animationsEnabled = animationsEnabled,
+            )
+        }
     }
 }

@@ -169,3 +169,10 @@ val InfoOnContainerDark = Color(0xFFB2F0F2)
 val ScannerTorchActive = Color(0xFFFFD54F)
 val ScannerNeutralBanner = Color(0xFF1F2428)
 val ScannerPreviewBackground = Color(0xFF263238)
+// ───────────────────────── Background effects ─────────────────────────
+
+val SnowFlakeLight = Color(0xFF4A5F7A)
+val PetalHighlightDark = Color(0xFFFFDFDB)
+val PetalShadowDark = Color(0xFFFF85A9)
+val PetalHighlightLight = Color(0xFFFFB5C3)
+val PetalShadowLight = Color(0xFFD94D79)

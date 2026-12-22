@@ -168,6 +168,17 @@ object UthDimens {
         /** Kích thước monogram logo UTH trên header thương hiệu. */
         val BrandLogoMonogram: Dp = 48.dp
 
+        /** Bề rộng và biên độ trượt của cụm logo / chữ trên màn splash toàn màn hình. */
+        val SplashLogoWidth: Dp = 104.dp
+        val SplashLogoRevealOffset: Dp = 22.dp
+        val SplashWordmarkRevealOffset: Dp = 14.dp
+        val SplashHoldFloatOffset: Dp = 4.dp
+        val SplashExitTravel: Dp = 88.dp
+        val SplashContentRevealOffset: Dp = 24.dp
+
+        /** Khoảng đệm ngoài màn cho hạt tuyết tan dần ở mép khung hình. */
+        val SnowfallEdgeMargin: Dp = 17.dp
+
         /** Chiều cao thanh segmented control chuyển đổi mode đăng nhập (≥ 48dp). */
         val SegmentedControlHeight: Dp = 48.dp
 
@@ -357,6 +368,18 @@ object UthDimens {
         /** Chu kỳ và độ trễ giữa các chấm đang suy nghĩ của UTH Buddy. */
         const val TypingDotCycleMillis = 900
         const val TypingDotStaggerMillis = 150
+
+        /** Thời lượng chuyển cảnh splash toàn màn hình và chuyển tiếp giữa các màn. */
+        const val SplashGradientMillis = 620
+        const val SplashLogoDelayMillis = 120
+        const val SplashLogoMillis = 520
+        const val SplashWordmarkDelayMillis = 320
+        const val SplashWordmarkMillis = 460
+        const val SplashMinIntroMillis = 1050
+        const val SplashExitMillis = 560
+        const val SplashBreathCycleMillis = 2200
+        const val ScreenTransitionEnterMillis = 420
+        const val ScreenTransitionExitMillis = 240
     }
 
     /** Độ trong suốt của lớp trang trí; màu chữ quan trọng vẫn dùng semantic color. */
