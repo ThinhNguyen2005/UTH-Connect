@@ -7,6 +7,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import java.time.LocalDate
+import java.time.Month
 
 internal enum class BackgroundEffect(val id: String) {
     WAVES("line_waves"),
@@ -41,13 +43,19 @@ internal class BackgroundPreference(context: Context) {
     private fun readEffect(): BackgroundEffect {
         val id = prefs.getString(KEY, null)
         if (id == null && prefs.getBoolean("snowfall", false)) return BackgroundEffect.SNOW
-        return BackgroundEffect.entries.firstOrNull { it.id == id } ?: BackgroundEffect.WAVES
+        return BackgroundEffect.entries.firstOrNull { it.id == id }
+            ?: if (isSnowfallSeason(LocalDate.now())) BackgroundEffect.SNOW else BackgroundEffect.WAVES
     }
 
     private companion object {
         const val KEY = "background_effect"
     }
 }
+
+internal fun isSnowfallSeason(date: LocalDate): Boolean = (date.month == Month.DECEMBER && date.dayOfMonth >= SNOWFALL_START_DAY) || (date.month == Month.JANUARY && date.dayOfMonth <= SNOWFALL_END_DAY)
+
+private const val SNOWFALL_START_DAY = 20
+private const val SNOWFALL_END_DAY = 7
 
 @Composable
 internal fun rememberBackgroundPreference(): BackgroundPreference {
