@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { issueContext, issueRegulationContext, verifyAssistantContext, type RegulationContextState } from "./context.ts";
-import { answerRegulationQuestion, isRegulationQuestion, isStudentCertificateQuestion, type CohortScope, type DocumentAnswers, type DocumentCitation } from "./documents.ts";
+import { answerRegulationQuestion, creditClarifications, extractWarningCreditCap, groundedRegulationFallback, isRegulationQuestion, isStudentCertificateQuestion, regulationCreditHint, type CohortScope, type DocumentAnswers, type DocumentCitation } from "./documents.ts";
 import { sanitizeRegulationKnowledgeGap, type SanitizedKnowledgeGap } from "./gaps.ts";
 import {
   buildDeterministicFollowUps,
@@ -552,6 +552,14 @@ async function handle(request: Request, context: HandlerContext, options: Handle
       usedGroq: false,
       ...answer,
     };
+    if (acceptsAiAnswer && (answer.status === "INSUFFICIENT_EVIDENCE" || answer.status === "SOURCE_UNAVAILABLE")) {
+      if (requestUrl.searchParams.get("regulationHints") === "1") {
+        const hint = regulationCreditHint(rawQuestion);
+        if (hint) regPayload.regulationHint = hint;
+      }
+      const clarifications = creditClarifications(rawQuestion, body.locale);
+      if (clarifications.length > 0) regPayload.followUps = clarifications;
+    }
     if (acceptsAiAnswer && answer.status === "EXACT_MATCH" && answer.citations.length > 0) {
       if (contextSeed) {
         const nextAnchor = contextSeed.usedAnchorFallback && regulationContext?.anchorQuery
@@ -573,7 +581,9 @@ async function handle(request: Request, context: HandlerContext, options: Handle
       }
       let aiSummary: string | null = null;
       let followUps: string[] = [];
-      if (consentAllowsGroq && options.synthesizeAnswer) {
+      // Do not let a paraphrase invert or generalize the narrowly scoped warning cap.
+      const hasWarningCap = answer.citations.some((citation) => extractWarningCreditCap(citation.excerpt) !== null);
+      if (consentAllowsGroq && options.synthesizeAnswer && !hasWarningCap) {
         const evidence: SynthesisEvidenceItem[] = answer.citations.map((c) => {
           const cohortText = `${c.title} ${c.version} ${c.section}`;
           const inferredCohort: CohortScope = /K2021[–-]K2025/i.test(cohortText)
@@ -588,6 +598,8 @@ async function handle(request: Request, context: HandlerContext, options: Handle
             cohortScope: inferredCohort,
           };
         });
+        const synthesisStartedAt = performance.now();
+        let fallbackReason = "provider_no_result";
         try {
           const rawSynth = await options.synthesizeAnswer(
             {
@@ -604,14 +616,21 @@ async function handle(request: Request, context: HandlerContext, options: Handle
             const nq = normalizeQuestion(q);
             return BLOCKED.test(nq) || CRITICAL_BLOCK.test(nq) || OUT_OF_SCOPE.test(nq);
           });
+          if (rawSynth && !validated.aiSummary) fallbackReason = "validation_rejected";
           aiSummary = validated.aiSummary;
           followUps = validated.followUps;
           if (aiSummary) regPayload.usedGroq = true;
         } catch {
           if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
+          fallbackReason = "provider_error";
         }
+        if (!aiSummary) console.info(JSON.stringify({
+          event: "student_assistant_regulation_synthesis_fallback",
+          reason: fallbackReason,
+          elapsed_ms: Math.round(performance.now() - synthesisStartedAt),
+        }));
       }
-      if (aiSummary) regPayload.aiSummary = aiSummary;
+      regPayload.aiSummary = aiSummary ?? groundedRegulationFallback(rawQuestion, answer.citations, body.locale);
       const finalFollowUps = followUps.length > 0
         ? followUps
         : buildDeterministicFollowUps({

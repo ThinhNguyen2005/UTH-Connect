@@ -2,6 +2,7 @@ package com.giathinh.uthconnect.data.repository
 
 import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilterField
 import com.giathinh.uthconnect.domain.model.StudentAssistantMessageCode
+import com.giathinh.uthconnect.domain.model.StudentAssistantRegulationHint
 import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -406,6 +407,21 @@ class StudentAssistantResponseParserTest {
         }
     }
 
+    @Test
+    fun `accepts typed tuition guidance only on regulation without evidence`() {
+        val response = parse(
+            status = "INSUFFICIENT_EVIDENCE",
+            messageCode = "REGULATION_INSUFFICIENT_EVIDENCE",
+            topic = "UTH_REGULATION",
+            regulationHint = "TUITION_PRICE",
+        )
+        assertEquals(StudentAssistantRegulationHint.TUITION_PRICE, response.regulationHint)
+        assertNull(response.aiSummary)
+        assertThrows(IllegalArgumentException::class.java) {
+            parse(regulationHint = "TUITION_PRICE")
+        }
+    }
+
     private fun documentResponse(citations: List<String>) = parse(
         topic = "UTH_REGULATION",
         messageCode = "REGULATION_SOURCE_MATCH",
@@ -442,6 +458,7 @@ class StudentAssistantResponseParserTest {
         context: String? = null,
         aiSummary: String? = null,
         followUps: List<String>? = null,
+        regulationHint: String? = null,
     ): StudentAssistantResponse {
         val payload = buildJsonObject {
             put("version", 1)
@@ -459,6 +476,7 @@ class StudentAssistantResponseParserTest {
             usedGroq?.let { put("usedGroq", it) }
             context?.let { put("context", it) }
             aiSummary?.let { put("aiSummary", it) }
+            regulationHint?.let { put("regulationHint", it) }
             followUps?.let { list ->
                 put("followUps", buildJsonArray { list.forEach { add(JsonPrimitive(it)) } })
             }

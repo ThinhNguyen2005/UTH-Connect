@@ -21,6 +21,7 @@ internal data class WireResponse(
     val usedGroq: Boolean = false,
     val aiSummary: String? = null,
     val followUps: List<String> = emptyList(),
+    val regulationHint: String? = null,
 )
 
 @Serializable

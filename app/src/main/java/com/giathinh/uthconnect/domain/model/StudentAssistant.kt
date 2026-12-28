@@ -26,7 +26,14 @@ data class StudentAssistantResponse(
     val citations: List<StudentAssistantCitation> = emptyList(),
     val aiSummary: String? = null,
     val followUps: List<String> = emptyList(),
+    val regulationHint: StudentAssistantRegulationHint? = null,
 )
+
+enum class StudentAssistantRegulationHint {
+    TUITION_PRICE,
+    CREDIT_MEANING,
+    OWED_REGISTRATION,
+}
 
 data class StudentAssistantCitation(
     val id: String,

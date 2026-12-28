@@ -8,13 +8,14 @@ import { useGetIdentity } from "@refinedev/core";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 
-type Reply = { message: string; items: Array<{ id: string; title: string; kind?: string; location?: string; href?: string; label: string }>; followUps?: string[] };
+type Citation = { id: string; title: string; section: string; excerpt: string; url: string };
+type Reply = { message: string; citations?: Citation[]; items: Array<{ id: string; title: string; kind?: string; location?: string; href?: string; label: string }>; followUps?: string[] };
 
 export function StudentAssistantChat() {
   const { data: user } = useGetIdentity<AppUserIdentity>();
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState("");
-  const [messages, setMessages] = useState<Array<{ role: "user" | "assistant"; text: string; items?: Reply["items"]; followUps?: string[] }>>([]);
+  const [messages, setMessages] = useState<Array<{ role: "user" | "assistant"; text: string; items?: Reply["items"]; citations?: Citation[]; followUps?: string[] }>>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [groqConsent, setGroqConsent] = useState(false);
@@ -83,7 +84,7 @@ export function StudentAssistantChat() {
         throw new Error("UTH AI trả về phản hồi chưa hợp lệ.");
       }
       setContext(typeof data.context === "string" ? data.context : undefined);
-      const message = typeof data.aiSummary === "string" ? data.aiSummary : messageFor(String(data.messageCode));
+      const message = typeof data.aiSummary === "string" ? data.aiSummary : messageFor(String(data.messageCode), data.regulationHint);
       setMessages((current) => [...current, { role: "assistant", text: message,
         items: (data.items as unknown[]).flatMap((item: unknown) => {
           if (!item || typeof item !== "object") return [];
@@ -94,8 +95,8 @@ export function StudentAssistantChat() {
                 location: typeof row.location === "string" ? row.location : undefined,
                 href: resultHref(topic, row.id), label: resultLabel(topic, row.kind) }]
             : [];
-        }), followUps: Array.isArray(data.followUps) ? data.followUps.filter((value): value is string => typeof value === "string") : [] }]);
-      setQuestion("");
+        }), citations: parseCitations(data.citations), followUps: Array.isArray(data.followUps) ? data.followUps.filter((value): value is string => typeof value === "string") : [] }]);
+      setQuestion((current) => current.trim() === text ? "" : current);
     } catch {
       if (!controller.signal.aborted) setError("Không gửi được câu hỏi. Kiểm tra kết nối rồi thử lại.");
     } finally {
@@ -120,6 +121,14 @@ export function StudentAssistantChat() {
               {message.items?.map((item) => item.href
                 ? <Link key={item.id} href={item.href} className="mt-2 block rounded-md bg-white p-2 font-medium text-[#086F73] underline">{item.label}: {item.title}{item.location ? ` · ${item.location}` : ""}</Link>
                 : <p key={item.id} className="mt-2 rounded-md bg-white p-2">{item.title}{item.location ? ` · ${item.location}` : ""}</p>)}
+              {message.citations?.map((citation) => (
+                <blockquote key={citation.id} className="mt-2 rounded-md bg-white p-2">
+                  <p>{citation.excerpt}</p>
+                  <a href={citation.url} className="mt-1 block font-medium text-[#086F73] underline">
+                    {citation.title} · {citation.section}
+                  </a>
+                </blockquote>
+              ))}
               {message.followUps?.map((followUp) => <button key={followUp} type="button" onClick={() => setQuestion(followUp)} className="mt-2 mr-2 rounded-full bg-white px-3 py-1 text-left text-xs font-medium text-slate-800 ring-1 ring-slate-300">{followUp}</button>)}
             </div>)}
             {error && <p role="alert" className="text-red-700">{error}</p>}
@@ -144,7 +153,31 @@ export function StudentAssistantChat() {
   );
 }
 
-function messageFor(code: string) {
+function parseCitations(value: unknown): Citation[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 3).flatMap((candidate: unknown) => {
+    if (!candidate || typeof candidate !== "object") return [];
+    const { id, title, section, excerpt, url } = candidate as Record<string, unknown>;
+    if (typeof id !== "string" || typeof title !== "string" || typeof section !== "string"
+      || typeof excerpt !== "string" || typeof url !== "string") return [];
+    try {
+      const source = new URL(url);
+      if (source.origin !== "https://daotao.ut.edu.vn" || source.username || source.password) return [];
+    } catch {
+      return [];
+    }
+    return [{ id, title, section, excerpt, url }];
+  });
+}
+
+function messageFor(code: string, regulationHint: unknown) {
+  if (code === "REGULATION_SOURCE_MATCH") return "Mình tìm được trích dẫn từ tài liệu UTH đã xác minh bên dưới.";
+  if (code === "REGULATION_INSUFFICIENT_EVIDENCE" || code === "REGULATION_SOURCE_UNAVAILABLE") {
+    if (regulationHint === "TUITION_PRICE") return "Mình chưa có đơn giá tín chỉ đã xác minh. Bạn học khóa nào và chương trình nào?";
+    if (regulationHint === "CREDIT_MEANING") return "Bạn muốn hỏi giá một tín chỉ hay số tiết học tương ứng?";
+    if (regulationHint === "OWED_REGISTRATION") return "Mình chưa có đủ căn cứ để xác nhận việc đăng ký môn khác khi còn nợ tín chỉ. Bạn học khóa nào và có đang bị cảnh báo học tập không?";
+    return "Mình chưa có nguồn UTH đủ để xác nhận câu trả lời cho câu hỏi này.";
+  }
   if (code === "SEARCH_CLARIFY" || code.endsWith("CLARIFICATION")) return "Bạn đang tìm món đồ bị mất hay muốn báo tin nhặt được? Mô tả thêm đặc điểm hoặc địa điểm nhé.";
   if (code === "SEARCH_NO_MATCH" || code === "SEARCH_PARTIAL") return "Mình chưa tìm thấy tin phù hợp. Thử mô tả món đồ hoặc địa điểm khác nhé.";
   if (code === "SEARCH_MATCHES" || code === "SEARCH_ALTERNATIVES") return "Mình tìm thấy một số kết quả phù hợp bên dưới.";

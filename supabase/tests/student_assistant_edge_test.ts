@@ -374,14 +374,24 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     assert.equal((await publicClient.json()).status, "NEEDS_CLARIFICATION", "public search does not enable the private document pilot");
     const documentCalls = requests.slice(beforeDocuments);
     assert(documentCalls.every(({ url }) =>
-      new URL(url).origin === projectUrl && /\/(?:auth\/v1\/user|rpc\/consume_student_assistant_request|rpc\/search_uth_regulation_passages)$/.test(new URL(url).pathname)),
-      "document questions only use auth, request quota, and caller-scoped regulation RPC with zero provider transport");
+      new URL(url).origin === projectUrl && /\/(?:auth\/v1\/user|rpc\/consume_student_assistant_request|rpc\/search_uth_regulation_passages|rpc\/record_student_assistant_knowledge_gap)$/.test(new URL(url).pathname)),
+      "document questions only use auth, request quota, caller-scoped regulation RPC, and sanitized gap logging with zero provider transport");
     const ragRpcCalls = documentCalls.filter(({ url }) => url.includes("/rpc/search_uth_regulation_passages"));
     assert.equal(ragRpcCalls.length, 1, "only the opted-in authorized caller invokes the regulation RPC");
     assert.equal(ragRpcCalls[0].headers.get("apikey"), publishableKey, "regulation RPC uses publishable API key for RLS");
     assert.equal(ragRpcCalls[0].headers.get("authorization"), `Bearer ${token}`, "regulation RPC forwards caller JWT for SECURITY INVOKER RLS");
 
-    ragRows = [{
+    const gapCalls = documentCalls.filter(({ url }) => new URL(url).pathname === "/rest/v1/rpc/record_student_assistant_knowledge_gap");
+    assert.equal(gapCalls.length, 1, "only the authorized missing-source request records a knowledge gap");
+    assert.deepEqual(JSON.parse(gapCalls[0].body), {
+      p_sample_query: "Em muốn nhận giấy xác nhận sinh viên thì đăng ký thế nào",
+      p_failure_reason: "SOURCE_UNAVAILABLE",
+      p_detected_cohort: "ALL_ACTIVE",
+    }, "only sanitized question and classification fields are recorded, never user ID or token");
+    assert.equal(gapCalls[0].headers.get("apikey"), secretKey, "gap logging is admin-scoped");
+    assert.equal(gapCalls[0].headers.get("authorization"), `Bearer ${secretKey}`);
+
+    const approvedCreditRow = {
       id: "uth-aca-002",
       procedure_or_topic: "ACADEMIC_REGULATION_PHASE2",
       title: "Quyết định 750/QĐ-ĐHGTVT ban hành Quy định đào tạo trình độ đại học",
@@ -396,7 +406,8 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
       source_sha256: "b".repeat(64),
       cohort_scope: "K2021_K2025",
       covered_facets: ["GRADING_CREDITS", "GENERAL"],
-    }];
+    };
+    ragRows = [approvedCreditRow];
     const approvedRag = await entry.fetch(makeRequest(token, "1 tín chỉ bằng mấy tiết lý thuyết?", requestIds[24], true, true));
     const approvedRagPayload = await approvedRag.json();
     assert.equal(approvedRag.status, 200);
@@ -590,7 +601,9 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     assert(enabledPilotPayload.usedGroq === true, "validated supplemental terms used by search report Groq use");
     assert(requests.filter((item) => item.url.includes("groq.com")).length === beforePilotProvider + 1, "verified free pilot config may issue one approved Groq request");
 
-    // Standing production config + Viettel VAI Embedding 1B + 1-pass Groq synthesis via ?aiAnswer=1
+    // Standing production config + Viettel VAI Embedding 1B + 1-pass Groq synthesis via ?aiAnswer=1.
+    // Earlier document scenarios reset the stubbed corpus; this scenario requires approved evidence.
+    ragRows = [approvedCreditRow];
     Deno.env.set("VIETTEL_AI_API_KEY", "vai-test-secret-key");
     const standingEntry = createStudentAssistantEntry({
       allowedUserIds: [actorId, secondActorId],

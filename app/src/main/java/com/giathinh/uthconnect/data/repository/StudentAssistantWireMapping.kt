@@ -8,6 +8,7 @@ import com.giathinh.uthconnect.domain.model.StudentAssistantItem
 import com.giathinh.uthconnect.domain.model.StudentAssistantMatchType
 import com.giathinh.uthconnect.domain.model.StudentAssistantMessageCode
 import com.giathinh.uthconnect.domain.model.StudentAssistantPart
+import com.giathinh.uthconnect.domain.model.StudentAssistantRegulationHint
 import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
 import com.giathinh.uthconnect.domain.model.StudentAssistantStatus
 import com.giathinh.uthconnect.domain.model.StudentAssistantTopic
@@ -68,6 +69,15 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
         appliedFilters.toDomain(mappedTopic)
     }
     validateEnvelopeShape(mappedTopic, mappedStatus, mappedItems, mappedParts)
+    require(
+        regulationHint == null || (
+            mappedTopic == StudentAssistantTopic.UTH_REGULATION && mappedCitations.isEmpty() &&
+                (
+                    mappedStatus == StudentAssistantStatus.INSUFFICIENT_EVIDENCE ||
+                        mappedStatus == StudentAssistantStatus.SOURCE_UNAVAILABLE
+                    )
+            ),
+    )
     return StudentAssistantResponse(
         requestId,
         mappedStatus,
@@ -84,6 +94,7 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
         mappedCitations,
         mappedSummary,
         mappedFollowUps,
+        regulationHint?.toEnum<StudentAssistantRegulationHint>(),
     )
 }
 
