@@ -72,9 +72,11 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
     require(
         regulationHint == null || (
             mappedTopic == StudentAssistantTopic.UTH_REGULATION && mappedCitations.isEmpty() &&
-                (mappedStatus == StudentAssistantStatus.INSUFFICIENT_EVIDENCE ||
-                    mappedStatus == StudentAssistantStatus.SOURCE_UNAVAILABLE)
-        ),
+                (
+                    mappedStatus == StudentAssistantStatus.INSUFFICIENT_EVIDENCE ||
+                        mappedStatus == StudentAssistantStatus.SOURCE_UNAVAILABLE
+                    )
+            ),
     )
     return StudentAssistantResponse(
         requestId,
