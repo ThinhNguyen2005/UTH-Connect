@@ -1207,7 +1207,7 @@ test("aiAnswer=1 degrades cleanly to deterministic followUps on poor network or 
   assert.equal(slowNet.response.status, 200);
   assert.equal(slowNet.payload.status, "EXACT_MATCH");
   assert.equal(slowNet.payload.usedGroq, false);
-  assert.equal("aiSummary" in slowNet.payload, false);
+  assert.match(slowNet.payload.aiSummary, /K2021–K2025.*15 tiết học/);
   assert.ok(Array.isArray(slowNet.payload.followUps) && slowNet.payload.followUps.length >= 2);
 
   // 2. Remote Config turns AI off (groqConsent: false) -> 0 synthesizer calls + deterministic followUps
@@ -1226,6 +1226,7 @@ test("aiAnswer=1 degrades cleanly to deterministic followUps on poor network or 
     { documentCitations: true, aiAnswer: true, groqConsent: false },
   );
   assert.equal(aiOff.payload.status, "EXACT_MATCH");
+  assert.match(aiOff.payload.aiSummary, /K2021–K2025.*15 tiết học/);
   assert.equal(synthCalls, 0);
   assert.ok(Array.isArray(aiOff.payload.followUps) && aiOff.payload.followUps.length >= 2);
 

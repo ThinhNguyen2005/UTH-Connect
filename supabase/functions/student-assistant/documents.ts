@@ -194,6 +194,116 @@ function normalize(text: string): string {
   return folded;
 }
 
+type CreditIntent = "PRICE" | "OWED_REGISTRATION" | "CONTACT_HOURS" | "AMBIGUOUS" | "OTHER";
+
+function creditIntent(text: string): CreditIntent {
+  if (!/\btin chi\b/.test(text)) return "OTHER";
+  if (FACET_FEE.test(text) || /\b(?:don gia|bao nhieu dong|bao nhieu mot tin chi)\b/.test(text)) {
+    return "PRICE";
+  }
+  if (/\b(?:no|thieu|chua tich luy)(?:\s+\w+){0,4}\s+tin chi\b/.test(text) &&
+    /\b(?:dang ky|dk|dkhp|register)\b/.test(text)) return "OWED_REGISTRATION";
+  if (/\b(?:tiet(?: hoc| ly thuyet| thuc hanh)?|gio(?: tu hoc)?|hours?)\b/.test(text) ||
+    /\b(?:mot|1) tin chi quy doi\b/.test(text)) {
+    return "CONTACT_HOURS";
+  }
+  if (/^(?:cho (?:em|minh) hoi )?(?:mot|1) tin chi (?:la )?bao nhieu(?: a| vay)?$/.test(text)) return "AMBIGUOUS";
+  return "OTHER";
+}
+
+function matchesCreditIntent(intent: CreditIntent, row: ReviewedDocumentPassage, question: string): boolean {
+  const evidence = normalize(row.excerpt);
+  switch (intent) {
+    case "PRICE":
+      return effectiveFacets(row).includes("FEE") && (
+        /\b\d+(?:\s+\d{3})*\s*(?:dong|vnd|nghin|trieu)(?: (?:moi|tren|mot|1))? tin chi\b/.test(evidence) ||
+        /\b(?:don gia|muc thu) (?:moi |mot |1 )?tin chi(?: la)? \d+(?:\s+\d{3})*\s*(?:dong|vnd|nghin|trieu)\b/.test(evidence)
+      );
+    case "AMBIGUOUS":
+      return false;
+    case "OWED_REGISTRATION":
+      return /\b(?:no|thieu|chua tich luy)(?:\s+\w+){0,4}\s+tin chi\b/.test(evidence) &&
+        /\bdang ky\b/.test(evidence);
+    case "CONTACT_HOURS": {
+      const units: readonly [RegExp, RegExp][] = [
+        [/\bly thuyet\b/, /\b\d+ tiet(?: hoc)? ly thuyet\b/],
+        [/\b(?:thuc hanh|thi nghiem)\b/, /\b\d+ tiet(?: hoc)? (?:thuc hanh|thi nghiem)\b/],
+        [/\btu hoc\b/, /\b\d+ gio tu hoc\b/],
+        [/\bthuc tap\b/, /\b\d+ gio thuc tap\b/],
+      ];
+      const requested = units.filter(([query]) => query.test(question));
+      const creditDefinition = /\b(?:mot|1) tin chi\b/.test(evidence) ||
+        (row.coveredFacets?.includes("GRADING_CREDITS") === true &&
+          (/\btin chi\b/.test(normalize(row.section)) || /^hoac bang \d+ (?:tiet|gio)\b/.test(evidence)));
+      return creditDefinition && (requested.length > 0
+        ? requested.some(([, value]) => value.test(evidence))
+        : /\b\d+ (?:tiet|gio)\b/.test(evidence));
+    }
+    default:
+      return true;
+  }
+}
+
+export function regulationCreditHint(question: string): "TUITION_PRICE" | "CREDIT_MEANING" | "OWED_REGISTRATION" | null {
+  switch (creditIntent(normalize(question))) {
+    case "PRICE": return "TUITION_PRICE";
+    case "AMBIGUOUS": return "CREDIT_MEANING";
+    case "OWED_REGISTRATION": return "OWED_REGISTRATION";
+    default: return null;
+  }
+}
+
+export function creditClarifications(question: string, locale: "vi" | "en"): string[] {
+  switch (creditIntent(normalize(question))) {
+    case "AMBIGUOUS":
+      return locale === "vi" ? ["Một tín chỉ giá bao nhiêu?", "Một tín chỉ lý thuyết bao nhiêu tiết?"]
+        : ["How much does one credit cost?", "How many theory lectures are in one credit?"];
+    case "OWED_REGISTRATION":
+      return [locale === "vi" ? "Quy định đăng ký học phần khi bị cảnh báo học tập?" : "Course registration rules under academic warning?"];
+    default:
+      return [];
+  }
+}
+
+export function extractWarningCreditCap(excerpt: string): string | null {
+  const evidence = normalize(excerpt);
+  return /\b(?:hoc yeu|hoc tap yeu)\b/.test(evidence) && /\bcanh bao hoc tap\b/.test(evidence) &&
+      /\bhoc ky chinh\b/.test(evidence)
+    ? evidence.match(/\bkhong vuot qua (\d+) tin chi\b/)?.[1] ?? null
+    : null;
+}
+
+export function groundedRegulationFallback(
+  question: string,
+  citations: readonly DocumentCitation[],
+  locale: "vi" | "en",
+): string {
+  const scope = citations.every((c) => COHORT_DISCLOSURE.K2021_K2025.marker.test(c.section))
+    ? "K2021–K2025"
+    : citations.every((c) => COHORT_DISCLOSURE.K2026_PLUS.marker.test(c.section)) ? "K2026+" : null;
+  if (locale === "vi" && scope && splitRegulationClauses(question).length === 0) {
+    const normalized = normalize(question);
+    if (creditIntent(normalized) === "CONTACT_HOURS" && /\b(?:mot|1) tin chi\b/.test(normalized) &&
+      /\bly thuyet\b/.test(normalized) && !/\b(?:thuc hanh|thuc tap|tu hoc|du an|do an)\b/.test(normalized)) {
+      for (const citation of citations) {
+        const match = normalize(citation.excerpt).match(/\b(?:mot|1) tin chi(?:\s+\w+){0,7}\s+(\d+) tiet(?: hoc)? ly thuyet\b/);
+        if (match) return `Với khóa ${scope}, một tín chỉ lý thuyết tương đương ${match[1]} tiết học.`;
+      }
+    }
+    if (/\bcanh bao hoc tap\b/.test(normalized) && /\b(?:toi da|bao nhieu tin chi)\b/.test(normalized)) {
+      for (const citation of citations) {
+        const cap = extractWarningCreditCap(citation.excerpt);
+        if (cap) {
+          return `Với khóa ${scope}, nhóm sinh viên học yếu và bị cảnh báo học tập được đăng ký tối đa ${cap} tín chỉ mỗi học kỳ chính.`;
+        }
+      }
+    }
+  }
+  return locale === "vi"
+    ? "Mình tìm được trích dẫn đã xác minh bên dưới, nhưng chưa có bản tóm tắt đáng tin cậy cho câu hỏi này."
+    : "I found the verified references below, but don't have a reliable summary for this question.";
+}
+
 export function isStudentCertificateQuestion(question: string): boolean {
   return STUDENT_CERTIFICATE.test(normalize(question));
 }
@@ -567,6 +677,10 @@ async function answerSingleRegulationQuestion(
     }
   }
   if (hasSameSectionConflict(candidates)) return insufficient();
+  const intent = isCertificate ? "OTHER" : creditIntent(normalized);
+  // Keep both cohorts’ credit definitions until the cohort-conflict guard has run.
+  candidates = candidates.filter((row) => matchesCreditIntent(intent, row, intent === "CONTACT_HOURS" ? "" : normalized));
+  if (candidates.length === 0) return insufficient();
 
   // Facet Guard (TC212): reject questions asking for specific financial/deadline/dossier details absent from coveredFacets.
   const strictFacets = detectRequestedStrictFacets(normalized, isCertificate);
@@ -616,6 +730,11 @@ async function answerSingleRegulationQuestion(
       }
       cohortMatched = facetMatched;
     }
+  }
+
+  if (intent === "CONTACT_HOURS") {
+    cohortMatched = cohortMatched.filter((row) => matchesCreditIntent(intent, row, normalized));
+    if (cohortMatched.length === 0) return insufficient();
   }
 
   // Apply relative rank drop-off cutoff per cohort only AFTER Facet Guard and Cohort Guard

@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (sessionError || !session?.access_token || !url || !key) return NextResponse.json({ error: "AUTH_UNAVAILABLE" }, { status: 503 });
   try {
-    const upstream = await fetch(`${url}/functions/v1/student-assistant`, {
+    const upstream = await fetch(`${url}/functions/v1/student-assistant?regulationHints=1`, {
       method: "POST",
       headers: { Authorization: `Bearer ${session.access_token}`, apikey: key, "Content-Type": "application/json" },
       body: JSON.stringify({ question: payload.question, requestId: payload.requestId, locale: "vi",

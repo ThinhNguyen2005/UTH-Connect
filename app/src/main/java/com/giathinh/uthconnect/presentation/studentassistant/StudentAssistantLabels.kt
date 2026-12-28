@@ -8,6 +8,7 @@ import com.giathinh.uthconnect.domain.model.StudentAssistantDealType
 import com.giathinh.uthconnect.domain.model.StudentAssistantDifference
 import com.giathinh.uthconnect.domain.model.StudentAssistantFailure
 import com.giathinh.uthconnect.domain.model.StudentAssistantMessageCode
+import com.giathinh.uthconnect.domain.model.StudentAssistantRegulationHint
 import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
 import com.giathinh.uthconnect.domain.model.StudentAssistantStatus
 import com.giathinh.uthconnect.domain.model.StudentAssistantTopic
@@ -48,6 +49,16 @@ internal fun failureLabel(value: StudentAssistantFailure): Int = when (value) {
     StudentAssistantFailure.RateLimited -> R.string.student_assistant_failure_rate
     StudentAssistantFailure.Unavailable -> R.string.student_assistant_failure_unavailable
     StudentAssistantFailure.Network -> R.string.student_assistant_failure_network
+}
+
+internal fun StudentAssistantResponse.responseLabel(): Int = when (regulationHint) {
+    StudentAssistantRegulationHint.TUITION_PRICE ->
+        R.string.student_assistant_credit_price_missing
+    StudentAssistantRegulationHint.CREDIT_MEANING ->
+        R.string.student_assistant_credit_meaning
+    StudentAssistantRegulationHint.OWED_REGISTRATION ->
+        R.string.student_assistant_credit_owed_registration
+    null -> statusLabel(status, messageCode)
 }
 
 internal fun statusLabel(

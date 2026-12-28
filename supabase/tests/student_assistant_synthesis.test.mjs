@@ -451,6 +451,9 @@ test("createGroundedAnswerSynthesizer works under standingAttestation past 24h a
       const body = JSON.parse(String(init?.body));
       assert.equal(body.model, GROQ_STRUCTURED_MODEL);
       assert.equal(body.response_format.json_schema.name, "grounded_answer_synthesis");
+      // Simulate a successful response beyond the old 1.8 second budget.
+      await new Promise((resolve) => setTimeout(resolve, 1900));
+      assert.equal(init?.signal?.aborted, false);
       return new Response(
         JSON.stringify({
           choices: [
@@ -518,4 +521,27 @@ test("createGroundedAnswerSynthesizer works under standingAttestation past 24h a
   assert.equal(slowResult, null);
   assert.equal(timeoutOutcome, "failure");
   assert.equal(parent.signal.aborted, false);
+});
+
+
+test("model cannot invert the warning cap or add a money claim absent from evidence", () => {
+  const cap = {
+    ...sampleEvidence[0],
+    detail: "Sinh viên học yếu và bị cảnh báo học tập đăng ký trong mỗi học kỳ chính không vượt quá 14 tín chỉ.",
+  };
+  for (const answerSummary of [
+    "Sinh viên không bị cảnh báo học tập cũng chỉ được đăng ký tối đa 14 tín chỉ trong mỗi học kỳ chính.",
+    "Mọi sinh viên được đăng ký tối đa 14 tín chỉ mỗi học kỳ chính, kể cả không bị cảnh báo học tập.",
+    "Sinh viên bị cảnh báo học tập được đăng ký tối thiểu 14 tín chỉ mỗi học kỳ chính.",
+  ]) {
+    assert.equal(validateGroundedSynthesis(
+      { decision: "ANSWER", citedIds: [cap.id], followUps: [], answerSummary }, [cap], () => false,
+    ).aiSummary, null);
+  }
+  for (const amount of ["500 nghìn", "1 triệu", "500k", "500000VND", "500.000đ"]) {
+    assert.equal(validateGroundedSynthesis(
+      { decision: "ANSWER", citedIds: [sampleEvidence[0].id], followUps: [],
+        answerSummary: `Mức giá được tính là ${amount}.` }, [sampleEvidence[0]], () => false,
+    ).aiSummary, null, amount);
+  }
 });

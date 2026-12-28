@@ -566,12 +566,14 @@ private fun AssistantResponseSection(
             modifier = Modifier.padding(UthDimens.Spacing.Lg),
             verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
         ) {
-            Text(
-                text = stringResource(statusLabel(response.status, response.messageCode)),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            if (response.topic != StudentAssistantTopic.UTH_REGULATION || response.aiSummary == null) {
+                Text(
+                    text = stringResource(response.responseLabel()),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
             val eventCount = response.displayedEventCount()
             if (eventCount > 0) {
                 Text(

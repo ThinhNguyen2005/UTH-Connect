@@ -1,3 +1,4 @@
+import { extractWarningCreditCap } from "./documents.ts";
 import {
   hasNonHousingAccentedTro,
   isIntent,
@@ -31,6 +32,8 @@ const MAX_RESPONSE_BYTES = 16 * 1024;
 const MAX_VERIFICATION_AGE_MS = 24 * 60 * 60 * 1000;
 const TIMEOUT_MS = 4000;
 const SYNTHESIS_TIMEOUT_MS = 1800;
+// Leaves margin within the handler’s 8 s total request budget.
+const REGULATION_SYNTHESIS_TIMEOUT_MS = 3000;
 const OUTPUT_TOKENS = 256;
 const SYNTHESIS_OUTPUT_TOKENS = 384;
 const MAX_SUMMARY_LENGTH = 360;
@@ -684,6 +687,30 @@ export function validateGroundedSynthesis(
   const hasK21To25 = citedEvidence.some((e) => e.cohortScope === "K2021_K2025");
   const hasK26Plus = citedEvidence.some((e) => e.cohortScope === "K2026_PLUS");
   const foldedSummary = normalize(summary);
+  // This eligibility condition is rendered deterministically by the regulation handler.
+  if (citedEvidence.some((item) => extractWarningCreditCap(item.detail) !== null)) {
+    return { aiSummary: null, followUps };
+  }
+  const factualAmounts = (value: string) => {
+    const text = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase()
+      .replace(/\bmot(?= tin chi)/g, "1");
+    return [...text.matchAll(/\b(\d+(?:[., ]\d+)*)\s*(tin chi|tiet|gio|dong|vnd|nghin|ngan|trieu|k|d)\b/g)]
+      .map(([, amount, unit]) => {
+        const grouped = /^\d{1,3}(?:[., ]\d{3})+$/.test(amount);
+        const number = Number(grouped ? amount.replace(/[., ]/g, "") : amount.replace(",", "."));
+        if (["dong", "vnd", "nghin", "ngan", "trieu", "k", "d"].includes(unit)) {
+          const factor = unit === "trieu" ? 1_000_000 : ["nghin", "ngan", "k"].includes(unit) ? 1000 : 1;
+          return `${Number.isFinite(number) ? number * factor : amount} dong`;
+        }
+        return `${amount} ${unit}`;
+      });
+  };
+  if (citedEvidence.some((item) => item.cohortScope)) {
+    const supportedAmounts = new Set(citedEvidence.flatMap((item) => factualAmounts(item.detail)));
+    if (factualAmounts(summary).some((amount) => !supportedAmounts.has(amount))) {
+      return { aiSummary: null, followUps };
+    }
+  }
   if (hasK21To25 && !hasK26Plus && K2026_CLAIM.test(foldedSummary)) {
     return { aiSummary: null, followUps };
   }
@@ -872,11 +899,12 @@ function parseSynthesisResponse(text: string): RawGroundedSynthesis | null {
 export function createGroundedAnswerSynthesizer(deps: ProviderDependencies): GroundedAnswerSynthesizer {
   const fetcher = deps.fetcher ?? fetch;
   const nowProvider = deps.now ?? Date.now;
-  const timeoutMs = deps.timeoutMs ?? SYNTHESIS_TIMEOUT_MS;
   const endpoint = deps.endpoint ?? PROVIDER_REGISTRY.groq.endpoint!;
 
   return async (input, parentSignal, requestContext) => {
     const now = nowProvider();
+    const timeoutMs = deps.timeoutMs ??
+      (input?.topic === "UTH_REGULATION" ? REGULATION_SYNTHESIS_TIMEOUT_MS : SYNTHESIS_TIMEOUT_MS);
     if (
       !input ||
       typeof input.question !== "string" ||

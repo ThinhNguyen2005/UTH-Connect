@@ -603,3 +603,112 @@ test("routes Phase 2 academic regulation topics and enforces Facet Guard (TC212)
   assert.equal(leadInRes.payload.status, "EXACT_MATCH");
   assert.equal(leadInQueries, 1, "polite regulation lead-in must not split into a separate query");
 });
+
+
+const warningCreditCap = {
+  ...fixture,
+  id: "fixture-academic-warning-credit-cap",
+  procedure: "ACADEMIC_REGULATION_PHASE2",
+  cohortScope: "K2021_K2025",
+  coveredFacets: ["GENERAL", "ELIGIBILITY", "GRADING_CREDITS"],
+  section: "Điều 9, khoản 4",
+  excerpt: "Các sinh viên xếp loại học tập yếu và bị cảnh báo học tập cần ưu tiên đăng ký các học phần phải học lại và trong mỗi học kỳ chính không vượt quá 14 tín chỉ.",
+};
+
+test("a warning credit cap never answers tuition price or owed-credit registration", async () => {
+  const priceWithoutAmount = {
+    ...warningCreditCap,
+    id: "fixture-fee-explainer",
+    coveredFacets: ["FEE"],
+    excerpt: "Học phí tính theo số tín chỉ đăng ký nhưng văn bản này không quy định đơn giá.",
+  };
+  for (const text of [
+    "1 tín chỉ giá báo nhiêu?",
+    "Đơn giá 1 tín chỉ là bao nhiêu?",
+    "Nợ 19 tín chỉ còn đk môn khác được không?",
+  ]) {
+    const { payload } = await send({
+      text,
+      body: { aiAnswer: true, groqConsent: true },
+      documents: { query: async () => [warningCreditCap, priceWithoutAmount] },
+      options: { synthesizeAnswer: async () => { assert.fail("must not synthesize irrelevant evidence"); } },
+    });
+    assert.equal(payload.status, "INSUFFICIENT_EVIDENCE", text);
+    assert.deepEqual(payload.citations, []);
+    assert.equal(payload.usedGroq, false);
+    assert.equal(payload.followUps?.length ?? 0, text.includes("Nợ") ? 1 : 0);
+  }
+});
+
+test("warning cap uses a scoped answer when Groq is unavailable, never for a different cohort", async () => {
+  const documents = { query: async () => [warningCreditCap] };
+  const text = "Bị cảnh báo học tập đăng ký tối đa bao nhiêu tín chỉ?";
+  const result = await send({ text, body: { aiAnswer: true }, documents });
+  assert.equal(result.payload.status, "EXACT_MATCH");
+  assert.match(result.payload.aiSummary, /K2021–K2025.*cảnh báo học tập.*tối đa 14 tín chỉ.*học kỳ chính/);
+  assert.equal(result.payload.citations[0].id, warningCreditCap.id);
+  const wrongCohort = await send({ text: text + " K2026", body: { aiAnswer: true }, documents });
+  assert.equal(wrongCohort.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(wrongCohort.payload.citations, []);
+});
+
+test("warning cap never calls the provider; scope and maximum come from the source", async () => {
+  let calls = 0;
+  const { payload } = await send({
+    text: "Bị cảnh báo học tập đăng ký tối đa bao nhiêu tín chỉ?",
+    body: { aiAnswer: true, groqConsent: true },
+    documents: { query: async () => [warningCreditCap] },
+    options: { synthesizeAnswer: async () => {
+      calls += 1;
+      return null;
+    } },
+  });
+  assert.equal(calls, 0);
+  assert.equal(payload.usedGroq, false);
+  assert.match(payload.aiSummary, /K2021–K2025.*cảnh báo học tập.*tối đa 14 tín chỉ.*học kỳ chính/);
+});
+
+test("compound questions do not reuse a warning cap as evidence of tuition price", async () => {
+  const { payload } = await send({
+    text: "Bị cảnh báo học tập đăng ký tối đa bao nhiêu tín chỉ, một tín chỉ giá bao nhiêu?",
+    body: { aiAnswer: true },
+    documents: { query: async () => [warningCreditCap] },
+  });
+  assert.equal(payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(payload.citations, []);
+});
+
+
+test("an ambiguous credit question offers price and teaching-time choices, not a cap", async () => {
+  const { payload } = await send({
+    text: "1 tín chỉ bao nhiêu?",
+    body: { aiAnswer: true },
+    documents: { query: async () => [warningCreditCap] },
+  });
+  assert.equal(payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(payload.citations, []);
+  assert.equal(payload.followUps.length, 2);
+});
+
+test("theory-credit questions require the theory unit, not unrelated hours or practice", async () => {
+  const theory = { ...warningCreditCap, id: "fixture-theory", section: "Tín chỉ lý thuyết",
+    excerpt: "Một tín chỉ được quy định bằng 15 tiết học lý thuyết." };
+  const practice = { ...warningCreditCap, id: "fixture-practice", section: "Tín chỉ thực hành",
+    excerpt: "Một tín chỉ được quy định bằng 30 tiết học thực hành." };
+  const unrelated = { ...warningCreditCap, id: "fixture-other", section: "Thời gian làm việc",
+    excerpt: "Trung tâm làm việc 8 giờ mỗi ngày." };
+  const ask = (rows) => send({ text: "Một tín chỉ lý thuyết bao nhiêu tiết?", body: { aiAnswer: true },
+    documents: { query: async () => rows } });
+  const wrong = await ask([practice, unrelated]);
+  assert.equal(wrong.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(wrong.payload.citations, []);
+  const right = await ask([practice, unrelated, theory]);
+  assert.deepEqual(right.payload.citations.map((c) => c.id), [theory.id]);
+  assert.match(right.payload.aiSummary, /15 tiết/);
+});
+
+test("credit hints are opt-in for strict legacy response decoders", async () => {
+  const input = { text: "Một tín chỉ giá bao nhiêu?", body: { aiAnswer: true }, documents: { query: async () => [warningCreditCap] } };
+  assert.equal((await send(input)).payload.regulationHint, undefined);
+  assert.equal((await send({ ...input, query: "?regulationHints=1" })).payload.regulationHint, "TUITION_PRICE");
+});
