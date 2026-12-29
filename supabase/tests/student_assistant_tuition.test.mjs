@@ -44,6 +44,10 @@ for (const [question, kind] of [
   ["Tuition twenty credits K2026 standard 26-27", "UNSUPPORTED"],
   ["Học phí 1 tín chỉ K2026 không phải hệ chuẩn 26-27", "UNSUPPORTED"],
   ["Học phí 1 tín chỉ K2026 hệ chuẩn 26-27 có giảm không?", "UNSUPPORTED"],
+  ["Học phí mười một tín chỉ K2023 hệ chuẩn 26-27", "UNSUPPORTED"],
+  ["Học phí hai mươi mốt tín chỉ K2023 hệ chuẩn 26-27", "UNSUPPORTED"],
+  ["Học phí 1 tín chỉ K2023 hệ chuẩn 26-27 khóa 2024", "UNSUPPORTED"],
+  ["Học phí 1 tín chỉ K2023 hệ chuẩn 26-27 lớp CLC", "UNSUPPORTED"],
   ["Tổng học phí tín chỉ K2026 hệ chuẩn 26-27?", "CLARIFY"],
   ["Học phí 1234 tín chỉ K2026 hệ chuẩn 26-27", "UNSUPPORTED"],
   ["Học phí 1 tín chỉ K2026 hệ chuẩn 25-26", "UNSUPPORTED"],
@@ -53,7 +57,7 @@ for (const [question, kind] of [
   assert.equal(p.kind, kind); assert.ok(p.followUp.length <= 90);
 });
 
-for (const question of ["Nợ 19 tín chỉ có được đăng ký môn khác?", "Một tín chỉ lý thuyết bao nhiêu tiết?", "Học phí cá nhân còn nợ bao nhiêu?", "Học phí chưa đóng có bị hạn chế đăng ký tín chỉ?", "Không đóng học phí thì được đăng ký tín chỉ không?", "Đánh giá 1 tín chỉ có bao nhiêu tiết?"])
+for (const question of ["Nợ 19 tín chỉ có được đăng ký môn khác?", "Một tín chỉ lý thuyết bao nhiêu tiết?", "Học phí cá nhân còn nợ bao nhiêu?", "Học phí chưa đóng có bị hạn chế đăng ký tín chỉ?", "Không đóng học phí thì được đăng ký tín chỉ không?", "Đánh giá 1 tín chỉ có bao nhiêu tiết?", "Quy định miễn giảm học phí nếu đăng ký 12 tín chỉ là gì?", "Điều kiện được miễn học phí là gì?"])
   test(`does not hijack generic regulation: ${question}`, () => assert.equal(parse(question), null));
 
 test("returns a natural direct response with one verified citation; calculates explicit quantity", async () => {
@@ -139,4 +143,45 @@ test("entry point - owed-credit and contact-hour questions remain generic", asyn
   await request("Nợ 19 tín chỉ có được đăng ký môn khác?");
   await request("Một tín chỉ lý thuyết bao nhiêu tiết?");
   assert.equal(calls.tuition.length, 0); assert.ok(calls.generic >= 2);
+});
+
+const specialFeeQuestions = [
+  "Học phí 1 tín chỉ K2023 hệ chuẩn năm học 2026-2027 giảm 50%?",
+  "Học phí 1 tín chỉ K2023 hệ chuẩn năm học 2026-2027 sau giảm 50%?",
+  "Học phí 1 tín chỉ K2023 hệ chuẩn năm học 2026-2027 miễn 100%?",
+  "Học phí 1 tín chỉ K2023 hệ chuẩn năm học 2026-2027 học kỳ hè?",
+  "Học phí 1 tín chỉ K2023 hệ chuẩn năm học 2026-2027 giảm 50 phần trăm?",
+  "Học phí 1 tín chỉ K2023 hệ chuẩn năm học 2026-2027 HK hè?",
+  "Học phí 1 tín chỉ K2023 hệ chuẩn năm học 2026-2027 kỳ phụ?",
+  "Sau giảm 50%, học phí K2023 hệ chuẩn 26-27 một tín chỉ bao nhiêu?",
+  "Học phí hai tín chỉ K2023 hệ chuẩn 26-27 miễn 100%?",
+  "Tuition for 1 credit K2023 standard program academic year 2026-2027 after discount?",
+];
+for (const question of specialFeeQuestions)
+  test(`parser rejects unsupported base-rate assumptions: ${question}`, () => {
+    assert.equal(parse(question).kind, "UNSUPPORTED");
+  });
+test("entry point - special pricing, compound quantities and conflicting scope never substitute base rate", async () => {
+  const { request, calls } = setup();
+  for (const q of [...specialFeeQuestions,
+    "Học phí mười một tín chỉ K2023 hệ chuẩn 26-27",
+    "Học phí hai mươi mốt tín chỉ K2023 hệ chuẩn 26-27",
+    "Học phí 1 tín chỉ K2023 hệ chuẩn 26-27 khóa 2024",
+    "Học phí 1 tín chỉ K2023 hệ chuẩn 26-27 lớp CLC"]) {
+    const payload = await request(q);
+    assert.equal(payload.status, "INSUFFICIENT_EVIDENCE", q);
+    assert.equal(payload.aiSummary, undefined);
+    assert.deepEqual(payload.citations, []);
+    assert.equal(payload.regulationHint, "TUITION_PRICE");
+  }
+  assert.deepEqual(calls, { tuition: [], generic: 0, model: 0 });
+  const ordinary = await request("Học phí 1 tín chỉ K2023 hệ chuẩn năm học 2026-2027?");
+  assert.equal(ordinary.status, "EXACT_MATCH");
+  assert.match(ordinary.aiSummary, /400\.000 đồng\/tín chỉ/);
+  assert.equal(calls.tuition.length, 1);
+  for (const [count, total] of [[11, "4.400.000"], [21, "8.400.000"]]) {
+    const exact = await request(`Học phí ${count} tín chỉ K2023 hệ chuẩn năm học 2026-2027?`);
+    assert.equal(exact.status, "EXACT_MATCH");
+    assert.ok(exact.aiSummary.includes(total));
+  }
 });

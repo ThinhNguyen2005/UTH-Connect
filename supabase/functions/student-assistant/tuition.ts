@@ -39,10 +39,13 @@ const MODULES: ReadonlyArray<readonly ["VI" | "EN", RegExp]> = [
 const CREDIT = /\b(?:tin chi|credits?|tc)\b/;
 const TUITION_TOPIC = /\b(?:hoc phi|tuition)\b/;
 const EXPLICIT_PRICE = /\b(?:don gia|(?<!danh )(?<!tham )gia|bao nhieu tien|bao nhieu dong|muc thu|ton bao nhieu|mat bao nhieu|cost|price|how much)\b/;
-const TUITION_WITH_CREDIT = /\b(?:hoc phi|tuition)(?:\s+(?:moi|per|cho|for))?\s+(?:(?:\d+|mot|one)\s+)?(?:tin chi|credits?|tc)\b/;
+const TUITION_WITH_CREDIT = /\b(?:hoc phi|tuition)(?:\s+(?:moi|per|cho|for))?\s+(?:(?:\d+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|one)\s+)?(?:tin chi|credits?|tc)\b/;
 const AMOUNT_QUESTION = /\b(?:bao nhieu|bao nhiu|how much|muc thu|(?<!danh )(?<!tham )gia)\b/;
-const OTHER_FEE_FACET = /\b(?:hoc bong|mien giam|mien hoc phi|giam hoc phi|duoc giam|co giam|duoc mien|phu thu|bao gom|bao hiem|le phi|tro cap|no hoc phi|hoc phi ca nhan|con no|cong no|da dong|chua dong|han (?:dong|nop)|thoi han|tra gop|dong o dau|cach dong|thanh toan|refund|scholarship|waiver|balance|deadline)\b/;
-const UNSUPPORTED_SCOPE = /\b(?:thac si|tien si|sau dai hoc|nghien cuu sinh|vua lam vua hoc|tai chuc|tu xa|lien thong|van bang 2|master(?:s)?|doctor(?:al|ate)|phd|part.time|hoc lai|hoc cai thien|hoc he|thi lai|retake|summer|hoc phi ca nam|hoc phi toan khoa|whole program|tong hoc phi nam|tong hoc phi hoc ky)\b/;
+const OTHER_FEE_FACET = /\b(?:hoc bong|mien giam|mien hoc phi|giam hoc phi|duoc giam|co giam|duoc mien|chiet khau|uu dai|phu thu|bao gom|bao hiem|le phi|tro cap|no hoc phi|hoc phi ca nhan|con no|cong no|da dong|chua dong|han (?:dong|nop)|thoi han|tra gop|dong o dau|cach dong|thanh toan|refund|scholarship|waiver|balance|deadline)\b/;
+const UNSUPPORTED_SCOPE = /\b(?:thac si|tien si|sau dai hoc|nghien cuu sinh|vua lam vua hoc|tai chuc|tu xa|lien thong|van bang 2|master(?:s)?|doctor(?:al|ate)|phd|part.time|hoc lai|hoc cai thien|hoc he|(?:hoc ky|hk|ky)\s*(?:he|phu)|thi lai|retake|summer|hoc phi ca nam|hoc phi toan khoa|whole program|tong hoc phi nam|tong hoc phi hoc ky)\b/;
+// The verified table supplies base annual rates only. Any discount, exemption or
+// percentage claim needs separate evidence; never substitute a base amount.
+const DISCOUNT_OR_EXEMPTION = /\b(?:giam|mien|chiet khau|uu dai|discount|exemption|exempt|waiver|waived|phan tram|percent)\b|\d\s*%/;
 const COMPOUND = /\b(?:so sanh|hoac|hay|va|and|or|versus|khong phai|khong thuoc|khong hoc|khong theo|ngoai|tru|except|rather than|khac nhau|tiet ly thuyet|tiet thuc hanh|bao nhieu tiet|bao nhieu gio|dang ky|canh bao hoc tap|xet tot nghiep|diem ren luyen|hoc bong)\b|[;]|\?.+\S/;
 const UNSAFE_TEXT = /[<>\p{Cc}\p{Cf}]|https?:\/\/|www\.|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?<!\d)(?:\+?84|0)(?:[ .()-]*\d){8,10}(?!\d)/iu;
 
@@ -55,8 +58,10 @@ export function isTuitionPriceQuestion(question: string): boolean {
   const text = fold(question);
   // Price of academic credits, not credit load, registration limits or contact hours.
   // A tuition-amount question without a credit unit still needs explicit clarification.
-  if (CREDIT.test(text) && (EXPLICIT_PRICE.test(text) || TUITION_WITH_CREDIT.test(text))) return true;
-  if (OTHER_FEE_FACET.test(text) || !TUITION_TOPIC.test(text)) return false;
+  if (CREDIT.test(text) && (EXPLICIT_PRICE.test(text) || TUITION_WITH_CREDIT.test(text)
+    || TUITION_TOPIC.test(text) && (/(?:\bmoi|\bper)\s+(?:tin chi|credits?|tc)\b/.test(text)
+      || creditCounts(text).length > 0 && AMOUNT_QUESTION.test(text)))) return true;
+  if (OTHER_FEE_FACET.test(text) || DISCOUNT_OR_EXEMPTION.test(text) || !TUITION_TOPIC.test(text)) return false;
   return AMOUNT_QUESTION.test(text) || (!/\b(?:quy dinh|quy che|dang ky|canh bao|eligibility|regulation)\b/.test(text) && yearPairs(text).length > 0 && PROGRAMS.some(([, pattern]) => pattern.test(text)));
 
 }
@@ -122,7 +127,7 @@ export function parseTuitionQuestion(question: string, locale: Locale): ParsedTu
     || /\b(?:mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|lam|linh|le|tram|nghin|ngan)\s+(?:muoi|mot|hai|ba|bon|nam|lam|sau|bay|tam|chin|linh|le|tram|nghin|ngan)\s+(?:tin chi|tc)\b/.test(text)
     || /\b(?:two|three|four|five|six|seven|eight|nine|ten|twenty|hundred|several|many)\s+credits?\b/.test(text);
   const cohortRange = /\b(?:k\s*|khoa\s+(?:tuyen sinh\s+)?)(?:20)?\d{2}\s*[-/]\s*(?:k\s*)?(?:20)?\d{2}\b/.test(text);
-  if (ambiguousQuantity || cohortRange || OTHER_FEE_FACET.test(text) || UNSUPPORTED_SCOPE.test(text) || COMPOUND.test(text) || years.length > 1 || years.includes(-1) ||
+  if (ambiguousQuantity || cohortRange || OTHER_FEE_FACET.test(text) || DISCOUNT_OR_EXEMPTION.test(text) || UNSUPPORTED_SCOPE.test(text) || COMPOUND.test(text) || years.length > 1 || years.includes(-1) ||
     cohortValues.length > 1 || programs.length > 1 || languages.length > 1 || counts.length > 1 ||
     credits < 1 || credits > 100 || cohort !== undefined && year !== undefined && cohort > year ||
     program !== "ENGLISH" && language !== undefined) {
