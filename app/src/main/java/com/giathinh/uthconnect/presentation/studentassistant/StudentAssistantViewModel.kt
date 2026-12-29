@@ -123,11 +123,8 @@ class StudentAssistantViewModel @Inject constructor(
         val request = pendingRetry
         val session = sessions.session.value
         val profile = session.profile?.takeUnless { session.isRestoring }
-        if (request == null || profile == null || state.isSubmitting ||
-            state.failure?.isRetryable != true || profile != observedProfile
-        ) {
-            return
-        }
+        if (request == null || profile == null) return
+        if (state.isSubmitting || state.failure?.isRetryable != true || profile != observedProfile) return
         val groqRevoked = request.groqConsent && (!state.groqConsent || !remoteAiEnabled)
         val viettelRevoked = request.viettelConsent && (!state.viettelConsent || !remoteAiEnabled)
         if (groqRevoked || viettelRevoked) {
