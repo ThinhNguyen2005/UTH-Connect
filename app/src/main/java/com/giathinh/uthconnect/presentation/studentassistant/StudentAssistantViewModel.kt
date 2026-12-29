@@ -120,10 +120,14 @@ class StudentAssistantViewModel @Inject constructor(
 
     private fun retry() {
         val state = _uiState.value
-        val request = pendingRetry ?: return
+        val request = pendingRetry
         val session = sessions.session.value
-        val profile = session.profile?.takeUnless { session.isRestoring } ?: return
-        if (state.isSubmitting || state.failure?.isRetryable != true || profile != observedProfile) return
+        val profile = session.profile?.takeUnless { session.isRestoring }
+        if (request == null || profile == null || state.isSubmitting ||
+            state.failure?.isRetryable != true || profile != observedProfile
+        ) {
+            return
+        }
         val groqRevoked = request.groqConsent && (!state.groqConsent || !remoteAiEnabled)
         val viettelRevoked = request.viettelConsent && (!state.viettelConsent || !remoteAiEnabled)
         if (groqRevoked || viettelRevoked) {
@@ -134,11 +138,11 @@ class StudentAssistantViewModel @Inject constructor(
                     failure = StudentAssistantFailure.InvalidRequest,
                 )
             }
-            return
+        } else {
+            activeRequestId = request.requestId
+            _uiState.update { it.copy(isSubmitting = true, failure = null) }
+            runSearch(request, profile)
         }
-        activeRequestId = request.requestId
-        _uiState.update { it.copy(isSubmitting = true, failure = null) }
-        runSearch(request, profile)
     }
 
     private fun submit(question: String, clearDraft: Boolean) {
