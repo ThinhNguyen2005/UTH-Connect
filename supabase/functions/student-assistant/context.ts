@@ -1,4 +1,5 @@
 import type { CohortScope, DocumentProcedureOrTopic } from "./documents.ts";
+import { isTuitionConversationState, type TuitionConversationState } from "./tuition.ts";
 import { isIntent, type Intent } from "./search.ts";
 
 const encoder = new TextEncoder();
@@ -26,7 +27,8 @@ export interface RegulationContextState {
 
 export type AssistantContext =
   | { kind: "SEARCH"; intent: Intent }
-  | { kind: "REGULATION"; regulation: RegulationContextState };
+  | { kind: "REGULATION"; regulation: RegulationContextState }
+  | { kind: "TUITION"; tuition: TuitionConversationState };
 
 function encodeBase64Url(bytes: Uint8Array): string {
   let binary = "";
@@ -137,6 +139,21 @@ export async function issueRegulationContext(
   return `v2.${expiresAt}.${payload}.${encodeBase64Url(signature)}`;
 }
 
+// Reuse the v2 signed envelope understood by existing clients. Only typed slots
+// are retained, never question text, citation data, or amounts.
+export async function issueTuitionContext(
+  tuition: TuitionConversationState, subject: string, sessionId: string | null,
+  secret: string | undefined, now: number,
+): Promise<string | undefined> {
+  if (!secret || !sessionId || !isTuitionConversationState(tuition)) return undefined;
+  const key = await hmacKey(secret);
+  if (!key) return undefined;
+  const expiresAt = now + MAX_CONTEXT_MS;
+  const payload = encodeBase64Url(encoder.encode(JSON.stringify({ version: 2, kind: "TUITION", tuition })));
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, signingBytes("v2", payload, expiresAt, subject, sessionId)));
+  return `v2.${expiresAt}.${payload}.${encodeBase64Url(signature)}`;
+}
+
 export async function verifyAssistantContext(
   token: unknown,
   subject: string,
@@ -167,6 +184,9 @@ export async function verifyAssistantContext(
       return { kind: "SEARCH", intent: value.intent };
     }
     if (value.version !== 2) return null;
+    if (value.kind === "TUITION" && Object.keys(value).length === 3 && isTuitionConversationState(value.tuition)) {
+      return { kind: "TUITION", tuition: value.tuition };
+    }
     if (value.kind === "SEARCH" && Object.keys(value).length === 3 && isIntent(value.intent)) {
       return { kind: "SEARCH", intent: value.intent };
     }

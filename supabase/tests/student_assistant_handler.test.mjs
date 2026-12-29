@@ -1324,3 +1324,31 @@ test("Lost & Found missing item detail asks a localized clarification without qu
   assert.equal(result.payload.usedGroq, false);
   assert.equal(result.calls.length, 0);
 });
+
+test("contextless relative replies and small talk never invoke recovery or query an arbitrary topic", async () => {
+  let modelCalls = 0;
+  const options = { extractGroundedIntent: async () => { modelCalls++; throw new Error("unexpected model"); } };
+  for (const question of ["Gần nhất là được", "Còn thiếu gì à", "K2023", "Cảm ơn", "Bao nhiêu?"]) {
+    const result = await call(question, {}, options, claims, { groqConsent: true, smartClarify: true });
+    assert.equal(result.payload.status, "NEEDS_CLARIFICATION", question);
+    assert.equal(result.calls.length, 0);
+  }
+  assert.equal(modelCalls, 0);
+});
+test("known search refinements retain the domain, ambiguous reply preserves original signed state, explicit switch clears old constraints", async () => {
+  const ev = await call("Tìm sự kiện", { events: [event(901)] });
+  const evNext = await call("ngày mai", { events: [event(901)] }, {}, claims, {context:ev.payload.context});
+  assert.equal(evNext.payload.topic, "EVENT_SEARCH");
+  assert.equal(evNext.calls[0].table,"events");
+  const bk = await call("Tìm sách Giải tích", {book_listings:[book(902)]});
+  const bkNext = await call("dưới 120k", {book_listings:[book(902)]}, {}, claims, {context:bk.payload.context});
+  assert.equal(bkNext.payload.topic,"BOOK_SEARCH");
+  assert.equal(bkNext.calls[0].table,"book_listings");
+  const unknown = await call("Gần nhất là được", {}, {}, claims, {context:bkNext.payload.context,groqConsent:true});
+  assert.equal(unknown.payload.status,"NEEDS_CLARIFICATION");
+  assert.equal(unknown.payload.context,bkNext.payload.context);
+  assert.equal(unknown.calls.length,0);
+  const switched = await call("Tìm phòng trọ dưới 3 triệu",{housing_posts:[room(903)]},{},claims,{context:unknown.payload.context});
+  assert.equal(switched.payload.topic,"HOUSING_SEARCH");
+  assert.equal(switched.calls[0].table,"housing_posts");
+});

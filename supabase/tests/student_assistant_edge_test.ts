@@ -115,8 +115,9 @@ function makeRequest(
   groqConsent?: unknown,
   documentCitations?: boolean,
   aiAnswer?: boolean,
+  context?: string,
 ) {
-  const body = { question, locale: "vi", requestId, groqConsent };
+  const body = { question, locale: "vi", requestId, groqConsent, context };
   const url = new URL(`${projectUrl}/functions/v1/student-assistant`);
   if (documentCitations !== undefined) url.searchParams.set("documentCitations", documentCitations ? "1" : "0");
   if (aiAnswer !== undefined) url.searchParams.set("aiAnswer", aiAnswer ? "1" : "0");
@@ -220,7 +221,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     if (url.pathname.endsWith("/rpc/consume_student_assistant_embedding_quota")) return Response.json(true);
     if (url.pathname.endsWith("/rpc/record_student_assistant_knowledge_gap")) return Response.json(true);
     if (url.pathname.endsWith("/rpc/search_uth_regulation_passages")) return Response.json(ragRows);
-    if (url.pathname === "/rest/v1/rpc/lookup_uth_tuition_rate") return Response.json(tuitionRows);
+    if (url.pathname === "/rest/v1/rpc/lookup_uth_tuition_rate" || url.pathname === "/rest/v1/rpc/lookup_latest_uth_tuition_rate") return Response.json(tuitionRows);
     if (url.pathname.endsWith("/housing_posts")) return Response.json([room]);
     if (url.pathname.endsWith("/events")) return Response.json([event]);
     throw new Error(`Unexpected Supabase request: ${request.url}`);
@@ -677,8 +678,24 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     const missingTuitionPayload = await missingTuition.json();
     assert.equal(missingTuitionPayload.status, "INSUFFICIENT_EVIDENCE");
     assert.equal(missingTuitionPayload.aiSummary, undefined);
-    assert.match(missingTuitionPayload.followUps[0], /\[năm học\]/);
+    assert(missingTuitionPayload.followUps.some((value: string) => value.includes("[năm học]")));
+    assert.match(missingTuitionPayload.context, /^v2\./);
     assert.equal(requests.length - beforeMissingTuition, 2, "clarification only calls auth and request quota");
+    const beforeLatest = requests.length;
+    const slotReply = await standingEntry.fetch(makeRequest(thirdUserToken,
+      "K2023 hệ thường", requestIds[24], true, true, true, missingTuitionPayload.context));
+    const slotPayload = await slotReply.json();
+    assert.equal(slotPayload.status, "INSUFFICIENT_EVIDENCE");
+    const latestReply = await standingEntry.fetch(makeRequest(thirdUserToken,
+      "Gần nhất là được", requestIds[24], true, true, true, slotPayload.context));
+    const latestPayload = await latestReply.json();
+    assert.equal(latestPayload.status, "EXACT_MATCH");
+    assert.match(latestPayload.aiSummary, /400\.000/);
+    const latestRpc = requests.slice(beforeLatest).filter(x => x.url.includes("lookup_latest_uth_tuition_rate"));
+    assert.equal(latestRpc.length, 1);
+    assert.deepEqual(JSON.parse(latestRpc[0].body), {p_cohort:2023,p_program:"STANDARD",p_module_language:"NOT_APPLICABLE",p_level:"UNDERGRADUATE"});
+    assert.equal(latestRpc[0].headers.get("authorization"), `Bearer ${thirdUserToken}`);
+    assert(!requests.slice(beforeLatest).some(x => x.url.includes("groq.com") || x.url.includes("viettelai.vn") || x.url.includes("search_uth_regulation_passages")));
     tuitionRows = [];
     const missingYear = await standingEntry.fetch(makeRequest(thirdUserToken,
       "Học phí 1 tín chỉ K2023 hệ chuẩn năm học 2027-2028?", requestIds[24], true, true, true));

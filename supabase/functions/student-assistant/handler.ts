@@ -1,5 +1,6 @@
+import { canContinueSearchContext, canContinueRegulationContext, canAttemptContextlessRecovery } from "./conversation-routing.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { issueContext, issueRegulationContext, verifyAssistantContext, type RegulationContextState } from "./context.ts";
+import { issueContext, issueRegulationContext, issueTuitionContext, verifyAssistantContext, type RegulationContextState } from "./context.ts";
 import { answerRegulationQuestion, creditClarifications, extractWarningCreditCap, groundedRegulationFallback, isRegulationQuestion, isStudentCertificateQuestion, regulationCreditHint, type CohortScope, type DocumentAnswers, type DocumentCitation } from "./documents.ts";
 import { sanitizeRegulationKnowledgeGap, type SanitizedKnowledgeGap } from "./gaps.ts";
 import {
@@ -12,7 +13,7 @@ import {
   type SynthesisEvidenceItem,
 } from "./provider.ts";
 import { searchRows } from "./queries.ts";
-import { answerTuitionQuestion, isTuitionPriceQuestion, type TuitionLookup } from "./tuition.ts";
+import { answerTuitionQuestion, isTuitionPriceQuestion, isTuitionContinuation, missingTuitionPrompts, type TuitionConversationState, type LatestTuitionLookup, type TuitionLookup } from "./tuition.ts";
 import { hasHousingTopic, HOUSING_TOPIC_PATTERN, isIntent, parseIntentResult, type ClarifyCode, type Intent, type Item, type Topic } from "./search.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -51,6 +52,7 @@ export interface HandlerOptions {
   now?: () => number;
   documents?: DocumentAnswers;
   tuition?: TuitionLookup;
+  latestTuition?: LatestTuitionLookup;
   /** Reserved for a later validated keywords-only provider adapter. */
   supplementKeywords?: (intent: Intent, question: string, signal: AbortSignal, quotaContext: { actorId: string; requestId: string }) => Promise<unknown>;
   extractGroundedIntent?: GroundedIntentExtractor;
@@ -269,8 +271,8 @@ function buildWork(
   const whole = classifyClause(question, rawQuestion, documentQaEnabled);
   if (whole) return [whole];
   if (detectTopics(question, rawQuestion).length > 1) return [{ topic: "NEEDS_CLARIFICATION", text: question, rawText: rawQuestion }];
-  if (contextIntent && !isStudentCertificateQuestion(question)) return [{ topic: contextIntent.topic, text: question, rawText: rawQuestion }];
-  if (documentQaEnabled && regulationContext) return [{ topic: "UTH_REGULATION", text: question, rawText: rawQuestion }];
+  if (contextIntent && !isStudentCertificateQuestion(question) && canContinueSearchContext(rawQuestion, contextIntent.topic)) return [{ topic: contextIntent.topic, text: question, rawText: rawQuestion }];
+  if (documentQaEnabled && regulationContext && canContinueRegulationContext(rawQuestion)) return [{ topic: "UTH_REGULATION", text: question, rawText: rawQuestion }];
   return [{ topic: "NEEDS_CLARIFICATION", text: question, rawText: rawQuestion }];
 }
 
@@ -501,12 +503,14 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   }
   let contextIntent: Intent | undefined;
   let regulationContext: RegulationContextState | undefined;
+  let tuitionContext: TuitionConversationState | undefined;
   const sessionId = typeof claims.session_id === "string" ? claims.session_id : null;
   if (body.context !== undefined) {
     const verified = await verifyAssistantContext(body.context, claims.sub, sessionId, options.contextSecret, timestamp);
     if (!verified) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "CONTEXT_EXPIRED", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
     if (verified.kind === "SEARCH") contextIntent = verified.intent;
-    else regulationContext = verified.regulation;
+    else if (verified.kind === "REGULATION") regulationContext = verified.regulation;
+    else tuitionContext = verified.tuition;
   }
 
   const requestUrl = new URL(request.url);
@@ -523,6 +527,15 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   }
   const work = buildWork(question, rawQuestion, contextIntent, documentQaEnabled, regulationContext);
   if (work.length > MAX_PARTS) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "SEARCH_CLARIFY", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
+  // Keep the current signed state on an ungrounded clarification; do not run a
+  // search or model simply because the user says "gần nhất", "còn gì", etc.
+  if (body.context && (contextIntent || regulationContext) && explicitTopics.length === 0 &&
+    work.length === 1 && work[0].topic === "NEEDS_CLARIFICATION" &&
+    !canAttemptContextlessRecovery(rawQuestion)) {
+    return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION",
+      messageCode: "SEARCH_CLARIFY", items: [], citations: [], actions: [],
+      context: body.context, degraded: false, incomplete: false, usedGroq: false });
+  }
   const consentAllowsGroq = body.groqConsent === true
     || body.groqConsent === undefined && options.allowLegacySupplement?.(claims.sub) === true;
 
@@ -530,20 +543,32 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   // Keep the existing v1 document response contract, including for clients without aiAnswer.
   if (documentQaEnabled && options.tuition && !CRITICAL_BLOCK.test(question) && !BLOCKED.test(question)
     && !OUT_OF_SCOPE.test(question)) {
+    const continuesTuition = tuitionContext !== undefined && explicitTopics.length === 0 && isTuitionContinuation(rawQuestion);
     const tuition = await answerTuitionQuestion(rawQuestion, body.locale, options.tuition, signal, timestamp,
-      work.length === 1 && work[0].topic === "UTH_REGULATION");
+      continuesTuition || work.length === 1 && work[0].topic === "UTH_REGULATION",
+      explicitTopics.length === 0 ? tuitionContext : undefined, options.latestTuition);
     if (tuition) {
       if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
-      const { aiSummary, followUps, ...answer } = tuition;
+      const { aiSummary, followUps, contextState, ...answer } = tuition;
+      const token = contextState ? await issueTuitionContext(contextState, claims.sub, sessionId, options.contextSecret, timestamp) : undefined;
+      const prompts = token && contextState && answer.status !== "EXACT_MATCH" ? missingTuitionPrompts(contextState, body.locale) : [];
+      const suggestions = prompts.length ? prompts : followUps;
       return jsonResponse(200, {
         version: 1, requestId, topic: "UTH_REGULATION", items: [], actions: [], incomplete: false, usedGroq: false,
         ...answer,
         ...(acceptsAiAnswer && aiSummary ? { aiSummary } : {}),
-        ...(acceptsAiAnswer && followUps?.length ? { followUps } : {}),
+        ...(acceptsAiAnswer && suggestions?.length ? { followUps: suggestions } : {}),
+        ...(token ? { context: token } : {}),
         ...(answer.status !== "EXACT_MATCH" && requestUrl.searchParams.get("regulationHints") === "1"
           ? { regulationHint: "TUITION_PRICE" } : {}),
       });
     }
+  }
+
+  if (tuitionContext && body.context && explicitTopics.length === 0 &&
+    work.length === 1 && work[0].topic === "NEEDS_CLARIFICATION" && !canAttemptContextlessRecovery(rawQuestion)) {
+    return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "SEARCH_CLARIFY",
+      items: [], citations: [], actions: [], context: body.context, degraded: false, incomplete: false, usedGroq: false });
   }
 
   if (documentQaEnabled && options.documents && work.length === 1 && work[0].topic === "UTH_REGULATION"
@@ -710,7 +735,7 @@ async function handle(request: Request, context: HandlerContext, options: Handle
       const parsedClause = parseIntentResult(clauseText, timestamp, contextIntent);
       if (!parsedClause.intent && parsedClause.clarifyCode === "CLARIFY_MISSING_TOPIC"
         && consentAllowsGroq && work.length === 1 && !contextIntent && options.extractGroundedIntent
-        && hasResidualSearchTerms(clauseText)) {
+        && canAttemptContextlessRecovery(clauseText) && hasResidualSearchTerms(clauseText)) {
         try {
           const rawExtracted = await options.extractGroundedIntent(clauseText, null, signal, { actorId: claims.sub, requestId });
           const recovered = mergeAndVerifyGroundedIntent(null, rawExtracted, clauseText, parsedClause.clarifyCode, timestamp);

@@ -12,11 +12,34 @@ export interface TuitionLookupKey {
   level: "UNDERGRADUATE";
 }
 
+export interface TuitionConversationState {
+  academicYearStart?: number;
+  latest?: true;
+  cohort?: number;
+  program?: Program;
+  moduleLanguage?: "VI" | "EN";
+  credits?: number;
+}
+export type LatestTuitionLookup = (key: Omit<TuitionLookupKey, "academicYearStart">, signal: AbortSignal) => Promise<unknown>;
+export function isTuitionConversationState(value: unknown): value is TuitionConversationState {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const s = value as Record<string, unknown>;
+  const integer = (v: unknown, min: number, max: number) => Number.isSafeInteger(v) && Number(v) >= min && Number(v) <= max;
+  return Object.keys(s).every(k => ["academicYearStart", "latest", "cohort", "program", "moduleLanguage", "credits"].includes(k))
+    && (s.academicYearStart === undefined || integer(s.academicYearStart, 2000, 2098))
+    && (s.latest === undefined || s.latest === true && s.academicYearStart === undefined)
+    && (s.cohort === undefined || integer(s.cohort, 2000, 2099))
+    && (s.program === undefined || ["STANDARD", "ADVANCED", "ENGLISH"].includes(String(s.program)))
+    && (s.moduleLanguage === undefined || ["VI", "EN"].includes(String(s.moduleLanguage)) && s.program === "ENGLISH")
+    && (s.credits === undefined || integer(s.credits, 1, 100));
+}
 export type TuitionLookup = (key: TuitionLookupKey, signal: AbortSignal) => Promise<unknown>;
 
 type ParsedTuition =
-  | { kind: "LOOKUP"; key: TuitionLookupKey; credits: number }
-  | { kind: "CLARIFY" | "UNSUPPORTED"; followUp: string };
+  | { kind: "LOOKUP"; key: TuitionLookupKey; credits: number; state: TuitionConversationState }
+  | { kind: "LATEST"; key: Omit<TuitionLookupKey, "academicYearStart">; credits: number; state: TuitionConversationState }
+  | { kind: "CLARIFY"; followUp: string; state: TuitionConversationState }
+  | { kind: "UNSUPPORTED"; followUp: string };
 
 interface TuitionAnswer {
   status: "EXACT_MATCH" | "INSUFFICIENT_EVIDENCE" | "SOURCE_UNAVAILABLE";
@@ -25,10 +48,11 @@ interface TuitionAnswer {
   degraded: boolean;
   aiSummary?: string;
   followUps?: string[];
+  contextState?: TuitionConversationState;
 }
 
 const PROGRAMS: ReadonlyArray<readonly [Program, RegExp, string, string]> = [
-  ["STANDARD", /\b(?:dai tra|he chuan|chuong trinh chuan|standard(?: program)?|dai hoc chuan)\b/, "chuẩn/đại trà", "standard"],
+  ["STANDARD", /\b(?:dai tra|he chuan|he thuong|chuong trinh chuan|chuong trinh thuong|standard(?: program)?|dai hoc chuan)\b/, "chuẩn/đại trà", "standard"],
   ["ADVANCED", /\b(?:tien tien|chat luong cao|clc|advanced(?: program)?|high quality)\b/, "tiên tiến/chất lượng cao", "advanced/high-quality"],
   ["ENGLISH", /\b(?:he tieng anh|chuong trinh (?:giang day )?(?:hoan toan (?:bang )?)?tieng anh|giang day hoan toan (?:bang )?tieng anh|toan phan tieng anh|english[- ]medium(?: program)?)\b/, "giảng dạy hoàn toàn bằng tiếng Anh", "English-medium"],
 ];
@@ -118,42 +142,75 @@ function template(locale: Locale, year?: number, cohort?: number, program?: Prog
     : `Tuition ${credits} credits ${co} ${compactProgram}${lang} ${yr}?`;
 }
 
-export function parseTuitionQuestion(question: string, locale: Locale): ParsedTuition | null {
-  if (!isTuitionPriceQuestion(question)) return null;
+const LATEST = /\b(?:gan nhat|moi nhat|hien tai|latest|most recent|current academic year)\b/;
+const MISSING = /^(?:con )?(?:thieu gi|can gi|can them gi|thieu thong tin gi)(?: a| vay| nua)?[?!.]*$/;
+function tuitionFragment(text: string): boolean {
+  // Strip only recognized slots and conversational particles. Unrelated requests must switch topic.
+  let remainder = text.replace(/^khong,\s*/, "").replace(/\b(?:nam(?: hoc)?|academic year)\s+20\d{2}(?:\s*[-/]\s*(?:20)?\d{2})?\b/g, "")
+    .replace(/\b(?:k\s*|khoa\s+(?:tuyen sinh\s+)?)(?:20)?\d{2}\b/g, "")
+    .replace(/(?<![a-z0-9])(?:20)?\d{2}\s*[-/]\s*(?:20)?\d{2}(?!\d)/g, "")
+    .replace(new RegExp(`\\b${QUANTITY_TOKEN}\\s+${CREDIT_UNIT}\\b`, "g"), "")
+    .replace(LATEST, "");
+  for (const [, pattern] of [...PROGRAMS, ...MODULES]) remainder = remainder.replace(pattern, "");
+  return text !== remainder && remainder.replace(/\b(?:minh|toi|em|con|neu|la|hoc|nham|y minh|nhe|nha|a|vay|thi sao|la duoc|duoc roi|duoc|chinh xac|cho minh|cho em|doi sang|chuyen sang|tinh|thoi|va|hay|hoac|mon|hoc phan|nam hoc|please|instead|actually|yes)\b/g, "").replace(/[\s,.!?;:]+/g, "") === "";
+}
+export function missingTuitionPrompts(state: TuitionConversationState, locale: Locale): string[] {
+  const result: string[] = [];
+  if (state.cohort === undefined) result.push(locale === "vi" ? "Khóa [K...]" : "Cohort [K...]");
+  if (!state.program) result.push(locale === "vi" ? "Hệ [chương trình]" : "Program [program]");
+  if (state.program === "ENGLISH" && !state.moduleLanguage) result.push(locale === "vi" ? "Môn tiếng Việt" : "Vietnamese module", locale === "vi" ? "Môn tiếng Anh" : "English module");
+  if (state.academicYearStart === undefined && !state.latest) result.push(locale === "vi" ? "Năm học [năm học]" : "Academic year [year]", locale === "vi" ? "Gần nhất" : "Latest");
+  if (state.credits === undefined) result.push(locale === "vi" ? "1 tín chỉ" : "1 credit");
+  return result.slice(0, 3);
+}
+export function isTuitionContinuation(question: string): boolean {
   const text = fold(question);
+  return MISSING.test(text) || /^(?:khoa|he|nam hoc|cohort|program|academic year)\s*\[[^\]]+\][?!.]*$/.test(text) || /^(?:tieng anh|tieng viet)(?: nhe| a| nha)?[?!.]*$/.test(text) || tuitionFragment(text) || (text.length <= 100 && QUALIFIED_CREDITS.test(text) && !/\b(?:dang ky|canh bao|no tin chi|rot mon|tot nghiep|tiet|gio)\b/.test(text))
+    || /^(?:giam|mien|discount|exemption|hoc ky he|hk he|dot he|hoc lai)(?:\s+[0-9]+\s*%?)?[?!.]*$/.test(text);
+}
+export function parseTuitionQuestion(question: string, locale: Locale, previous?: TuitionConversationState): ParsedTuition | null {
+  const text = fold(question).replace(/\[[^\]]*\]/g, " ");
+  if (!isTuitionPriceQuestion(question) && !(previous && (isTuitionContinuation(question) || previous.program === "ENGLISH" && /^(?:tieng anh|tieng viet)(?: nhe| a| nha)?[?!.]*$/.test(text)))) return null;
   const years = yearPairs(text);
   const cohortValues = cohorts(text);
   const programs = PROGRAMS.filter(([, pattern]) => pattern.test(text)).map(([program]) => program);
   // "giảng dạy hoàn toàn bằng tiếng Anh" denotes the program, not module language.
   const moduleText = text.replace(/\bgiang day hoan toan (?:bang )?tieng anh\b/g, "");
   const languages = MODULES.filter(([, pattern]) => pattern.test(moduleText)).map(([lang]) => lang);
+  if (previous?.program === "ENGLISH" && /^(?:tieng anh|tieng viet)(?: nhe| a| nha)?[?!.]*$/.test(text)) languages.push(text.startsWith("tieng anh") ? "EN" : "VI");
   const counts = creditCounts(text);
-  const year = years.length === 1 && years[0] > 0 ? years[0] : undefined;
-  const cohort = cohortValues.length === 1 ? cohortValues[0] : undefined;
-  const program = programs.length === 1 ? programs[0] : undefined;
-  const language = languages.length === 1 ? languages[0] : undefined;
-  const credits = counts.length === 1 ? counts[0] : 1;
+  const latestRequested = LATEST.test(text);
+  const yearMentioned = /\b(?:nam(?: hoc)?|academic year)\s+20\d{2}\b/.test(text);
+  const year = years.length === 1 && years[0] > 0 ? years[0] : latestRequested || yearMentioned ? undefined : previous?.academicYearStart;
+  const latest = latestRequested || (!yearMentioned && years.length === 0 && previous?.latest === true);
+  const cohort = cohortValues.length === 1 ? cohortValues[0] : previous?.cohort;
+  const program = programs.length === 1 ? programs[0] : previous?.program;
+  const language = languages.length === 1 ? languages[0] : program === previous?.program ? previous?.moduleLanguage : undefined;
+  const credits = counts.length === 1 ? counts[0] : previous?.credits ?? 1;
   const followUp = template(locale, year, cohort, program, language, credits);
   const ambiguousQuantity = QUALIFIED_CREDITS.test(text) || /\b\d+\s*[.,/-]\s*\d+\s+(?:tin chi|credits?|tc)\b|(?<!\d)-\s*\d+\s+(?:tin chi|credits?|tc)\b/.test(text)
     || /\b(?:mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|lam|linh|le|tram|nghin|ngan)\s+(?:muoi|mot|hai|ba|bon|nam|lam|sau|bay|tam|chin|linh|le|tram|nghin|ngan)\s+(?:tin chi|tc)\b/.test(text)
     || /\b(?:two|three|four|five|six|seven|eight|nine|ten|twenty|hundred|several|many)\s+credits?\b/.test(text);
   const cohortRange = /\b(?:k\s*|khoa\s+(?:tuyen sinh\s+)?)(?:20)?\d{2}\s*[-/]\s*(?:k\s*)?(?:20)?\d{2}\b/.test(text);
-  if (ambiguousQuantity || cohortRange || OTHER_FEE_FACET.test(text) || DISCOUNT_OR_EXEMPTION.test(text) || UNSUPPORTED_SCOPE.test(text) || COMPOUND.test(text) || years.length > 1 || years.includes(-1) ||
+  if (latestRequested && years.length > 0 || ambiguousQuantity || cohortRange || OTHER_FEE_FACET.test(text) || DISCOUNT_OR_EXEMPTION.test(text) || UNSUPPORTED_SCOPE.test(text) || COMPOUND.test(text) || years.length > 1 || years.includes(-1) ||
     cohortValues.length > 1 || programs.length > 1 || languages.length > 1 || counts.length > 1 ||
     credits < 1 || credits > 100 || cohort !== undefined && year !== undefined && cohort > year ||
-    program !== "ENGLISH" && language !== undefined) {
+    program !== undefined && program !== "ENGLISH" && language !== undefined) {
     return { kind: "UNSUPPORTED", followUp: template(locale) };
   }
   const unspecifiedTotal = /\b(?:tong|total)\b/.test(text) && counts.length === 0;
-  if (unspecifiedTotal || !CREDIT.test(text) || year === undefined || cohort === undefined || program === undefined ||
-    program === "ENGLISH" && language === undefined) {
-    return { kind: "CLARIFY", followUp };
-  }
-  return {
-    kind: "LOOKUP",
-    key: { academicYearStart: year, cohort, program, moduleLanguage: program === "ENGLISH" ? language! : "NOT_APPLICABLE", level: "UNDERGRADUATE" },
-    credits,
+  const confirmedCredits = !unspecifiedTotal && (CREDIT.test(text) || previous?.credits !== undefined) ? credits : undefined;
+  const state: TuitionConversationState = {
+    ...(year !== undefined ? { academicYearStart: year } : latest ? { latest: true } : {}),
+    ...(cohort !== undefined ? { cohort } : {}), ...(program ? { program } : {}),
+    ...(program === "ENGLISH" && language ? { moduleLanguage: language } : {}),
+    ...(confirmedCredits !== undefined ? { credits: confirmedCredits } : {}),
   };
+  if (confirmedCredits === undefined || (!latest && year === undefined) || cohort === undefined || program === undefined ||
+    program === "ENGLISH" && language === undefined) return { kind: "CLARIFY", followUp, state };
+  const dimensions = { cohort, program, moduleLanguage: program === "ENGLISH" ? language! : "NOT_APPLICABLE" as const, level: "UNDERGRADUATE" as const };
+  if (latest) return { kind: "LATEST", key: dimensions, credits, state };
+  return { kind: "LOOKUP", key: { ...dimensions, academicYearStart: year! }, credits, state };
 }
 
 function safeText(value: unknown, limit: number): value is string {
@@ -208,16 +265,23 @@ export async function answerTuitionQuestion(
   signal: AbortSignal,
   timestamp: number,
   singleTopic = true,
+  previous?: TuitionConversationState,
+  latestLookup?: LatestTuitionLookup,
 ): Promise<TuitionAnswer | null> {
-  const parsed = parseTuitionQuestion(question, locale);
+  const parsed = parseTuitionQuestion(question, locale, previous);
   if (!parsed) return null;
-  if (!singleTopic || parsed.kind !== "LOOKUP") return insufficient([parsed.kind === "LOOKUP" ? template(locale) : parsed.followUp]);
+  if (!singleTopic || parsed.kind === "UNSUPPORTED") return insufficient([template(locale)]);
+  if (parsed.kind === "CLARIFY") return { ...insufficient([parsed.followUp]), contextState: parsed.state };
   let result: unknown;
-  try { result = await lookup(parsed.key, signal); }
-  catch { return { status: "SOURCE_UNAVAILABLE", messageCode: "REGULATION_SOURCE_UNAVAILABLE", citations: [], degraded: true }; }
-  const row = matchedRow(result, parsed.key, timestamp);
-  if (!row) return insufficient();
-  const { key, credits } = parsed;
+  try {
+    result = parsed.kind === "LATEST" ? await latestLookup?.(parsed.key, signal) : await lookup(parsed.key, signal);
+  } catch { return { status: "SOURCE_UNAVAILABLE", messageCode: "REGULATION_SOURCE_UNAVAILABLE", citations: [], degraded: true, contextState: parsed.state }; }
+  const candidateYear = parsed.kind === "LATEST" && Array.isArray(result) && result.length === 1 ? result[0]?.academic_year_start : undefined;
+  if (parsed.kind === "LATEST" && (!Number.isSafeInteger(candidateYear) || candidateYear < parsed.key.cohort || candidateYear > 2098)) return { ...insufficient(), contextState: parsed.state };
+  const key: TuitionLookupKey = parsed.kind === "LATEST" ? { ...parsed.key, academicYearStart: candidateYear } : parsed.key;
+  const row = matchedRow(result, key, timestamp);
+  if (!row) return { ...insufficient(), contextState: parsed.state };
+  const { credits } = parsed;
   const amount = Number(row.amount_vnd);
   const format = (value: number) => new Intl.NumberFormat(locale === "vi" ? "vi-VN" : "en-US").format(value);
   const labels = PROGRAMS.find(([value]) => value === key.program)!;
@@ -234,7 +298,7 @@ export async function answerTuitionQuestion(
     ? `Với ${scope}${module}, năm học ${year}, mức học phí là ${unit}.${credits > 1 ? ` ${credits} tín chỉ tương ứng ${format(amount * credits)} đồng (chưa gồm khoản thu khác).` : ""}`
     : `For ${scope}${module}, academic year ${year}, tuition is ${unit}.${credits > 1 ? ` ${credits} credits cost ${format(amount * credits)} VND, excluding other charges.` : ""}`;
   return {
-    status: "EXACT_MATCH", messageCode: "REGULATION_SOURCE_MATCH", degraded: false, aiSummary: summary,
+    status: "EXACT_MATCH", messageCode: "REGULATION_SOURCE_MATCH", degraded: false, aiSummary: summary, contextState: parsed.state,
     citations: [{ id: String(row.rate_id), title: String(row.title), url: String(row.source_url), section: `${String(row.section)} · ${locale === "vi" ? "tr." : "p."} ${String(row.source_page)}`,
       excerpt, verifiedAt: String(row.verified_at), version: String(row.revision), effectiveFrom: String(row.source_date) }],
   };

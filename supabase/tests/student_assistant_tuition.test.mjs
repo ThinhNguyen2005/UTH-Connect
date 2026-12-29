@@ -238,3 +238,65 @@ test("official English program alias requires teaching language and keeps both s
   assert.match(exact.aiSummary, /1\.330\.000/);
   assert.deepEqual(calls.tuition, [lookupKey(2023, "ENGLISH", "EN")]);
 });
+
+test("signed tuition context carries only confirmed slots across the reported conversation", async () => {
+  const actor = { ...claims, session_id: "buddy-session" };
+  const latestCalls = [];
+  const { request, calls } = setup([baseRow], {
+    contextSecret: "local-context-test-secret-at-least-32-bytes",
+    latestTuition: async key => { latestCalls.push(key); return [baseRow]; },
+  });
+  const start = await request("Học phí 1 tín chỉ hệ thường, năm 2026", {}, actor);
+  assert.equal(start.status, "INSUFFICIENT_EVIDENCE");
+  assert.ok(start.context?.startsWith("v2."));
+  const missing = await request("Còn thiếu gì à", { context: start.context }, actor);
+  assert.equal(missing.status, "INSUFFICIENT_EVIDENCE");
+  assert.ok(missing.followUps.some(x => x.includes("Khóa")));
+  assert.ok(missing.followUps.some(x => x.includes("Năm học")));
+  const cohort = await request("K2023", { context: missing.context }, actor);
+  assert.equal(cohort.status, "INSUFFICIENT_EVIDENCE");
+  assert.ok(cohort.followUps.every(x => !x.includes("Khóa")));
+  const latest = await request("Gần nhất là được", { context: cohort.context }, actor);
+  assert.equal(latest.status, "EXACT_MATCH");
+  assert.match(latest.aiSummary, /400\.000/);
+  const total = await request("Còn 4 tín chỉ thì sao", { context: latest.context }, actor);
+  assert.equal(total.status, "EXACT_MATCH");
+  assert.match(total.aiSummary, /1\.600\.000/);
+  assert.equal(latestCalls.length, 2);
+  assert.deepEqual(calls, { tuition: [], generic: 0, model: 0 });
+  for (const [token, who] of [[latest.context+"x", actor], [latest.context, {...actor, session_id:"other"}], [latest.context,{...actor,sub:"00000000-0000-4000-8000-000000000066"}]]) {
+    const denied = await request("4 tín chỉ", {context:token}, who);
+    assert.equal(denied.messageCode,"CONTEXT_EXPIRED");
+  }
+  assert.equal(latestCalls.length,2);
+});
+test("tuition context rechecks current authority and does not let a special fee fragment quote a base amount", async () => {
+  const actor = { ...claims, session_id: "buddy-session" };
+  let published = true;
+  const { request } = setup([baseRow], {
+    contextSecret: "local-context-test-secret-at-least-32-bytes",
+    latestTuition: async () => published ? [baseRow] : [],
+  });
+  const exact = await request("Học phí 1 tín chỉ K2023 hệ thường gần nhất", {}, actor);
+  assert.equal(exact.status, "EXACT_MATCH");
+  const unsupported = await request("trên 4 tín chỉ", {context:exact.context}, actor);
+  assert.equal(unsupported.status,"INSUFFICIENT_EVIDENCE");
+  assert.equal(unsupported.aiSummary,undefined);
+  published = false;
+  const withdrawn = await request("4 tín chỉ", {context:exact.context}, actor);
+  assert.equal(withdrawn.status,"INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(withdrawn.citations,[]);
+  assert.equal(withdrawn.aiSummary,undefined);
+});
+test("unfilled editable placeholders do not invent a program or erase confirmed slots", async () => {
+  const actor = {...claims,session_id:"buddy-session"};
+  const {request,calls} = setup([baseRow], {contextSecret:"local-context-test-secret-at-least-32-bytes"});
+  const initial = await request("1 tín chỉ giá bao nhiêu?",{},actor);
+  const placeholder = await request("Hệ [chuẩn/CLC/tiếng Anh]", {context:initial.context},actor);
+  assert.equal(placeholder.status,"INSUFFICIENT_EVIDENCE");
+  const scoped = await request("K2023 hệ thường", {context:placeholder.context},actor);
+  assert.equal(scoped.status,"INSUFFICIENT_EVIDENCE");
+  const year = await request("2026-2027",{context:scoped.context},actor);
+  assert.equal(year.status,"EXACT_MATCH");
+  assert.deepEqual(calls.tuition,[lookupKey()]);
+});

@@ -1,4 +1,5 @@
 /** Pure, deterministic search primitives for the assistant's approved domains. */
+import { canContinueSearchContext } from "./conversation-routing.ts";
 
 export type Topic = "HOUSING_SEARCH" | "EVENT_SEARCH" | "BOOK_SEARCH" | "LOST_FOUND_SEARCH";
 export type Campus = "CS1_QUANG_TRUNG" | "CS2_THU_DUC" | "CS3_TO_KY";
@@ -382,7 +383,7 @@ function inferTopic(rawText: string, text: string, previous?: Intent): Topic | n
   if (matches.includes("LOST_FOUND_SEARCH")) return "LOST_FOUND_SEARCH";
   if (matches.length === 1) return matches[0];
   if (matches.length > 1) return null;
-  if (previous && /\b(?:chi|duoi|tren|toi da|khong qua|co|them|con|uu tien|tam|khoang|o|ban|trao doi|moi|cu|tuan|ngay|trieu|tr|ngan|nghin|ruoi|ban cong|only|under|less than|at most|no more than|above|greater than|around|about|vnd|millions?|next|this|today|tomorrow)\b/.test(text)) return previous.topic;
+  if (previous && canContinueSearchContext(rawText, previous.topic)) return previous.topic;
   return null;
 }
 

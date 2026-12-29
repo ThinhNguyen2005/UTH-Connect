@@ -168,3 +168,30 @@ fee coverage from admissions snippets alone. The current ten-row JSON excludes
 postgraduate/vừa làm vừa học fee rows. Withdrawal immediately hides a source
 from the caller RPC; it is not deleted. The previous Edge revision can still
 operate with the original generic corpus if deployment rollback is needed.
+
+### Conversational tuition and cross-domain refinement
+
+Apply `20261229124019_uth_latest_verified_tuition_rate.sql` before deploying the
+new Edge entry. The latest RPC uses exact cohort/program/module dimensions and
+only the newest matching approved source's academic-year row; the returned year
+is shown in the answer. It does not extrapolate from the calendar, tuition of
+another program, or prior conversation. Explicit academic-year requests still
+use the original exact lookup.
+
+The existing five-minute v2 signed context now has a TUITION discriminator with
+only typed confirmed slots (no raw conversation, amounts, source excerpts, or
+user data). Subject/auth session binding and reset/expiry rules are unchanged;
+both existing Android and web clients accept v2. Short replies may fill slots,
+change credits or request latest; each answer re-queries active approved data.
+Missing slots use the existing editable follow-up contract. Unsupported
+quantities/discounts/special fees remain ungrounded. Generic search refinements
+must supply recognizable domain constraints; arbitrary relative/small-talk
+fragments never trigger model recovery or infer housing. Unknown refinements
+retain the current signed token without extending expiration.
+
+Smoke test under a test account after migration+Edge deployment: start with
+"Học phí 1 tín chỉ hệ thường, năm 2026", ask "Còn thiếu gì à", supply cohort and
+"Gần nhất là được", then "4 tín chỉ". Check displayed academic year, provenance,
+and no model invocation. Also test domain switches, document opt-out, expired
+token, and a withdrawn source on staging. No production data changes are
+required by this migration.

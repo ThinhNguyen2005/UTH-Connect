@@ -38,6 +38,7 @@ await db.exec(`
 for (const file of [
   "supabase/migrations/20261217193000_student_assistant_restricted_rag.sql",
   "supabase/migrations/20261229025411_uth_verified_tuition_rates.sql",
+  "supabase/migrations/20261229124019_uth_latest_verified_tuition_rate.sql",
 ]) await db.exec(await readFile(file,"utf8"));
 const seed = JSON.parse(await readFile("supabase/seeds/uth_tuition_2026_2027_draft.json","utf8"));
 const sourceId = seed.source.id;
@@ -65,6 +66,9 @@ const review = (id = sourceId, status = "APPROVED", runAs = admin) => runAs(() =
 ));
 const lookup = (year,cohort,program,language,level="UNDERGRADUATE",runAs=student) => runAs(() => db.query(
   "select * from public.lookup_uth_tuition_rate($1,$2,$3,$4,$5)",[year,cohort,program,language,level],
+));
+const latest = (cohort,program,language,level="UNDERGRADUATE",runAs=student) => runAs(() => db.query(
+  "select * from public.lookup_latest_uth_tuition_rate($1,$2,$3,$4)",[cohort,program,language,level],
 ));
 const list = (runAs=admin) => runAs(() => db.query("select * from public.admin_list_uth_tuition_rates()"));
 const changeSource = (suffix, rates, source={}) => ({
@@ -293,4 +297,49 @@ test("actual handler renders all ten approved fee rows with official citations a
   assert.equal(dbReads, beforeMissing);
   await review(sourceId,"WITHDRAWN");
   assert.equal((await query(question)).status, "INSUFFICIENT_EVIDENCE");
+});
+
+test("latest published year is explicit data, not calendar inference or a different programme",async()=>{
+  await importDraft();
+  for (const role of [student,admin,service,anonymous,impersonation]) {
+    assert.equal((await latest(2024,"STANDARD","NOT_APPLICABLE","UNDERGRADUATE",role)).rows.length,0);
+  }
+  await assert.rejects(()=>latest(2024,"STANDARD","NOT_APPLICABLE","UNDERGRADUATE",anon));
+  await review();
+  assert.deepEqual((await latest(2024,"STANDARD","NOT_APPLICABLE")).rows,
+    (await lookup(2026,2024,"STANDARD","NOT_APPLICABLE")).rows);
+  const older=changeSource("older",[{
+    ...seed.rates[0],academic_year_start:2025,cohort_min:2024,cohort_max:2024,amount_vnd:380000,
+  }]);
+  await importDraft(older); await review(older.source.id);
+  const newer=changeSource("newer",[{
+    ...seed.rates[0],academic_year_start:2027,cohort_min:2024,cohort_max:2024,amount_vnd:490000,
+  }]);
+  await importDraft(newer);
+  assert.equal((await latest(2024,"STANDARD","NOT_APPLICABLE")).rows[0].academic_year_start,2026);
+  await review(newer.source.id);
+  assert.equal((await latest(2024,"STANDARD","NOT_APPLICABLE")).rows[0].academic_year_start,2027);
+  assert.equal((await latest(2024,"STANDARD","NOT_APPLICABLE")).rows[0].amount_vnd,490000);
+  assert.equal((await latest(2024,"STANDARD","NOT_APPLICABLE")).rows[0].source_id,newer.source.id);
+  assert.equal((await lookup(2026,2024,"STANDARD","NOT_APPLICABLE")).rows[0].amount_vnd,400000);
+  assert.equal((await lookup(2025,2024,"STANDARD","NOT_APPLICABLE")).rows[0].amount_vnd,380000);
+  assert.equal((await latest(2025,"STANDARD","NOT_APPLICABLE")).rows[0].academic_year_start,2026);
+  assert.equal((await latest(2024,"ADVANCED","NOT_APPLICABLE")).rows[0].amount_vnd,980000);
+  assert.equal((await latest(2024,"ENGLISH","EN")).rows[0].amount_vnd,1500000);
+  assert.equal((await latest(2024,"ENGLISH","VI")).rows[0].amount_vnd,980000);
+  for (const args of [
+    [2028,"STANDARD","NOT_APPLICABLE","UNDERGRADUATE"],
+    [2024,"ENGLISH","NOT_APPLICABLE","UNDERGRADUATE"],
+    [2024,"STANDARD","VI","UNDERGRADUATE"],
+    [2024,"STANDARD","NOT_APPLICABLE","MASTERS"],
+    [null,"STANDARD","NOT_APPLICABLE","UNDERGRADUATE"],
+    [2024,null,"NOT_APPLICABLE","UNDERGRADUATE"],
+    [2024,"STANDARD",null,"UNDERGRADUATE"],
+  ]) assert.equal((await latest(...args)).rows.length,0);
+  for (const role of [anonymous,impersonation]) {
+    assert.equal((await latest(2024,"STANDARD","NOT_APPLICABLE","UNDERGRADUATE",role)).rows.length,0);
+  }
+  await review(newer.source.id,"WITHDRAWN");
+  assert.equal((await latest(2024,"STANDARD","NOT_APPLICABLE")).rows[0].academic_year_start,2026);
+  assert.equal((await latest(2024,"STANDARD","NOT_APPLICABLE","UNDERGRADUATE",service)).rows[0].academic_year_start,2026);
 });
