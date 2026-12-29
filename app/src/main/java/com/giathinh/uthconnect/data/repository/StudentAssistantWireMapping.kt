@@ -69,15 +69,7 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
         appliedFilters.toDomain(mappedTopic)
     }
     validateEnvelopeShape(mappedTopic, mappedStatus, mappedItems, mappedParts)
-    require(
-        regulationHint == null || (
-            mappedTopic == StudentAssistantTopic.UTH_REGULATION && mappedCitations.isEmpty() &&
-                (
-                    mappedStatus == StudentAssistantStatus.INSUFFICIENT_EVIDENCE ||
-                        mappedStatus == StudentAssistantStatus.SOURCE_UNAVAILABLE
-                    )
-            ),
-    )
+    validateRegulationHintEnvelope(mappedTopic, mappedStatus, mappedCitations.isNotEmpty())
     return StudentAssistantResponse(
         requestId,
         mappedStatus,
