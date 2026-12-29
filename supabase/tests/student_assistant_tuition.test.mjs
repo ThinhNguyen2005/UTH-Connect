@@ -185,3 +185,56 @@ test("entry point - special pricing, compound quantities and conflicting scope n
     assert.ok(exact.aiSummary.includes(total));
   }
 });
+
+const uncertainCreditQuestions = [
+  "Tính học phí cho 2 đến 4 tín chỉ K2023 hệ chuẩn 2026–2027",
+  "Tính học phí từ 2 tới 4 tín chỉ K2023 hệ chuẩn 2026-2027",
+  "Học phí trên 4 tín chỉ K2023 hệ chuẩn 2026-2027",
+  "Học phí dưới 4 tín chỉ K2023 hệ chuẩn 2026-2027",
+  "Học phí ít nhất 4 tín chỉ K2023 hệ chuẩn 2026-2027",
+  "Học phí khoảng 4 tín chỉ K2023 hệ chuẩn 2026-2027",
+  "Học phí xấp xỉ bốn tín chỉ K2023 hệ chuẩn 2026-2027",
+  "Học phí hai đến bốn tín chỉ K2023 hệ chuẩn 2026-2027",
+  "Học phí 2 - bốn tín chỉ K2023 hệ chuẩn 2026-2027",
+  "Học phí 4+ tín chỉ K2023 hệ chuẩn 2026-2027",
+  "Học phí ~4 tín chỉ K2023 hệ chuẩn 2026-2027",
+  "Học phí <4 tín chỉ K2023 hệ chuẩn 2026-2027",
+  "Học phí 4 tín chỉ trở lên K2023 hệ chuẩn 2026-2027",
+  "Tuition for about 4 credits K2023 standard program 2026-2027",
+  "Tuition for at least 4 credits K2023 standard program 2026-2027",
+  "Tuition for 2 to 4 credits K2023 standard program 2026-2027",
+  "So sánh học phí 2 tín chỉ và 4 tín chỉ K2023 hệ chuẩn 2026-2027",
+  "Học phí 4 tín chỉ K2023 hệ chuẩn 2026-2027 đợt hè",
+  "Học phí 4 tín chỉ K2023 hệ chuẩn 2026-2027 lớp hè",
+];
+test("uncertain credits and summer variants never substitute an exact total", async () => {
+  const { request, calls } = setup();
+  for (const question of uncertainCreditQuestions) {
+    assert.equal(parse(question)?.kind, "UNSUPPORTED", question);
+    const payload = await request(question);
+    assert.equal(payload.status, "INSUFFICIENT_EVIDENCE", question);
+    assert.equal(payload.aiSummary, undefined);
+    assert.deepEqual(payload.citations, []);
+  }
+  assert.deepEqual(calls, { tuition: [], generic: 0, model: 0 });
+  const ordinary = await request("Tính học phí cho 4 tín chỉ K2023 hệ chuẩn năm học 2026-2027");
+  assert.equal(ordinary.status, "EXACT_MATCH");
+  assert.match(ordinary.aiSummary, /1\.600\.000/);
+  assert.equal(calls.tuition.length, 1);
+});
+test("official English program alias requires teaching language and keeps both scopes distinct", async () => {
+  const base = "Học phí 1 tín chỉ K2023 chương trình hoàn toàn tiếng Anh năm học 2026-2027";
+  assert.equal(parse(base)?.kind, "CLARIFY");
+  assert.deepEqual(parse(base + ", môn tiếng Việt")?.key, lookupKey(2023, "ENGLISH", "VI"));
+  assert.deepEqual(parse(base + ", môn tiếng Anh")?.key, lookupKey(2023, "ENGLISH", "EN"));
+  assert.equal(parse(base + ", môn tiếng Việt và môn tiếng Anh")?.kind, "UNSUPPORTED");
+  assert.equal(parse(base + ", hệ chuẩn")?.kind, "UNSUPPORTED");
+  const row = { ...baseRow, cohort_min: 2023, cohort_max: 2023, program: "ENGLISH", module_language: "EN", amount_vnd: 1330000 };
+  const { request, calls } = setup([row]);
+  assert.equal((await request(base)).status, "INSUFFICIENT_EVIDENCE");
+  assert.equal(calls.tuition.length, 0);
+  const exact = await request(base + ", môn tiếng Anh");
+  assert.equal(exact.status, "EXACT_MATCH");
+  assert.match(exact.aiSummary, /1\.330\.000/);
+  assert.deepEqual(calls.tuition, [lookupKey(2023, "ENGLISH", "EN")]);
+});

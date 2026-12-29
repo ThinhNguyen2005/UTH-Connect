@@ -30,7 +30,7 @@ interface TuitionAnswer {
 const PROGRAMS: ReadonlyArray<readonly [Program, RegExp, string, string]> = [
   ["STANDARD", /\b(?:dai tra|he chuan|chuong trinh chuan|standard(?: program)?|dai hoc chuan)\b/, "chuẩn/đại trà", "standard"],
   ["ADVANCED", /\b(?:tien tien|chat luong cao|clc|advanced(?: program)?|high quality)\b/, "tiên tiến/chất lượng cao", "advanced/high-quality"],
-  ["ENGLISH", /\b(?:he tieng anh|chuong trinh (?:giang day )?(?:hoan toan bang )?tieng anh|giang day hoan toan bang tieng anh|toan phan tieng anh|english[- ]medium(?: program)?)\b/, "giảng dạy hoàn toàn bằng tiếng Anh", "English-medium"],
+  ["ENGLISH", /\b(?:he tieng anh|chuong trinh (?:giang day )?(?:hoan toan (?:bang )?)?tieng anh|giang day hoan toan (?:bang )?tieng anh|toan phan tieng anh|english[- ]medium(?: program)?)\b/, "giảng dạy hoàn toàn bằng tiếng Anh", "English-medium"],
 ];
 const MODULES: ReadonlyArray<readonly ["VI" | "EN", RegExp]> = [
   ["VI", /\b(?:hoc phan|mon|module|course)\s+(?:(?:giang )?day\s+)?(?:bang\s+)?(?:tieng viet|vietnamese)\b|\b(?:giang day|day) bang tieng viet\b|\bvietnamese[- ](?:taught )?(?:module|course)\b/],
@@ -42,7 +42,7 @@ const EXPLICIT_PRICE = /\b(?:don gia|(?<!danh )(?<!tham )gia|bao nhieu tien|bao 
 const TUITION_WITH_CREDIT = /\b(?:hoc phi|tuition)(?:\s+(?:moi|per|cho|for))?\s+(?:(?:\d+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|one)\s+)?(?:tin chi|credits?|tc)\b/;
 const AMOUNT_QUESTION = /\b(?:bao nhieu|bao nhiu|how much|muc thu|(?<!danh )(?<!tham )gia)\b/;
 const OTHER_FEE_FACET = /\b(?:hoc bong|mien giam|mien hoc phi|giam hoc phi|duoc giam|co giam|duoc mien|chiet khau|uu dai|phu thu|bao gom|bao hiem|le phi|tro cap|no hoc phi|hoc phi ca nhan|con no|cong no|da dong|chua dong|han (?:dong|nop)|thoi han|tra gop|dong o dau|cach dong|thanh toan|refund|scholarship|waiver|balance|deadline)\b/;
-const UNSUPPORTED_SCOPE = /\b(?:thac si|tien si|sau dai hoc|nghien cuu sinh|vua lam vua hoc|tai chuc|tu xa|lien thong|van bang 2|master(?:s)?|doctor(?:al|ate)|phd|part.time|hoc lai|hoc cai thien|hoc he|(?:hoc ky|hk|ky)\s*(?:he|phu)|thi lai|retake|summer|hoc phi ca nam|hoc phi toan khoa|whole program|tong hoc phi nam|tong hoc phi hoc ky)\b/;
+const UNSUPPORTED_SCOPE = /\b(?:thac si|tien si|sau dai hoc|nghien cuu sinh|vua lam vua hoc|tai chuc|tu xa|lien thong|van bang 2|master(?:s)?|doctor(?:al|ate)|phd|part.time|hoc lai|hoc cai thien|hoc he|(?:hoc ky|hk|ky|dot|khoa|lop)\s*(?:he|phu)|thi lai|retake|summer|hoc phi ca nam|hoc phi toan khoa|whole program|tong hoc phi nam|tong hoc phi hoc ky)\b/;
 // The verified table supplies base annual rates only. Any discount, exemption or
 // percentage claim needs separate evidence; never substitute a base amount.
 const DISCOUNT_OR_EXEMPTION = /\b(?:giam|mien|chiet khau|uu dai|discount|exemption|exempt|waiver|waived|phan tram|percent)\b|\d\s*%/;
@@ -89,6 +89,17 @@ function creditCounts(text: string): number[] {
     .map((match) => /^\d+$/.test(match[1]) ? Number(match[1]) : words[match[1]]);
 }
 
+// Recognize uncertain quantities only near the credit unit, rather than interpreting
+// a year/cohort range elsewhere in the question as a requested credit count.
+const QUANTITY_TOKEN = "(?:[0-9]+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|one|two|three|four|five|six|seven|eight|nine|ten)";
+const CREDIT_UNIT = "(?:tin chi|credits?|tc)";
+const QUALIFIED_CREDITS = new RegExp(
+  `\\b(?:tu|den|toi|tren|duoi|hon|it nhat|toi thieu|toi da|khong qua|khong hon|khong duoi|khoang|tam|gan|xap xi|uoc chung|about|around|approximately|roughly|over|under|at least|at most|more than|less than|up to|between|from|to)\\s+${QUANTITY_TOKEN}\\s+${CREDIT_UNIT}\\b`
+  + `|\\b${QUANTITY_TOKEN}\\s*[-~]\\s*${QUANTITY_TOKEN}\\s+${CREDIT_UNIT}\\b`
+  + `|[~≈<>]=?\\s*${QUANTITY_TOKEN}\\s*${CREDIT_UNIT}\\b`
+  + `|\\b${QUANTITY_TOKEN}\\s*[+~]\\s*${CREDIT_UNIT}\\b`
+  + `|\\b${QUANTITY_TOKEN}\\s+${CREDIT_UNIT}\\s+(?:tro len|tro xuong|so voi|or more|or less|and above|and below)\\b`,
+);
 function template(locale: Locale, year?: number, cohort?: number, program?: Program, language?: ModuleLanguage, credits = 1): string {
   const labels = PROGRAMS.find(([value]) => value === program);
   const pr = labels ? labels[locale === "vi" ? 2 : 3] : locale === "vi" ? "[hệ]" : "[program]";
@@ -114,7 +125,7 @@ export function parseTuitionQuestion(question: string, locale: Locale): ParsedTu
   const cohortValues = cohorts(text);
   const programs = PROGRAMS.filter(([, pattern]) => pattern.test(text)).map(([program]) => program);
   // "giảng dạy hoàn toàn bằng tiếng Anh" denotes the program, not module language.
-  const moduleText = text.replace(/\bgiang day hoan toan bang tieng anh\b/g, "");
+  const moduleText = text.replace(/\bgiang day hoan toan (?:bang )?tieng anh\b/g, "");
   const languages = MODULES.filter(([, pattern]) => pattern.test(moduleText)).map(([lang]) => lang);
   const counts = creditCounts(text);
   const year = years.length === 1 && years[0] > 0 ? years[0] : undefined;
@@ -123,7 +134,7 @@ export function parseTuitionQuestion(question: string, locale: Locale): ParsedTu
   const language = languages.length === 1 ? languages[0] : undefined;
   const credits = counts.length === 1 ? counts[0] : 1;
   const followUp = template(locale, year, cohort, program, language, credits);
-  const ambiguousQuantity = /\b\d+\s*[.,/-]\s*\d+\s+(?:tin chi|credits?|tc)\b|(?<!\d)-\s*\d+\s+(?:tin chi|credits?|tc)\b/.test(text)
+  const ambiguousQuantity = QUALIFIED_CREDITS.test(text) || /\b\d+\s*[.,/-]\s*\d+\s+(?:tin chi|credits?|tc)\b|(?<!\d)-\s*\d+\s+(?:tin chi|credits?|tc)\b/.test(text)
     || /\b(?:mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|lam|linh|le|tram|nghin|ngan)\s+(?:muoi|mot|hai|ba|bon|nam|lam|sau|bay|tam|chin|linh|le|tram|nghin|ngan)\s+(?:tin chi|tc)\b/.test(text)
     || /\b(?:two|three|four|five|six|seven|eight|nine|ten|twenty|hundred|several|many)\s+credits?\b/.test(text);
   const cohortRange = /\b(?:k\s*|khoa\s+(?:tuyen sinh\s+)?)(?:20)?\d{2}\s*[-/]\s*(?:k\s*)?(?:20)?\d{2}\b/.test(text);
