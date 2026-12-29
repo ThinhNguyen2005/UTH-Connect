@@ -1,0 +1,25 @@
+package com.giathinh.uthconnect.data.repository
+
+internal fun WireResponse.validatedClarification(hasEvidence: Boolean, cleanSummary: String?): String? {
+    val text = clarificationText?.requireSafePublicText(MAX_AI_SUMMARY_LENGTH, UNSAFE_AI_TEXT) ?: return null
+    require(!hasEvidence && parts.isNullOrEmpty() && cleanSummary == null)
+    val tuitionStatus = when (status) {
+        "INSUFFICIENT_EVIDENCE" -> messageCode == "REGULATION_INSUFFICIENT_EVIDENCE"
+
+        "SOURCE_UNAVAILABLE" -> messageCode == "REGULATION_SOURCE_UNAVAILABLE"
+
+        else -> false
+    }
+    val tuitionClarification = topic == "UTH_REGULATION" && regulationHint == "TUITION_PRICE" && tuitionStatus
+    val supportedContextTopic = topic == null || topic in listOf(
+        "UTH_REGULATION",
+        "HOUSING_SEARCH",
+        "BOOK_SEARCH",
+        "EVENT_SEARCH",
+        "LOST_FOUND_SEARCH",
+    )
+    val contextClarification = status == "NEEDS_CLARIFICATION" &&
+        messageCode == "SEARCH_CLARIFY" && !context.isNullOrBlank() && supportedContextTopic
+    require(tuitionClarification || contextClarification)
+    return text
+}

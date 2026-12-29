@@ -27,6 +27,7 @@ data class StudentAssistantResponse(
     val aiSummary: String? = null,
     val followUps: List<String> = emptyList(),
     val regulationHint: StudentAssistantRegulationHint? = null,
+    val clarificationText: String? = null,
 )
 
 enum class StudentAssistantRegulationHint {

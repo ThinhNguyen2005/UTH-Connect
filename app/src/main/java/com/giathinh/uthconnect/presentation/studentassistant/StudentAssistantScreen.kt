@@ -566,7 +566,9 @@ private fun AssistantResponseSection(
             modifier = Modifier.padding(UthDimens.Spacing.Lg),
             verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
         ) {
-            if (response.topic != StudentAssistantTopic.UTH_REGULATION || response.aiSummary == null) {
+            if (response.clarificationText == null &&
+                (response.topic != StudentAssistantTopic.UTH_REGULATION || response.aiSummary == null)
+            ) {
                 Text(
                     text = stringResource(response.responseLabel()),
                     style = MaterialTheme.typography.titleSmall,
@@ -582,11 +584,19 @@ private fun AssistantResponseSection(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            smartResponseSummary(response)?.let { summary ->
+            smartResponseSummary(response)?.takeIf { response.clarificationText == null }?.let { summary ->
                 Text(
                     text = summary,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            response.clarificationText?.let { clarification ->
+                Text(
+                    text = clarification,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.testTag("student_assistant_clarification"),
                 )
             }
             response.aiSummary?.let { summaryText ->

@@ -1,4 +1,4 @@
-import { canContinueSearchContext, canContinueRegulationContext, canAttemptContextlessRecovery } from "./conversation-routing.ts";
+import { canContinueSearchContext, canContinueRegulationContext, canAttemptContextlessRecovery, contextClarificationText } from "./conversation-routing.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { issueContext, issueRegulationContext, issueTuitionContext, verifyAssistantContext, type RegulationContextState } from "./context.ts";
 import { answerRegulationQuestion, creditClarifications, extractWarningCreditCap, groundedRegulationFallback, isRegulationQuestion, isStudentCertificateQuestion, regulationCreditHint, type CohortScope, type DocumentAnswers, type DocumentCitation } from "./documents.ts";
@@ -518,6 +518,7 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     ?? (requestUrl.searchParams.get("documentCitations") === "1");
   const acceptsSmartClarify = body.smartClarify
     ?? (requestUrl.searchParams.get("smartClarify") === "1");
+  const acceptsClarificationText = requestUrl.searchParams.get("tuitionClarification") === "1";
   const acceptsAiAnswer = body.aiAnswer
     ?? (requestUrl.searchParams.get("aiAnswer") === "1");
   const documentQaEnabled = Boolean(acceptsDocumentCitations && options.documents);
@@ -534,7 +535,8 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     !canAttemptContextlessRecovery(rawQuestion)) {
     return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION",
       messageCode: "SEARCH_CLARIFY", items: [], citations: [], actions: [],
-      context: body.context, degraded: false, incomplete: false, usedGroq: false });
+      context: body.context, degraded: false, incomplete: false, usedGroq: false,
+      ...(acceptsClarificationText ? { clarificationText: contextClarificationText(contextIntent?.topic ?? "UTH_REGULATION", body.locale) } : {}) });
   }
   const consentAllowsGroq = body.groqConsent === true
     || body.groqConsent === undefined && options.allowLegacySupplement?.(claims.sub) === true;
@@ -549,7 +551,7 @@ async function handle(request: Request, context: HandlerContext, options: Handle
       explicitTopics.length === 0 ? tuitionContext : undefined, options.latestTuition);
     if (tuition) {
       if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
-      const { aiSummary, followUps, contextState, ...answer } = tuition;
+      const { aiSummary, followUps, contextState, clarificationText, ...answer } = tuition;
       const token = contextState ? await issueTuitionContext(contextState, claims.sub, sessionId, options.contextSecret, timestamp) : undefined;
       const prompts = token && contextState && answer.status !== "EXACT_MATCH" ? missingTuitionPrompts(contextState, body.locale) : [];
       const suggestions = prompts.length ? prompts : followUps;
@@ -559,7 +561,8 @@ async function handle(request: Request, context: HandlerContext, options: Handle
         ...(acceptsAiAnswer && aiSummary ? { aiSummary } : {}),
         ...(acceptsAiAnswer && suggestions?.length ? { followUps: suggestions } : {}),
         ...(token ? { context: token } : {}),
-        ...(answer.status !== "EXACT_MATCH" && requestUrl.searchParams.get("regulationHints") === "1"
+        ...(acceptsClarificationText && clarificationText ? { clarificationText } : {}),
+        ...(answer.status !== "EXACT_MATCH" && (acceptsClarificationText || requestUrl.searchParams.get("regulationHints") === "1")
           ? { regulationHint: "TUITION_PRICE" } : {}),
       });
     }
@@ -568,7 +571,8 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   if (tuitionContext && body.context && explicitTopics.length === 0 &&
     work.length === 1 && work[0].topic === "NEEDS_CLARIFICATION" && !canAttemptContextlessRecovery(rawQuestion)) {
     return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "SEARCH_CLARIFY",
-      items: [], citations: [], actions: [], context: body.context, degraded: false, incomplete: false, usedGroq: false });
+      items: [], citations: [], actions: [], context: body.context, degraded: false, incomplete: false, usedGroq: false,
+      ...(acceptsClarificationText ? { clarificationText: body.locale === "vi" ? "Mình vẫn đang hỏi về học phí. Bạn muốn đổi khóa, chương trình, năm học hay số tín chỉ?" : "We are still checking tuition. Which cohort, program, academic year, or credit count should change?" } : {}) });
   }
 
   if (documentQaEnabled && options.documents && work.length === 1 && work[0].topic === "UTH_REGULATION"

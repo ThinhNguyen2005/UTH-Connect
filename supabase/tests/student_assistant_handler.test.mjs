@@ -72,10 +72,12 @@ function makeRequest(question, extra = {}, { id = requestId, locale = "vi", meth
   });
 }
 async function call(question, data = {}, options = {}, auth = claims, extra = {}) {
-  const { supabaseFailures = {}, ...handlerOptions } = options;
+  const { supabaseFailures = {}, clarification = false, ...handlerOptions } = options;
   const mock = supabaseMock(data, supabaseFailures);
   const handler = createStudentAssistantHandler({ enabled: true, now: () => now, contextSecret, consumeRequest: () => "allowed", ...handlerOptions });
-  const response = await handler(makeRequest(question, extra), { jwtClaims: auth, supabase: mock.supabase });
+  const req = makeRequest(question, extra);
+  const request = clarification ? new Request(req.url + "?tuitionClarification=1", req) : req;
+  const response = await handler(request, { jwtClaims: auth, supabase: mock.supabase });
   return { response, payload: await response.json(), ...mock };
 }
 
@@ -1140,6 +1142,9 @@ test("aiAnswer=1 returns 1-pass Groq aiSummary, followUps, and v2 context, and r
     { documentCitations: true, smartClarify: true, aiAnswer: true, groqConsent: true },
   );
   assert.equal(qTurn1.payload.status, "EXACT_MATCH");
+  const uncertainReg=await call("Còn gì?",{}, {...queryBackedOptions,clarification:true},claims,{context:qTurn1.payload.context,documentCitations:true,aiAnswer:true});
+  assert.match(uncertainReg.payload.clarificationText,/quy định UTH/);
+  assert.equal(uncertainReg.calls.length,0);
   const countAfterQTurn1 = synthCalls;
 
   const unrelatedFollowUp = await call(
@@ -1304,6 +1309,9 @@ test("Lost & Found signed follow-up reuses the matched kind and existing filters
   const first = await call("Mình mất ví, có ai nhặt được không?", { lost_found_items: [listing] }, {}, claims, { aiAnswer: true });
   assert.deepEqual(first.payload.followUps, ["Chỉ xem tin nhặt được cùng loại"]);
   const second = await call(first.payload.followUps[0], { lost_found_items: [listing] }, {}, claims, { aiAnswer: true, context: first.payload.context });
+  const uncertainLost=await call("Có cái nào khác không?",{}, {clarification:true},claims,{context:first.payload.context});
+  assert.match(uncertainLost.payload.clarificationText,/đồ thất lạc/);
+  assert.equal(uncertainLost.calls.length,0);
   assert.equal(second.payload.status, "EXACT_MATCH");
   assert.deepEqual(second.payload.items.map((item) => item.id), [listing.id]);
   assert.ok(second.calls[0].filters.some((filter) => filter[0] === "eq" && filter[1] === "kind" && filter[2] === "FOUND"));
@@ -1340,15 +1348,22 @@ test("known search refinements retain the domain, ambiguous reply preserves orig
   const evNext = await call("ngày mai", { events: [event(901)] }, {}, claims, {context:ev.payload.context});
   assert.equal(evNext.payload.topic, "EVENT_SEARCH");
   assert.equal(evNext.calls[0].table,"events");
+  const uncertainEvent = await call("Còn gì?",{}, {clarification:true}, claims,{context:evNext.payload.context});
+  assert.match(uncertainEvent.payload.clarificationText,/sự kiện/);
+  assert.equal(uncertainEvent.calls.length,0);
   const bk = await call("Tìm sách Giải tích", {book_listings:[book(902)]});
   const bkNext = await call("dưới 120k", {book_listings:[book(902)]}, {}, claims, {context:bk.payload.context});
   assert.equal(bkNext.payload.topic,"BOOK_SEARCH");
   assert.equal(bkNext.calls[0].table,"book_listings");
-  const unknown = await call("Gần nhất là được", {}, {}, claims, {context:bkNext.payload.context,groqConsent:true});
+  const unknown = await call("Gần nhất là được", {}, { clarification:true }, claims, {context:bkNext.payload.context,groqConsent:true});
   assert.equal(unknown.payload.status,"NEEDS_CLARIFICATION");
   assert.equal(unknown.payload.context,bkNext.payload.context);
+  assert.match(unknown.payload.clarificationText,/tìm sách/);
   assert.equal(unknown.calls.length,0);
   const switched = await call("Tìm phòng trọ dưới 3 triệu",{housing_posts:[room(903)]},{},claims,{context:unknown.payload.context});
   assert.equal(switched.payload.topic,"HOUSING_SEARCH");
   assert.equal(switched.calls[0].table,"housing_posts");
+  const uncertainHousing=await call("Còn cái nào rẻ hơn?",{}, {clarification:true}, claims,{context:switched.payload.context});
+  assert.match(uncertainHousing.payload.clarificationText,/phòng trọ/);
+  assert.equal(uncertainHousing.calls.length,0);
 });

@@ -7,6 +7,7 @@ import { Send, X } from "lucide-react";
 import { useGetIdentity } from "@refinedev/core";
 import type { AppUserIdentity } from "@/providers/auth-provider";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
+import { validatedAssistantClarification } from "@/utils/studentAssistantClarification";
 
 type Citation = { id: string; title: string; section: string; excerpt: string; url: string };
 type Reply = { message: string; citations?: Citation[]; items: Array<{ id: string; title: string; kind?: string; location?: string; href?: string; label: string }>; followUps?: string[] };
@@ -84,7 +85,7 @@ export function StudentAssistantChat() {
         throw new Error("UTH AI trả về phản hồi chưa hợp lệ.");
       }
       setContext(typeof data.context === "string" ? data.context : undefined);
-      const message = typeof data.aiSummary === "string" ? data.aiSummary : messageFor(String(data.messageCode), data.regulationHint);
+      const message = validatedAssistantClarification(data) ?? (typeof data.aiSummary === "string" ? data.aiSummary : messageFor(String(data.messageCode), data.regulationHint));
       setMessages((current) => [...current, { role: "assistant", text: message,
         items: (data.items as unknown[]).flatMap((item: unknown) => {
           if (!item || typeof item !== "object") return [];

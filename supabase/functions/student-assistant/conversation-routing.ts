@@ -43,3 +43,15 @@ export function canAttemptContextlessRecovery(rawQuestion: string): boolean {
   return (SEARCH_VERB.test(text) && SEARCH_SUBJECT.test(text)) ||
     (EVENT_TIME.test(text) && TOPIC_TIME_SUBJECT.test(text));
 }
+
+/** A missing preference is not a grounded answer; these prompts use no user text. */
+export function contextClarificationText(topic: Topic | "UTH_REGULATION", locale: "vi" | "en"): string {
+  const prompts: Record<Topic | "UTH_REGULATION", readonly [string, string]> = {
+    HOUSING_SEARCH: ["Mình vẫn đang tìm phòng trọ. Bạn muốn đổi mức giá, cơ sở hay tiện ích nào?", "We are still searching for housing. Which budget, campus, or amenity should I change?"],
+    EVENT_SEARCH: ["Mình vẫn đang tìm sự kiện. Bạn muốn xem trong khoảng thời gian nào hoặc ở cơ sở nào?", "We are still searching events. What date range or campus should I use?"],
+    BOOK_SEARCH: ["Mình vẫn đang tìm sách. Bạn muốn đổi tên sách, mức giá hay hình thức trao đổi?", "We are still searching books. Which title, price, or deal type should I change?"],
+    LOST_FOUND_SEARCH: ["Mình vẫn đang tìm đồ thất lạc. Bạn nhớ thêm đặc điểm đồ vật hay nơi bị mất hoặc nhặt được không?", "We are still searching lost and found. Can you add an item detail or location?"],
+    UTH_REGULATION: ["Mình vẫn đang tra cứu quy định UTH. Bạn muốn làm rõ điều kiện, thời hạn hay nội dung cụ thể nào?", "We are still checking UTH regulations. Which eligibility rule, deadline, or detail should I clarify?"],
+  };
+  return prompts[topic][locale === "vi" ? 0 : 1];
+}

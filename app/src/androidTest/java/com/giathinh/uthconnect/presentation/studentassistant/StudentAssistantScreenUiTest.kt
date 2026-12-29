@@ -51,6 +51,7 @@ import com.giathinh.uthconnect.domain.model.StudentAssistantItem
 import com.giathinh.uthconnect.domain.model.StudentAssistantMatchType
 import com.giathinh.uthconnect.domain.model.StudentAssistantMessageCode
 import com.giathinh.uthconnect.domain.model.StudentAssistantPart
+import com.giathinh.uthconnect.domain.model.StudentAssistantRegulationHint
 import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
 import com.giathinh.uthconnect.domain.model.StudentAssistantStatus
 import com.giathinh.uthconnect.domain.model.StudentAssistantTopic
@@ -255,6 +256,44 @@ class StudentAssistantScreenUiTest {
                 action,
             )
         }
+    }
+
+    @Test
+    fun tuitionClarificationDisplaysPromptInsteadOfGenericWarning() {
+        val prompt = "Bạn học khóa nào và chương trình nào?"
+        val response = StudentAssistantResponse(
+            requestId = "00000000-0000-4000-8000-000000000001",
+            status = StudentAssistantStatus.INSUFFICIENT_EVIDENCE,
+            topic = StudentAssistantTopic.UTH_REGULATION,
+            messageCode = StudentAssistantMessageCode.REGULATION_INSUFFICIENT_EVIDENCE,
+            items = emptyList(),
+            parts = emptyList(),
+            actions = emptyList(),
+            incomplete = false,
+            degraded = false,
+            context = null,
+            regulationHint = StudentAssistantRegulationHint.TUITION_PRICE,
+            clarificationText = prompt,
+        )
+        composeRule.setContent {
+            UTHConnectTheme {
+                AssistantQaScreen(
+                    state = StudentAssistantUiState(
+                        submittedQuestion = "Học phí 1 tín chỉ bao nhiêu?",
+                        response = response,
+                    ),
+                    onAction = {},
+                    onBack = {},
+                    onOpenItem = { _, _ -> },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("student_assistant_clarification").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(prompt).assertIsDisplayed()
+        composeRule.onNodeWithTag("student_assistant_ai_summary").assertDoesNotExist()
+        val warning = composeRule.activity.getString(R.string.student_assistant_credit_price_missing)
+        composeRule.onNodeWithText(warning).assertDoesNotExist()
     }
 
     @Test

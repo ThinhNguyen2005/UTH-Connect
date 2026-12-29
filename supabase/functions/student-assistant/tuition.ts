@@ -14,6 +14,7 @@ export interface TuitionLookupKey {
 
 export interface TuitionConversationState {
   academicYearStart?: number;
+  ambiguousCalendarYear?: number;
   latest?: true;
   cohort?: number;
   program?: Program;
@@ -25,8 +26,9 @@ export function isTuitionConversationState(value: unknown): value is TuitionConv
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const s = value as Record<string, unknown>;
   const integer = (v: unknown, min: number, max: number) => Number.isSafeInteger(v) && Number(v) >= min && Number(v) <= max;
-  return Object.keys(s).every(k => ["academicYearStart", "latest", "cohort", "program", "moduleLanguage", "credits"].includes(k))
+  return Object.keys(s).every(k => ["academicYearStart", "ambiguousCalendarYear", "latest", "cohort", "program", "moduleLanguage", "credits"].includes(k))
     && (s.academicYearStart === undefined || integer(s.academicYearStart, 2000, 2098))
+    && (s.ambiguousCalendarYear === undefined || integer(s.ambiguousCalendarYear, 2000, 2098) && s.academicYearStart === undefined && s.latest === undefined)
     && (s.latest === undefined || s.latest === true && s.academicYearStart === undefined)
     && (s.cohort === undefined || integer(s.cohort, 2000, 2099))
     && (s.program === undefined || ["STANDARD", "ADVANCED", "ENGLISH"].includes(String(s.program)))
@@ -49,6 +51,7 @@ interface TuitionAnswer {
   aiSummary?: string;
   followUps?: string[];
   contextState?: TuitionConversationState;
+  clarificationText?: string;
 }
 
 const PROGRAMS: ReadonlyArray<readonly [Program, RegExp, string, string]> = [
@@ -163,6 +166,20 @@ export function missingTuitionPrompts(state: TuitionConversationState, locale: L
   if (state.credits === undefined) result.push(locale === "vi" ? "1 tín chỉ" : "1 credit");
   return result.slice(0, 3);
 }
+function tuitionClarification(state: TuitionConversationState, locale: Locale): string {
+  const missing: string[] = [];
+  if (state.cohort === undefined) missing.push(locale === "vi" ? "bạn học khóa nào (ví dụ K2023)" : "your entrance cohort (e.g. K2023)");
+  if (!state.program) missing.push(locale === "vi" ? "chương trình chuẩn, chất lượng cao hay tiếng Anh" : "standard, advanced, or English-medium program");
+  if (state.program === "ENGLISH" && !state.moduleLanguage) missing.push(locale === "vi" ? "học phần dạy bằng tiếng Việt hay tiếng Anh" : "whether the module is taught in Vietnamese or English");
+  if (state.academicYearStart === undefined && !state.latest) {
+    const y = state.ambiguousCalendarYear;
+    missing.push(locale === "vi" ? (y ? `năm học ${y - 1}–${y} hay ${y}–${y + 1} (hoặc biểu thu gần nhất)` : "năm học nào (hoặc biểu thu gần nhất)")
+      : (y ? `academic year ${y - 1}–${y} or ${y}–${y + 1} (or the latest approved)` : "the academic year (or latest approved)"));
+  }
+  if (state.credits === undefined) missing.push(locale === "vi" ? "số tín chỉ cần tính" : "the number of credits");
+  return locale === "vi" ? `Mình còn cần biết ${missing.join("; ")}. Bạn cho mình biết nhé?`
+    : `I still need ${missing.join("; ")}. Could you confirm?`;
+}
 export function isTuitionContinuation(question: string): boolean {
   const text = fold(question);
   return MISSING.test(text) || /^(?:khoa|he|nam hoc|cohort|program|academic year)\s*\[[^\]]+\][?!.]*$/.test(text) || /^(?:tieng anh|tieng viet)(?: nhe| a| nha)?[?!.]*$/.test(text) || tuitionFragment(text) || (text.length <= 100 && QUALIFIED_CREDITS.test(text) && !/\b(?:dang ky|canh bao|no tin chi|rot mon|tot nghiep|tiet|gio)\b/.test(text))
@@ -180,7 +197,8 @@ export function parseTuitionQuestion(question: string, locale: Locale, previous?
   if (previous?.program === "ENGLISH" && /^(?:tieng anh|tieng viet)(?: nhe| a| nha)?[?!.]*$/.test(text)) languages.push(text.startsWith("tieng anh") ? "EN" : "VI");
   const counts = creditCounts(text);
   const latestRequested = LATEST.test(text);
-  const yearMentioned = /\b(?:nam(?: hoc)?|academic year)\s+20\d{2}\b/.test(text);
+  const calendarYearMatch = text.match(/\b(?:nam(?: hoc)?|academic year)\s+(20\d{2})\b/);
+  const yearMentioned = Boolean(calendarYearMatch);
   const year = years.length === 1 && years[0] > 0 ? years[0] : latestRequested || yearMentioned ? undefined : previous?.academicYearStart;
   const latest = latestRequested || (!yearMentioned && years.length === 0 && previous?.latest === true);
   const cohort = cohortValues.length === 1 ? cohortValues[0] : previous?.cohort;
@@ -201,7 +219,7 @@ export function parseTuitionQuestion(question: string, locale: Locale, previous?
   const unspecifiedTotal = /\b(?:tong|total)\b/.test(text) && counts.length === 0;
   const confirmedCredits = !unspecifiedTotal && (CREDIT.test(text) || previous?.credits !== undefined) ? credits : undefined;
   const state: TuitionConversationState = {
-    ...(year !== undefined ? { academicYearStart: year } : latest ? { latest: true } : {}),
+    ...(year !== undefined ? { academicYearStart: year } : latest ? { latest: true } : calendarYearMatch ? { ambiguousCalendarYear: Number(calendarYearMatch[1]) } : previous?.ambiguousCalendarYear ? { ambiguousCalendarYear: previous.ambiguousCalendarYear } : {}),
     ...(cohort !== undefined ? { cohort } : {}), ...(program ? { program } : {}),
     ...(program === "ENGLISH" && language ? { moduleLanguage: language } : {}),
     ...(confirmedCredits !== undefined ? { credits: confirmedCredits } : {}),
@@ -270,17 +288,21 @@ export async function answerTuitionQuestion(
 ): Promise<TuitionAnswer | null> {
   const parsed = parseTuitionQuestion(question, locale, previous);
   if (!parsed) return null;
-  if (!singleTopic || parsed.kind === "UNSUPPORTED") return insufficient([template(locale)]);
-  if (parsed.kind === "CLARIFY") return { ...insufficient([parsed.followUp]), contextState: parsed.state };
+  if (!singleTopic || parsed.kind === "UNSUPPORTED") return {
+    ...insufficient([template(locale)]), clarificationText: locale === "vi"
+      ? "Mình chưa có căn cứ để tính mức học phí theo điều kiện này. Bạn xác nhận một phạm vi và số tín chỉ chính xác; biểu thu cơ bản không xác nhận miễn giảm hay khoản đặc biệt."
+      : "I cannot establish tuition for these conditions. Please confirm one scope and an exact credit count; the base schedule does not establish discounts or special charges.",
+  };
+  if (parsed.kind === "CLARIFY") return { ...insufficient([parsed.followUp]), contextState: parsed.state, clarificationText: tuitionClarification(parsed.state, locale) };
   let result: unknown;
   try {
     result = parsed.kind === "LATEST" ? await latestLookup?.(parsed.key, signal) : await lookup(parsed.key, signal);
-  } catch { return { status: "SOURCE_UNAVAILABLE", messageCode: "REGULATION_SOURCE_UNAVAILABLE", citations: [], degraded: true, contextState: parsed.state }; }
+  } catch { return { status: "SOURCE_UNAVAILABLE", messageCode: "REGULATION_SOURCE_UNAVAILABLE", citations: [], degraded: true, contextState: parsed.state, clarificationText: locale === "vi" ? "Mình chưa kiểm tra được biểu thu ngay lúc này. Bạn thử lại sau nhé." : "I cannot check the tuition schedule right now. Please try again." }; }
   const candidateYear = parsed.kind === "LATEST" && Array.isArray(result) && result.length === 1 ? result[0]?.academic_year_start : undefined;
-  if (parsed.kind === "LATEST" && (!Number.isSafeInteger(candidateYear) || candidateYear < parsed.key.cohort || candidateYear > 2098)) return { ...insufficient(), contextState: parsed.state };
+  if (parsed.kind === "LATEST" && (!Number.isSafeInteger(candidateYear) || candidateYear < parsed.key.cohort || candidateYear > 2098)) return { ...insufficient(), contextState: parsed.state, clarificationText: locale === "vi" ? "Mình chưa có biểu thu đã duyệt đúng phạm vi bạn hỏi. Mình sẽ không lấy đơn giá của năm học hoặc chương trình khác." : "There is no approved tuition schedule matching your scope. I will not substitute another year or program." };
   const key: TuitionLookupKey = parsed.kind === "LATEST" ? { ...parsed.key, academicYearStart: candidateYear } : parsed.key;
   const row = matchedRow(result, key, timestamp);
-  if (!row) return { ...insufficient(), contextState: parsed.state };
+  if (!row) return { ...insufficient(), contextState: parsed.state, clarificationText: locale === "vi" ? "Mình chưa có biểu thu đã duyệt đúng phạm vi bạn hỏi. Mình sẽ không lấy đơn giá của năm học hoặc chương trình khác." : "There is no approved tuition schedule matching your scope. I will not substitute another year or program." };
   const { credits } = parsed;
   const amount = Number(row.amount_vnd);
   const format = (value: number) => new Intl.NumberFormat(locale === "vi" ? "vi-VN" : "en-US").format(value);

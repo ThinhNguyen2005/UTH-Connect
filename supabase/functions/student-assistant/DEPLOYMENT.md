@@ -195,3 +195,10 @@ Smoke test under a test account after migration+Edge deployment: start with
 and no model invocation. Also test domain switches, document opt-out, expired
 token, and a withdrawn source on staging. No production data changes are
 required by this migration.
+
+New clients additionally opt into `tuitionClarification=1`. The response may
+include a separate deterministic `clarificationText` for no-evidence tuition
+or a valid context-bound ambiguous follow-up. It is not an AI answer, does not
+carry price/citations, and must never weaken the grounded `aiSummary` contract.
+Existing clients receive the original response shape and editable suggestions;
+a release of the updated Android/web client is needed to render the direct text.

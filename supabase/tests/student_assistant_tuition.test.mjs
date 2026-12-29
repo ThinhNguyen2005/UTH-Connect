@@ -93,8 +93,8 @@ function setup(rows = [baseRow], opts = {}) {
     synthesizeAnswer: async () => { calls.model++; throw new Error("No provider calls allowed"); },
     ...opts,
   });
-  const request = async (question, extra = {}, jwtClaims = claims) => {
-    const req = new Request("https://localhost/student-assistant?regulationHints=1", { method: "POST", headers: { "content-type": "application/json" },
+  const request = async (question, extra = {}, jwtClaims = claims, clarification = false) => {
+    const req = new Request("https://localhost/student-assistant?regulationHints=1" + (clarification ? "&tuitionClarification=1" : ""), { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ question, requestId, locale: "vi", documentCitations: true, aiAnswer: true, groqConsent: true, ...extra }) });
     return (await handler(req, { jwtClaims, supabase: { from: () => { throw new Error("unexpected query"); } } })).json();
   };
@@ -259,7 +259,7 @@ test("signed tuition context carries only confirmed slots across the reported co
   const latest = await request("Gần nhất là được", { context: cohort.context }, actor);
   assert.equal(latest.status, "EXACT_MATCH");
   assert.match(latest.aiSummary, /400\.000/);
-  const total = await request("Còn 4 tín chỉ thì sao", { context: latest.context }, actor);
+  const total = await request("Học phí 4 tín chỉ thì sao?", { context: latest.context }, actor);
   assert.equal(total.status, "EXACT_MATCH");
   assert.match(total.aiSummary, /1\.600\.000/);
   assert.equal(latestCalls.length, 2);
@@ -268,6 +268,12 @@ test("signed tuition context carries only confirmed slots across the reported co
     const denied = await request("4 tín chỉ", {context:token}, who);
     assert.equal(denied.messageCode,"CONTEXT_EXPIRED");
   }
+  assert.equal(latestCalls.length,2);
+  const expired = setup([baseRow], { contextSecret:"local-context-test-secret-at-least-32-bytes",now:()=> now+300000 });
+  assert.equal((await expired.request("4 tín chỉ",{context:latest.context},actor)).messageCode,"CONTEXT_EXPIRED");
+  assert.deepEqual(expired.calls.tuition,[]);
+  const reset=await request("Gần nhất là được",{},actor,true);
+  assert.equal(reset.status,"NEEDS_CLARIFICATION");
   assert.equal(latestCalls.length,2);
 });
 test("tuition context rechecks current authority and does not let a special fee fragment quote a base amount", async () => {
@@ -299,4 +305,39 @@ test("unfilled editable placeholders do not invent a program or erase confirmed 
   const year = await request("2026-2027",{context:scoped.context},actor);
   assert.equal(year.status,"EXACT_MATCH");
   assert.deepEqual(calls.tuition,[lookupKey()]);
+});
+
+test("new client receives direct missing-slot clarification, old client keeps prior contract", async () => {
+  const actor = {...claims,session_id:"buddy-session"};
+  const {request,calls}=setup([baseRow],{contextSecret:"local-context-test-secret-at-least-32-bytes",latestTuition:async()=>[baseRow]});
+  const old=await request("Học phí 1 tín chỉ hệ thường năm 2026",{},actor);
+  assert.equal(old.clarificationText,undefined);
+  assert.equal(old.aiSummary,undefined);
+  const initial=await request("Học phí 1 tín chỉ hệ thường năm 2026",{},actor,true);
+  assert.match(initial.clarificationText,/khóa nào/);
+  assert.match(initial.clarificationText,/2025–2026 hay 2026–2027/);
+  assert.doesNotMatch(initial.clarificationText,/chương trình chuẩn/);
+  assert.equal(initial.aiSummary,undefined);
+  const next=await request("Còn thiếu gì à",{context:initial.context},actor,true);
+  assert.match(next.clarificationText,/2025–2026 hay 2026–2027/);
+  const filled=await request("K2023",{context:next.context},actor,true);
+  assert.doesNotMatch(filled.clarificationText,/khóa nào/);
+  const latest=await request("Gần nhất là được",{context:filled.context},actor,true);
+  assert.equal(latest.status,"EXACT_MATCH");
+  assert.match(latest.aiSummary,/400\.000/);
+  assert.equal(latest.clarificationText,undefined);
+  const total=await request("Vậy học phí 4 tín chỉ?",{context:latest.context},actor,true);
+  assert.equal(total.status,"EXACT_MATCH");
+  assert.match(total.aiSummary,/1\.600\.000/);
+  const unsupported=await request("giảm 50%",{context:latest.context},actor,true);
+  assert.equal(unsupported.status,"INSUFFICIENT_EVIDENCE");
+  assert.match(unsupported.clarificationText,/miễn giảm/);
+  assert.equal(unsupported.aiSummary,undefined);
+  assert.deepEqual(calls.tuition,[]);
+  for(const rows of [[],new Error("private")]){
+    const testCase=setup(rows);
+    const response=await testCase.request("Học phí 1 tín chỉ K2023 hệ chuẩn 26-27",{},claims,true);
+    assert.equal(response.aiSummary,undefined);
+    assert.match(response.clarificationText,rows instanceof Error?/thử lại/:/chưa có biểu thu đã duyệt/);
+  }
 });

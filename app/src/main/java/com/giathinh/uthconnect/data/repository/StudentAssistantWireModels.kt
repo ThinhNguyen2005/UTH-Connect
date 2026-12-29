@@ -22,6 +22,7 @@ internal data class WireResponse(
     val aiSummary: String? = null,
     val followUps: List<String> = emptyList(),
     val regulationHint: String? = null,
+    val clarificationText: String? = null,
 )
 
 @Serializable

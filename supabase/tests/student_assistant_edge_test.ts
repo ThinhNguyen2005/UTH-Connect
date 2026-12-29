@@ -116,11 +116,13 @@ function makeRequest(
   documentCitations?: boolean,
   aiAnswer?: boolean,
   context?: string,
+  clarification?: boolean,
 ) {
   const body = { question, locale: "vi", requestId, groqConsent, context };
   const url = new URL(`${projectUrl}/functions/v1/student-assistant`);
   if (documentCitations !== undefined) url.searchParams.set("documentCitations", documentCitations ? "1" : "0");
   if (aiAnswer !== undefined) url.searchParams.set("aiAnswer", aiAnswer ? "1" : "0");
+  if (clarification) url.searchParams.set("tuitionClarification", "1");
   return new Request(url, {
     method: "POST",
     headers: {
@@ -680,17 +682,21 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     assert.equal(missingTuitionPayload.aiSummary, undefined);
     assert(missingTuitionPayload.followUps.some((value: string) => value.includes("[năm học]")));
     assert.match(missingTuitionPayload.context, /^v2\./);
+    assert.equal(missingTuitionPayload.clarificationText, undefined);
     assert.equal(requests.length - beforeMissingTuition, 2, "clarification only calls auth and request quota");
     const beforeLatest = requests.length;
     const slotReply = await standingEntry.fetch(makeRequest(thirdUserToken,
-      "K2023 hệ thường", requestIds[24], true, true, true, missingTuitionPayload.context));
+      "K2023 hệ thường", requestIds[24], true, true, true, missingTuitionPayload.context, true));
     const slotPayload = await slotReply.json();
     assert.equal(slotPayload.status, "INSUFFICIENT_EVIDENCE");
+    assert.match(slotPayload.clarificationText, /năm học/);
+    assert.equal(slotPayload.aiSummary,undefined);
     const latestReply = await standingEntry.fetch(makeRequest(thirdUserToken,
-      "Gần nhất là được", requestIds[24], true, true, true, slotPayload.context));
+      "Gần nhất là được", requestIds[24], true, true, true, slotPayload.context, true));
     const latestPayload = await latestReply.json();
     assert.equal(latestPayload.status, "EXACT_MATCH");
     assert.match(latestPayload.aiSummary, /400\.000/);
+    assert.equal(latestPayload.clarificationText,undefined);
     const latestRpc = requests.slice(beforeLatest).filter(x => x.url.includes("lookup_latest_uth_tuition_rate"));
     assert.equal(latestRpc.length, 1);
     assert.deepEqual(JSON.parse(latestRpc[0].body), {p_cohort:2023,p_program:"STANDARD",p_module_language:"NOT_APPLICABLE",p_level:"UNDERGRADUATE"});
