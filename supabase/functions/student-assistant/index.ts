@@ -81,7 +81,6 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
     const validUserIds = [...new Set(configuredUserIds.filter((id): id is string => typeof id === "string" && UUID.test(id)).map((id) => id.toLowerCase()))];
     const privateAllowlistInvalid = !firstUserId || !UUID.test(firstUserId)
       || secondUserId !== undefined && (!UUID.test(secondUserId) || secondUserId.toLowerCase() === firstUserId.toLowerCase());
-    const legacyUserIds = privateAllowlistInvalid ? [] : validUserIds;
     const subject = context.jwtClaims?.sub;
     const audience = context.jwtClaims?.aud;
     if (!UUID.test(subject ?? "") || typeof subject !== "string"
@@ -211,8 +210,13 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
           },
           documents: {
             load: () => REVIEWED_DOCUMENT_PASSAGES,
-            query: async (q, signal) => {
-              const embedded = viettelConfig.enabled ? await embedQuery(q, signal) : null;
+            checkRevisionConflict: async (ids, signal) => {
+              const { data, error } = await context.supabase.rpc("has_uth_regulation_revision_conflict", {p_passage_ids: ids}).abortSignal(signal);
+              if (error || typeof data !== "boolean") throw new Error("DOCUMENT_REVISION_CHECK_UNAVAILABLE");
+              return data;
+            },
+            query: async (q, signal, allowExternalEmbedding) => {
+              const embedded = viettelConfig.enabled && allowExternalEmbedding === true ? await embedQuery(q, signal) : null;
               if (embedded) {
                 const hybrid = await context.supabase
                   .rpc("search_uth_regulation_passages", {
@@ -235,7 +239,6 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
           },
         }
         : {}),
-      allowLegacySupplement: (actorId) => legacyUserIds.includes(actorId.toLowerCase()),
       ...(providerConfig.enabled ? {
         supplementKeywords: createKeywordSupplementer({ config: providerConfig, quota: quotaStore }),
         extractGroundedIntent: createGroundedIntentExtractor({ config: providerConfig, quota: quotaStore }),

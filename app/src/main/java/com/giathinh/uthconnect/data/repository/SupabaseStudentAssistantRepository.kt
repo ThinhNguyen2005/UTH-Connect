@@ -60,7 +60,9 @@ internal fun StudentAssistantRequest.toJson(): JsonObject = buildJsonObject {
     put("locale", locale.wireValue)
     put("requestId", requestId)
     context?.let { put("context", it) }
+    put("providerConsentVersion", 1)
     put("groqConsent", groqConsent)
+    put("viettelConsent", viettelConsent)
 }.also {
     if (it.toString().toByteArray(Charsets.UTF_8).size > MAX_REQUEST_BYTES) {
         throw StudentAssistantError(StudentAssistantFailure.InvalidRequest)

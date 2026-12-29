@@ -69,7 +69,7 @@ const EXPLICIT_PRICE = /\b(?:don gia|(?<!danh )(?<!tham )gia|bao nhieu tien|bao 
 const TUITION_WITH_CREDIT = /\b(?:hoc phi|tuition)(?:\s+(?:moi|per|cho|for))?\s+(?:(?:\d+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|one)\s+)?(?:tin chi|credits?|tc)\b/;
 const AMOUNT_QUESTION = /\b(?:bao nhieu|bao nhiu|how much|muc thu|(?<!danh )(?<!tham )gia)\b/;
 const OTHER_FEE_FACET = /\b(?:hoc bong|mien giam|mien hoc phi|giam hoc phi|duoc giam|co giam|duoc mien|chiet khau|uu dai|phu thu|bao gom|bao hiem|le phi|tro cap|no hoc phi|hoc phi ca nhan|con no|cong no|da dong|chua dong|han (?:dong|nop)|thoi han|tra gop|dong o dau|cach dong|thanh toan|refund|scholarship|waiver|balance|deadline)\b/;
-const UNSUPPORTED_SCOPE = /\b(?:thac si|tien si|sau dai hoc|nghien cuu sinh|vua lam vua hoc|tai chuc|tu xa|lien thong|van bang 2|master(?:s)?|doctor(?:al|ate)|phd|part.time|hoc lai|hoc cai thien|hoc he|(?:hoc ky|hk|ky|dot|khoa|lop)\s*(?:he|phu)|thi lai|retake|summer|hoc phi ca nam|hoc phi toan khoa|whole program|tong hoc phi nam|tong hoc phi hoc ky)\b/;
+const UNSUPPORTED_SCOPE = /\b(?:thac si|tien si|sau dai hoc|nghien cuu sinh|vua lam vua hoc|tai chuc|tu xa|lien thong|van bang 2|master(?:s)?|doctor(?:al|ate)|phd|part.time|hoc lai|hoc cai thien|hoc he|(?:hoc ky|hk|ky|dot|khoa|lop)\s*(?:he|phu|3|ba)|thi lai|retake|summer|hoc phi ca nam|hoc phi toan khoa|whole program|tong hoc phi nam|tong hoc phi hoc ky)\b/;
 // The verified table supplies base annual rates only. Any discount, exemption or
 // percentage claim needs separate evidence; never substitute a base amount.
 const DISCOUNT_OR_EXEMPTION = /\b(?:giam|mien|chiet khau|uu dai|discount|exemption|exempt|waiver|waived|phan tram|percent)\b|\d\s*%/;
@@ -78,14 +78,14 @@ const UNSAFE_TEXT = /[<>\p{Cc}\p{Cf}]|https?:\/\/|www\.|[A-Z0-9._%+-]+@[A-Z0-9.-
 
 function fold(text: string): string {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d")
-    .toLowerCase().replace(/[–—]/g, "-").replace(/(\d)tc\b/g, "$1 tc").replace(/\s+/g, " ").trim();
+    .toLowerCase().replace(/[–—]/g, "-").replace(/(\d)tc\b/g, "$1 tc").replace(/\bbnh\b/g, "bao nhieu").replace(/\b(\d+)\s+tin(?=\s*(?:thoi|nhe|nha|a|[?!.]|$))/g, "$1 tin chi").replace(/\s+/g, " ").trim();
 }
 
 export function isTuitionPriceQuestion(question: string): boolean {
   const text = fold(question);
   // Price of academic credits, not credit load, registration limits or contact hours.
   // A tuition-amount question without a credit unit still needs explicit clarification.
-  if (CREDIT.test(text) && (EXPLICIT_PRICE.test(text) || TUITION_WITH_CREDIT.test(text)
+  if (CREDIT.test(text) && (EXPLICIT_PRICE.test(text) || AMOUNT_QUESTION.test(text) && cohorts(text).length > 0 && PROGRAMS.some(([, pattern]) => pattern.test(text)) || TUITION_WITH_CREDIT.test(text)
     || TUITION_TOPIC.test(text) && (/(?:\bmoi|\bper)\s+(?:tin chi|credits?|tc)\b/.test(text)
       || creditCounts(text).length > 0 && AMOUNT_QUESTION.test(text)))) return true;
   if (OTHER_FEE_FACET.test(text) || DISCOUNT_OR_EXEMPTION.test(text) || !TUITION_TOPIC.test(text)) return false;
@@ -110,6 +110,15 @@ function cohorts(text: string): number[] {
     .map((match) => Number(match[1]) < 100 ? 2000 + Number(match[1]) : Number(match[1])));
 }
 
+/** Distinguish bare calendar years from explicit academic years, cohorts and credit counts. */
+function calendarYears(text: string): number[] {
+  const remaining = text
+    .replace(/\b(?:k\s*|khoa\s+(?:tuyen sinh\s+)?)(?:20)?\d{2}\b/g, " ")
+    .replace(/(?<![a-z0-9])(?:20)?\d{2}\s*[-/]\s*(?:20)?\d{2}(?!\d)/g, " ")
+    .replace(/\b\d+\s+(?:tin chi|credits?|tc)\b/g, " ");
+  return uniqueNumbers([...remaining.matchAll(/\b(20\d{2})\b/g)].map(match => Number(match[1])));
+}
+
 function creditCounts(text: string): number[] {
   const words: Record<string, number> = { mot: 1, hai: 2, ba: 3, bon: 4, nam: 5, sau: 6, bay: 7, tam: 8, chin: 9, muoi: 10, one: 1 };
   return [...text.matchAll(/\b(\d+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|one)\s+(?:tin chi|credits?|tc)\b/g)]
@@ -118,6 +127,7 @@ function creditCounts(text: string): number[] {
 
 // Recognize uncertain quantities only near the credit unit, rather than interpreting
 // a year/cohort range elsewhere in the question as a requested credit count.
+const MULTIPLE_MODULE_QUANTITY = /\b(?:tin chi|credits?|tc)\s+(?:(?:tren|moi|cho|per|across)\s+)?(?:\d+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:mon|hoc phan|modules?|courses?)\b/;
 const QUANTITY_TOKEN = "(?:[0-9]+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|one|two|three|four|five|six|seven|eight|nine|ten)";
 const CREDIT_UNIT = "(?:tin chi|credits?|tc)";
 const QUALIFIED_CREDITS = new RegExp(
@@ -145,7 +155,9 @@ function template(locale: Locale, year?: number, cohort?: number, program?: Prog
     : `Tuition ${credits} credits ${co} ${compactProgram}${lang} ${yr}?`;
 }
 
-const LATEST = /\b(?:gan nhat|moi nhat|hien tai|latest|most recent|current academic year)\b/;
+const LATEST = /\b(?:gan nhat|(?:nam(?: hoc)? )?moi nhat|latest|most recent)\b/;
+const CURRENT_YEAR = /\b(?:nam hoc (?:hien tai|nay)|nam nay|hien tai|hien gio|current academic year|current year)\b/;
+const BARE_LANGUAGE = /^(?:tieng anh|tieng viet)(?: nhe| a| nha)?[?!.]*$/;
 const MISSING = /^(?:con )?(?:thieu gi|can gi|can them gi|thieu thong tin gi)(?: a| vay| nua)?[?!.]*$/;
 function tuitionFragment(text: string): boolean {
   // Strip only recognized slots and conversational particles. Unrelated requests must switch topic.
@@ -153,9 +165,9 @@ function tuitionFragment(text: string): boolean {
     .replace(/\b(?:k\s*|khoa\s+(?:tuyen sinh\s+)?)(?:20)?\d{2}\b/g, "")
     .replace(/(?<![a-z0-9])(?:20)?\d{2}\s*[-/]\s*(?:20)?\d{2}(?!\d)/g, "")
     .replace(new RegExp(`\\b${QUANTITY_TOKEN}\\s+${CREDIT_UNIT}\\b`, "g"), "")
-    .replace(LATEST, "");
+    .replace(LATEST, "").replace(CURRENT_YEAR, "");
   for (const [, pattern] of [...PROGRAMS, ...MODULES]) remainder = remainder.replace(pattern, "");
-  return text !== remainder && remainder.replace(/\b(?:minh|toi|em|con|neu|la|hoc|nham|y minh|nhe|nha|a|vay|thi sao|la duoc|duoc roi|duoc|chinh xac|cho minh|cho em|doi sang|chuyen sang|tinh|thoi|va|hay|hoac|mon|hoc phan|nam hoc|please|instead|actually|yes)\b/g, "").replace(/[\s,.!?;:]+/g, "") === "";
+  return text !== remainder && remainder.replace(/\b(?:minh|toi|em|con|neu|la|hoc|nham|y minh|thuc ra|muon|cho nam|cho|nhe|nha|a|vay|thi sao|la duoc|duoc roi|duoc|chinh xac|cho minh|cho em|doi sang|chuyen sang|tinh|thoi|va|hay|hoac|mon|hoc phan|nam hoc|please|instead|actually|yes)\b/g, "").replace(/[\s,.!?;:]+/g, "") === "";
 }
 export function missingTuitionPrompts(state: TuitionConversationState, locale: Locale): string[] {
   const result: string[] = [];
@@ -182,8 +194,8 @@ function tuitionClarification(state: TuitionConversationState, locale: Locale): 
 }
 export function isTuitionContinuation(question: string): boolean {
   const text = fold(question);
-  return MISSING.test(text) || /^(?:khoa|he|nam hoc|cohort|program|academic year)\s*\[[^\]]+\][?!.]*$/.test(text) || /^(?:tieng anh|tieng viet)(?: nhe| a| nha)?[?!.]*$/.test(text) || tuitionFragment(text) || (text.length <= 100 && QUALIFIED_CREDITS.test(text) && !/\b(?:dang ky|canh bao|no tin chi|rot mon|tot nghiep|tiet|gio)\b/.test(text))
-    || /^(?:giam|mien|discount|exemption|hoc ky he|hk he|dot he|hoc lai)(?:\s+[0-9]+\s*%?)?[?!.]*$/.test(text);
+  return MISSING.test(text) || /^(?:khoa|he|nam hoc|cohort|program|academic year)\s*\[[^\]]+\][?!.]*$/.test(text) || /^(?:tieng anh|tieng viet)(?: nhe| a| nha)?[?!.]*$/.test(text) || tuitionFragment(text) || (text.length <= 100 && (QUALIFIED_CREDITS.test(text) || MULTIPLE_MODULE_QUANTITY.test(text)) && !/\b(?:dang ky|canh bao|no tin chi|rot mon|tot nghiep|tiet|gio)\b/.test(text))
+    || /^(?:20\d{2})(?: nhe| nha| a| vay)?[?!.]*$/.test(text)  || /^(?:giam|mien|discount|exemption|hoc ky he|hk he|dot he|hoc lai|hk\s*3|hoc ky\s*3)(?:\s+[0-9]+\s*%?)?[?!.]*$/.test(text);
 }
 export function parseTuitionQuestion(question: string, locale: Locale, previous?: TuitionConversationState): ParsedTuition | null {
   const text = fold(question).replace(/\[[^\]]*\]/g, " ");
@@ -197,20 +209,23 @@ export function parseTuitionQuestion(question: string, locale: Locale, previous?
   if (previous?.program === "ENGLISH" && /^(?:tieng anh|tieng viet)(?: nhe| a| nha)?[?!.]*$/.test(text)) languages.push(text.startsWith("tieng anh") ? "EN" : "VI");
   const counts = creditCounts(text);
   const latestRequested = LATEST.test(text);
-  const calendarYearMatch = text.match(/\b(?:nam(?: hoc)?|academic year)\s+(20\d{2})\b/);
-  const yearMentioned = Boolean(calendarYearMatch);
-  const year = years.length === 1 && years[0] > 0 ? years[0] : latestRequested || yearMentioned ? undefined : previous?.academicYearStart;
-  const latest = latestRequested || (!yearMentioned && years.length === 0 && previous?.latest === true);
+  const currentRequested = CURRENT_YEAR.test(text);
+  const bareLanguage = BARE_LANGUAGE.test(text);
+  const calendarYearValues = calendarYears(text);
+  const calendarYear = calendarYearValues.length === 1 ? calendarYearValues[0] : undefined;
+  const yearMentioned = calendarYearValues.length > 0;
+  const year = years.length === 1 && years[0] > 0 ? years[0] : latestRequested || currentRequested || yearMentioned ? undefined : previous?.academicYearStart;
+  const latest = !currentRequested && !yearMentioned && years.length === 0 && (latestRequested || previous?.latest === true);
   const cohort = cohortValues.length === 1 ? cohortValues[0] : previous?.cohort;
   const program = programs.length === 1 ? programs[0] : previous?.program;
   const language = languages.length === 1 ? languages[0] : program === previous?.program ? previous?.moduleLanguage : undefined;
   const credits = counts.length === 1 ? counts[0] : previous?.credits ?? 1;
   const followUp = template(locale, year, cohort, program, language, credits);
-  const ambiguousQuantity = QUALIFIED_CREDITS.test(text) || /\b\d+\s*[.,/-]\s*\d+\s+(?:tin chi|credits?|tc)\b|(?<!\d)-\s*\d+\s+(?:tin chi|credits?|tc)\b/.test(text)
+  const ambiguousQuantity = QUALIFIED_CREDITS.test(text) || MULTIPLE_MODULE_QUANTITY.test(text) || /\b\d+\s*[.,/-]\s*\d+\s+(?:tin chi|credits?|tc)\b|(?<!\d)-\s*\d+\s+(?:tin chi|credits?|tc)\b/.test(text)
     || /\b(?:mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|lam|linh|le|tram|nghin|ngan)\s+(?:muoi|mot|hai|ba|bon|nam|lam|sau|bay|tam|chin|linh|le|tram|nghin|ngan)\s+(?:tin chi|tc)\b/.test(text)
     || /\b(?:two|three|four|five|six|seven|eight|nine|ten|twenty|hundred|several|many)\s+credits?\b/.test(text);
   const cohortRange = /\b(?:k\s*|khoa\s+(?:tuyen sinh\s+)?)(?:20)?\d{2}\s*[-/]\s*(?:k\s*)?(?:20)?\d{2}\b/.test(text);
-  if (latestRequested && years.length > 0 || ambiguousQuantity || cohortRange || OTHER_FEE_FACET.test(text) || DISCOUNT_OR_EXEMPTION.test(text) || UNSUPPORTED_SCOPE.test(text) || COMPOUND.test(text) || years.length > 1 || years.includes(-1) ||
+  if ((latestRequested || currentRequested) && (years.length > 0 || yearMentioned) || latestRequested && currentRequested || ambiguousQuantity || cohortRange || OTHER_FEE_FACET.test(text) || DISCOUNT_OR_EXEMPTION.test(text) || UNSUPPORTED_SCOPE.test(text) || COMPOUND.test(tuitionFragment(text) ? text.replace(/\bva\b/g, "") : text) || calendarYearValues.length > 1 || years.length > 0 && yearMentioned || years.length > 1 || years.includes(-1) ||
     cohortValues.length > 1 || programs.length > 1 || languages.length > 1 || counts.length > 1 ||
     credits < 1 || credits > 100 || cohort !== undefined && year !== undefined && cohort > year ||
     program !== undefined && program !== "ENGLISH" && language !== undefined) {
@@ -219,11 +234,12 @@ export function parseTuitionQuestion(question: string, locale: Locale, previous?
   const unspecifiedTotal = /\b(?:tong|total)\b/.test(text) && counts.length === 0;
   const confirmedCredits = !unspecifiedTotal && (CREDIT.test(text) || previous?.credits !== undefined) ? credits : undefined;
   const state: TuitionConversationState = {
-    ...(year !== undefined ? { academicYearStart: year } : latest ? { latest: true } : calendarYearMatch ? { ambiguousCalendarYear: Number(calendarYearMatch[1]) } : previous?.ambiguousCalendarYear ? { ambiguousCalendarYear: previous.ambiguousCalendarYear } : {}),
-    ...(cohort !== undefined ? { cohort } : {}), ...(program ? { program } : {}),
+    ...(year !== undefined ? { academicYearStart: year } : latest ? { latest: true } : calendarYear !== undefined ? { ambiguousCalendarYear: calendarYear } : !currentRequested && previous?.ambiguousCalendarYear ? { ambiguousCalendarYear: previous.ambiguousCalendarYear } : {}),
+    ...(cohort !== undefined ? { cohort } : {}), ...(program && !(bareLanguage && program !== "ENGLISH") ? { program } : {}),
     ...(program === "ENGLISH" && language ? { moduleLanguage: language } : {}),
     ...(confirmedCredits !== undefined ? { credits: confirmedCredits } : {}),
   };
+  if (bareLanguage && program !== "ENGLISH") return { kind: "CLARIFY", followUp: template(locale, year, cohort, undefined, undefined, credits), state };
   if (confirmedCredits === undefined || (!latest && year === undefined) || cohort === undefined || program === undefined ||
     program === "ENGLISH" && language === undefined) return { kind: "CLARIFY", followUp, state };
   const dimensions = { cohort, program, moduleLanguage: program === "ENGLISH" ? language! : "NOT_APPLICABLE" as const, level: "UNDERGRADUATE" as const };

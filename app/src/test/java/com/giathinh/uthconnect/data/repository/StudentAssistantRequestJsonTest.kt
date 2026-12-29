@@ -15,6 +15,9 @@ class StudentAssistantRequestJsonTest {
             requestId = "request-id",
         )
 
+        assertEquals(JsonPrimitive(1), request.toJson()["providerConsentVersion"])
+        assertEquals(JsonPrimitive(false), request.toJson()["viettelConsent"])
+        assertEquals(JsonPrimitive(true), request.copy(viettelConsent = true).toJson()["viettelConsent"])
         assertEquals(JsonPrimitive(false), request.toJson()["groqConsent"])
         assertEquals(JsonPrimitive(true), request.copy(groqConsent = true).toJson()["groqConsent"])
     }

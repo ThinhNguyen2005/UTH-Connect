@@ -118,7 +118,7 @@ function makeRequest(
   context?: string,
   clarification?: boolean,
 ) {
-  const body = { question, locale: "vi", requestId, groqConsent, context };
+  const body = { question, locale: "vi", requestId, groqConsent, context, ...(groqConsent === true ? { providerConsentVersion: 1, viettelConsent: true } : {}) };
   const url = new URL(`${projectUrl}/functions/v1/student-assistant`);
   if (documentCitations !== undefined) url.searchParams.set("documentCitations", documentCitations ? "1" : "0");
   if (aiAnswer !== undefined) url.searchParams.set("aiAnswer", aiAnswer ? "1" : "0");
@@ -220,6 +220,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
       return Response.json({ reservation_id: aiReservation, used_after_reserve: aiUsed });
     }
     if (url.pathname.endsWith("/rpc/finish_student_assistant_ai_quota")) return new Response(null, { status: 204 });
+    if (url.pathname.endsWith("/rpc/has_uth_regulation_revision_conflict")) return Response.json(false);
     if (url.pathname.endsWith("/rpc/consume_student_assistant_embedding_quota")) return Response.json(true);
     if (url.pathname.endsWith("/rpc/record_student_assistant_knowledge_gap")) return Response.json(true);
     if (url.pathname.endsWith("/rpc/search_uth_regulation_passages")) return Response.json(ragRows);
@@ -389,10 +390,10 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     const gapCalls = documentCalls.filter(({ url }) => new URL(url).pathname === "/rest/v1/rpc/record_student_assistant_knowledge_gap");
     assert.equal(gapCalls.length, 1, "only the authorized missing-source request records a knowledge gap");
     assert.deepEqual(JSON.parse(gapCalls[0].body), {
-      p_sample_query: "Em muốn nhận giấy xác nhận sinh viên thì đăng ký thế nào",
+      p_sample_query: "Giấy xác nhận sinh viên",
       p_failure_reason: "SOURCE_UNAVAILABLE",
       p_detected_cohort: "ALL_ACTIVE",
-    }, "only sanitized question and classification fields are recorded, never user ID or token");
+    }, "only categorical classification fields are recorded, never raw question, user ID or token");
     assert.equal(gapCalls[0].headers.get("apikey"), secretKey, "gap logging is admin-scoped");
     assert.equal(gapCalls[0].headers.get("authorization"), `Bearer ${secretKey}`);
 
@@ -580,7 +581,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     for (const [index, pilotRuntime] of [malformedPilot, expiredPilot].entries()) {
       const providerCallsBefore = requests.filter((item) => item.url.includes("groq.com")).length;
       const reservationsBefore = requests.filter((item) => item.url.includes("reserve_student_assistant_ai_quota")).length;
-      const unavailable = await pilotRuntime.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[12 + index]));
+      const unavailable = await pilotRuntime.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[12 + index], true));
       const unavailablePayload = await unavailable.json();
       assert(unavailable.status === 200 && unavailablePayload.items[0]?.id === event.id, "malformed or expired pilot approval falls back without cold-start failure");
       assert(unavailablePayload.usedGroq === false, "invalid or expired pilot config makes no provider-use claim");
@@ -591,7 +592,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     aiReserveMode = "deny";
     const beforePilotProvider = requests.filter((item) => item.url.includes("groq.com")).length;
     const beforePilotReserve = requests.filter((item) => item.url.includes("reserve_student_assistant_ai_quota")).length;
-    const pilotQuotaFallback = await pilotEntry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[9]));
+    const pilotQuotaFallback = await pilotEntry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[9], true));
     const pilotQuotaPayload = await pilotQuotaFallback.json();
     assert(pilotQuotaFallback.status === 200 && pilotQuotaPayload.items[0]?.id === event.id, "pilot quota denial falls back to deterministic search");
     assert(pilotQuotaPayload.usedGroq === false, "quota fallback reports no Groq intent use");
@@ -600,7 +601,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
 
     aiReserveMode = "allow";
     aiUsed = 1;
-    const enabledPilot = await pilotEntry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[10]));
+    const enabledPilot = await pilotEntry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[10], true));
     const enabledPilotPayload = await enabledPilot.json();
     assert(enabledPilot.status === 200 && enabledPilotPayload.items[0]?.id === event.id, "verified free pilot config can use deterministic database results");
     assert(enabledPilotPayload.usedGroq === true, "validated supplemental terms used by search report Groq use");
@@ -635,14 +636,14 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     const standingPayload = await standingRes.json();
     const standingCalls = requests.slice(beforeStanding);
     assert(standingRes.status === 200 && standingPayload.status === "EXACT_MATCH", "standing hybrid RAG entry answers regulation query");
-    assert(typeof standingPayload.aiSummary === "string" && standingPayload.usedGroq === true, "standing entry emits grounded aiSummary with ?aiAnswer=1");
+    assert(typeof standingPayload.aiSummary === "string" && standingPayload.usedGroq === false, "standing entry emits grounded aiSummary with ?aiAnswer=1");
     assert(Array.isArray(standingPayload.followUps) && standingPayload.followUps.length >= 1, "standing entry emits followUps with ?aiAnswer=1");
     assert(standingCalls.some((item) => item.url.includes("consume_student_assistant_embedding_quota")), "Viettel embedding reserves daily embedding quota via admin RPC");
     assert(standingCalls.some((item) => item.url === "https://viettelai.vn/model-as-a-service/v1/embeddings"), "Viettel embedding endpoint is called once");
     const hybridRpcCall = standingCalls.find((item) => item.url.includes("search_uth_regulation_passages"));
     assert(hybridRpcCall && hybridRpcCall.body.includes("p_query_embedding"), "4-arg hybrid vector RPC parameters are sent");
     const standingReserveCall = standingCalls.find((item) => item.url.includes("reserve_student_assistant_ai_quota"));
-    assert(standingReserveCall && JSON.parse(standingReserveCall.body).p_cap === 1000, "standing entry uses quotaCap=1000");
+    assert(!standingReserveCall, "academic evidence does not reserve Groq quota");
     // Typed tuition lookup uses the public caller JWT, never embeddings or Groq even with consent.
     tuitionRows = [{
       rate_id: "tuition-2627-std-to-k2024", source_id: "src-tuition-2026-2027-260526-01",
@@ -732,7 +733,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     ]) {
       const original = Deno.env.get(name)!;
       Deno.env.set(name, value);
-      const blockedConfig = await entry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[4]));
+      const blockedConfig = await entry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[4], true));
       const blockedPayload = await blockedConfig.json();
       assert(blockedConfig.status === 200 && blockedPayload.items.length === 1 && blockedPayload.items[0].id === event.id, `${tc} invalid AI config falls back to deterministic search`);
       assert(requests.filter((item) => item.url.includes("groq.com")).length === beforeInvalidConfig, `${tc} invalid AI config prevents provider traffic`);
@@ -741,19 +742,19 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
 
     aiReserveMode = "deny";
     const beforeProvider = requests.filter((item) => item.url.includes("groq.com")).length;
-    const deniedReservation = await entry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[4]));
+    const deniedReservation = await entry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[4], true));
     assert(deniedReservation.status === 200, "AI quota denial falls back to deterministic search");
     assert(requests.filter((item) => item.url.includes("groq.com")).length === beforeProvider, "AI quota denial prevents provider call");
 
     aiReserveMode = "error";
-    const failedReservation = await entry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[5]));
+    const failedReservation = await entry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[5], true));
     assert(failedReservation.status === 200, "AI quota RPC failure falls back without failing search");
     assert(requests.filter((item) => item.url.includes("groq.com")).length === beforeProvider, "AI quota RPC failure prevents provider call");
 
     aiReserveMode = "allow";
     aiUsed = 50;
     groqMode = "success";
-    const providerResult = await entry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[6]));
+    const providerResult = await entry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[6], true));
     const providerPayload = await providerResult.json();
     assert(providerResult.status === 200 && providerPayload.items.length === 1, "one eligible provider call may supplement the public search");
     assert(providerPayload.items[0].id === event.id, "provider-assisted result remains the deterministic database row");
@@ -780,7 +781,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     for (const [used, threshold] of [[70, 70], [80, 80]] as const) {
       aiUsed = used;
       const before = requests.filter((item) => item.url.includes("groq.com")).length;
-      await entry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[0]));
+      await entry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[0], true));
       assert(warnings.some((line) => line.includes(`"threshold_percent":${threshold}`)), `TC${threshold === 70 ? "229" : "quota ceiling"} logs ${threshold} percent once`);
       const expectedProviderCalls = threshold < 80 ? before + 1 : before;
       assert(requests.filter((item) => item.url.includes("groq.com")).length === expectedProviderCalls, `${threshold} percent threshold has correct provider behavior`);
@@ -794,7 +795,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
       groqMode = mode;
       aiUsed = 1;
       const before = requests.filter((item) => item.url.includes("groq.com")).length;
-      const response = await entry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[0]));
+      const response = await entry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[0], true));
       const payload = await response.json();
       assert(response.status === 200, `${mode} provider response falls back to local search`);
       assert(payload.degraded === true, `${mode} provider response marks the deterministic result degraded`);
@@ -808,7 +809,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     const beforeDisabledAiBusiness = requests.filter((item) => item.url.includes("/housing_posts") || item.url.includes("/events")).length;
     const beforeDisabledAiLimiter = requests.filter((item) => item.url.includes("consume_student_assistant_request")).length;
     const beforeDisabledAiReservations = requests.filter((item) => item.url.includes("reserve_student_assistant_ai_quota")).length;
-    const aiDisabled = await entry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[1]));
+    const aiDisabled = await entry.fetch(makeRequest(token, "Tìm sự kiện về trí tuệ nhân tạo", requestIds[1], true));
     const aiDisabledPayload = await aiDisabled.json();
     assert(aiDisabled.status === 200 && aiDisabledPayload.items.length === 1, "TC317 AI disabled still returns deterministic search");
     assert(aiDisabledPayload.items[0].id === event.id && aiDisabledPayload.requestId === requestIds[1], "TC317 returns the expected deterministic row and request ID");

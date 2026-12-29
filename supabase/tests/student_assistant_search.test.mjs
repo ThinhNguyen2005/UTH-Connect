@@ -525,3 +525,32 @@ test("relaxes housing campus only when explicitly phrased as a preference", () =
     assert.ok(results[0].differences.includes("CAMPUS"), question);
   }
 });
+
+test("negative campus is never converted into a positive campus search", () => {
+  const prior=parsed("Tìm phòng trọ CS2 có ban công");
+  assert.ok(prior);
+  for (const q of ["không phải CS2", "không tìm phòng trọ CS2", "Tìm phòng trọ không phải CS2"]) {
+    assert.equal(parsed(q, prior), null);
+  }
+  assert.equal(parsed("Tìm sự kiện không phải CS2"), null);
+});
+test("explicit amenity removal preserves unrelated filters and removes hard or soft preference", () => {
+  for (const q of ["Tìm phòng trọ CS2 có ban công dưới 2 triệu", "Tìm phòng trọ CS2 ưu tiên ban công dưới 2 triệu"]) {
+    const prior=parsed(q);
+    assert.ok(prior);
+    const updated=parsed("không cần ban công",prior);
+    assert.ok(updated);
+    assert.equal(updated.filters.campus,prior.filters.campus);
+    assert.equal(updated.filters.maxRentVnd,prior.filters.maxRentVnd);
+    assert.ok(!updated.filters.requiredAmenities?.includes("BALCONY"));
+    assert.ok(!updated.filters.preferredAmenities?.includes("BALCONY"));
+  }
+});
+test("negative wallet lookup clarifies and correction removes old wallet keywords", () => {
+  const prior=parsed("Tìm đồ thất lạc ví");
+  assert.ok(prior);
+  assert.equal(parsed("đừng tìm ví",prior),null);
+  const updated=parsed("không phải ví, thẻ sinh viên",prior);
+  assert.equal(updated.filters.category,"STUDENT_CARD");
+  assert.equal(updated.filters.keywords,undefined);
+});

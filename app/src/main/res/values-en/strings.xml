@@ -20,13 +20,13 @@
     <string name="student_assistant_title">UTH Buddy</string>
     <string name="student_assistant_utility_subtitle">Search housing, events, and books</string>
     <string name="student_assistant_scope">Search housing, events, and books</string>
-    <string name="student_assistant_privacy">Do not enter personal or contact details. Eligible questions are stripped of identifiers before Viettel AI &amp; Groq processing (retained up to 30 days).</string>
+    <string name="student_assistant_privacy">Do not enter personal or contact details. Questions are sent to providers only with your permission; screening cannot detect every identifier.</string>
     <string name="student_assistant_suggestions_title">Try a search</string>
     <string name="student_assistant_suggestion_housing">Find a room near Campus 2 under VND 2 million</string>
     <string name="student_assistant_suggestion_event">Upcoming events with open registration</string>
     <string name="student_assistant_suggestion_book">Find a Calculus book under VND 150,000</string>
     <string name="student_assistant_question_label">What are you looking for?</string>
-    <string name="student_assistant_groq_consent">Optional: allow eligible questions to be sent to Groq to extract keywords. Data may be retained for up to 30 days.</string>
+    <string name="student_assistant_groq_consent">Allow screened questions to be sent to Groq for keyword extraction. Do not enter personal details.</string>
     <string name="student_assistant_search">Search</string>
     <string name="student_assistant_new_search">New search</string>
     <string name="student_assistant_loading">I’m looking for matching results…</string>
@@ -1553,4 +1553,7 @@
     <string name="incident_feedback_cancelled">Incident report cancelled.</string>
     <string name="incident_feedback_closed">Incident report marked as closed.</string>
     <string name="incident_feedback_reopened">Reopen request submitted for this report.</string>
+    <string name="student_assistant_privacy_options">Privacy and AI (optional)</string>
+    <string name="student_assistant_provider_unavailable">AI service is currently unavailable; your choices remain unchanged.</string>
+    <string name="student_assistant_viettel_consent">Allow questions screened for personal information to be sent to Viettel AI for document retrieval.</string>
 </resources>

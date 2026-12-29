@@ -149,6 +149,8 @@ fun StudentAssistantScreen(
             )
         }
 
+        StudentAssistantConsentControls(state = state, onAction = onAction)
+
         AssistantComposerBar(
             question = state.draftQuestion,
             isSubmitting = state.isSubmitting,

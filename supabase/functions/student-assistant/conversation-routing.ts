@@ -19,6 +19,11 @@ const SEARCH_SUBJECT = /\b(?:phong|can ho|nha|tro|o ghep|sach|giao trinh|tai lie
 const UNRELATED = /\b(?:troi mua|co mua|mua khong|thoi tiet|weather|rain|buon|chan|ke chuyen|tam su|an gi|di choi|bong da hom nay|gio may|may gio roi|what time)\b/;
 const TOPIC_TIME_SUBJECT = /\b(?:ve|chu de|about|on)\s+[a-z0-9]{3,}(?:\s+[a-z0-9]{2,})+/;
 
+/** A semantic edit may not be treated as an ordinary positive search or model recovery. */
+export function containsSemanticEdit(rawQuestion: string): boolean {
+  return /\b(?:khong phai|khong can|khong muon|khong tim|khong lay|dung tim|dung lay|dung hien|bo qua|bo yeu cau|loai tru|ngoai tru|nham|exclude|remove|don t|do not|without|not (?!over\b|more than\b|less than\b))\b/.test(fold(rawQuestion));
+}
+
 /** No domain is inferred solely from small talk, generic pronouns, or a campus/price/date. */
 export function canContinueSearchContext(rawQuestion: string, topic: Topic): boolean {
   const text = fold(rawQuestion);
@@ -39,7 +44,7 @@ export function canContinueRegulationContext(rawQuestion: string): boolean {
 /** Model recovery requires independent evidence of a supported search, never a bare follow-up. */
 export function canAttemptContextlessRecovery(rawQuestion: string): boolean {
   const text = fold(rawQuestion);
-  if (!text || SMALL_TALK.test(text) || RELATIVE.test(text) || UNRELATED.test(text)) return false;
+  if (!text || containsSemanticEdit(rawQuestion) || SMALL_TALK.test(text) || RELATIVE.test(text) || UNRELATED.test(text)) return false;
   return (SEARCH_VERB.test(text) && SEARCH_SUBJECT.test(text)) ||
     (EVENT_TIME.test(text) && TOPIC_TIME_SUBJECT.test(text));
 }

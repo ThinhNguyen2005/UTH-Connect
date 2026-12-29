@@ -8,6 +8,7 @@ data class StudentAssistantRequest(
     val requestId: String,
     val context: String? = null,
     val groqConsent: Boolean = false,
+    val viettelConsent: Boolean = false,
 )
 
 data class StudentAssistantResponse(

@@ -1,5 +1,5 @@
 /** Pure, deterministic search primitives for the assistant's approved domains. */
-import { canContinueSearchContext } from "./conversation-routing.ts";
+import { canContinueSearchContext, containsSemanticEdit } from "./conversation-routing.ts";
 
 export type Topic = "HOUSING_SEARCH" | "EVENT_SEARCH" | "BOOK_SEARCH" | "LOST_FOUND_SEARCH";
 export type Campus = "CS1_QUANG_TRUNG" | "CS2_THU_DUC" | "CS3_TO_KY";
@@ -387,6 +387,41 @@ function inferTopic(rawText: string, text: string, previous?: Intent): Topic | n
   return null;
 }
 
+/** Apply only typed changes the current filter representation can express safely. */
+function applySemanticEdit(text: string, previous?: Intent): Intent | null {
+  if (!previous) return null;
+  const q = normalize(text).replace(/\b(?:nhe|nha|a|thoi)$/, "").trim();
+  const filters = { ...previous.filters };
+  const hard = new Set(previous.hard);
+  const soft = new Set(previous.soft);
+  const remove = (key: string) => { delete filters[key]; hard.delete(key); soft.delete(key); };
+  const set = (key: string, value: unknown) => { filters[key] = value; soft.delete(key); hard.add(key); };
+  if (previous.topic === "HOUSING_SEARCH") {
+    const match = q.match(/^(?:khong can|bo yeu cau|remove)\s+(.+)$/);
+    if (match) {
+      const exact = amenityPatterns.filter(([, pattern]) => {
+        const hit = match[1].match(pattern);
+        return hit?.[0] === match[1];
+      });
+      if (exact.length === 1) {
+        for (const key of ["requiredAmenities", "preferredAmenities"]) {
+          const values = (filters[key] as Amenity[] | undefined)?.filter(a => a !== exact[0][0]);
+          if (!values?.length) remove(key); else filters[key] = values;
+        }
+        return { ...previous, filters, hard: [...hard], soft: [...soft] };
+      }
+    }
+  }
+  if (previous.topic === "LOST_FOUND_SEARCH" && /^(?:khong phai|nham)\s+(?:vi|wallet|giay to)\s+(?:ma la\s+)?(?:the sinh vien|the sv|student card)$/.test(q)) {
+    remove("keywords");
+    set("category", "STUDENT_CARD");
+    return { ...previous, filters, hard: [...hard], soft: [...soft] };
+  }
+  // Campus exclusions and open-ended negative filters are not representable
+  // by the current query schema. Ask rather than dropping the constraint.
+  return null;
+}
+
 export function parseIntentResult(text: string, now: number, previous?: Intent): { intent: Intent | null; clarifyCode: ClarifyCode } {
   const fail = (clarifyCode: ClarifyCode) => ({ intent: null, clarifyCode });
   if (typeof text !== "string" || !text.trim() || text.length > 400 || !Number.isFinite(now) || (previous && !isIntent(previous))) {
@@ -397,6 +432,10 @@ export function parseIntentResult(text: string, now: number, previous?: Intent):
   const effectiveText = stripped;
   const q = normalize(effectiveText);
   if (!q) return fail("CLARIFY_MISSING_TOPIC");
+  if (containsSemanticEdit(effectiveText)) {
+    const edited = applySemanticEdit(effectiveText, previous);
+    return edited && isIntent(edited) ? { intent: edited, clarifyCode: "CLARIFY_MISSING_TOPIC" } : fail("CLARIFY_MISSING_TOPIC");
+  }
   if (/\b(?:o do|tai do|over there|there)\b/.test(q) && !previous?.filters.location && !previous?.filters.campus) {
     return fail("CLARIFY_MISSING_REFERENCE");
   }

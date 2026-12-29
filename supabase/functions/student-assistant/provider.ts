@@ -1,4 +1,3 @@
-import { extractWarningCreditCap } from "./documents.ts";
 import {
   hasNonHousingAccentedTro,
   isIntent,
@@ -624,11 +623,6 @@ export type GroundedAnswerSynthesizer = (
 const UNSAFE_SYNTHESIS_TEXT =
   /[<>\p{Cc}\p{Cf}]|https?:\/\/|www\.|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?<!\d)(?:\+?84|0)(?:[ .()-]*\d){8,10}(?!\d)|\b\d{8,12}\b/iu;
 
-const K2026_CLAIM =
-  /\b(?:k20(?:2[6-9]|3\d)|k(?:2[6-9]|3\d)|(?:khoa|tuyen sinh|nhap hoc|nam)\s+20(?:2[6-9]|3\d)|tu\s+khoa\s+k?2026|thong tu 56|tt\s*56)\b/i;
-const K2021_K2025_CLAIM =
-  /\b(?:k202[1-5]|k2[1-5]|(?:khoa|tuyen sinh|nhap hoc)\s+202[1-5])\b/i;
-
 const SYNTHESIS_KEYS = ["answerSummary", "citedIds", "decision", "followUps"] as const;
 
 export function validateGroundedSynthesis(
@@ -641,7 +635,8 @@ export function validateGroundedSynthesis(
   }
   const candidate = raw as Record<string, unknown>;
   const followUps: string[] = [];
-  if (Array.isArray(candidate.followUps)) {
+  const academicEvidence = evidence.some((item) => item.cohortScope !== undefined);
+  if (!academicEvidence && Array.isArray(candidate.followUps)) {
     const seen = new Set<string>();
     for (const item of candidate.followUps) {
       if (typeof item !== "string") continue;
@@ -684,38 +679,15 @@ export function validateGroundedSynthesis(
   }
 
   const citedEvidence = evidence.filter((e) => citedIds.includes(e.id));
-  const hasK21To25 = citedEvidence.some((e) => e.cohortScope === "K2021_K2025");
-  const hasK26Plus = citedEvidence.some((e) => e.cohortScope === "K2026_PLUS");
-  const foldedSummary = normalize(summary);
-  // This eligibility condition is rendered deterministically by the regulation handler.
-  if (citedEvidence.some((item) => extractWarningCreditCap(item.detail) !== null)) {
-    return { aiSummary: null, followUps };
-  }
-  const factualAmounts = (value: string) => {
-    const text = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase()
-      .replace(/\bmot(?= tin chi)/g, "1");
-    return [...text.matchAll(/\b(\d+(?:[., ]\d+)*)\s*(tin chi|tiet|gio|dong|vnd|nghin|ngan|trieu|k|d)\b/g)]
-      .map(([, amount, unit]) => {
-        const grouped = /^\d{1,3}(?:[., ]\d{3})+$/.test(amount);
-        const number = Number(grouped ? amount.replace(/[., ]/g, "") : amount.replace(",", "."));
-        if (["dong", "vnd", "nghin", "ngan", "trieu", "k", "d"].includes(unit)) {
-          const factor = unit === "trieu" ? 1_000_000 : ["nghin", "ngan", "k"].includes(unit) ? 1000 : 1;
-          return `${Number.isFinite(number) ? number * factor : amount} dong`;
-        }
-        return `${amount} ${unit}`;
-      });
-  };
-  if (citedEvidence.some((item) => item.cohortScope)) {
-    const supportedAmounts = new Set(citedEvidence.flatMap((item) => factualAmounts(item.detail)));
-    if (factualAmounts(summary).some((amount) => !supportedAmounts.has(amount))) {
-      return { aiSummary: null, followUps };
-    }
-  }
-  if (hasK21To25 && !hasK26Plus && K2026_CLAIM.test(foldedSummary)) {
-    return { aiSummary: null, followUps };
-  }
-  if (hasK26Plus && !hasK21To25 && K2021_K2025_CLAIM.test(foldedSummary)) {
-    return { aiSummary: null, followUps };
+  // Academic evidence is not a bag of numbers and citation IDs. Arbitrary
+  // paraphrases can flip obligations, exceptions and comparison operators.
+  // Only a whole, unchanged excerpt is admissible as provider text. The
+  // regulation handler renders scoped, reviewed evidence without a provider.
+  if (academicEvidence) {
+    const exact = citedEvidence.every((item) => item.cohortScope !== undefined)
+      && citedEvidence.length === 1
+      && summary === citedEvidence[0].detail.normalize("NFC").replace(/\s+/g, " ").trim();
+    if (!exact) return { aiSummary: null, followUps: [] };
   }
 
   return { aiSummary: summary, followUps };

@@ -98,7 +98,7 @@ function request(question, id, groqConsent = true) {
   return new Request('https://offline.invalid/student-assistant', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ question, locale: 'vi', requestId: id, groqConsent }),
+    body: JSON.stringify({ question, locale: 'vi', requestId: id, groqConsent, providerConsentVersion: 1 }),
   })
 }
 

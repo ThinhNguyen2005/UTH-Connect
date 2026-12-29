@@ -422,7 +422,6 @@ class StudentAssistantResponseParserTest {
         }
     }
 
-
     @Test
     fun `clarification text is accepted only in no evidence tuition or context clarification envelopes`() {
         val text = "Bạn học khóa nào và chương trình nào?"

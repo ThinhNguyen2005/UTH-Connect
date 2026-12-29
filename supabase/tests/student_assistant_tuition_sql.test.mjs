@@ -271,7 +271,7 @@ test("actual handler renders all ten approved fee rows with official citations a
     const req = new Request("https://mock/student-assistant?regulationHints=1", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ requestId: "10000000-0000-4000-8000-000000000004", question, locale:"vi",
-        documentCitations: true, aiAnswer:true, groqConsent:true }),
+        documentCitations: true, aiAnswer:true, providerConsentVersion:1,groqConsent:true }),
     });
     const resp = await handler(req, { jwtClaims:{ sub:studentId,role:"authenticated",aud:"authenticated",is_anonymous:false },
       supabase:{ from: () => { throw new Error("Unexpected search table"); } } });

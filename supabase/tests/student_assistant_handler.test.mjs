@@ -106,7 +106,7 @@ test("short Vietnamese housing searches apply the spoken budget and return only 
     const question = `Tìm trọ dưới ${budget}`;
     const { response, payload, calls } = await call(question, { housing_posts: [below, exact, above] }, {
       supplementKeywords: () => { providerCalls += 1; return null; },
-    }, claims, { groqConsent: true });
+    }, claims, { providerConsentVersion: 1, groqConsent: true });
     assert.equal(response.status, 200, question);
     assert.equal(payload.topic, "HOUSING_SEARCH", question);
     assert.equal(payload.status, "EXACT_MATCH", question);
@@ -264,9 +264,9 @@ testCase("TC181", "projects only results returned by the public source query", a
   const sourceRow = room(181);
   const fabricatedId = "99999999-9999-4999-8999-999999999999";
   let providerCalls = 0;
-  const { payload, calls } = await call(`Tìm phòng trọ về ${fabricatedId}`, { housing_posts: [sourceRow] }, {
+  const { payload, calls } = await call("Tìm phòng trọ về kiến trúc", { housing_posts: [sourceRow] }, {
     supplementKeywords: () => { providerCalls += 1; return { keywords: [fabricatedId] }; },
-  }, claims, { groqConsent: true });
+  }, claims, { providerConsentVersion: 1, groqConsent: true });
   assert.deepEqual(payload.items.map((item) => item.id), [sourceRow.id]);
   assert.equal(payload.items.some((item) => item.id !== sourceRow.id), false);
   assert.equal(providerCalls, 1);
@@ -669,7 +669,7 @@ testCase("provider fallback: preserves an unparsed event subject as a soft searc
   let providerCalls = 0;
   const { payload } = await call("Tìm sự kiện về trí tuệ nhân tạo", { events: [event(8, { title: "Workshop thể thao" })] }, {
     supplementKeywords: () => { providerCalls += 1; return null; },
-  }, claims, { groqConsent: true });
+  }, claims, { providerConsentVersion: 1, groqConsent: true });
   assert.equal(payload.status, "ALTERNATIVES");
   assert.equal(payload.degraded, true);
   assert.equal(payload.items[0].matchType, "ALTERNATIVE");
@@ -680,7 +680,7 @@ testCase("provider fallback: retains the literal event subject when the provider
   let providerCalls = 0;
   const { payload } = await call("Tìm sự kiện về trí tuệ nhân tạo", { events: [event(80, { title: "Workshop thể thao" })] }, {
     supplementKeywords: () => { providerCalls += 1; throw new Error("offline"); },
-  }, claims, { groqConsent: true });
+  }, claims, { providerConsentVersion: 1, groqConsent: true });
   assert.equal(payload.status, "ALTERNATIVES");
   assert.equal(payload.degraded, true);
   assert.deepEqual(payload.items[0].differences, ["KEYWORDS"]);
@@ -838,7 +838,7 @@ testCase("TC224", "falls back to deterministic results when the provider quota i
   const row = event(224);
   const { payload, calls } = await call("Tìm sự kiện về trí tuệ nhân tạo", { events: [row] }, {
     supplementKeywords: () => { quotaDenials += 1; return null; },
-  }, claims, { groqConsent: true });
+  }, claims, { providerConsentVersion: 1, groqConsent: true });
   assert.equal(payload.degraded, true);
   assert.equal(payload.items[0].id, row.id);
   assert.equal(quotaDenials, 1);
@@ -849,7 +849,7 @@ testCase("TC262", "times out the full handler request after eight seconds", asyn
   let providerCalls = 0;
   const { response, payload, calls } = await call("Tìm sự kiện về trí tuệ nhân tạo", {}, {
     supplementKeywords: () => { providerCalls += 1; return new Promise(() => {}); },
-  }, claims, { groqConsent: true });
+  }, claims, { providerConsentVersion: 1, groqConsent: true });
   assert.equal(response.status, 504);
   assert.equal(payload.messageCode, "REQUEST_TIMEOUT");
   assert.equal(providerCalls, 1);
@@ -873,7 +873,7 @@ testCase("TC286", "does not pass housing records to the provider supplementer", 
   let providerCalls = 0;
   const { payload, calls } = await call("Tìm phòng trọ về Võ Oanh", { housing_posts: [row] }, {
     supplementKeywords: (...args) => { providerCalls += 1; providerInput = JSON.stringify(args); return null; },
-  }, claims, { groqConsent: true });
+  }, claims, { providerConsentVersion: 1, groqConsent: true });
   assert.equal(payload.items.length, 1);
   assert.equal(providerCalls, 1);
   assert.equal(providerInput.includes(privateTitle), false);
@@ -932,7 +932,7 @@ test("extractGroundedIntent recovers natural event and housing queries in at mos
       },
     },
     claims,
-    { groqConsent: true, smartClarify: true },
+    { providerConsentVersion: 1, groqConsent: true, smartClarify: true },
   );
   assert.equal(extractorCalls, 1);
   assert.equal(recovered.payload.status, "EXACT_MATCH");
@@ -952,7 +952,7 @@ test("extractGroundedIntent recovers natural event and housing queries in at mos
       },
     },
     claims,
-    { groqConsent: true, smartClarify: true },
+    { providerConsentVersion: 1, groqConsent: true, smartClarify: true },
   );
   assert.equal(extractorCalls, 2);
   assert.equal(housing.payload.usedGroq, true);
@@ -1050,7 +1050,7 @@ test("legacy v1.0.530 requests without aiAnswer=1 omit aiSummary, followUps, and
       },
     },
     claims,
-    { documentCitations: true, groqConsent: true },
+    { documentCitations: true, providerConsentVersion: 1, groqConsent: true },
   );
   assert.equal(legacyReg.payload.status, "EXACT_MATCH");
   assert.equal("aiSummary" in legacyReg.payload, false);
@@ -1059,7 +1059,7 @@ test("legacy v1.0.530 requests without aiAnswer=1 omit aiSummary, followUps, and
   assert.equal(synthCalls, 0);
 });
 
-test("aiAnswer=1 returns 1-pass Groq aiSummary, followUps, and v2 context, and resolves multi-turn regulation follow-ups with Cohort Guard", async () => {
+test("aiAnswer=1 returns deterministic scoped evidence, never calls Groq for regulation, and preserves multi-turn cohort context", async () => {
   let synthCalls = 0;
   const handlerOptions = {
     documents: { load: () => regPassages },
@@ -1080,14 +1080,14 @@ test("aiAnswer=1 returns 1-pass Groq aiSummary, followUps, and v2 context, and r
     {},
     handlerOptions,
     claims,
-    { documentCitations: true, smartClarify: true, aiAnswer: true, groqConsent: true },
+    { documentCitations: true, smartClarify: true, aiAnswer: true, providerConsentVersion: 1, groqConsent: true },
   );
   assert.equal(turn1.payload.status, "EXACT_MATCH");
-  assert.equal(turn1.payload.usedGroq, true);
-  assert.ok(turn1.payload.aiSummary?.includes("15 tiết lý thuyết"));
-  assert.deepEqual(turn1.payload.followUps, ["Thế còn môn tự chọn bị rớt thì sao?"]);
+  assert.equal(turn1.payload.usedGroq, false);
+  assert.match(turn1.payload.aiSummary, /K2021–K2025.*15 tiết học/);
+  assert.ok(turn1.payload.followUps.length >= 2);
   assert.ok(turn1.payload.context?.startsWith("v2."));
-  assert.equal(synthCalls, 1);
+  assert.equal(synthCalls, 0);
 
   // Turn 2: Conversational follow-up omitting explicit "quy chế" keyword, relying on v2 RegulationContext
   const turn2 = await call(
@@ -1099,14 +1099,14 @@ test("aiAnswer=1 returns 1-pass Groq aiSummary, followUps, and v2 context, and r
       documentCitations: true,
       smartClarify: true,
       aiAnswer: true,
-      groqConsent: true,
+      providerConsentVersion: 1, groqConsent: true,
       context: turn1.payload.context,
     },
   );
   assert.equal(turn2.payload.topic, "UTH_REGULATION");
   assert.equal(turn2.payload.status, "EXACT_MATCH");
   assert.equal(turn2.payload.citations[0]?.id, "uth-aca-007");
-  assert.equal(synthCalls, 2);
+  assert.equal(synthCalls, 0);
 
   // Turn 3: Cohort-switching follow-up ("Còn khóa K2026 thì sao?") must override inherited K2021_K2025 context and fail closed (0 Groq calls!)
   const turn3 = await call(
@@ -1118,14 +1118,14 @@ test("aiAnswer=1 returns 1-pass Groq aiSummary, followUps, and v2 context, and r
       documentCitations: true,
       smartClarify: true,
       aiAnswer: true,
-      groqConsent: true,
+      providerConsentVersion: 1, groqConsent: true,
       context: turn1.payload.context,
     },
   );
   assert.equal(turn3.payload.topic, "UTH_REGULATION");
   assert.equal(turn3.payload.status, "INSUFFICIENT_EVIDENCE");
   assert.equal("aiSummary" in turn3.payload, false);
-  assert.equal(synthCalls, 2, "must never call Groq synthesis when Cohort Guard rejects evidence");
+  assert.equal(synthCalls, 0, "must never call Groq synthesis for regulation");
 
   // Turn 4: Follow-up introducing an unseeded new regulation topic ("thi lại cuối kỳ") when documents.query returns [] must NOT replay Turn 1's passage via combinedQuery!
   const queryBackedOptions = {
@@ -1139,7 +1139,7 @@ test("aiAnswer=1 returns 1-pass Groq aiSummary, followUps, and v2 context, and r
     {},
     queryBackedOptions,
     claims,
-    { documentCitations: true, smartClarify: true, aiAnswer: true, groqConsent: true },
+    { documentCitations: true, smartClarify: true, aiAnswer: true, providerConsentVersion: 1, groqConsent: true },
   );
   assert.equal(qTurn1.payload.status, "EXACT_MATCH");
   const uncertainReg=await call("Còn gì?",{}, {...queryBackedOptions,clarification:true},claims,{context:qTurn1.payload.context,documentCitations:true,aiAnswer:true});
@@ -1156,7 +1156,7 @@ test("aiAnswer=1 returns 1-pass Groq aiSummary, followUps, and v2 context, and r
       documentCitations: true,
       smartClarify: true,
       aiAnswer: true,
-      groqConsent: true,
+      providerConsentVersion: 1, groqConsent: true,
       context: qTurn1.payload.context,
     },
   );
@@ -1174,7 +1174,7 @@ test("aiAnswer=1 returns 1-pass Groq aiSummary, followUps, and v2 context, and r
       documentCitations: true,
       smartClarify: true,
       aiAnswer: true,
-      groqConsent: true,
+      providerConsentVersion: 1, groqConsent: true,
       context: qTurn1.payload.context,
     },
   );
@@ -1190,7 +1190,7 @@ test("aiAnswer=1 returns 1-pass Groq aiSummary, followUps, and v2 context, and r
       documentCitations: true,
       smartClarify: true,
       aiAnswer: true,
-      groqConsent: true,
+      providerConsentVersion: 1, groqConsent: true,
       context: chainTurn2.payload.context,
     },
   );
@@ -1207,7 +1207,7 @@ test("aiAnswer=1 degrades cleanly to deterministic followUps on poor network or 
       synthesizeAnswer: async () => null,
     },
     claims,
-    { documentCitations: true, aiAnswer: true, groqConsent: true },
+    { documentCitations: true, aiAnswer: true, providerConsentVersion: 1, groqConsent: true },
   );
   assert.equal(slowNet.response.status, 200);
   assert.equal(slowNet.payload.status, "EXACT_MATCH");
@@ -1246,7 +1246,7 @@ test("aiAnswer=1 degrades cleanly to deterministic followUps on poor network or 
       },
     },
     claims,
-    { aiAnswer: true, groqConsent: true },
+    { aiAnswer: true, providerConsentVersion: 1, groqConsent: true },
   );
   assert.equal(housing.payload.status, "EXACT_MATCH");
   assert.equal(synthCalls, 0);
@@ -1282,7 +1282,7 @@ test("Lost & Found Groq synthesis receives only aggregate evidence and returns a
       synthInput = input;
       return { decision: "ANSWER", answerSummary: "Có một tin nhặt được thuộc nhóm ví hoặc giấy tờ phù hợp với nội dung bạn tìm.", citedIds: ["lost-found-search-result"], followUps: ["Chỉ xem tin nhặt được ví", "Bạn có thể mở tin phù hợp để xem thông tin liên hệ của người đăng."] };
     },
-  }, claims, { aiAnswer: true, groqConsent: true });
+  }, claims, { aiAnswer: true, providerConsentVersion: 1, groqConsent: true });
   assert.equal(result.payload.aiSummary, "Có một tin nhặt được thuộc nhóm ví hoặc giấy tờ phù hợp với nội dung bạn tìm.");
   assert.equal(result.payload.usedGroq, true);
   assert.deepEqual(result.payload.followUps, ["Chỉ xem tin nhặt được ví"]);
@@ -1298,7 +1298,7 @@ test("Lost & Found rejects a registration summary that mislabels a found report 
     { id: room(922).id, title: "Ví da", kind: "FOUND", category: "WALLET_PAPERS", location: "Thư viện", is_resolved: false },
   ] }, {
     synthesizeAnswer: async () => ({ decision: "ANSWER", answerSummary: "Có một mục đăng ký mất đồ chưa được xử lý liên quan đến ví.", citedIds: ["lost-found-search-result"], followUps: ["Bạn muốn biết địa điểm đăng ký?"] }),
-  }, claims, { aiAnswer: true, groqConsent: true });
+  }, claims, { aiAnswer: true, providerConsentVersion: 1, groqConsent: true });
   assert.equal(result.payload.aiSummary, undefined);
   assert.equal(result.payload.usedGroq, false);
   assert.deepEqual(result.payload.followUps, ["Chỉ xem tin nhặt được cùng loại"]);
@@ -1318,7 +1318,7 @@ test("Lost & Found signed follow-up reuses the matched kind and existing filters
 });
 
 test("Lost & Found no-match uses a deterministic localized clarification follow-up", async () => {
-  const result = await call("Mất ví ở thư viện, có ai nhặt được không?", { lost_found_items: [] }, {}, claims, { aiAnswer: true, groqConsent: true });
+  const result = await call("Mất ví ở thư viện, có ai nhặt được không?", { lost_found_items: [] }, {}, claims, { aiAnswer: true, providerConsentVersion: 1, groqConsent: true });
   assert.equal(result.payload.status, "NO_MATCH");
   assert.equal(result.payload.followUps[0], "Sửa nội dung, thêm địa điểm hoặc đặc điểm mình nhớ rồi gửi để tìm lại: [thêm thông tin]");
 });
@@ -1326,7 +1326,7 @@ test("Lost & Found no-match uses a deterministic localized clarification follow-
 test("Lost & Found missing item detail asks a localized clarification without querying", async () => {
   const result = await call("Tìm đồ thất lạc", { lost_found_items: [
     { id: room(921).id, title: "Ví đen", description: "Ví da nhặt gần thư viện", kind: "FOUND", category: "WALLET_PAPERS", location: "Thư viện", is_resolved: false },
-  ] }, {}, claims, { aiAnswer: true, groqConsent: true });
+  ] }, {}, claims, { aiAnswer: true, providerConsentVersion: 1, groqConsent: true });
   assert.equal(result.payload.status, "NEEDS_CLARIFICATION");
   assert.deepEqual(result.payload.followUps, ["Mình bị mất [loại đồ] ở [khu vực].", "Mình nhặt được [loại đồ] ở [khu vực]."]);
   assert.equal(result.payload.usedGroq, false);
@@ -1337,7 +1337,7 @@ test("contextless relative replies and small talk never invoke recovery or query
   let modelCalls = 0;
   const options = { extractGroundedIntent: async () => { modelCalls++; throw new Error("unexpected model"); } };
   for (const question of ["Gần nhất là được", "Còn thiếu gì à", "K2023", "Cảm ơn", "Bao nhiêu?"]) {
-    const result = await call(question, {}, options, claims, { groqConsent: true, smartClarify: true });
+    const result = await call(question, {}, options, claims, { providerConsentVersion: 1, groqConsent: true, smartClarify: true });
     assert.equal(result.payload.status, "NEEDS_CLARIFICATION", question);
     assert.equal(result.calls.length, 0);
   }
@@ -1355,7 +1355,7 @@ test("known search refinements retain the domain, ambiguous reply preserves orig
   const bkNext = await call("dưới 120k", {book_listings:[book(902)]}, {}, claims, {context:bk.payload.context});
   assert.equal(bkNext.payload.topic,"BOOK_SEARCH");
   assert.equal(bkNext.calls[0].table,"book_listings");
-  const unknown = await call("Gần nhất là được", {}, { clarification:true }, claims, {context:bkNext.payload.context,groqConsent:true});
+  const unknown = await call("Gần nhất là được", {}, { clarification:true }, claims, {context:bkNext.payload.context,providerConsentVersion:1,groqConsent:true});
   assert.equal(unknown.payload.status,"NEEDS_CLARIFICATION");
   assert.equal(unknown.payload.context,bkNext.payload.context);
   assert.match(unknown.payload.clarificationText,/tìm sách/);
@@ -1366,4 +1366,46 @@ test("known search refinements retain the domain, ambiguous reply preserves orig
   const uncertainHousing=await call("Còn cái nào rẻ hơn?",{}, {clarification:true}, claims,{context:switched.payload.context});
   assert.match(uncertainHousing.payload.clarificationText,/phòng trọ/);
   assert.equal(uncertainHousing.calls.length,0);
+});
+
+
+test("versioned provider permission is independent; legacy true and identifiable input never trigger providers", async () => {
+  let count = 0;
+  const opts = { supplementKeywords: () => { count++; return { keywords: ["kiến trúc"] }; } };
+  const rows = { housing_posts: [room(1)] };
+  for (const extra of [{groqConsent:true}, {providerConsentVersion:1,groqConsent:false,viettelConsent:true}]) {
+    const reply = await call("Tìm phòng trọ về kiến trúc", rows, opts, claims, extra);
+    assert.equal(reply.response.status, 200);
+  }
+  await call("Tìm phòng trọ về kiến trúc MSSV 2251120099", rows, opts, claims, {providerConsentVersion:1,groqConsent:true});
+  assert.equal(count, 0);
+  await call("Tìm phòng trọ về kiến trúc", rows, opts, claims, {providerConsentVersion:1,groqConsent:true});
+  assert.equal(count, 1);
+});
+
+test("embedding permission independent of Groq, legacy or PII", async () => {
+  const flags = [];
+  const options = {documents:{query:async (_query,_signal,allowed) => { flags.push(allowed); return []; }}};
+  const question = "Quy chế học phí là gì?";
+  for (const extra of [
+    {groqConsent:true,viettelConsent:true},
+    {providerConsentVersion:1,groqConsent:true,viettelConsent:false},
+    {providerConsentVersion:1,groqConsent:false,viettelConsent:true},
+  ]) await call(question,{},options,claims,{documentCitations:true,...extra});
+  await call(question + " email sv@ut.edu.vn",{},options,claims,{documentCitations:true,providerConsentVersion:1,viettelConsent:true});
+  assert.deepEqual(flags,[false,false,true,false]);
+});
+
+test("semantic negation is handled before actual search and provider fallback", async () => {
+  let provider = 0;
+  const opts = { clarification:true, extractGroundedIntent:async () => { provider++; return null; } };
+  const rows = {housing_posts:[room(300,{amenities:["BALCONY"]})]};
+  const initial = await call("Tìm phòng trọ dưới 3 triệu có ban công CS2", rows);
+  const removed = await call("không cần ban công", rows, opts, claims, {context:initial.payload.context,providerConsentVersion:1,groqConsent:true});
+  assert.equal(removed.payload.topic,"HOUSING_SEARCH");
+  assert.ok(!(removed.payload.appliedFilters??[]).some(filter=>filter.value==="BALCONY"));
+  const rejected = await call("không phải CS2", rows, opts, claims, {context:removed.payload.context,providerConsentVersion:1,groqConsent:true});
+  assert.equal(rejected.payload.status,"NEEDS_CLARIFICATION");
+  assert.equal(rejected.calls.length,0);
+  assert.equal(provider,0);
 });

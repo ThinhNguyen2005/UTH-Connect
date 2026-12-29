@@ -95,7 +95,7 @@ function setup(rows = [baseRow], opts = {}) {
   });
   const request = async (question, extra = {}, jwtClaims = claims, clarification = false) => {
     const req = new Request("https://localhost/student-assistant?regulationHints=1" + (clarification ? "&tuitionClarification=1" : ""), { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ question, requestId, locale: "vi", documentCitations: true, aiAnswer: true, groqConsent: true, ...extra }) });
+      body: JSON.stringify({ question, requestId, locale: "vi", documentCitations: true, aiAnswer: true, providerConsentVersion: 1, groqConsent: true, ...extra }) });
     return (await handler(req, { jwtClaims, supabase: { from: () => { throw new Error("unexpected query"); } } })).json();
   };
   return { request, calls };
@@ -340,4 +340,67 @@ test("new client receives direct missing-slot clarification, old client keeps pr
     assert.equal(response.aiSummary,undefined);
     assert.match(response.clarificationText,rows instanceof Error?/thử lại/:/chưa có biểu thu đã duyệt/);
   }
+});
+
+test("current year and explicit calendar year clear earlier latest scope", () => {
+  const previous={latest:true,cohort:2023,program:"STANDARD",credits:1};
+  for (const q of ["năm học hiện tại","hiện tại","năm 2027","2027"]) {
+    const result=parseTuitionQuestion(q,"vi",previous);
+    assert.equal(result?.kind,"CLARIFY",q);
+    assert.equal(result.state.latest,undefined);
+    assert.equal(result.state.academicYearStart,undefined);
+  }
+  assert.equal(parseTuitionQuestion("2027-2028","vi",previous)?.key.academicYearStart,2027);
+});
+test("bare language switch cannot silently reuse non-English programme", () => {
+  const previous={latest:true,cohort:2023,program:"STANDARD",credits:1};
+  for (const q of ["tiếng Anh","tiếng Việt"]) {
+    const result=parseTuitionQuestion(q,"vi",previous);
+    assert.equal(result?.kind,"CLARIFY",q);
+    assert.equal(result.state.program,undefined);
+  }
+});
+test("summer semester and credits across multiple subjects require clarification", () => {
+  const previous={latest:true,cohort:2023,program:"STANDARD",credits:1};
+  for (const q of ["HK3","học kỳ 3","1 tín chỉ trên 4 môn","Học phí 1 tín chỉ trên 4 môn K2023 hệ chuẩn 26-27", "Học phí 1 tín chỉ 4 môn K2023 hệ chuẩn 26-27"]) {
+    assert.equal(parseTuitionQuestion(q,"vi",previous)?.kind,"UNSUPPORTED",q);
+  }
+});
+
+test("bare calendar year in full tuition question overrides prior latest and never quotes old rate", async()=>{
+  const actor={...claims,session_id:"buddy-session"};
+  const latestCalls=[];
+  const {request,calls}=setup([baseRow],{contextSecret:"local-context-test-secret-at-least-32-bytes",latestTuition:async key=>{latestCalls.push(key); return [baseRow];}});
+  const first=await request("Học phí 1 tín chỉ K2023 hệ chuẩn gần nhất",{},actor,true);
+  assert.equal(first.status,"EXACT_MATCH");
+  const next=await request("Học phí 1 tín chỉ 2027",{context:first.context},actor,true);
+  assert.equal(next.status,"INSUFFICIENT_EVIDENCE");
+  assert.equal(next.aiSummary,undefined);
+  assert.match(next.clarificationText,/2026–2027 hay 2027–2028/);
+  assert.equal(latestCalls.length,1);
+  assert.deepEqual(calls.tuition,[]);
+  const confirmed=await request("2027-2028",{context:next.context},actor,true);
+  assert.notEqual(confirmed.status,"EXACT_MATCH");
+  assert.equal(calls.tuition[0].academicYearStart,2027);
+});
+test("common short tuition follow-ups fill only explicit compatible slots",()=>{
+  const prev={latest:true,cohort:2023,program:"STANDARD",credits:1};
+  const cases=[
+    ["thực ra mình khóa 25",{cohort:2025,program:"STANDARD",credits:1}],
+    ["4 tín thôi",{cohort:2023,program:"STANDARD",credits:4}],
+    ["cho năm mới nhất",{cohort:2023,program:"STANDARD",credits:1}],
+    ["tôi muốn 4 tc",{cohort:2023,program:"STANDARD",credits:4}],
+    ["khóa 23 và hệ thường",{cohort:2023,program:"STANDARD",credits:1}],
+  ];
+  for(const [q,expected] of cases){
+    const r=parseTuitionQuestion(q,"vi",prev);
+    assert.equal(r?.kind,"LATEST",q);
+    assert.equal(r.key.cohort,expected.cohort,q);
+    assert.equal(r.key.program,expected.program,q);
+    assert.equal(r.credits,expected.credits,q);
+  }
+  const typo=parseTuitionQuestion("1tc he thuong k23 bnh","vi");
+  assert.equal(typo?.kind,"CLARIFY");
+  assert.deepEqual(typo.state,{cohort:2023,program:"STANDARD",credits:1});
+  assert.equal(parseTuitionQuestion("khóa 23 và hệ thường và CLC","vi",prev)?.kind,"UNSUPPORTED");
 });

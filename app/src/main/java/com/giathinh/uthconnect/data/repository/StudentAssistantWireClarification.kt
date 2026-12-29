@@ -24,9 +24,7 @@ internal fun WireResponse.validatedClarification(hasEvidence: Boolean, cleanSumm
     require(!hasEvidence && parts.isNullOrEmpty() && cleanSummary == null)
     val tuitionStatus = when (status) {
         "INSUFFICIENT_EVIDENCE" -> messageCode == "REGULATION_INSUFFICIENT_EVIDENCE"
-
         "SOURCE_UNAVAILABLE" -> messageCode == "REGULATION_SOURCE_UNAVAILABLE"
-
         else -> false
     }
     val tuitionClarification = topic == "UTH_REGULATION" && regulationHint == "TUITION_PRICE" && tuitionStatus

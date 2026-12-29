@@ -35,7 +35,7 @@ const isBlockedOrOutOfScope = (q) =>
       .replace(/đ/gi, "d"),
   );
 
-test("validateGroundedSynthesis accepts strictly grounded summary and filters unsafe followUps", () => {
+test("validateGroundedSynthesis rejects academic paraphrases even with valid citations", () => {
   const valid = validateGroundedSynthesis(
     {
       decision: "ANSWER",
@@ -51,11 +51,13 @@ test("validateGroundedSynthesis accepts strictly grounded summary and filters un
     sampleEvidence,
     isBlockedOrOutOfScope,
   );
-  assert.ok(valid.aiSummary?.includes("15 tiết lý thuyết"));
-  assert.deepEqual(valid.followUps, [
-    "Điểm F+ có bắt buộc học lại không?",
-    "Tối đa một học kỳ đăng ký bao nhiêu tín chỉ?",
-  ]);
+  assert.equal(valid.aiSummary, null);
+  assert.deepEqual(valid.followUps, []);
+  const verbatim = validateGroundedSynthesis({
+    decision: "ANSWER", answerSummary: sampleEvidence[0].detail,
+    citedIds: [sampleEvidence[0].id], followUps: [],
+  }, sampleEvidence, isBlockedOrOutOfScope);
+  assert.equal(verbatim.aiSummary, sampleEvidence[0].detail);
 });
 
 test("validateGroundedSynthesis drops summary on unknown citedIds, cohort contradiction, PII/URLs, or INSUFFICIENT_EVIDENCE", () => {
@@ -543,5 +545,22 @@ test("model cannot invert the warning cap or add a money claim absent from evide
       { decision: "ANSWER", citedIds: [sampleEvidence[0].id], followUps: [],
         answerSummary: `Mức giá được tính là ${amount}.` }, [sampleEvidence[0]], () => false,
     ).aiSummary, null, amount);
+  }
+});
+
+test("academic polarity, obligation, percentage, GPA and date cannot be inferred from citation IDs", () => {
+  const examples = [
+    ["Sinh viên chưa hoàn thành việc đóng học phí trong học kỳ sẽ bị tạm ngừng đăng ký học phần.", "Sinh viên chưa đóng học phí vẫn được đăng ký học phần bình thường."],
+    ["Sinh viên có học phần bắt buộc bị điểm F+, F phải đăng ký học lại học phần đó.", "Sinh viên bị điểm F không cần đăng ký học lại học phần bắt buộc."],
+    ["Một tín chỉ tương đương 15 tiết lý thuyết.", "Một tín chỉ không tương đương 15 tiết lý thuyết."],
+    ["Điểm quá trình có trọng số không vượt quá 70% điểm học phần.", "Điểm quá trình có trọng số tối đa 95% điểm học phần."],
+    ["Điểm trung bình chung tích lũy từ 2.00 trở lên.", "Điểm trung bình chung tích lũy từ 9.00 trở lên."],
+    ["Nộp hồ sơ trước ngày 20/12/2026.", "Nộp hồ sơ từ ngày 20/12/2026."],
+  ];
+  for (const [detail, answerSummary] of examples) {
+    const evidence = [{ id: "evidence", label: "Quy định", detail, cohortScope: "ALL_ACTIVE" }];
+    const raw = { decision: "ANSWER", citedIds: ["evidence"], followUps: [], answerSummary };
+    assert.equal(validateGroundedSynthesis(raw, evidence, () => false).aiSummary, null, answerSummary);
+    assert.equal(validateGroundedSynthesis({ ...raw, answerSummary: detail }, evidence, () => false).aiSummary, detail);
   }
 });
