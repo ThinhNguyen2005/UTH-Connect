@@ -173,7 +173,7 @@ function parseCitations(value: unknown): Citation[] {
 function messageFor(code: string, regulationHint: unknown) {
   if (code === "REGULATION_SOURCE_MATCH") return "Mình tìm được trích dẫn từ tài liệu UTH đã xác minh bên dưới.";
   if (code === "REGULATION_INSUFFICIENT_EVIDENCE" || code === "REGULATION_SOURCE_UNAVAILABLE") {
-    if (regulationHint === "TUITION_PRICE") return "Mình chưa có đơn giá tín chỉ đã xác minh. Bạn học khóa nào và chương trình nào?";
+    if (regulationHint === "TUITION_PRICE") return "Mình chưa thể xác nhận đơn giá cho câu hỏi này. Mức thu phụ thuộc năm học, khóa, chương trình và ngôn ngữ học phần nếu là hệ tiếng Anh.";
     if (regulationHint === "CREDIT_MEANING") return "Bạn muốn hỏi giá một tín chỉ hay số tiết học tương ứng?";
     if (regulationHint === "OWED_REGISTRATION") return "Mình chưa có đủ căn cứ để xác nhận việc đăng ký môn khác khi còn nợ tín chỉ. Bạn học khóa nào và có đang bị cảnh báo học tập không?";
     return "Mình chưa có nguồn UTH đủ để xác nhận câu trả lời cho câu hỏi này.";

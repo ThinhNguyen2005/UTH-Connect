@@ -184,6 +184,7 @@ test("AdminKnowledgePage renders Anti-AI compliant workspace without low-contras
 
   const AdminKnowledgePage = loadTsModule("src/app/admin/knowledge/page.tsx", {
     react: React,
+    "next/link": ({ children, ...props }) => React.createElement("a", props, children),
     "lucide-react": new Proxy({}, { get: () => () => null }),
     "@/components/layout/AdminLayout": { AdminLayout: ({ children }) => React.createElement("main", null, children) },
     "@/components/admin/AdminWorklistToolbar": { AdminWorklistToolbar: ({ searchValue, filters }) => React.createElement("div", null, searchValue, filters) },
@@ -205,4 +206,5 @@ test("AdminKnowledgePage renders Anti-AI compliant workspace without low-contras
   assert.match(html, /Hàng đợi nháp/);
   assert.match(html, /Kho đã duyệt/);
   assert.match(html, /Soạn nháp quy chế/);
+  assert.match(html, /href="\/admin\/knowledge\/tuition"/);
 });

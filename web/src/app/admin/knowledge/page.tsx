@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   CheckCircle2,
   ExternalLink,
@@ -465,7 +466,13 @@ export default function AdminKnowledgePage() {
               Theo dõi câu hỏi quy chế chưa có nguồn, bóc tách văn bản chính thức vào hàng đợi nháp và phê duyệt 1 chạm.
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Link
+              href="/admin/knowledge/tuition"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-lg border border-teal-700 bg-white text-sm font-medium text-teal-800 hover:bg-teal-50 transition"
+            >
+              Biểu học phí
+            </Link>
             <button
               type="button"
               onClick={() => void loadWorkspace()}

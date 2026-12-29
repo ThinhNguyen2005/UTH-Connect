@@ -154,6 +154,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
   let aiUsed = 1;
   let groqMode: "success" | "error500" | "error429" = "success";
   let ragRows: Array<Record<string, unknown>> = [];
+  let tuitionRows: Array<Record<string, unknown>> = [];
   const inactiveUserIds = new Set<string>();
   const authFailureIds = new Set<string>();
   const originalFetch = globalThis.fetch;
@@ -219,6 +220,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     if (url.pathname.endsWith("/rpc/consume_student_assistant_embedding_quota")) return Response.json(true);
     if (url.pathname.endsWith("/rpc/record_student_assistant_knowledge_gap")) return Response.json(true);
     if (url.pathname.endsWith("/rpc/search_uth_regulation_passages")) return Response.json(ragRows);
+    if (url.pathname === "/rest/v1/rpc/lookup_uth_tuition_rate") return Response.json(tuitionRows);
     if (url.pathname.endsWith("/housing_posts")) return Response.json([room]);
     if (url.pathname.endsWith("/events")) return Response.json([event]);
     throw new Error(`Unexpected Supabase request: ${request.url}`);
@@ -638,6 +640,50 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     assert(hybridRpcCall && hybridRpcCall.body.includes("p_query_embedding"), "4-arg hybrid vector RPC parameters are sent");
     const standingReserveCall = standingCalls.find((item) => item.url.includes("reserve_student_assistant_ai_quota"));
     assert(standingReserveCall && JSON.parse(standingReserveCall.body).p_cap === 1000, "standing entry uses quotaCap=1000");
+    // Typed tuition lookup uses the public caller JWT, never embeddings or Groq even with consent.
+    tuitionRows = [{
+      rate_id: "tuition-2627-std-to-k2024", source_id: "src-tuition-2026-2027-260526-01",
+      academic_year_start: 2026, cohort_min: null, cohort_max: 2024, program: "STANDARD",
+      module_language: "NOT_APPLICABLE", level: "UNDERGRADUATE", amount_vnd: 400000,
+      title: "Quyết định ban hành mức thu học phí năm học 2026–2027",
+      source_url: "https://daotao.ut.edu.vn/wp-content/uploads/2026/06/QUYET-DINH-BAN-HANH-MUC-THU-HOC-PHI-NH-26-27_official_upload-1.pdf",
+      revision: "260526-01/QĐ-UTH-KHTV", source_date: "2026-05-26",
+      source_sha256: "adca09089a937cf3e07d41ff1d85873089161c713c5362ad5f3bfcc557e08997",
+      source_page: 3, section: "Phụ lục, TT1", verified_at: new Date(Date.now() - 60_000).toISOString(),
+    }];
+    const beforeTuition = requests.length;
+    const tuitionResponse = await standingEntry.fetch(makeRequest(thirdUserToken,
+      "Học phí 1 tín chỉ K2023 hệ chuẩn năm học 2026-2027?", requestIds[24], true, true, true));
+    const tuitionPayload = await tuitionResponse.json();
+    assert.equal(tuitionResponse.status, 200);
+    assert.equal(tuitionPayload.status, "EXACT_MATCH");
+    assert.match(tuitionPayload.aiSummary, /400\.000 đồng\/tín chỉ/);
+    assert.equal(tuitionPayload.usedGroq, false);
+    assert.equal(tuitionPayload.citations[0]?.id, tuitionRows[0].rate_id);
+    assert.match(tuitionPayload.citations[0]?.section, /tr\. 3/);
+    const tuitionCalls = requests.slice(beforeTuition);
+    assert.equal(tuitionCalls.length, 3, "auth, request quota, typed tuition lookup only");
+    const tuitionRpc = tuitionCalls.find((item) => new URL(item.url).pathname === "/rest/v1/rpc/lookup_uth_tuition_rate");
+    assert(tuitionRpc);
+    assert.deepEqual(JSON.parse(tuitionRpc.body), {
+      p_academic_year_start: 2026, p_cohort: 2023, p_program: "STANDARD",
+      p_module_language: "NOT_APPLICABLE", p_level: "UNDERGRADUATE",
+    });
+    assert.equal(tuitionRpc.headers.get("apikey"), publishableKey);
+    assert.equal(tuitionRpc.headers.get("authorization"), `Bearer ${thirdUserToken}`);
+    const beforeMissingTuition = requests.length;
+    const missingTuition = await standingEntry.fetch(makeRequest(thirdUserToken,
+      "1 tín chỉ giá báo nhiêu", requestIds[24], true, true, true));
+    const missingTuitionPayload = await missingTuition.json();
+    assert.equal(missingTuitionPayload.status, "INSUFFICIENT_EVIDENCE");
+    assert.equal(missingTuitionPayload.aiSummary, undefined);
+    assert.match(missingTuitionPayload.followUps[0], /\[năm học\]/);
+    assert.equal(requests.length - beforeMissingTuition, 2, "clarification only calls auth and request quota");
+    tuitionRows = [];
+    const missingYear = await standingEntry.fetch(makeRequest(thirdUserToken,
+      "Học phí 1 tín chỉ K2023 hệ chuẩn năm học 2027-2028?", requestIds[24], true, true, true));
+    assert.equal((await missingYear.json()).status, "INSUFFICIENT_EVIDENCE");
+
     Deno.env.delete("VIETTEL_AI_API_KEY");
 
     Deno.env.set("AI_ENABLED", "false");

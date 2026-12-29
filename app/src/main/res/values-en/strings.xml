@@ -56,7 +56,7 @@
     <string name="student_assistant_status_denied">You are not allowed to use this feature.</string>
     <string name="student_assistant_status_rate">You searched too frequently. Please try again later.</string>
     <string name="student_assistant_status_source">No approved UTH documents are available for this topic right now. Please try again later.</string>
-    <string name="student_assistant_credit_price_missing">I do not have a verified price per credit yet. What is your cohort and program?</string>
+    <string name="student_assistant_credit_price_missing">I cannot confirm this rate yet. Tuition depends on the academic year, cohort, program, and module language for English-medium programs.</string>
     <string name="student_assistant_credit_meaning">Do you mean the price of one credit or the number of class periods?</string>
     <string name="student_assistant_credit_owed_registration">I cannot verify whether you can register for another course while you still owe credits. What is your cohort, and are you under academic warning?</string>
     <string name="student_assistant_document_answer">Excerpt from a reviewed UTH document</string>
