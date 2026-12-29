@@ -123,3 +123,48 @@ PGLITE_ROOT=<path-to-pglite> node --test supabase/tests/student_assistant_rag_sq
 - **Anonymized Knowledge Gap Logging (`gaps.ts` + `public.student_assistant_knowledge_gaps`):** When `UTH_REGULATION` returns `INSUFFICIENT_EVIDENCE` or `SOURCE_UNAVAILABLE`, `student-assistant` strips conversational framing, blocks PII (phone numbers, emails, 8–12 digit student IDs, URLs, HTML, tokens, and prompt-injection strings), and invokes the `service_role`-only `record_student_assistant_knowledge_gap` RPC without storing `actor_id`. Student chat messages never write into `uth_approved_documents` or `uth_document_passages`.
 - **Admin AI Drafter & Vectorizer (`supabase/functions/student-assistant-drafter/`):** Uses `@supabase/server@1` (`auth: "user"`, `verify_jwt = true`) and verifies `public.is_admin()` before contacting Groq or Viettel AI. On `action: "draft"`, Groq `openai/gpt-oss-20b` extracts up to 5 clauses that must match contiguous normalized spans of the Admin's pasted official document text (falling back to deterministic `Điều / Khoản` slicing when offline), computes SHA-256, optionally pre-embeds via Viettel `VAI-Embedding-1B`, and persists strictly with `review_status = 'DRAFT'` via `admin_save_uth_knowledge_draft`.
 - **1-Tap Web Admin Review (`/admin/knowledge`):** Admins inspect `OPEN` knowledge gaps, review/edit `DRAFT` passages against official `https://daotao.ut.edu.vn/...` URLs, and approve (`APPROVED`) or revoke (`WITHDRAWN`) in one click via `admin_review_uth_knowledge_passage` (auto-embedding via Viettel AI when configured and resolving linked gaps atomically). Student RLS remains strictly `review_status = 'APPROVED'`.
+
+## Verified per-credit tuition (separate typed data)
+
+The regular undergraduate fee table is not embedded in generic regulation RAG.
+Its deterministic lookup uses the caller JWT and the document Q&A opt-in/kill
+switches, before embeddings or Groq. It requires an explicit academic year
+(e.g. 2026–2027), entrance cohort, program (standard/advanced/English-medium),
+and teaching language for an English-medium module. Incomplete questions get
+an editable query template, not an assumed current year or guessed program.
+Other levels, discounts, special retake/summer fees, mixed queries and personal
+balances are not inferred from this fee table. Only a single exact published
+rate may be rendered. Explicit integral credit counts can multiply that rate;
+the result excludes other charges. The existing v1 citation response is
+preserved, with the reviewed source revision, official URL, section and page.
+
+Deployment sequence (separate from this code review):
+
+1. Apply the new `uth_verified_tuition_rates` migration after its prerequisite
+   regulation/security migrations. Verify it in staging first; it installs empty
+   tables and RPCs and does not seed or alter generic corpus rows.
+2. Deploy the web admin and Edge code. Keep the existing production wrapper,
+   authorization, provider and document Q&A configuration unchanged. An empty
+   lookup must return insufficient evidence (never substituted generic rows).
+3. From authenticated admin **Knowledge → Học phí theo tín chỉ**, load
+   `supabase/seeds/uth_tuition_2026_2027_draft.json`. Verify the ten displayed
+   rates against official decision 260526-01/QĐ-UTH-KHTV, dated 2026-05-26,
+   appendix page 3; compare the original PDF SHA-256:
+   `adca09089a937cf3e07d41ff1d85873089161c713c5362ad5f3bfcc557e08997`.
+   Import as draft. Validate the source remains invisible to student lookup.
+4. Explicitly approve that source after checking every row, source scope and
+   revision. Duplicate exact import is idempotent; changed data needs a new
+   source and new stable row IDs. Overlapping approved rates cannot be published.
+   Use explicit withdrawal for a corrected/superseded source; no update-in-place.
+5. Smoke test student Android/web with exact fee questions for each program,
+   missing year, English-medium language ambiguity, future year, revoked
+   source, unrelated credit limits and contact hours. Verify citation points to
+   the original official document, not a synthetic passage. No paid/model call
+   is needed for this path.
+
+For source additions, keep academic years separate, preserve null cohort bounds
+only where the official table specifies an open-ended range, and never expand
+fee coverage from admissions snippets alone. The current ten-row JSON excludes
+postgraduate/vừa làm vừa học fee rows. Withdrawal immediately hides a source
+from the caller RPC; it is not deleted. The previous Edge revision can still
+operate with the original generic corpus if deployment rollback is needed.

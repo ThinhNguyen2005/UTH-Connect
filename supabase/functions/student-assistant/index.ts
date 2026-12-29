@@ -191,6 +191,17 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
       contextSecret: Deno.env.get("ASSISTANT_CONTEXT_SECRET"),
       ...(documentQaAllowed && documentQaEnabled
         ? {
+          tuition: async (key, signal) => {
+            const { data, error } = await context.supabase.rpc("lookup_uth_tuition_rate", {
+              p_academic_year_start: key.academicYearStart,
+              p_cohort: key.cohort,
+              p_program: key.program,
+              p_module_language: key.moduleLanguage,
+              p_level: key.level,
+            }).abortSignal(signal);
+            if (error) throw new Error("TUITION_RPC_UNAVAILABLE");
+            return data;
+          },
           documents: {
             load: () => REVIEWED_DOCUMENT_PASSAGES,
             query: async (q, signal) => {

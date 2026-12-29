@@ -12,6 +12,7 @@ import {
   type SynthesisEvidenceItem,
 } from "./provider.ts";
 import { searchRows } from "./queries.ts";
+import { answerTuitionQuestion, isTuitionPriceQuestion, type TuitionLookup } from "./tuition.ts";
 import { hasHousingTopic, HOUSING_TOPIC_PATTERN, isIntent, parseIntentResult, type ClarifyCode, type Intent, type Item, type Topic } from "./search.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -49,6 +50,7 @@ export interface HandlerOptions {
   contextSecret?: string;
   now?: () => number;
   documents?: DocumentAnswers;
+  tuition?: TuitionLookup;
   /** Reserved for a later validated keywords-only provider adapter. */
   supplementKeywords?: (intent: Intent, question: string, signal: AbortSignal, quotaContext: { actorId: string; requestId: string }) => Promise<unknown>;
   extractGroundedIntent?: GroundedIntentExtractor;
@@ -203,7 +205,7 @@ function classifyClause(text: string, rawText = text, documentQaEnabled = false)
   if (BLOCKED.test(text)) return { topic: "BLOCKED", text, rawText };
   if (OUT_OF_SCOPE.test(text)) return { topic: "OUT_OF_SCOPE", text, rawText };
   const topics = detectTopics(text, rawText);
-  const hasExplicitReg = REGULATION.test(text);
+  const hasExplicitReg = REGULATION.test(text) || (documentQaEnabled && topics.length === 0 && isTuitionPriceQuestion(rawText ?? text));
   const hasCertificate = documentQaEnabled && isStudentCertificateQuestion(rawText ?? text)
     && !(topics.includes("EVENT_SEARCH") && !/\b(?:giay xac nhan (?:sinh vien|sv)|gxnsv)\b/.test(text));
   if (hasExplicitReg || hasCertificate) {
@@ -523,6 +525,26 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   if (work.length > MAX_PARTS) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "SEARCH_CLARIFY", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
   const consentAllowsGroq = body.groqConsent === true
     || body.groqConsent === undefined && options.allowLegacySupplement?.(claims.sub) === true;
+
+  // Exact typed tuition lookup precedes generic regulation retrieval and never invokes a model.
+  // Keep the existing v1 document response contract, including for clients without aiAnswer.
+  if (documentQaEnabled && options.tuition && !CRITICAL_BLOCK.test(question) && !BLOCKED.test(question)
+    && !OUT_OF_SCOPE.test(question)) {
+    const tuition = await answerTuitionQuestion(rawQuestion, body.locale, options.tuition, signal, timestamp,
+      work.length === 1 && work[0].topic === "UTH_REGULATION");
+    if (tuition) {
+      if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
+      const { aiSummary, followUps, ...answer } = tuition;
+      return jsonResponse(200, {
+        version: 1, requestId, topic: "UTH_REGULATION", items: [], actions: [], incomplete: false, usedGroq: false,
+        ...answer,
+        ...(acceptsAiAnswer && aiSummary ? { aiSummary } : {}),
+        ...(acceptsAiAnswer && followUps?.length ? { followUps } : {}),
+        ...(answer.status !== "EXACT_MATCH" && requestUrl.searchParams.get("regulationHints") === "1"
+          ? { regulationHint: "TUITION_PRICE" } : {}),
+      });
+    }
+  }
 
   if (documentQaEnabled && options.documents && work.length === 1 && work[0].topic === "UTH_REGULATION"
     && !CRITICAL_BLOCK.test(question) && !BLOCKED.test(question) && !OUT_OF_SCOPE.test(question)

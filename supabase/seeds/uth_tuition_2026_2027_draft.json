@@ -1,0 +1,132 @@
+{
+  "source": {
+    "id": "src-tuition-2026-2027-260526-01",
+    "title": "Quyết định ban hành mức thu học phí năm học 2026–2027",
+    "source_url": "https://daotao.ut.edu.vn/wp-content/uploads/2026/06/QUYET-DINH-BAN-HANH-MUC-THU-HOC-PHI-NH-26-27_official_upload-1.pdf",
+    "revision": "260526-01/QĐ-UTH-KHTV",
+    "source_date": "2026-05-26",
+    "source_sha256": "adca09089a937cf3e07d41ff1d85873089161c713c5362ad5f3bfcc557e08997"
+  },
+  "rates": [
+    {
+      "id": "tuition-2627-std-to-k2024",
+      "academic_year_start": 2026,
+      "cohort_min": null,
+      "cohort_max": 2024,
+      "program": "STANDARD",
+      "module_language": "NOT_APPLICABLE",
+      "level": "UNDERGRADUATE",
+      "amount_vnd": 400000,
+      "source_page": 3,
+      "section": "Phụ lục, TT1"
+    },
+    {
+      "id": "tuition-2627-std-k2025",
+      "academic_year_start": 2026,
+      "cohort_min": 2025,
+      "cohort_max": 2025,
+      "program": "STANDARD",
+      "module_language": "NOT_APPLICABLE",
+      "level": "UNDERGRADUATE",
+      "amount_vnd": 450000,
+      "source_page": 3,
+      "section": "Phụ lục, TT1"
+    },
+    {
+      "id": "tuition-2627-std-k2026",
+      "academic_year_start": 2026,
+      "cohort_min": 2026,
+      "cohort_max": 2026,
+      "program": "STANDARD",
+      "module_language": "NOT_APPLICABLE",
+      "level": "UNDERGRADUATE",
+      "amount_vnd": 515000,
+      "source_page": 3,
+      "section": "Phụ lục, TT1"
+    },
+    {
+      "id": "tuition-2627-adv-to-k2023",
+      "academic_year_start": 2026,
+      "cohort_min": null,
+      "cohort_max": 2023,
+      "program": "ADVANCED",
+      "module_language": "NOT_APPLICABLE",
+      "level": "UNDERGRADUATE",
+      "amount_vnd": 850000,
+      "source_page": 3,
+      "section": "Phụ lục, TT2"
+    },
+    {
+      "id": "tuition-2627-adv-k2024-k2025",
+      "academic_year_start": 2026,
+      "cohort_min": 2024,
+      "cohort_max": 2025,
+      "program": "ADVANCED",
+      "module_language": "NOT_APPLICABLE",
+      "level": "UNDERGRADUATE",
+      "amount_vnd": 980000,
+      "source_page": 3,
+      "section": "Phụ lục, TT2"
+    },
+    {
+      "id": "tuition-2627-adv-k2026",
+      "academic_year_start": 2026,
+      "cohort_min": 2026,
+      "cohort_max": 2026,
+      "program": "ADVANCED",
+      "module_language": "NOT_APPLICABLE",
+      "level": "UNDERGRADUATE",
+      "amount_vnd": 1120000,
+      "source_page": 3,
+      "section": "Phụ lục, TT2"
+    },
+    {
+      "id": "tuition-2627-eng-k2023-vi",
+      "academic_year_start": 2026,
+      "cohort_min": 2023,
+      "cohort_max": 2023,
+      "program": "ENGLISH",
+      "module_language": "VI",
+      "level": "UNDERGRADUATE",
+      "amount_vnd": 850000,
+      "source_page": 3,
+      "section": "Phụ lục, TT3"
+    },
+    {
+      "id": "tuition-2627-eng-k2023-en",
+      "academic_year_start": 2026,
+      "cohort_min": 2023,
+      "cohort_max": 2023,
+      "program": "ENGLISH",
+      "module_language": "EN",
+      "level": "UNDERGRADUATE",
+      "amount_vnd": 1330000,
+      "source_page": 3,
+      "section": "Phụ lục, TT3"
+    },
+    {
+      "id": "tuition-2627-eng-k2024-k2026-vi",
+      "academic_year_start": 2026,
+      "cohort_min": 2024,
+      "cohort_max": 2026,
+      "program": "ENGLISH",
+      "module_language": "VI",
+      "level": "UNDERGRADUATE",
+      "amount_vnd": 980000,
+      "source_page": 3,
+      "section": "Phụ lục, TT3"
+    },
+    {
+      "id": "tuition-2627-eng-k2024-k2026-en",
+      "academic_year_start": 2026,
+      "cohort_min": 2024,
+      "cohort_max": 2026,
+      "program": "ENGLISH",
+      "module_language": "EN",
+      "level": "UNDERGRADUATE",
+      "amount_vnd": 1500000,
+      "source_page": 3,
+      "section": "Phụ lục, TT3"
+    }
+  ]
+}
