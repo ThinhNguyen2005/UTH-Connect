@@ -63,6 +63,42 @@ async function ask(id,user,question,context,predicate){
   record(id,pass,'HTTP '+r.status+'; '+code+'; '+r.ms+'ms')
   return {pass,p:r.json}
 }
+function resultIds(p) {
+  return [...(Array.isArray(p?.items)?p.items:[]),...(Array.isArray(p?.parts)?p.parts.flatMap(x=>Array.isArray(x.items)?x.items:[]):[])].map(x=>x.id)
+}
+async function runSearchFixtures(){
+  const searcher=await newUser(), owner=await newUser()
+  const ids=Object.fromEntries(['room','full','book','sold','hiddenBook','event','cancelled','lost','resolved','hiddenLost'].map(k=>[k,randomUUID()]))
+  const marker='0000000000'
+  // Only stage synthetic local fixtures as the DB owner. The application
+  // requests below use real student JWTs and unmodified RLS/Edge logic.
+  // The local transaction-scoped housing guard flag is the existing
+  // migration/approved-fixture path; no test HTTP request sets it.
+  sql("begin; update public.profiles set student_id='99000001',student_id_verified=true where id="+lit(searcher.id)+"; update public.profiles set student_id='99000002',student_id_verified=true where id="+lit(owner.id)+"; select set_config('housing.bypass_guard','on',true); "+
+      "insert into public.housing_posts(id,author_id,type,campus,title,description,host_name,host_student_id,contact_phone,monthly_rent_vnd,available_slots,amenities,address_label,status) values "+
+      "("+[ids.room,owner.id,'ROOM_FOR_RENT','CS2_THU_DUC','Phòng trọ QA ban công','Synthetic local fixture','QA host','99000002',marker,2000000,1].map(lit).join(',')+",array['BALCONY'],'Khu vực Thủ Đức','OPEN'),"+
+      "("+[ids.full,owner.id,'ROOM_FOR_RENT','CS2_THU_DUC','Phòng trọ QA hết chỗ','Synthetic local fixture','QA host','99000002',marker,2000000,0].map(lit).join(',')+",array['BALCONY'],'Khu vực Thủ Đức','OPEN'); "+
+      "insert into public.book_listings(id,owner_user_id,title,subject,condition,deal_type,price_vnd,seller_name,contact,status,is_hidden) values "+
+      [[ids.book,'AVAILABLE',false],[ids.sold,'SOLD',false],[ids.hiddenBook,'AVAILABLE',true]].map(([id,status,hidden])=>'('+[id,owner.id,'Giáo trình cơ sở dữ liệu QA','Cơ sở dữ liệu','GOOD','SALE',50000,'QA seller',marker,status].map(lit).join(',')+','+hidden+')').join(',')+"; "+
+      "insert into public.events(id,title,description,location,campus,start_at,end_at,registration_deadline,max_participants,status,organizer_id,organizer_name,category) values "+
+      [[ids.event,'PUBLISHED'],[ids.cancelled,'CANCELLED']].map(([id,status])=>'('+[id,'Hội thảo QA','Synthetic local event','Thủ Đức','CS2_THU_DUC'].map(lit).join(',')+",now()+interval '2 days',now()+interval '2 days 2 hours',now()+interval '1 day',10,"+[status,owner.id,'QA organizer','WORKSHOP'].map(lit).join(',')+')').join(',')+"; "+
+      "insert into public.lost_found_items(id,title,description,kind,category,location,date,contact_name,contact_phone,is_resolved,user_id,is_hidden) values "+
+      [[ids.lost,false,false],[ids.resolved,true,false],[ids.hiddenLost,false,true]].map(([id,resolved,hidden])=>'('+[id,'Ví màu đen QA','Ví da nhặt gần thư viện','FOUND','WALLET_PAPERS','Thư viện','2026-12-30','QA contact',marker].map(lit).join(',')+','+resolved+','+lit(owner.id)+','+hidden+')').join(',')+"; commit;")
+  record('SEARCH_FIXTURES',true,'2 rooms, 3 books, 2 events, 3 lost-found rows; local-only')
+  const snapshot=()=>sql("select md5(coalesce(jsonb_agg(x order by x::text)::text,'[]')) from (select to_jsonb(t) x from public.housing_posts t union all select to_jsonb(t) from public.book_listings t union all select to_jsonb(t) from public.events t union all select to_jsonb(t) from public.lost_found_items t) q")
+  const before=snapshot()
+  const has=(p,yes,no)=>resultIds(p).includes(yes)&&no.every(id=>!resultIds(p).includes(id))&&!JSON.stringify(p).includes(marker)
+  const h=await ask('HOUSING_POSITIVE_STALE_CONTROL',searcher,'Tìm phòng trọ dưới 3 triệu có ban công CS2',null,p=>p.topic==='HOUSING_SEARCH'&&has(p,ids.room,[ids.full])&&typeof p.context==='string')
+  if(h.pass){
+    const removed=await ask('HOUSING_REMOVE_AMENITY',searcher,'không cần ban công',h.p.context,p=>p.topic==='HOUSING_SEARCH'&&has(p,ids.room,[ids.full])&&!(p.appliedFilters??[]).some(f=>f.value==='BALCONY')&&typeof p.context==='string')
+    if(removed.pass) await ask('HOUSING_NEGATION',searcher,'không phải CS2',removed.p.context,p=>p.status==='NEEDS_CLARIFICATION'&&resultIds(p).length===0)
+    else record('HOUSING_NEGATION',false,'blocked by prerequisite')
+  } else {record('HOUSING_REMOVE_AMENITY',false,'blocked by prerequisite');record('HOUSING_NEGATION',false,'blocked by prerequisite')}
+  await ask('BOOK_TOPIC_SWITCH_AND_VISIBILITY',searcher,'Tìm sách',h.pass?h.p.context:null,p=>p.topic==='BOOK_SEARCH'&&has(p,ids.book,[ids.sold,ids.hiddenBook]))
+  await ask('EVENT_OPEN_AND_CANCELLED_CONTROL',searcher,'Tìm sự kiện còn đăng ký được',null,p=>p.topic==='EVENT_SEARCH'&&has(p,ids.event,[ids.cancelled]))
+  await ask('LOST_FOUND_VISIBLE_AND_STALE_CONTROL',searcher,'Em bị mất ví ở thư viện, có ai nhặt được không?',null,p=>p.topic==='LOST_FOUND_SEARCH'&&has(p,ids.lost,[ids.resolved,ids.hiddenLost]))
+  record('BUSINESS_RECORDS_UNCHANGED',before===snapshot(),'before/after snapshot hashes')
+}
 async function run(){
   check(sql("select count(*) from vault.decrypted_secrets where name in ('SUPABASE_FUNCTIONS_URL','WEBHOOK_SHARED_SECRET')")==='0','LOCAL_VAULT_NOT_EMPTY')
   const applied=sql("select count(*) from supabase_migrations.schema_migrations where version in ('20261229025411','20261229124019','20261229174000')")
@@ -109,6 +145,7 @@ async function run(){
   // Withdraw only our dedicated synthetic local source. Check fresh read; never mutate a hosted project.
   sql("update public.uth_tuition_sources set review_status='WITHDRAWN',reviewed_at=now() where id="+lit(s.id))
   await ask('TUITION_WITHDRAWAL',b,'Học phí 1 tín chỉ hệ thường K2023 năm học 2026–2027',null,noClaim)
+  await runSearchFixtures()
   const quota=sql("select coalesce(sum(reserved_count),0) from public.student_assistant_ai_global_daily_usage")
   record('PROVIDER_QUOTA_ZERO',quota==='0')
 }
@@ -117,5 +154,5 @@ try { await run() } catch(e) {
   const msg=typeof e.message==='string' && /^[A-Z0-9_]{1,90}$/.test(e.message)?e.message:'BOOTSTRAP_OR_SQL_OR_HTTP_FAILURE'
   record('BOOTSTRAP',false,msg)
 }
-if(process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Isolated Buddy smoke\n\n'+results.map(r=>'- '+r.id+': '+(r.pass?'PASS':'FAIL')+' '+r.detail).join('\n')+'\n\nActual local Auth/REST/Edge/PG only. Synthetic accounts and ten official-source rows. Android, Web UI, hosted deployment wrapper and live provider not run.\n')
+if(process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Isolated Buddy smoke\n\n'+results.map(r=>'- '+r.id+': '+(r.pass?'PASS':'FAIL')+' '+r.detail).join('\n')+'\n\nActual local Auth/REST/Edge/PG only. Synthetic accounts, ten official-source rows, and synthetic public-search fixtures. Android, Web UI, hosted deployment wrapper and live provider not run.\n')
 if(results.some(r=>!r.pass)) process.exitCode=1
