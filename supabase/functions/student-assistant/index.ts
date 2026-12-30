@@ -210,6 +210,13 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
           },
           documents: {
             load: () => REVIEWED_DOCUMENT_PASSAGES,
+            lookup2026: async (ids, signal) => {
+              const { data, error } = await context.supabase.rpc("lookup_uth_regulation_2026_passages", {
+                p_ids: [...ids],
+              }).abortSignal(signal);
+              if (error) throw new Error("REGULATION_2026_RPC_UNAVAILABLE");
+              return Array.isArray(data) ? data.map(mapRpcRowToReviewedPassage) : [];
+            },
             checkRevisionConflict: async (ids, signal) => {
               const { data, error } = await context.supabase.rpc("has_uth_regulation_revision_conflict", {p_passage_ids: ids}).abortSignal(signal);
               if (error || typeof data !== "boolean") throw new Error("DOCUMENT_REVISION_CHECK_UNAVAILABLE");

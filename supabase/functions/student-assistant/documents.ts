@@ -1,3 +1,5 @@
+import { hasConflictingRegulation2026Questions, isRegulation2026Citation, matchesRegulation2026Excerpt, REGULATION_2026_SHA256, selectRegulation2026, summarizeRegulation2026 } from "./regulation-2026.ts";
+
 const QA_HOSTS = new Set(["daotao.ut.edu.vn"]);
 const MAX_REVIEW_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 const SELECTOR_TIMEOUT_MS = 750;
@@ -130,6 +132,7 @@ export interface DocumentAnswers {
   load?: () => readonly ReviewedDocumentPassage[];
   query?: (question: string, signal: AbortSignal, allowExternalEmbedding?: boolean) => Promise<readonly ReviewedDocumentPassage[]>;
   checkRevisionConflict?: (ids: readonly string[], signal: AbortSignal) => Promise<boolean>;
+  lookup2026?: (ids: readonly string[], signal: AbortSignal) => Promise<readonly ReviewedDocumentPassage[]>;
   // Local test seam. The Edge entry has no model selector for documents.
   select?: (candidate: Readonly<CitationChoice>, signal: AbortSignal) => Promise<unknown>;
 }
@@ -261,8 +264,16 @@ export function creditClarifications(question: string, locale: "vi" | "en"): str
         : ["How much does one credit cost?", "How many theory lectures are in one credit?"];
     case "OWED_REGISTRATION":
       return [locale === "vi" ? "Quy định đăng ký học phần khi bị cảnh báo học tập?" : "Course registration rules under academic warning?"];
-    default:
+    default: {
+      const normalized = normalize(question);
+      const policy = selectRegulation2026(normalized);
+      if (question.length <= 74 && policy?.scope === "K2026_PLUS" && detectRequestedCohort(normalized) === null) {
+        return locale === "vi"
+          ? [`${question} (khóa K2026)`, `${question} (khóa K2023)`]
+          : [`${question} (2026 intake)`, `${question} (2023 intake)`];
+      }
       return [];
+    }
   }
 }
 
@@ -279,6 +290,9 @@ export function groundedRegulationFallback(
   citations: readonly DocumentCitation[],
   locale: "vi" | "en",
 ): string {
+  if (citations.length && citations.every(isRegulation2026Citation)) {
+    return summarizeRegulation2026(citations, locale);
+  }
   const labels = (c: DocumentCitation) => `${c.section} ${c.title} ${c.version}`;
   const scope = citations.every((c) => COHORT_DISCLOSURE.K2021_K2025.marker.test(labels(c)))
     ? "K2021–K2025"
@@ -337,7 +351,8 @@ export function isStudentCertificateQuestion(question: string): boolean {
 
 export function isRegulationQuestion(question: string): boolean {
   const norm = normalize(question);
-  return STUDENT_CERTIFICATE.test(norm) || ACADEMIC_REGULATION.test(norm) || ACADEMIC_GRADE_PLUS.test(norm);
+  return STUDENT_CERTIFICATE.test(norm) || ACADEMIC_REGULATION.test(norm) || ACADEMIC_GRADE_PLUS.test(norm)
+    || selectRegulation2026(norm) !== null;
 }
 
 function toIsoTimestamp(value: unknown): string | undefined {
@@ -663,7 +678,8 @@ async function answerSingleRegulationQuestion(
 ): Promise<DocumentAnswer> {
   const normalized = normalize(question);
   const explicitCert = STUDENT_CERTIFICATE.test(normalized);
-  const explicitAcademic = ACADEMIC_REGULATION.test(normalized) || ACADEMIC_GRADE_PLUS.test(normalized);
+  const explicitAcademic = ACADEMIC_REGULATION.test(normalized) || ACADEMIC_GRADE_PLUS.test(normalized)
+    || selectRegulation2026(normalized) !== null;
   const inheritedCert = !explicitCert && !explicitAcademic
     && followUpContext?.procedure === "STUDENT_CERTIFICATE_REGISTRATION";
   const isCertificate = explicitCert || inheritedCert;
@@ -675,6 +691,55 @@ async function answerSingleRegulationQuestion(
     return insufficient();
   }
 
+  // Explicit scope overrides inherited scope; the new policy route does not
+  // infer eligibility under Article 27 solely from a year.
+  const explicitPolicyCohort = detectRequestedCohort(normalized);
+  const policyCohort = explicitPolicyCohort
+    ?? (followUpContext?.cohortScope === "ALL_ACTIVE" ? null : followUpContext?.cohortScope ?? null);
+  const cohortOnlyFollowUp = Boolean(followUpContext && explicitPolicyCohort !== null
+    && /^(?:(?:con|the|vay|neu|minh|em|toi)\s+)*(?:k\s*(?:20)?\d{2}|khoa\s+(?:tuyen sinh\s+)?(?:nam\s+)?(?:20)?\d{2})(?:\s+(?:thi sao|sao|nhe|nha|a|vay|roi))?$/.test(normalized));
+  const directPolicy = !isCertificate ? selectRegulation2026(normalized) : null;
+  // A verified prior regulation question can supply the topic, but only a
+  // cohort-only continuation may reuse it; an independently worded request
+  // must select a policy from its current text, never inherit stale conditions.
+  const anchorPolicy = !directPolicy && !isCertificate && cohortOnlyFollowUp && followUpContext
+    ? selectRegulation2026(normalize(followUpContext.anchorQuery)) : null;
+  const policy = directPolicy ?? anchorPolicy;
+  if (!isCertificate && documents.lookup2026 && policyCohort !== "K2021_K2025"
+    && hasConflictingRegulation2026Questions(normalized)) return insufficient();
+  if (policy && documents.lookup2026 &&
+    (policy.scope === "ALL_ACTIVE" || policyCohort !== "K2021_K2025")) {
+    try {
+      const rows = await documents.lookup2026(policy.ids, signal);
+      const lookupNow = now();
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      const matched = policy.ids.map((id) => byId.get(id));
+      if (rows.length !== policy.ids.length || matched.some((row) =>
+        !row || !isRegulation2026Citation(row) || row.sourceSha256 !== REGULATION_2026_SHA256
+        || effectiveCohort(row) !== policy.scope || !isCurrentApprovedPassage(row, lookupNow))) {
+        return insufficient();
+      }
+      if (policy.scope === "K2026_PLUS" && policyCohort !== "K2026_PLUS") return insufficient();
+      if (!(await Promise.all(matched.map((row) => matchesRegulation2026Excerpt(row!)))).every(Boolean)) {
+        return insufficient();
+      }
+      if (documents.checkRevisionConflict &&
+        await documents.checkRevisionConflict(policy.ids, signal)) return insufficient();
+      if (!matched.every((row) => isCurrentApprovedPassage(row!, now()))) return unavailable();
+      const citations = matched.map((row) => projectCitation(row!));
+      if (!citations.every((c) => isPublicText(c.title, 160) && isPublicText(c.section, 80) && isPublicText(c.version, 40))) {
+        return unavailable();
+      }
+      return {
+        status: "EXACT_MATCH", messageCode: "REGULATION_SOURCE_MATCH",
+        citations, degraded: false,
+        contextSeed: { procedure: "ACADEMIC_REGULATION_PHASE2", cohortScope: policy.scope, usedAnchorFallback: Boolean(anchorPolicy) },
+      };
+    } catch {
+      return unavailable(true);
+    }
+  }
+
   let candidates: ReviewedDocumentPassage[];
   let usedAnchorFallback = false;
   try {
@@ -683,13 +748,21 @@ async function answerSingleRegulationQuestion(
     const combinedNormalized = followUpContext ? normalize(combinedQuery) : normalized;
     let loaded: readonly ReviewedDocumentPassage[] = [];
     if (documents.query) {
-      loaded = await documents.query(question, signal);
-      if (loaded.length === 0 && followUpContext) {
+      // A cohort-only continuation modifies applicability, not document topic.
+      // Searching the bare cohort first could rank unrelated regulation rows.
+      if (cohortOnlyFollowUp && followUpContext) {
         loaded = await documents.query(combinedQuery, signal);
         usedAnchorFallback = loaded.length > 0;
+      } else {
+        loaded = await documents.query(question, signal);
+        if (loaded.length === 0 && followUpContext) {
+          loaded = await documents.query(combinedQuery, signal);
+          usedAnchorFallback = loaded.length > 0;
+        }
       }
       if (loaded.length === 0 && documents.load) {
-        loaded = filterByStaticQuestionRelevance(documents.load(), normalized, isCertificate);
+        loaded = filterByStaticQuestionRelevance(documents.load(), cohortOnlyFollowUp ? combinedNormalized : normalized, isCertificate);
+        if (cohortOnlyFollowUp && loaded.length > 0) usedAnchorFallback = true;
         if (loaded.length === 0 && followUpContext) {
           loaded = filterByStaticQuestionRelevance(documents.load(), combinedNormalized, isCertificate);
           usedAnchorFallback = loaded.length > 0;
@@ -896,6 +969,9 @@ export async function answerRegulationQuestion(
         return unavailable(true);
       }
       if (subAnswers.every((ans) => ans.status === "EXACT_MATCH" && ans.citations.length > 0)) {
+        const allCitations = subAnswers.flatMap((ans) => ans.citations);
+        if (allCitations.some(isRegulation2026Citation) &&
+          new Set(allCitations.map((c) => c.id)).size > MAX_DOCUMENT_CITATIONS) return insufficient();
         const citations: DocumentCitation[] = [];
         const seen = new Set<string>();
         const maxDepth = Math.max(...subAnswers.map((ans) => ans.citations.length));
