@@ -31,7 +31,12 @@ async function request(path, {token, key=anon, body, method='GET'}={}) {
   const res = await fetch(url,{method,redirect:'error',signal:AbortSignal.timeout(15000),headers:{apikey:key,authorization:'Bearer '+(token||key),'content-type':'application/json'},...(body ? {body:JSON.stringify(body)} : {})})
   let json=null
   try { json=await res.json() } catch {}
-  return {status:res.status,json,ms:Math.round(performance.now()-start)}
+  const rawCode=json?.messageCode??json?.code??json?.error_code
+  const category=typeof rawCode==='string' && /^[A-Z0-9_]{1,70}$/.test(rawCode)?rawCode:
+    /invalid jwt/i.test(json?.message??'')?'GATEWAY_INVALID_JWT':
+    /invalid token/i.test(json?.message??'')?'GATEWAY_INVALID_TOKEN':
+    res.headers.get('x-supabase-server-error')!==null?'SERVER_AUTH_ERROR':'-'
+  return {status:res.status,json,category,ms:Math.round(performance.now()-start)}
 }
 async function newUser() {
   const email='buddy-qa-'+randomUUID()+'@buddy-qa.example.edu.vn'
@@ -40,15 +45,21 @@ async function newUser() {
   check([200,201].includes(created.status) && created.json?.id,'AUTH_CREATE_'+created.status)
   const logged=await request('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password}})
   check(logged.status===200 && logged.json?.user?.id===created.json.id && logged.json?.access_token,'AUTH_LOGIN_'+logged.status)
-  return {id:created.json.id,token:logged.json.access_token}
+  const token=logged.json.access_token
+  const header=JSON.parse(Buffer.from(token.split('.')[0],'base64url').toString('utf8'))
+  const claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8'))
+  check(header.alg==='ES256' && typeof header.kid==='string' && claims.iss===origin.origin+'/auth/v1','AUTH_EXPECTED_ES256_ISSUER')
+  const jwks=await request('/auth/v1/.well-known/jwks.json')
+  check(jwks.status===200 && jwks.json?.keys?.some(k=>k.kid===header.kid && k.kty==='EC' && !k.d),'AUTH_PUBLIC_JWKS_MISMATCH')
+  return {id:created.json.id,token}
 }
 const exact=(p,amount)=>p?.status==='EXACT_MATCH' && Array.isArray(p.citations) && p.citations.length>0 && amount.test(p.aiSummary??'')
 const clarify=p=>p?.status==='INSUFFICIENT_EVIDENCE' && !p.aiSummary && p.citations?.length===0
 const noClaim=p=>['INSUFFICIENT_EVIDENCE','SOURCE_UNAVAILABLE','NEEDS_CLARIFICATION'].includes(p?.status) && !p.aiSummary && p.citations?.length===0
 async function ask(id,user,question,context,predicate){
-  const r=await request('/functions/v1/student-assistant?documentCitations=1&aiAnswer=1&tuitionClarification=1',{method:'POST',token:user.token,body:{question,locale:'vi',requestId:randomUUID(),providerConsentVersion:1,groqConsent:false,viettelConsent:false,documentCitations:true,aiAnswer:true,...(context?{context}:{})}})
+  const r=await request('/functions/v1/student-assistant?documentCitations=1&aiAnswer=1&tuitionClarification=1',{method:'POST',token:user.token,key:status.PUBLISHABLE_KEY||anon,body:{question,locale:'vi',requestId:randomUUID(),providerConsentVersion:1,groqConsent:false,viettelConsent:false,documentCitations:true,aiAnswer:true,...(context?{context}:{})}})
   const pass=r.status===200 && r.json?.usedGroq===false && predicate(r.json)
-  const code=typeof r.json?.messageCode==='string' && /^[A-Z0-9_]{1,70}$/.test(r.json.messageCode) ? r.json.messageCode : '-'
+  const code=r.category
   record(id,pass,'HTTP '+r.status+'; '+code+'; '+r.ms+'ms')
   return {pass,p:r.json}
 }
@@ -61,7 +72,7 @@ async function run(){
   record('AUTH_DOMAIN_POLICY',true,'synthetic .edu.vn allowed; .test denied')
   const a=await newUser(),b=await newUser()
   check(a.id!==b.id,'AUTH_DISTINCT')
-  record('AUTH_TWO_LOCAL_ACCOUNTS',true)
+  record('AUTH_TWO_LOCAL_ACCOUNTS',true,'ES256; issuer and public JWKS match')
   const s=seed.source
   const rows=seed.rates.map(r=>'('+[r.id,s.id,r.academic_year_start,r.cohort_min,r.cohort_max,r.program,r.module_language,r.level,r.amount_vnd,r.source_page,r.section].map(lit).join(',')+')').join(',')
   sql("begin; insert into public.uth_tuition_sources(id,title,source_url,revision,source_date,source_sha256,review_status,reviewed_at) values ("+[s.id,s.title,s.source_url,s.revision,s.source_date,s.source_sha256,'APPROVED'].map(lit).join(',')+",now()); insert into public.uth_tuition_rates(id,source_id,academic_year_start,cohort_min,cohort_max,program,module_language,level,amount_vnd,source_page,section) values "+rows+"; commit;")
