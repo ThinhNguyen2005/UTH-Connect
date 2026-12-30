@@ -48,7 +48,7 @@ async function newUser() {
   const token=logged.json.access_token
   const header=JSON.parse(Buffer.from(token.split('.')[0],'base64url').toString('utf8'))
   const claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8'))
-  check(header.alg==='ES256' && typeof header.kid==='string' && claims.iss===origin.origin+'/auth/v1','AUTH_EXPECTED_ES256_ISSUER')
+  check(header.alg==='ES256' && typeof header.kid==='string' && claims.iss==='http://kong:8000/auth/v1','AUTH_EXPECTED_ES256_ISSUER')
   const jwks=await request('/auth/v1/.well-known/jwks.json')
   check(jwks.status===200 && jwks.json?.keys?.some(k=>k.kid===header.kid && k.kty==='EC' && !k.d),'AUTH_PUBLIC_JWKS_MISMATCH')
   return {id:created.json.id,token}
@@ -85,6 +85,10 @@ async function run(){
   record('RLS_TUITION_RPC',rpc.status===200 && rpc.json?.length===1 && rpc.json[0].amount_vnd===400000,'expected 400000')
   const anonResult=await request('/functions/v1/student-assistant',{method:'POST',body:{question:'Học phí',locale:'vi',requestId:randomUUID()}})
   record('ANONYMOUS_DENIED',[401,403].includes(anonResult.status),'HTTP '+anonResult.status)
+  const bits=a.token.split('.')
+  bits[2]=(bits[2][0]==='A'?'B':'A')+bits[2].slice(1)
+  const tampered=await request('/functions/v1/student-assistant',{method:'POST',token:bits.join('.'),key:status.PUBLISHABLE_KEY||anon,body:{question:'Học phí',locale:'vi',requestId:randomUUID()}})
+  record('TAMPERED_JWT_DENIED',[401,403].includes(tampered.status),'HTTP '+tampered.status)
   const step1=await ask('TUITION_SCOPE',a,'Học phí 1 tín chỉ hệ thường',null,p=>clarify(p)&&typeof p.context==='string')
   const step2=step1.pass ? await ask('TUITION_LATEST',a,'Gần nhất là được',step1.p.context,p=>clarify(p)&&typeof p.context==='string') : null
   const step3=step2?.pass ? await ask('TUITION_RATE',a,'K2023 nhé',step2.p.context,p=>exact(p,/400[.,]000/)&&typeof p.context==='string') : null
