@@ -114,6 +114,45 @@ jobs:
           umask 077
           cli="$RUNNER_TEMP/buddy-cli/node_modules/.bin/supabase"
           api=$(node -e 'const j=require(process.argv[1]);const u=new URL(j.API_URL);if(u.protocol!=="http:"||!["127.0.0.1","localhost"].includes(u.hostname)||!u.port||u.username||u.password||u.search||u.hash||u.pathname!=="/")process.exit(1);process.stdout.write(u.origin)' "$RUNNER_TEMP/buddy-status.json")
+          # Supabase's CLI reserves the SUPABASE_ env namespace. Use the
+          # public JWKS obtained from this same local Auth and its actual
+          # external issuer, then configure the original module before import.
+          # This file exists only inside this throwaway runner; the production
+          # server wrapper and the candidate index/handler are untouched.
+          curl --fail --silent --max-time 10 --header "apikey: $(node -e 'const j=require(process.argv[1]);process.stdout.write(j.ANON_KEY||j.PUBLISHABLE_KEY)' "$RUNNER_TEMP/buddy-status.json")" "$api/auth/v1/.well-known/jwks.json" > "$RUNNER_TEMP/buddy-public-jwks.json"
+          jwks=$(node -e 'const j=require(process.argv[1]);if(!Array.isArray(j.keys)||!j.keys.some(k=>k.kty==="EC"&&k.alg==="ES256")||j.keys.some(k=>k.d||k.k))process.exit(1);process.stdout.write(JSON.stringify(j))' "$RUNNER_TEMP/buddy-public-jwks.json")
+          cat > supabase/functions/student-assistant/qa-local-entry.ts <<'TS'
+          const publicUrl = Deno.env.get("BUDDY_QA_PUBLIC_URL");
+          const jwks = Deno.env.get("BUDDY_QA_PUBLIC_JWKS");
+          if (!publicUrl || !jwks) throw new Error("BUDDY_QA_LOCAL_CONFIG_MISSING");
+          const u = new URL(publicUrl);
+          if (u.protocol !== "http:" || !["127.0.0.1","localhost"].includes(u.hostname) ||
+              !u.port || u.username || u.password || u.pathname !== "/" || u.search || u.hash) {
+            throw new Error("BUDDY_QA_NOT_LOOPBACK");
+          }
+          const parsed = JSON.parse(jwks);
+          if (!Array.isArray(parsed.keys) || !parsed.keys.some((k: {kty?: string; alg?: string}) => k.kty === "EC" && k.alg === "ES256")
+            || parsed.keys.some((k: {d?: string; k?: string}) => k.d || k.k)) throw new Error("BUDDY_QA_PUBLIC_JWKS_INVALID");
+          const previousIssuer = Deno.env.get("SUPABASE_PUBLIC_URL") || Deno.env.get("SUPABASE_URL");
+          let previousKeysMatch = false;
+          try {
+            const previous = JSON.parse(Deno.env.get("SUPABASE_JWKS") || "{}");
+            previousKeysMatch = parsed.keys.some((k: {kid?: string}) => previous.keys?.some((old: {kid?: string})=>old.kid === k.kid));
+          } catch { /* diagnostic only */ }
+          console.log("BUDDY_QA_RUNTIME_CONFIG:" + (previousIssuer === u.origin ? "ISSUER_MATCH" : "ISSUER_MISMATCH") + ":" + (previousKeysMatch ? "JWKS_MATCH" : "JWKS_MISMATCH"));
+          Deno.env.set("SUPABASE_PUBLIC_URL", u.origin);
+          Deno.env.set("SUPABASE_JWKS", JSON.stringify(parsed));
+          const candidate = await import("./index.ts");
+          export default candidate.default;
+          TS
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          p=Path('supabase/config.toml')
+          s=p.read_text()
+          old='[functions.student-assistant]\nverify_jwt = true'
+          assert s.count(old)==1
+          p.write_text(s.replace(old,old+'\nentrypoint = "./functions/student-assistant/qa-local-entry.ts"'))
+          PYCODE
           cat > "$RUNNER_TEMP/buddy-edge.env" <<ENV
           ASSISTANT_ENABLED=true
           ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH=true
@@ -122,7 +161,8 @@ jobs:
           ASSISTANT_CONTEXT_SECRET=$(openssl rand -hex 32)
           AI_ENABLED=false
           VIETTEL_AI_ENABLED=false
-          SUPABASE_PUBLIC_URL=$api
+          BUDDY_QA_PUBLIC_URL=$api
+          BUDDY_QA_PUBLIC_JWKS=$jwks
           ENV
           # Keep verify_jwt=true as configured. Never use --no-verify-jwt.
           "$cli" functions serve student-assistant --env-file "$RUNNER_TEMP/buddy-edge.env" > "$RUNNER_TEMP/buddy-edge.log" 2>&1 &
@@ -132,8 +172,12 @@ jobs:
             code=$(curl -s --max-time 2 -o /dev/null -w '%{http_code}' "$api/functions/v1/student-assistant" || :)
             if [ "$code" = 401 ] || [ "$code" = 403 ] || [ "$code" = 405 ]; then
               sleep 3
+              set +e
               node .github/qa/buddy-local-smoke.mjs "$RUNNER_TEMP/buddy-status.json"
-              exit
+              rc=$?
+              set -e
+              grep -oE 'BUDDY_QA_RUNTIME_CONFIG:(ISSUER_MATCH|ISSUER_MISMATCH):(JWKS_MATCH|JWKS_MISMATCH)' "$RUNNER_TEMP/buddy-edge.log" | sort -u || true
+              exit "$rc"
             fi
             sleep 2
           done
@@ -149,7 +193,7 @@ jobs:
             docker logs --tail 100 "$container" 2>&1 | grep -oE 'SQLSTATE[: ]+[0-9A-Z]{5}|DOMAIN_RESTRICTION|STUDENT_ASSISTANT_[A-Z_]+|JWT_[A-Z_]+|permission denied|does not exist|violates (check|not-null|unique|foreign key) constraint' | sort | uniq -c || true
           done
           if [ -f "$RUNNER_TEMP/buddy-edge.log" ]; then
-            grep -oE 'STUDENT_ASSISTANT_[A-Z_]+|SUPABASE_[A-Z_]+_REQUIRED|JWT_[A-Z_]+|module not found|permission denied' "$RUNNER_TEMP/buddy-edge.log" | sort | uniq -c || true
+            grep -oE 'STUDENT_ASSISTANT_[A-Z_]+|SUPABASE_[A-Z_]+_REQUIRED|BUDDY_QA_[A-Z_]+|JWT_[A-Z_]+|module not found|permission denied' "$RUNNER_TEMP/buddy-edge.log" | sort | uniq -c || true
           fi
       - name: Stop local services
         if: always()
