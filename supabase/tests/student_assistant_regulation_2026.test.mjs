@@ -213,3 +213,20 @@ test("an approved excerpt edited without a new verified policy version fails clo
     assert.equal(a.status,"INSUFFICIENT_EVIDENCE");assert.deepEqual(a.citations,[]);
   } finally { await db.query("update public.uth_document_passages set excerpt=$1 where id='uth-reg26-mhk'", [original]); }
 });
+
+test("warning thresholds are distinct from warning registration caps, and compound policy questions do not truncate evidence", async () => {
+  const warning = await ask("K2026 nợ bao nhiêu tín chỉ thì bị cảnh báo học tập?");
+  assert.equal(warning.status, "EXACT_MATCH");
+  assert.deepEqual(warning.citations.map(c => c.id), ["uth-reg26-warning-criteria-ab", "uth-reg26-warning-gpa-cum", "uth-reg26-warning-unregistered"]);
+  const levelOne = await ask("K2026 cảnh báo học tập mức 1 được đăng ký tối đa bao nhiêu tín chỉ?");
+  assert.equal(levelOne.status, "EXACT_MATCH");
+  assert.deepEqual(levelOne.citations.map(c => c.id), ["uth-reg26-max-credits", "uth-reg26-max-credit-good", "uth-reg26-max-credit-warning"]);
+  for (const q of [
+    "K2026 đăng ký tối đa và tối thiểu bao nhiêu tín chỉ?",
+    "K2026 đăng ký học phần ở đâu và tối đa bao nhiêu tín chỉ?",
+  ]) {
+    const compound = await ask(q);
+    assert.equal(compound.status, "INSUFFICIENT_EVIDENCE");
+    assert.deepEqual(compound.citations, []);
+  }
+});

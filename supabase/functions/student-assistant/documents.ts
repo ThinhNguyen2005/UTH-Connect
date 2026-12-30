@@ -1,4 +1,4 @@
-import { isRegulation2026Citation, matchesRegulation2026Excerpt, REGULATION_2026_SHA256, selectRegulation2026, summarizeRegulation2026 } from "./regulation-2026.ts";
+import { hasConflictingRegulation2026Questions, isRegulation2026Citation, matchesRegulation2026Excerpt, REGULATION_2026_SHA256, selectRegulation2026, summarizeRegulation2026 } from "./regulation-2026.ts";
 
 const QA_HOSTS = new Set(["daotao.ut.edu.vn"]);
 const MAX_REVIEW_AGE_MS = 90 * 24 * 60 * 60 * 1000;
@@ -630,6 +630,8 @@ async function answerSingleRegulationQuestion(
   const policyCohort = detectRequestedCohort(normalized)
     ?? (followUpContext?.cohortScope === "ALL_ACTIVE" ? null : followUpContext?.cohortScope ?? null);
   const policy = !isCertificate ? selectRegulation2026(normalized) : null;
+  if (documents.lookup2026 && policyCohort !== "K2021_K2025"
+    && hasConflictingRegulation2026Questions(normalized)) return insufficient();
   if (policy && documents.lookup2026 &&
     (policy.scope === "ALL_ACTIVE" || policyCohort !== "K2021_K2025")) {
     try {

@@ -36,9 +36,15 @@ export function selectRegulation2026(text: string): Regulation2026Selection | nu
     return group("K2026_PLUS", "first-year", "adjust-assigned");
   }
   if (/\btin chi\b/.test(text) && /\b(?:toi da|toi thieu|nhieu nhat|it nhat|gioi han|bao nhieu|may tin chi)\b/.test(text)
-    && !/\b(?:tiet|gio tu hoc|gia|muc thu|bao nhieu tien|tot nghiep|toan khoa|chuong trinh dao tao)\b/.test(text)) {
+    && !/\b(?:tiet|gio tu hoc|gia|muc thu|bao nhieu tien|tot nghiep|toan khoa|chuong trinh dao tao)\b/.test(text)
+    && /\b(?:dang ky|toi da|toi thieu|nhieu nhat|it nhat|gioi han)\b/.test(text)) {
     if (/\b(?:hoc ky phu|ky phu|hoc ky he|ky he)\b/.test(text)) return group("K2026_PLUS", "summer-credit");
-    if (/\b(?:canh bao hoc tap|canh bao hoc vu)\b/.test(text)) return group("K2026_PLUS", "max-credit-warning", "mhk");
+    if (/\b(?:canh bao hoc tap|canh bao hoc vu)\b/.test(text)) {
+      if (/\b(?:muc 1|lan 1|lan thu nhat)\b/.test(text)) {
+        return group("K2026_PLUS", "max-credits", "max-credit-good", "max-credit-warning");
+      }
+      return group("K2026_PLUS", "max-credit-warning", "mhk");
+    }
     if (/\b(?:toi thieu|it nhat)\b/.test(text)) return group("K2026_PLUS", "min-credits", "min-exceptions", "mhk");
     if (/\b(?:kha|gioi|xuat sac)\b/.test(text)) return group("K2026_PLUS", "max-credit-good", "max-credits", "mhk");
     if (/\b(?:toi da|nhieu nhat|gioi han)\b/.test(text)) return group("K2026_PLUS", "max-credits", "max-credit-good", "max-credit-warning");
@@ -71,6 +77,15 @@ export function selectRegulation2026(text: string): Regulation2026Selection | nu
     if (/\b(?:dieu kien|yeu cau|can gi)\b/.test(text)) return group("K2026_PLUS", "graduation-eligibility-ab", "graduation-eligibility-cd");
   }
   return null;
+}
+
+/** Avoid silently treating two different policy requests as one exact answer. */
+export function hasConflictingRegulation2026Questions(text: string): boolean {
+  if (/\btin chi\b/.test(text) && /\b(?:toi da|nhieu nhat)\b/.test(text)
+    && /\b(?:toi thieu|it nhat)\b/.test(text)) return true;
+  const plans = text.split(/\s+(?:va|roi|dong thoi)\s+/)
+    .map(selectRegulation2026).filter((plan): plan is Regulation2026Selection => plan !== null);
+  return new Set(plans.map((plan) => plan.ids.join(","))).size > 1;
 }
 
 export function isRegulation2026Citation(citation: { id: string; url: string }): boolean {
