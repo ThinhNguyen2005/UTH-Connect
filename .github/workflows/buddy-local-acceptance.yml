@@ -82,6 +82,19 @@ jobs:
                   print(f'LOCAL-ONLY duplicate migration mapping: {source} -> {target}')
           print(f'{len(new)} SQL migration files; all bytes and relative order unchanged.')
           PYCODE
+          # Fresh schema lacks this historical live-only maintenance helper.
+          # The guarded ALTER/REVOKE still run when the helper exists; no bypass of
+          # permissions on any actual function. Apply to disposable copy only.
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          p = Path('supabase/migrations/20261208000000_harden_trigger_search_path_and_anon_exec.sql')
+          original = p.read_text()
+          old = "alter function app.cleanup_user_roles() set search_path = '';\nrevoke all on function app.cleanup_user_roles() from public, anon, authenticated;"
+          new = "do $local_qa$ begin\n  if to_regprocedure('app.cleanup_user_roles()') is not null then\n    " + old.replace("\n", "\n    ") + "\n  end if;\nend; $local_qa$;"
+          assert original.count(old) == 1
+          p.write_text(original.replace(old, new))
+          print('LOCAL-ONLY compatibility: conditional hardening of optional app.cleanup_user_roles() (missing in clean migration history).')
+          PYCODE
           if ! "$cli" start --exclude studio,imgproxy,logflare,vector,supavisor > "$RUNNER_TEMP/buddy-start.log" 2>&1; then
             grep -E 'Applying migration|SQLSTATE|ERROR:' "$RUNNER_TEMP/buddy-start.log" | tail -15 | cut -c1-180 || true
             echo "::error::Supabase local bootstrap failed; no integration tests ran."
