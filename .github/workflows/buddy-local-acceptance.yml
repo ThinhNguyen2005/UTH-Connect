@@ -133,6 +133,19 @@ jobs:
             sleep 2
           done
           echo "::error::Edge gateway did not become ready"; exit 1
+      - name: Redacted Auth and Edge failure diagnostics
+        if: failure()
+        shell: bash
+        run: |
+          # Never print raw service logs or request data. Report only bounded
+          # SQLSTATE and known machine error codes from disposable containers.
+          for container in supabase_auth_buddy-qa-244 supabase_db_buddy-qa-244 supabase_edge_runtime_buddy-qa-244; do
+            echo "Diagnostic: $container"
+            docker logs --tail 100 "$container" 2>&1 | grep -oE 'SQLSTATE[: ]+[0-9A-Z]{5}|DOMAIN_RESTRICTION|STUDENT_ASSISTANT_[A-Z_]+|JWT_[A-Z_]+|permission denied|does not exist|violates (check|not-null|unique|foreign key) constraint' | sort | uniq -c || true
+          done
+          if [ -f "$RUNNER_TEMP/buddy-edge.log" ]; then
+            grep -oE 'STUDENT_ASSISTANT_[A-Z_]+|SUPABASE_[A-Z_]+_REQUIRED|JWT_[A-Z_]+|module not found|permission denied' "$RUNNER_TEMP/buddy-edge.log" | sort | uniq -c || true
+          fi
       - name: Stop local services
         if: always()
         shell: bash

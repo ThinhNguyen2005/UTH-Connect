@@ -34,7 +34,7 @@ async function request(path, {token, key=anon, body, method='GET'}={}) {
   return {status:res.status,json,ms:Math.round(performance.now()-start)}
 }
 async function newUser() {
-  const email='buddy-qa-'+randomUUID()+'@example.test'
+  const email='buddy-qa-'+randomUUID()+'@buddy-qa.example.edu.vn'
   const password=randomBytes(24).toString('base64url')+'!Aa7'
   const created=await request('/auth/v1/admin/users',{method:'POST',key:admin,body:{email,password,email_confirm:true,user_metadata:{displayName:'Synthetic QA'}}})
   check([200,201].includes(created.status) && created.json?.id,'AUTH_CREATE_'+created.status)
@@ -57,6 +57,8 @@ async function run(){
   const applied=sql("select count(*) from supabase_migrations.schema_migrations where version in ('20261229025411','20261229124019','20261229174000')")
   check(applied==='3','REQUIRED_MIGRATIONS_MISSING')
   record('MIGRATIONS_AND_VAULT',true,'3 required migrations; notification secrets absent')
+  check(sql("select public.is_edu_vn_email('synthetic@buddy-qa.example.edu.vn')::text || '|' || public.is_edu_vn_email('synthetic@example.test')::text")==='true|false','AUTH_DOMAIN_POLICY')
+  record('AUTH_DOMAIN_POLICY',true,'synthetic .edu.vn allowed; .test denied')
   const a=await newUser(),b=await newUser()
   check(a.id!==b.id,'AUTH_DISTINCT')
   record('AUTH_TWO_LOCAL_ACCOUNTS',true)
