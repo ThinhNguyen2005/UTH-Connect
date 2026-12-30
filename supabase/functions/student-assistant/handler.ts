@@ -1,3 +1,4 @@
+import { isRegulation2026Citation } from "./regulation-2026.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { issueContext, issueRegulationContext, verifyAssistantContext, type RegulationContextState } from "./context.ts";
 import { answerRegulationQuestion, creditClarifications, extractWarningCreditCap, groundedRegulationFallback, isRegulationQuestion, isStudentCertificateQuestion, regulationCreditHint, type CohortScope, type DocumentAnswers, type DocumentCitation } from "./documents.ts";
@@ -605,7 +606,7 @@ async function handle(request: Request, context: HandlerContext, options: Handle
       let followUps: string[] = [];
       // Do not let a paraphrase invert or generalize the narrowly scoped warning cap.
       const hasWarningCap = answer.citations.some((citation) => extractWarningCreditCap(citation.excerpt) !== null);
-      if (consentAllowsGroq && options.synthesizeAnswer && !hasWarningCap) {
+      if (consentAllowsGroq && options.synthesizeAnswer && !hasWarningCap && !answer.citations.some(isRegulation2026Citation)) {
         const evidence: SynthesisEvidenceItem[] = answer.citations.map((c) => {
           const cohortText = `${c.title} ${c.version} ${c.section}`;
           const inferredCohort: CohortScope = /K2021[–-]K2025/i.test(cohortText)

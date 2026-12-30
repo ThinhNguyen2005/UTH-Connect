@@ -1,3 +1,5 @@
+import { hasConflictingRegulation2026Questions, isRegulation2026Citation, matchesRegulation2026Excerpt, REGULATION_2026_SHA256, selectRegulation2026, summarizeRegulation2026 } from "./regulation-2026.ts";
+
 const QA_HOSTS = new Set(["daotao.ut.edu.vn"]);
 const MAX_REVIEW_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 const SELECTOR_TIMEOUT_MS = 750;
@@ -128,6 +130,7 @@ export const DOCUMENT_SELECTION_SCHEMA = {
 
 export interface DocumentAnswers {
   load?: () => readonly ReviewedDocumentPassage[];
+  lookup2026?: (ids: readonly string[], signal: AbortSignal) => Promise<readonly ReviewedDocumentPassage[]>;
   query?: (question: string, signal: AbortSignal) => Promise<readonly ReviewedDocumentPassage[]>;
   // Local test seam. The Edge entry has no model selector for documents.
   select?: (candidate: Readonly<CitationChoice>, signal: AbortSignal) => Promise<unknown>;
@@ -260,8 +263,16 @@ export function creditClarifications(question: string, locale: "vi" | "en"): str
         : ["How much does one credit cost?", "How many theory lectures are in one credit?"];
     case "OWED_REGISTRATION":
       return [locale === "vi" ? "Quy định đăng ký học phần khi bị cảnh báo học tập?" : "Course registration rules under academic warning?"];
-    default:
+    default: {
+      const normalized = normalize(question);
+      const policy = selectRegulation2026(normalized);
+      if (question.length <= 74 && policy?.scope === "K2026_PLUS" && detectRequestedCohort(normalized) === null) {
+        return locale === "vi"
+          ? [`${question} (khóa K2026)`, `${question} (khóa K2023)`]
+          : [`${question} (2026 intake)`, `${question} (2023 intake)`];
+      }
       return [];
+    }
   }
 }
 
@@ -278,6 +289,9 @@ export function groundedRegulationFallback(
   citations: readonly DocumentCitation[],
   locale: "vi" | "en",
 ): string {
+  if (citations.length && citations.every(isRegulation2026Citation)) {
+    return summarizeRegulation2026(citations, locale);
+  }
   const scope = citations.every((c) => COHORT_DISCLOSURE.K2021_K2025.marker.test(c.section))
     ? "K2021–K2025"
     : citations.every((c) => COHORT_DISCLOSURE.K2026_PLUS.marker.test(c.section)) ? "K2026+" : null;
@@ -310,7 +324,8 @@ export function isStudentCertificateQuestion(question: string): boolean {
 
 export function isRegulationQuestion(question: string): boolean {
   const norm = normalize(question);
-  return STUDENT_CERTIFICATE.test(norm) || ACADEMIC_REGULATION.test(norm) || ACADEMIC_GRADE_PLUS.test(norm);
+  return STUDENT_CERTIFICATE.test(norm) || ACADEMIC_REGULATION.test(norm) || ACADEMIC_GRADE_PLUS.test(norm)
+    || selectRegulation2026(norm) !== null;
 }
 
 function toIsoTimestamp(value: unknown): string | undefined {
@@ -597,7 +612,8 @@ async function answerSingleRegulationQuestion(
 ): Promise<DocumentAnswer> {
   const normalized = normalize(question);
   const explicitCert = STUDENT_CERTIFICATE.test(normalized);
-  const explicitAcademic = ACADEMIC_REGULATION.test(normalized) || ACADEMIC_GRADE_PLUS.test(normalized);
+  const explicitAcademic = ACADEMIC_REGULATION.test(normalized) || ACADEMIC_GRADE_PLUS.test(normalized)
+    || selectRegulation2026(normalized) !== null;
   const inheritedCert = !explicitCert && !explicitAcademic
     && followUpContext?.procedure === "STUDENT_CERTIFICATE_REGISTRATION";
   const isCertificate = explicitCert || inheritedCert;
@@ -607,6 +623,44 @@ async function answerSingleRegulationQuestion(
   if (isCertificate && !documents.query && !followUpContext
     && (UNSUPPORTED_CERTIFICATE_DETAILS.test(normalized) || !CERTIFICATE_REGISTRATION_INTENT.test(normalized))) {
     return insufficient();
+  }
+
+  // Explicit scope overrides inherited scope; the new policy route does not
+  // infer eligibility under Article 27 solely from a year.
+  const policyCohort = detectRequestedCohort(normalized)
+    ?? (followUpContext?.cohortScope === "ALL_ACTIVE" ? null : followUpContext?.cohortScope ?? null);
+  const policy = !isCertificate ? selectRegulation2026(normalized) : null;
+  if (documents.lookup2026 && policyCohort !== "K2021_K2025"
+    && hasConflictingRegulation2026Questions(normalized)) return insufficient();
+  if (policy && documents.lookup2026 &&
+    (policy.scope === "ALL_ACTIVE" || policyCohort !== "K2021_K2025")) {
+    try {
+      const rows = await documents.lookup2026(policy.ids, signal);
+      const lookupNow = now();
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      const matched = policy.ids.map((id) => byId.get(id));
+      if (rows.length !== policy.ids.length || matched.some((row) =>
+        !row || !isRegulation2026Citation(row) || row.sourceSha256 !== REGULATION_2026_SHA256
+        || effectiveCohort(row) !== policy.scope || !isCurrentApprovedPassage(row, lookupNow))) {
+        return insufficient();
+      }
+      if (policy.scope === "K2026_PLUS" && policyCohort !== "K2026_PLUS") return insufficient();
+      if (!(await Promise.all(matched.map((row) => matchesRegulation2026Excerpt(row!)))).every(Boolean)) {
+        return insufficient();
+      }
+      if (!matched.every((row) => isCurrentApprovedPassage(row!, now()))) return unavailable();
+      const citations = matched.map((row) => projectCitation(row!));
+      if (!citations.every((c) => isPublicText(c.title, 160) && isPublicText(c.section, 80) && isPublicText(c.version, 40))) {
+        return unavailable();
+      }
+      return {
+        status: "EXACT_MATCH", messageCode: "REGULATION_SOURCE_MATCH",
+        citations, degraded: false,
+        contextSeed: { procedure: "ACADEMIC_REGULATION_PHASE2", cohortScope: policy.scope },
+      };
+    } catch {
+      return unavailable(true);
+    }
   }
 
   let candidates: ReviewedDocumentPassage[];
@@ -818,6 +872,9 @@ export async function answerRegulationQuestion(
         return unavailable(true);
       }
       if (subAnswers.every((ans) => ans.status === "EXACT_MATCH" && ans.citations.length > 0)) {
+        const allCitations = subAnswers.flatMap((ans) => ans.citations);
+        if (allCitations.some(isRegulation2026Citation) &&
+          new Set(allCitations.map((c) => c.id)).size > MAX_DOCUMENT_CITATIONS) return insufficient();
         const citations: DocumentCitation[] = [];
         const seen = new Set<string>();
         const maxDepth = Math.max(...subAnswers.map((ans) => ans.citations.length));
