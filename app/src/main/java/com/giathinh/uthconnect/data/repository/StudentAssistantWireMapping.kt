@@ -21,7 +21,7 @@ private const val MAX_RESPONSE_PARTS = 3
 private const val MAX_CONTEXT_LENGTH = 3_072
 internal const val MAX_PRICE_VND = 1_000_000_000L
 private const val MAX_PUBLIC_TEXT_LENGTH = 160
-private const val MAX_AI_SUMMARY_LENGTH = 360
+internal const val MAX_AI_SUMMARY_LENGTH = 360
 private const val MAX_FOLLOW_UP_LENGTH = 90
 private const val MAX_FOLLOW_UPS = 3
 private val UUID_PATTERN = Regex(
@@ -32,7 +32,7 @@ private val UNSAFE_PUBLIC_TEXT = Regex(
         "(?:\\+?84|0)(?:[ .()\\-]*\\d){8,10}|\\b\\d{8,12}\\b",
     RegexOption.IGNORE_CASE,
 )
-private val UNSAFE_AI_TEXT = Regex(
+internal val UNSAFE_AI_TEXT = Regex(
     "<[^>]*>|[\\u0000-\\u001f\\u007f]|https?://|www\\.|[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|" +
         "(?:\\+?84|0)(?:[ .()\\-]*\\d){8,10}|\\b\\d{8,12}\\b",
     RegexOption.IGNORE_CASE,
@@ -57,7 +57,7 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
         mappedItems = mappedItems,
         mappedParts = mappedParts,
     )
-    val (mappedSummary, mappedFollowUps) = mapValidatedAiAnswer(
+    val (mappedSummary, mappedFollowUps, mappedClarification) = mapValidatedAiAnswer(
         mappedStatus = mappedStatus,
         mappedCitations = mappedCitations,
         mappedItems = mappedItems,
@@ -69,15 +69,7 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
         appliedFilters.toDomain(mappedTopic)
     }
     validateEnvelopeShape(mappedTopic, mappedStatus, mappedItems, mappedParts)
-    require(
-        regulationHint == null || (
-            mappedTopic == StudentAssistantTopic.UTH_REGULATION && mappedCitations.isEmpty() &&
-                (
-                    mappedStatus == StudentAssistantStatus.INSUFFICIENT_EVIDENCE ||
-                        mappedStatus == StudentAssistantStatus.SOURCE_UNAVAILABLE
-                    )
-            ),
-    )
+    validateRegulationHintEnvelope(mappedTopic, mappedStatus, mappedCitations.isNotEmpty())
     return StudentAssistantResponse(
         requestId,
         mappedStatus,
@@ -95,6 +87,7 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
         mappedSummary,
         mappedFollowUps,
         regulationHint?.toEnum<StudentAssistantRegulationHint>(),
+        mappedClarification,
     )
 }
 
@@ -121,7 +114,7 @@ private fun WireResponse.mapValidatedAiAnswer(
     mappedStatus: StudentAssistantStatus,
     mappedCitations: List<StudentAssistantCitation>,
     mappedItems: List<StudentAssistantItem>,
-): Pair<String?, List<String>> {
+): Triple<String?, List<String>, String?> {
     val isGroundedMatch = mappedStatus == StudentAssistantStatus.EXACT_MATCH ||
         mappedStatus == StudentAssistantStatus.ALTERNATIVES
     val hasEvidence = mappedCitations.isNotEmpty() || mappedItems.isNotEmpty()
@@ -129,7 +122,8 @@ private fun WireResponse.mapValidatedAiAnswer(
     require(cleanSummary == null || (isGroundedMatch && hasEvidence))
     val cleanFollowUps = followUps.map { it.requireSafePublicText(MAX_FOLLOW_UP_LENGTH, UNSAFE_AI_TEXT) }
     require(cleanFollowUps.size <= MAX_FOLLOW_UPS && cleanFollowUps.distinct().size == cleanFollowUps.size)
-    return cleanSummary to cleanFollowUps
+    val cleanClarification = validatedClarification(hasEvidence, cleanSummary)
+    return Triple(cleanSummary, cleanFollowUps, cleanClarification)
 }
 
 private fun WirePart.toDomain(): StudentAssistantPart {
@@ -256,7 +250,7 @@ private fun WireItem.toBookItem(title: String, subject: String?) = StudentAssist
     )
 }
 
-private fun String.requireSafePublicText(
+internal fun String.requireSafePublicText(
     maxLength: Int = MAX_PUBLIC_TEXT_LENGTH,
     disallowed: Regex = UNSAFE_PUBLIC_TEXT,
 ): String {

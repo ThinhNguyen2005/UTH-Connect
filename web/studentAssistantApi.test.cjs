@@ -59,15 +59,15 @@ test("denies guests and non-students before calling the assistant", async () => 
 
 test("forwards an authenticated student JWT and explicit Groq opt-in with fixed capabilities", async () => {
   const app = harness();
-  const result = await app.POST(request({ question: "Tìm ví màu đen", locale: "vi", requestId, groqConsent: true,
+  const result = await app.POST(request({ question: "Tìm ví màu đen", locale: "vi", requestId, expectedUserId: userId, providerConsentVersion: 1, groqConsent: true, viettelConsent: false,
     documentCitations: false, smartClarify: false, aiAnswer: false, role: "admin", extra: "ignore" }));
   assert.equal(result.status, 200);
   assert.equal(app.calls.upstream.length, 1);
   const [url, init] = app.calls.upstream[0];
-  assert.equal(url, "https://project.example/functions/v1/student-assistant?regulationHints=1");
+  assert.equal(url, "https://project.example/functions/v1/student-assistant?regulationHints=1&tuitionClarification=1");
   assert.equal(init.headers.Authorization, "Bearer student-jwt");
   assert.equal(init.headers.apikey, "anon-key");
-  assert.deepEqual(JSON.parse(init.body), { question: "Tìm ví màu đen", requestId, locale: "vi", groqConsent: true,
+  assert.deepEqual(JSON.parse(init.body), { question: "Tìm ví màu đen", requestId, locale: "vi", providerConsentVersion: 1, groqConsent: true, viettelConsent: false,
     documentCitations: true, smartClarify: true, aiAnswer: true });
 });
 
@@ -85,4 +85,26 @@ test("rejects malformed, oversized, non-JSON and invalid session requests before
   const noSession = harness({ session: false });
   assert.equal((await noSession.POST(request({ question: "hi", locale: "vi", requestId }))).status, 503);
   assert.equal(noSession.calls.upstream.length, 0);
+});
+
+test("legacy consent is default off and each versioned provider choice is independent", async () => {
+  const oldClient = harness();
+  await oldClient.POST(request({ question: "test", locale: "vi", requestId, groqConsent: true }));
+  const old = JSON.parse(oldClient.calls.upstream[0][1].body);
+  assert.equal(old.providerConsentVersion, undefined);
+  assert.equal(old.groqConsent, false);
+  assert.equal(old.viettelConsent, false);
+  const opted = harness();
+  await opted.POST(request({ question: "test", locale: "vi", requestId, providerConsentVersion: 1, viettelConsent: true }));
+  const next = JSON.parse(opted.calls.upstream[0][1].body);
+  assert.equal(next.providerConsentVersion, 1);
+  assert.equal(next.groqConsent, false);
+  assert.equal(next.viettelConsent, true);
+});
+
+test("a stale mounted account request cannot be forwarded with a new authenticated session", async () => {
+  const app = harness();
+  const result = await app.POST(request({ question: "old private draft", locale: "vi", requestId, expectedUserId: "old-account" }));
+  assert.equal(result.status, 403);
+  assert.equal(app.calls.upstream.length, 0);
 });

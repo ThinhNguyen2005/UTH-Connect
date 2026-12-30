@@ -62,13 +62,14 @@ class StudentAssistantViewModelTest {
     }
 
     @Test
-    fun `AI mode defaults on follows live AiModeState updates and survives Clear`() = runTest {
+    fun `AI availability does not overwrite explicit consent and defaults off`() = runTest {
         val repository = FakeAssistantRepository { successResponse(it.requestId) }
         val aiModeState = StudentAssistantAiModeState()
         val viewModel = viewModel(repository, aiModeState = aiModeState)
         val collecting = collectUiState(viewModel)
-        assertTrue(viewModel.uiState.value.groqConsent)
-
+        assertFalse(viewModel.uiState.value.groqConsent)
+        assertFalse(viewModel.uiState.value.viettelConsent)
+        viewModel.onAction(StudentAssistantAction.GroqConsentChanged(true))
         viewModel.onAction(StudentAssistantAction.QuestionChanged("find a room"))
         viewModel.onAction(StudentAssistantAction.Submit)
         advanceUntilIdle()
@@ -77,7 +78,8 @@ class StudentAssistantViewModelTest {
         // Live Firebase Remote Config stream flips false while screen is already open (no Route recomposition needed).
         aiModeState.update(false)
         runCurrent()
-        assertFalse(viewModel.uiState.value.groqConsent)
+        assertTrue(viewModel.uiState.value.groqConsent)
+        assertFalse(viewModel.uiState.value.aiAvailable)
         viewModel.onAction(StudentAssistantAction.QuestionChanged("find a book"))
         viewModel.onAction(StudentAssistantAction.Submit)
         advanceUntilIdle()
@@ -85,7 +87,8 @@ class StudentAssistantViewModelTest {
 
         // Clear (+) must retain the active Remote Config AI state.
         viewModel.onAction(StudentAssistantAction.Clear)
-        assertFalse(viewModel.uiState.value.groqConsent)
+        assertTrue(viewModel.uiState.value.groqConsent)
+        assertFalse(viewModel.uiState.value.aiAvailable)
         viewModel.onAction(StudentAssistantAction.QuestionChanged("find an event"))
         viewModel.onAction(StudentAssistantAction.Submit)
         advanceUntilIdle()
@@ -275,7 +278,7 @@ class StudentAssistantViewModelTest {
     }
 
     @Test
-    fun `retry resends the failed question with current consent and preserves the draft`() = runTest {
+    fun `retry resends exact failed request preserving the draft`() = runTest {
         var calls = 0
         val repository = FakeAssistantRepository { request ->
             calls++
@@ -287,14 +290,13 @@ class StudentAssistantViewModelTest {
         }
         val viewModel = viewModel(repository)
         val collecting = collectUiState(viewModel)
-        viewModel.onAction(StudentAssistantAction.RemoteAiEnabledChanged(true))
+        viewModel.onAction(StudentAssistantAction.GroqConsentChanged(true))
         viewModel.onAction(StudentAssistantAction.QuestionChanged("find books"))
         viewModel.onAction(StudentAssistantAction.Submit)
         advanceUntilIdle()
         val failedRequest = repository.requests.single()
 
         viewModel.onAction(StudentAssistantAction.QuestionChanged("find events"))
-        viewModel.onAction(StudentAssistantAction.RemoteAiEnabledChanged(false))
         runCurrent()
         assertEquals(StudentAssistantFailure.Unavailable, viewModel.uiState.value.failure)
         viewModel.onAction(StudentAssistantAction.Retry)
@@ -302,9 +304,9 @@ class StudentAssistantViewModelTest {
 
         assertEquals(2, repository.requests.size)
         assertTrue(failedRequest.groqConsent)
-        assertTrue(failedRequest.requestId != repository.requests.last().requestId)
+        assertEquals(failedRequest.requestId, repository.requests.last().requestId)
         assertEquals(failedRequest.question, repository.requests.last().question)
-        assertFalse(repository.requests.last().groqConsent)
+        assertEquals(failedRequest, repository.requests.last())
         assertEquals("find events", viewModel.uiState.value.draftQuestion)
         assertEquals("find books", viewModel.uiState.value.submittedQuestion)
         assertEquals("EXACT_MATCH", viewModel.uiState.value.response?.status?.name)
@@ -508,6 +510,35 @@ class StudentAssistantViewModelTest {
 
         viewModel.onAction(StudentAssistantAction.Clear)
         assertEquals(StudentAssistantUiState(), viewModel.uiState.value)
+        collecting.cancel()
+    }
+
+    @Test
+    fun `consent is independent and reset on account change while revoked consent prevents replay`() = runTest {
+        val repository = FakeAssistantRepository {
+            Result.failure(StudentAssistantError(StudentAssistantFailure.Network))
+        }
+        val sessions = FakeSessionRepository(StudentSession(isRestoring = false, profile = profile))
+        val viewModel = viewModel(repository, sessions = sessions)
+        val collecting = collectUiState(viewModel)
+        viewModel.onAction(StudentAssistantAction.ViettelConsentChanged(true))
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("ask tuition"))
+        viewModel.onAction(StudentAssistantAction.Submit)
+        advanceUntilIdle()
+
+        assertFalse(repository.requests.single().groqConsent)
+        assertTrue(repository.requests.single().viettelConsent)
+        viewModel.onAction(StudentAssistantAction.ViettelConsentChanged(false))
+        viewModel.onAction(StudentAssistantAction.Retry)
+        advanceUntilIdle()
+        assertEquals(1, repository.requests.size)
+
+        viewModel.onAction(StudentAssistantAction.GroqConsentChanged(true))
+        sessions.session.value = StudentSession(isRestoring = false, profile = null)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.groqConsent)
+        assertFalse(viewModel.uiState.value.viettelConsent)
+        assertEquals("", viewModel.uiState.value.draftQuestion)
         collecting.cancel()
     }
 

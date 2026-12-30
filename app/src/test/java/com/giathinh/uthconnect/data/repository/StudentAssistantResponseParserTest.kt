@@ -422,6 +422,58 @@ class StudentAssistantResponseParserTest {
         }
     }
 
+    @Test
+    fun `clarification text is accepted only in no evidence tuition or context clarification envelopes`() {
+        val text = "Bạn học khóa nào và chương trình nào?"
+        val tuition = parse(
+            status = "INSUFFICIENT_EVIDENCE",
+            messageCode = "REGULATION_INSUFFICIENT_EVIDENCE",
+            topic = "UTH_REGULATION",
+            regulationHint = "TUITION_PRICE",
+            clarificationText = text,
+        )
+        assertEquals(text, tuition.clarificationText)
+        assertNull(tuition.aiSummary)
+        val followUp = parse(
+            status = "NEEDS_CLARIFICATION",
+            messageCode = "SEARCH_CLARIFY",
+            topic = null,
+            context = "v2.fixture",
+            clarificationText = text,
+        )
+        assertEquals(text, followUp.clarificationText)
+        for (invalid in listOf("a".repeat(361), "https://example.invalid", "0912345678", "")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                parse(
+                    status = "SOURCE_UNAVAILABLE",
+                    messageCode = "REGULATION_SOURCE_UNAVAILABLE",
+                    topic = "UTH_REGULATION",
+                    regulationHint = "TUITION_PRICE",
+                    clarificationText = invalid,
+                )
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parse(clarificationText = text)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parse(
+                status = "NEEDS_CLARIFICATION",
+                messageCode = "SEARCH_CLARIFY",
+                topic = null,
+                clarificationText = text,
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parse(
+                topic = "UTH_REGULATION",
+                messageCode = "REGULATION_SOURCE_MATCH",
+                citations = listOf(citation()),
+                clarificationText = text,
+            )
+        }
+    }
+
     private fun documentResponse(citations: List<String>) = parse(
         topic = "UTH_REGULATION",
         messageCode = "REGULATION_SOURCE_MATCH",
@@ -459,6 +511,7 @@ class StudentAssistantResponseParserTest {
         aiSummary: String? = null,
         followUps: List<String>? = null,
         regulationHint: String? = null,
+        clarificationText: String? = null,
     ): StudentAssistantResponse {
         val payload = buildJsonObject {
             put("version", 1)
@@ -477,6 +530,7 @@ class StudentAssistantResponseParserTest {
             context?.let { put("context", it) }
             aiSummary?.let { put("aiSummary", it) }
             regulationHint?.let { put("regulationHint", it) }
+            clarificationText?.let { put("clarificationText", it) }
             followUps?.let { list ->
                 put("followUps", buildJsonArray { list.forEach { add(JsonPrimitive(it)) } })
             }

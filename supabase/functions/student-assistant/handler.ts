@@ -1,7 +1,7 @@
-import { isRegulation2026Citation } from "./regulation-2026.ts";
+import { canContinueSearchContext, canContinueRegulationContext, canAttemptContextlessRecovery, contextClarificationText, containsSemanticEdit } from "./conversation-routing.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { issueContext, issueRegulationContext, verifyAssistantContext, type RegulationContextState } from "./context.ts";
-import { answerRegulationQuestion, creditClarifications, extractWarningCreditCap, groundedRegulationFallback, isRegulationQuestion, isStudentCertificateQuestion, regulationCreditHint, type CohortScope, type DocumentAnswers, type DocumentCitation } from "./documents.ts";
+import { issueContext, issueRegulationContext, issueTuitionContext, verifyAssistantContext, type RegulationContextState } from "./context.ts";
+import { answerRegulationQuestion, creditClarifications, groundedRegulationFallback, isRegulationQuestion, isStudentCertificateQuestion, regulationCreditHint, type DocumentAnswers, type DocumentCitation } from "./documents.ts";
 import { sanitizeRegulationKnowledgeGap, type SanitizedKnowledgeGap } from "./gaps.ts";
 import {
   buildDeterministicFollowUps,
@@ -13,7 +13,7 @@ import {
   type SynthesisEvidenceItem,
 } from "./provider.ts";
 import { searchRows } from "./queries.ts";
-import { answerTuitionQuestion, isTuitionPriceQuestion, type TuitionLookup } from "./tuition.ts";
+import { answerTuitionQuestion, isTuitionPriceQuestion, isTuitionContinuation, missingTuitionPrompts, type TuitionConversationState, type LatestTuitionLookup, type TuitionLookup } from "./tuition.ts";
 import { hasHousingTopic, HOUSING_TOPIC_PATTERN, isIntent, parseIntentResult, type ClarifyCode, type Intent, type Item, type Topic } from "./search.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -52,11 +52,12 @@ export interface HandlerOptions {
   now?: () => number;
   documents?: DocumentAnswers;
   tuition?: TuitionLookup;
+  latestTuition?: LatestTuitionLookup;
   /** Reserved for a later validated keywords-only provider adapter. */
   supplementKeywords?: (intent: Intent, question: string, signal: AbortSignal, quotaContext: { actorId: string; requestId: string }) => Promise<unknown>;
   extractGroundedIntent?: GroundedIntentExtractor;
   synthesizeAnswer?: GroundedAnswerSynthesizer;
-  allowLegacySupplement?: (actorId: string) => boolean;
+
   consumeRequest?: (actorId: string, signal: AbortSignal) => Promise<"allowed" | "limited" | "unavailable">;
   recordKnowledgeGap?: (gap: SanitizedKnowledgeGap, signal: AbortSignal) => Promise<void> | void;
 }
@@ -172,14 +173,23 @@ function sanitizeRawQuestion(text: string): string {
     .replace(/\s+/g, " ").trim();
 }
 
-function validRequest(value: unknown): value is { question: string; locale: "vi" | "en"; requestId: string; context?: string; groqConsent?: boolean; documentCitations?: boolean; smartClarify?: boolean; aiAnswer?: boolean } {
+function maySendProviderText(text: string): boolean {
+  const normalized = normalizeQuestion(text);
+  return text.normalize("NFC").trim() === sanitizeRawQuestion(text)
+    && !/\b(?:mssv|cccd|cmnd|ho ten|ten cua em|ten cua toi|student id|full name|dia chi nha|home address|mat khau|password|token|secret|api key|bearer)\b/.test(normalized)
+    && !/(?<!\d)\d{7,}(?!\d)/.test(text);
+}
+
+function validRequest(value: unknown): value is { question: string; locale: "vi" | "en"; requestId: string; context?: string; groqConsent?: boolean; viettelConsent?: boolean; providerConsentVersion?: 1; documentCitations?: boolean; smartClarify?: boolean; aiAnswer?: boolean } {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const body = value as Record<string, unknown>;
-  if (Object.keys(body).some((key) => !["question", "locale", "requestId", "context", "groqConsent", "documentCitations", "smartClarify", "aiAnswer"].includes(key))) return false;
+  if (Object.keys(body).some((key) => !["question", "locale", "requestId", "context", "groqConsent", "viettelConsent", "providerConsentVersion", "documentCitations", "smartClarify", "aiAnswer"].includes(key))) return false;
   return typeof body.question === "string" && body.question.length <= 400
     && (body.locale === "vi" || body.locale === "en") && typeof body.requestId === "string" && UUID.test(body.requestId)
     && (body.context === undefined || (typeof body.context === "string" && body.context.length <= 3072))
     && (body.groqConsent === undefined || typeof body.groqConsent === "boolean")
+    && (body.viettelConsent === undefined || typeof body.viettelConsent === "boolean")
+    && (body.providerConsentVersion === undefined || body.providerConsentVersion === 1)
     && (body.documentCitations === undefined || typeof body.documentCitations === "boolean")
     && (body.smartClarify === undefined || typeof body.smartClarify === "boolean")
     && (body.aiAnswer === undefined || typeof body.aiAnswer === "boolean");
@@ -270,8 +280,8 @@ function buildWork(
   const whole = classifyClause(question, rawQuestion, documentQaEnabled);
   if (whole) return [whole];
   if (detectTopics(question, rawQuestion).length > 1) return [{ topic: "NEEDS_CLARIFICATION", text: question, rawText: rawQuestion }];
-  if (contextIntent && !isStudentCertificateQuestion(question)) return [{ topic: contextIntent.topic, text: question, rawText: rawQuestion }];
-  if (documentQaEnabled && regulationContext) return [{ topic: "UTH_REGULATION", text: question, rawText: rawQuestion }];
+  if (contextIntent && !isStudentCertificateQuestion(question) && canContinueSearchContext(rawQuestion, contextIntent.topic)) return [{ topic: contextIntent.topic, text: question, rawText: rawQuestion }];
+  if (documentQaEnabled && regulationContext && canContinueRegulationContext(rawQuestion)) return [{ topic: "UTH_REGULATION", text: question, rawText: rawQuestion }];
   return [{ topic: "NEEDS_CLARIFICATION", text: question, rawText: rawQuestion }];
 }
 
@@ -502,12 +512,14 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   }
   let contextIntent: Intent | undefined;
   let regulationContext: RegulationContextState | undefined;
+  let tuitionContext: TuitionConversationState | undefined;
   const sessionId = typeof claims.session_id === "string" ? claims.session_id : null;
   if (body.context !== undefined) {
     const verified = await verifyAssistantContext(body.context, claims.sub, sessionId, options.contextSecret, timestamp);
     if (!verified) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "CONTEXT_EXPIRED", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
     if (verified.kind === "SEARCH") contextIntent = verified.intent;
-    else regulationContext = verified.regulation;
+    else if (verified.kind === "REGULATION") regulationContext = verified.regulation;
+    else tuitionContext = verified.tuition;
   }
 
   const requestUrl = new URL(request.url);
@@ -515,6 +527,7 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     ?? (requestUrl.searchParams.get("documentCitations") === "1");
   const acceptsSmartClarify = body.smartClarify
     ?? (requestUrl.searchParams.get("smartClarify") === "1");
+  const acceptsClarificationText = requestUrl.searchParams.get("tuitionClarification") === "1";
   const acceptsAiAnswer = body.aiAnswer
     ?? (requestUrl.searchParams.get("aiAnswer") === "1");
   const documentQaEnabled = Boolean(acceptsDocumentCitations && options.documents);
@@ -522,35 +535,78 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   if (regulationContext && (explicitTopics.length > 0 || EXPLICIT_SEARCH_INTENT.test(question))) {
     regulationContext = undefined;
   }
-  const work = buildWork(question, rawQuestion, contextIntent, documentQaEnabled, regulationContext);
+  const unresolvedRegulationEdit = Boolean(regulationContext && containsSemanticEdit(rawQuestion)
+    && explicitTopics.length === 0 && !isRegulationQuestion(rawQuestion));
+  const work = unresolvedRegulationEdit
+    ? [{ topic: "NEEDS_CLARIFICATION" as const, text: question, rawText: rawQuestion }]
+    : buildWork(question, rawQuestion, contextIntent, documentQaEnabled, regulationContext);
   if (work.length > MAX_PARTS) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "SEARCH_CLARIFY", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
-  const consentAllowsGroq = body.groqConsent === true
-    || body.groqConsent === undefined && options.allowLegacySupplement?.(claims.sub) === true;
+  // Keep the current signed state on an ungrounded clarification; do not run a
+  // search or model simply because the user says "gần nhất", "còn gì", etc.
+  if (body.context && (contextIntent || regulationContext) && explicitTopics.length === 0 &&
+    work.length === 1 && work[0].topic === "NEEDS_CLARIFICATION" &&
+    !canAttemptContextlessRecovery(rawQuestion)) {
+    return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION",
+      messageCode: "SEARCH_CLARIFY", items: [], citations: [], actions: [],
+      context: body.context, degraded: false, incomplete: false, usedGroq: false,
+      ...(acceptsClarificationText ? { clarificationText: contextClarificationText(contextIntent?.topic ?? "UTH_REGULATION", body.locale) } : {}) });
+  }
+  // Old Android builds sent groqConsent=true automatically, not personal opt-in.
+  const explicitProviderConsent = body.providerConsentVersion === 1;
+  const providerQuestionSafe = maySendProviderText(body.question);
+  const consentAllowsGroq = explicitProviderConsent && body.groqConsent === true && providerQuestionSafe && !containsSemanticEdit(rawQuestion);
+  const consentAllowsViettel = explicitProviderConsent && body.viettelConsent === true && providerQuestionSafe;
+  const documents = options.documents && {
+    ...options.documents,
+    query: options.documents.query
+      ? (q: string, signal: AbortSignal) => options.documents!.query!(q, signal, consentAllowsViettel && maySendProviderText(q))
+      : undefined,
+  };
 
   // Exact typed tuition lookup precedes generic regulation retrieval and never invokes a model.
   // Keep the existing v1 document response contract, including for clients without aiAnswer.
   if (documentQaEnabled && options.tuition && !CRITICAL_BLOCK.test(question) && !BLOCKED.test(question)
     && !OUT_OF_SCOPE.test(question)) {
+    const continuesTuition = tuitionContext !== undefined && explicitTopics.length === 0 && isTuitionContinuation(rawQuestion);
     const tuition = await answerTuitionQuestion(rawQuestion, body.locale, options.tuition, signal, timestamp,
-      work.length === 1 && work[0].topic === "UTH_REGULATION");
+      continuesTuition || work.length === 1 && work[0].topic === "UTH_REGULATION",
+      explicitTopics.length === 0 ? tuitionContext : undefined, options.latestTuition);
     if (tuition) {
       if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
-      const { aiSummary, followUps, ...answer } = tuition;
+      if (options.recordKnowledgeGap && tuition.contextState && missingTuitionPrompts(tuition.contextState, body.locale).length === 0 && (tuition.status === "INSUFFICIENT_EVIDENCE" || tuition.status === "SOURCE_UNAVAILABLE")) {
+        const gap = sanitizeRegulationKnowledgeGap("Học phí", tuition.status);
+        if (gap) {
+          try { await options.recordKnowledgeGap(gap, signal); } catch { /* best effort */ }
+        }
+      }
+      const { aiSummary, followUps, contextState, clarificationText, ...answer } = tuition;
+      const token = contextState ? await issueTuitionContext(contextState, claims.sub, sessionId, options.contextSecret, timestamp) : undefined;
+      const prompts = token && contextState && answer.status !== "EXACT_MATCH" ? missingTuitionPrompts(contextState, body.locale) : [];
+      const suggestions = prompts.length ? prompts : followUps;
       return jsonResponse(200, {
         version: 1, requestId, topic: "UTH_REGULATION", items: [], actions: [], incomplete: false, usedGroq: false,
         ...answer,
         ...(acceptsAiAnswer && aiSummary ? { aiSummary } : {}),
-        ...(acceptsAiAnswer && followUps?.length ? { followUps } : {}),
-        ...(answer.status !== "EXACT_MATCH" && requestUrl.searchParams.get("regulationHints") === "1"
+        ...(acceptsAiAnswer && suggestions?.length ? { followUps: suggestions } : {}),
+        ...(token ? { context: token } : {}),
+        ...(acceptsClarificationText && clarificationText ? { clarificationText } : {}),
+        ...(answer.status !== "EXACT_MATCH" && (acceptsClarificationText || requestUrl.searchParams.get("regulationHints") === "1")
           ? { regulationHint: "TUITION_PRICE" } : {}),
       });
     }
   }
 
+  if (tuitionContext && body.context && explicitTopics.length === 0 &&
+    work.length === 1 && work[0].topic === "NEEDS_CLARIFICATION" && !canAttemptContextlessRecovery(rawQuestion)) {
+    return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "SEARCH_CLARIFY",
+      items: [], citations: [], actions: [], context: body.context, degraded: false, incomplete: false, usedGroq: false,
+      ...(acceptsClarificationText ? { clarificationText: body.locale === "vi" ? "Mình vẫn đang hỏi về học phí. Bạn muốn đổi khóa, chương trình, năm học hay số tín chỉ?" : "We are still checking tuition. Which cohort, program, academic year, or credit count should change?" } : {}) });
+  }
+
   if (documentQaEnabled && options.documents && work.length === 1 && work[0].topic === "UTH_REGULATION"
     && !CRITICAL_BLOCK.test(question) && !BLOCKED.test(question) && !OUT_OF_SCOPE.test(question)
     && (REGULATION.test(question) || isRegulationQuestion(rawQuestion) || Boolean(regulationContext))) {
-    const { contextSeed, ...answer } = await answerRegulationQuestion(rawQuestion, options.documents, options.now ?? Date.now, signal, regulationContext);
+    const { contextSeed, ...answer } = await answerRegulationQuestion(rawQuestion, documents!, options.now ?? Date.now, signal, regulationContext);
     if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
     if (options.recordKnowledgeGap && (answer.status === "INSUFFICIENT_EVIDENCE" || answer.status === "SOURCE_UNAVAILABLE")) {
       const candidateText = regulationContext?.anchorQuery
@@ -602,66 +658,15 @@ async function handle(request: Request, context: HandlerContext, options: Handle
         );
         if (regToken) regPayload.context = regToken;
       }
-      let aiSummary: string | null = null;
-      let followUps: string[] = [];
-      // Do not let a paraphrase invert or generalize the narrowly scoped warning cap.
-      const hasWarningCap = answer.citations.some((citation) => extractWarningCreditCap(citation.excerpt) !== null);
-      if (consentAllowsGroq && options.synthesizeAnswer && !hasWarningCap && !answer.citations.some(isRegulation2026Citation)) {
-        const evidence: SynthesisEvidenceItem[] = answer.citations.map((c) => {
-          const cohortText = `${c.title} ${c.version} ${c.section}`;
-          const inferredCohort: CohortScope = /K2021[–-]K2025/i.test(cohortText)
-            ? "K2021_K2025"
-            : /K2026\+/i.test(cohortText)
-              ? "K2026_PLUS"
-              : (contextSeed?.cohortScope ?? "ALL_ACTIVE");
-          return {
-            id: c.id,
-            label: `${c.section} · ${c.version}`,
-            detail: c.excerpt,
-            cohortScope: inferredCohort,
-          };
-        });
-        const synthesisStartedAt = performance.now();
-        let fallbackReason = "provider_no_result";
-        try {
-          const rawSynth = await options.synthesizeAnswer(
-            {
-              locale: body.locale,
-              question: rawQuestion,
-              priorAnchor: regulationContext?.anchorQuery,
-              topic: "UTH_REGULATION",
-              evidence,
-            },
-            signal,
-            { actorId: claims.sub, requestId },
-          );
-          const validated = validateGroundedSynthesis(rawSynth, evidence, (q) => {
-            const nq = normalizeQuestion(q);
-            return BLOCKED.test(nq) || CRITICAL_BLOCK.test(nq) || OUT_OF_SCOPE.test(nq);
-          });
-          if (rawSynth && !validated.aiSummary) fallbackReason = "validation_rejected";
-          aiSummary = validated.aiSummary;
-          followUps = validated.followUps;
-          if (aiSummary) regPayload.usedGroq = true;
-        } catch {
-          if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
-          fallbackReason = "provider_error";
-        }
-        if (!aiSummary) console.info(JSON.stringify({
-          event: "student_assistant_regulation_synthesis_fallback",
-          reason: fallbackReason,
-          elapsed_ms: Math.round(performance.now() - synthesisStartedAt),
-        }));
-      }
-      regPayload.aiSummary = aiSummary ?? groundedRegulationFallback(rawQuestion, answer.citations, body.locale);
-      const finalFollowUps = followUps.length > 0
-        ? followUps
-        : buildDeterministicFollowUps({
-            locale: body.locale,
-            topic: "UTH_REGULATION",
-            procedure: contextSeed?.procedure,
-            citationIds: answer.citations.map((c) => c.id),
-          });
+      // A model's citation IDs cannot prove semantic entailment. Regulation
+      // answers use deterministic, scoped facts or verbatim approved evidence.
+      regPayload.aiSummary = groundedRegulationFallback(rawQuestion, answer.citations, body.locale);
+      const finalFollowUps = buildDeterministicFollowUps({
+        locale: body.locale,
+        topic: "UTH_REGULATION",
+        procedure: contextSeed?.procedure,
+        citationIds: answer.citations.map((c) => c.id),
+      });
       if (finalFollowUps.length > 0) regPayload.followUps = finalFollowUps;
     }
     return jsonResponse(200, regPayload);
@@ -685,7 +690,7 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     if (entry.topic === "UTH_REGULATION" && documentQaEnabled && options.documents
       && (REGULATION.test(entry.text) || isRegulationQuestion(entry.rawText ?? entry.text))) {
       const regText = entry.rawText ?? entry.text;
-      const answer = await answerRegulationQuestion(regText, options.documents, options.now ?? Date.now, signal);
+      const answer = await answerRegulationQuestion(regText, documents!, options.now ?? Date.now, signal);
       if (options.recordKnowledgeGap && (answer.status === "INSUFFICIENT_EVIDENCE" || answer.status === "SOURCE_UNAVAILABLE")) {
         const sanitizedGap = sanitizeRegulationKnowledgeGap(regText, answer.status);
         if (sanitizedGap) {
@@ -711,7 +716,7 @@ async function handle(request: Request, context: HandlerContext, options: Handle
       const parsedClause = parseIntentResult(clauseText, timestamp, contextIntent);
       if (!parsedClause.intent && parsedClause.clarifyCode === "CLARIFY_MISSING_TOPIC"
         && consentAllowsGroq && work.length === 1 && !contextIntent && options.extractGroundedIntent
-        && hasResidualSearchTerms(clauseText)) {
+        && canAttemptContextlessRecovery(clauseText) && hasResidualSearchTerms(clauseText)) {
         try {
           const rawExtracted = await options.extractGroundedIntent(clauseText, null, signal, { actorId: claims.sub, requestId });
           const recovered = mergeAndVerifyGroundedIntent(null, rawExtracted, clauseText, parsedClause.clarifyCode, timestamp);
@@ -859,7 +864,11 @@ async function handle(request: Request, context: HandlerContext, options: Handle
 
 export function createStudentAssistantHandler(options: HandlerOptions = {}) {
   return async (request: Request, context: HandlerContext): Promise<Response> => {
+    const started = performance.now();
     const controller = new AbortController();
+    const abort = () => controller.abort();
+    request.signal.addEventListener("abort", abort, { once: true });
+    if (request.signal.aborted) abort();
     let timeoutHandle: ReturnType<typeof setTimeout>;
     const deadline = new Promise<Response>((resolve) => {
       timeoutHandle = setTimeout(() => {
@@ -868,9 +877,23 @@ export function createStudentAssistantHandler(options: HandlerOptions = {}) {
       }, MAX_DURATION_MS);
     });
     try {
-      return await Promise.race([handle(request, context, options, controller.signal), deadline]);
+      const response = await Promise.race([handle(request, context, options, controller.signal), deadline]);
+      // Only fixed response classifications and duration; never actor ID,
+      // request ID, user text, token, provider payload or exception details.
+      const payload = await response.clone().json().catch(() => ({}));
+      console.info(JSON.stringify({
+        event: "student_assistant_request",
+        http_status: response.status,
+        status: typeof payload.status === "string" ? payload.status : "UNKNOWN",
+        message_code: typeof payload.messageCode === "string" ? payload.messageCode : "NONE",
+        used_groq: payload.usedGroq === true,
+        degraded: payload.degraded === true,
+        elapsed_ms: Math.round(performance.now() - started),
+      }));
+      return response;
     } finally {
       clearTimeout(timeoutHandle!);
+      request.signal.removeEventListener("abort", abort);
     }
   };
 }

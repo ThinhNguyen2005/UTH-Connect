@@ -4,9 +4,9 @@ The function verifies user JWTs at the gateway (`verify_jwt = true`) and checks 
 
 To enable deterministic search for all active authenticated accounts, set both `ASSISTANT_ENABLED=true` and `ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH=true` in the Edge Function secrets. The public mode is off when either value is missing or false. Without it, access remains private to a valid `ASSISTANT_ALLOWED_USER_ID` and an optional distinct, valid `ASSISTANT_SECOND_USER_ID`; malformed IDs deny private access.
 
-Groq remains off unless its existing server checks pass. Configure `AI_ENABLED=true`, `AI_PROVIDER=groq`, `AI_MODEL=openai/gpt-oss-20b`, and `GROQ_API_KEY`; set `AI_FREE_ONLY=true`, `AI_MAX_PAID_COST=0`, `AI_AUTO_FAILOVER=false`, `AI_FREE_ONLY_ATTESTED=true`, `AI_NO_OVERAGE_ATTESTED=true`, and `AI_PRIVACY_APPROVED=true`; and provide current `AI_ATTESTATION_EXPIRES_AT`, `AI_FREE_QUOTA_CAP`, and `AI_FREE_QUOTA_VERIFIED_AT` values. Quota reservation remains required. Active users must send `groqConsent: true` with each request to use Groq. Explicit `false` always opts out; absent consent only retains the legacy behavior for one or two valid configured IDs.
+Groq remains off unless its existing server checks pass. Configure `AI_ENABLED=true`, `AI_PROVIDER=groq`, `AI_MODEL=openai/gpt-oss-20b`, and `GROQ_API_KEY`; set `AI_FREE_ONLY=true`, `AI_MAX_PAID_COST=0`, `AI_AUTO_FAILOVER=false`, `AI_FREE_ONLY_ATTESTED=true`, `AI_NO_OVERAGE_ATTESTED=true`, and `AI_PRIVACY_APPROVED=true`; and provide current `AI_ATTESTATION_EXPIRES_AT`, `AI_FREE_QUOTA_CAP`, and `AI_FREE_QUOTA_VERIFIED_AT` values. Quota reservation remains required. Active users must send both `providerConsentVersion: 1` and personal `groqConsent: true` with each request. Legacy clients that omit the version are deterministic-only even if they previously sent consent=true. Absent or false consent never authorizes external provider use, including legacy allowlisted accounts. The Android Remote Config flag controls availability, not personal consent. Viettel embeddings require their own explicit `viettelConsent: true` and the same version; neither provider choice authorizes the other.
 
-Keep `GROQ_API_KEY` and Supabase key material in Edge secrets. Roll back provider use with `AI_ENABLED=false`; disable the endpoint with `ASSISTANT_ENABLED=false`. No client-side flag can override these server checks.
+Keep `GROQ_API_KEY` and Supabase key material in Edge secrets. Roll back Groq usage with `AI_ENABLED=false` and Viettel with `VIETTEL_AI_ENABLED=false`; disable the endpoint with `ASSISTANT_ENABLED=false`. No client-side flag can override these server checks.
 
 ## Document Q&A & PostgreSQL Restricted RAG (Phase 2)
 
@@ -102,8 +102,9 @@ match to the retrieved excerpt and constructs the response from its own
 reviewed record. Altered text, unknown IDs, malformed results, and selector
 failure or timeout fall back to the verified excerpt when one is available.
 Only the excerpt and its ID enter the selector. The live Edge entry (`server.ts` -> `index.ts`) supports Phase 2.5 Hybrid Vector + Lexical RRF retrieval and 1-pass Grounded Answer Synthesis:
-- **Viettel AI Semantic Retrieval (`viettel.ts`):** When `VIETTEL_AI_API_KEY` is configured (and `VIETTEL_AI_ENABLED` is not `"false"`), PII-sanitized regulation queries are embedded via `VAI-Embedding-1B` (`1200ms` child timeout, HTTPS `*.viettelai.vn` allowlist, daily atomic Postgres cap `consume_student_assistant_embedding_quota` defaulting to `2000` calls/day) and fused with PostgreSQL FTS + `pg_trgm` via RRF inside `public.search_uth_regulation_passages`. Slow networks or missing keys fall back transparently to pure PostgreSQL lexical retrieval.
-- **1-Pass Groq Grounded Synthesis & Follow-Ups (`?aiAnswer=1`):** Legacy clients without `?aiAnswer=1` continue receiving strict v1 payloads (no `aiSummary`, `followUps`, or regulation `context`). Upgraded clients (`?aiAnswer=1`) with `groqConsent: true` (controlled remotely via Firebase Remote Config `student_assistant_ai_enabled`, default `true`) run at most 1 Groq `openai/gpt-oss-20b` call (`1800ms` child timeout, `quotaCap: 1000` / 80% cutoff = `800` RPD) **only after** `RLS`, `Cohort Guard` (`TC211`), and `Facet Guard` (`TC212`) have approved citations, verifying `citedIds` and cohort consistency before emitting `aiSummary` + `followUps`, and falling back to `buildDeterministicFollowUps` on poor mobile networks. User-generated marketplace listings (`housing_posts`, `events`, `book_listings`) are never sent to Groq synthesis (`TC285`/`TC286`). Source intake and outbound web scraping remain outside the request path.
+- **Viettel AI Semantic Retrieval:** only versioned, individually opted-in and screened questions may use the configured VAI-Embedding-1B provider; HTTPS allowlist, child timeout and atomic daily cap apply. Opt-out, legacy clients, unsafe text, missing keys and failed embedding automatically use lexical retrieval. No screening guarantees every identifier is removed: disclose this and discourage personal information.
+- **Grounded document answers:** upgraded clients receive deterministic typed facts or verbatim reviewed excerpts with scope and citations; academic/financial paraphrases do not call Groq or rely on unverifiable semantic entailment. Other eligible search assistance may use Groq only within the verified configuration, permission and quota gates. Marketplace listing bodies are never supplied to Groq synthesis. Legacy response capabilities remain valid.
+- **Revision guard:** apply the new bounded SECURITY INVOKER has_uth_regulation_revision_conflict RPC before Edge deployment; missing/withdrawn/conflicting candidates and RPC transport failure are fail-closed. Publication review and supersession remain mandatory. Only categorical gap labels and bounded request status/timing metrics are recorded by the new handler; existing historical entries are not silently deleted.
 
 To backfill `pgvector` embeddings for `public.uth_document_passages` after setting `VIETTEL_AI_API_KEY`:
 
@@ -168,6 +169,47 @@ fee coverage from admissions snippets alone. The current ten-row JSON excludes
 postgraduate/vừa làm vừa học fee rows. Withdrawal immediately hides a source
 from the caller RPC; it is not deleted. The previous Edge revision can still
 operate with the original generic corpus if deployment rollback is needed.
+
+### Conversational tuition and cross-domain refinement
+
+Apply `20261229124019_uth_latest_verified_tuition_rate.sql` before deploying the
+new Edge entry. The latest RPC uses exact cohort/program/module dimensions and
+only the newest matching approved source's academic-year row; the returned year
+is shown in the answer. It does not extrapolate from the calendar, tuition of
+another program, or prior conversation. Explicit academic-year requests still
+use the original exact lookup.
+
+The existing five-minute v2 signed context now has a TUITION discriminator with
+only typed confirmed slots (no raw conversation, amounts, source excerpts, or
+user data). Subject/auth session binding and reset/expiry rules are unchanged;
+both existing Android and web clients accept v2. Short replies may fill slots,
+change credits or request latest; each answer re-queries active approved data.
+Missing slots use the existing editable follow-up contract. Unsupported
+quantities/discounts/special fees remain ungrounded. Generic search refinements
+must supply recognizable domain constraints; arbitrary relative/small-talk
+fragments never trigger model recovery or infer housing. Unknown refinements
+retain the current signed token without extending expiration.
+
+Smoke test under a test account after migration+Edge deployment: start with
+"Học phí 1 tín chỉ hệ thường, năm 2026", ask "Còn thiếu gì à", supply cohort and
+"Gần nhất là được", then "4 tín chỉ". Check displayed academic year, provenance,
+and no model invocation. Also test domain switches, document opt-out, expired
+token, and a withdrawn source on staging. No production data changes are
+required by this migration.
+
+New clients additionally opt into `tuitionClarification=1`. The response may
+include a separate deterministic `clarificationText` for no-evidence tuition
+or a valid context-bound ambiguous follow-up. It is not an AI answer, does not
+carry price/citations, and must never weaken the grounded `aiSummary` contract.
+Existing clients receive the original response shape and editable suggestions;
+a release of the updated Android/web client is needed to render the direct text.
+
+
+## PR #244 rollout gate
+
+Do not merge a draft that auto-releases Web/APK until the backend rollout has been explicitly authorized and coordinated. On approved isolated staging apply migrations 20261229124019_uth_latest_verified_tuition_rate.sql, 20261229174000_uth_regulation_revision_guard.sql and 20261230133418_uth_regulation_2026_verified.sql first; verify RLS and RPCs; deploy the pinned Edge revision, validate both legacy and versioned clients; only then deploy matching Web/APK. Production rollout is a separate approval with migration/Edge before automatic client release. Older strict Edge versions reject newly added request fields, so client-first rollout is not compatible.
+
+Rollback: older clients remain deterministic-only with new Edge. If Edge must roll back, disable both providers and the assistant as needed, and coordinate client rollback instead of forcing old request decoders to accept new payloads. Do not destructively reverse migrations. Preserve Auth and RLS; validate exact deployed hash, staging acceptance, and source withdrawals. See docs/plans/buddy-release/ACCEPTANCE.md.
 
 ### Quy chế đào tạo UTH 2026 (QĐ 260918-06/QĐ-UTH-ĐT)
 

@@ -8,6 +8,7 @@ data class StudentAssistantRequest(
     val requestId: String,
     val context: String? = null,
     val groqConsent: Boolean = false,
+    val viettelConsent: Boolean = false,
 )
 
 data class StudentAssistantResponse(
@@ -27,6 +28,7 @@ data class StudentAssistantResponse(
     val aiSummary: String? = null,
     val followUps: List<String> = emptyList(),
     val regulationHint: StudentAssistantRegulationHint? = null,
+    val clarificationText: String? = null,
 )
 
 enum class StudentAssistantRegulationHint {

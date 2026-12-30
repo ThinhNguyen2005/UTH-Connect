@@ -629,7 +629,7 @@ test("a warning credit cap never answers tuition price or owed-credit registrati
   ]) {
     const { payload } = await send({
       text,
-      body: { aiAnswer: true, groqConsent: true },
+      body: { aiAnswer: true, providerConsentVersion: 1, groqConsent: true },
       documents: { query: async () => [warningCreditCap, priceWithoutAmount] },
       options: { synthesizeAnswer: async () => { assert.fail("must not synthesize irrelevant evidence"); } },
     });
@@ -656,7 +656,7 @@ test("warning cap never calls the provider; scope and maximum come from the sour
   let calls = 0;
   const { payload } = await send({
     text: "Bị cảnh báo học tập đăng ký tối đa bao nhiêu tín chỉ?",
-    body: { aiAnswer: true, groqConsent: true },
+    body: { aiAnswer: true, providerConsentVersion: 1, groqConsent: true },
     documents: { query: async () => [warningCreditCap] },
     options: { synthesizeAnswer: async () => {
       calls += 1;
@@ -711,4 +711,51 @@ test("credit hints are opt-in for strict legacy response decoders", async () => 
   const input = { text: "Một tín chỉ giá bao nhiêu?", body: { aiAnswer: true }, documents: { query: async () => [warningCreditCap] } };
   assert.equal((await send(input)).payload.regulationHint, undefined);
   assert.equal((await send({ ...input, query: "?regulationHints=1" })).payload.regulationHint, "TUITION_PRICE");
+});
+
+test("overlapping revisions at different source URLs fail closed before rank cutoff", async () => {
+  const current = {
+    ...fixture, id: "revision-current", procedure: "TUITION_AND_SCHOLARSHIP",
+    section: "Điều 14, khoản 3 (ý 1 - tạm ngừng); tr. 12", cohortScope: "K2021_K2025",
+    url: "https://daotao.ut.edu.vn/qd750.pdf", rankScore: 1,
+    excerpt: "Sinh viên chưa hoàn thành việc đóng học phí trong học kỳ sẽ bị tạm ngừng đăng ký học phần.",
+  };
+  const other = {
+    ...current, id: "revision-other", sourceSha256: "b".repeat(64),
+    section: "Điều 14, khoản 3; tr. 5", url: "https://daotao.ut.edu.vn/qd382.pdf", rankScore: 0.1,
+    excerpt: "Sinh viên chưa đóng học phí vẫn được đăng ký học phần bình thường.",
+    cohortScope: "ALL_ACTIVE",
+  };
+  const text = "Sinh viên K2023 chưa đóng học phí có được đăng ký học phần không?";
+  const conflict = await send({ text, body: { aiAnswer: true }, documents: { query: async () => [current, other] } });
+  assert.equal(conflict.payload.status, "INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(conflict.payload.citations, []);
+  assert.equal(conflict.payload.aiSummary, undefined);
+
+  const withdrawn = await send({ text, body: { aiAnswer: true }, documents: { query: async () => [current, { ...other, reviewStatus: "WITHDRAWN" }] } });
+  assert.equal(withdrawn.payload.status, "EXACT_MATCH");
+  assert.deepEqual(withdrawn.payload.citations.map(c => c.id), [current.id]);
+  assert.match(withdrawn.payload.aiSummary, /bị tạm ngừng đăng ký học phần/);
+  assert.equal(withdrawn.payload.usedGroq, false);
+});
+
+test("corpus-wide revision RPC result and failure are fail-closed at the handler", async () => {
+  const documents = { load: () => [fixture] };
+  for (const outcome of [false, true, new Error("transport failed")]) {
+    let checks = 0;
+    const { payload } = await send({ body: { aiAnswer: true }, documents: {
+      ...documents,
+      checkRevisionConflict: async (ids) => {
+        checks += 1;
+        assert.deepEqual(ids, [fixture.id]);
+        if (outcome instanceof Error) throw outcome;
+        return outcome;
+      },
+    } });
+    assert.equal(checks, 1);
+    assert.equal(payload.status, outcome instanceof Error ? "SOURCE_UNAVAILABLE" : outcome ? "INSUFFICIENT_EVIDENCE" : "EXACT_MATCH");
+    assert.equal(payload.citations.length, outcome === false ? 1 : 0);
+    assert.equal(payload.usedGroq, false);
+    if (outcome !== false) assert.equal(payload.aiSummary, undefined);
+  }
 });

@@ -21,13 +21,13 @@
     <string name="student_assistant_title">UTH Buddy</string>
     <string name="student_assistant_utility_subtitle">Tìm trọ, sự kiện và sách</string>
     <string name="student_assistant_scope">Tìm trọ, sự kiện và sách</string>
-    <string name="student_assistant_privacy">Không nhập thông tin cá nhân hoặc liên hệ. Câu hỏi hợp lệ được tự động ẩn thông tin định danh trước khi xử lý qua Viettel AI &amp; Groq (lưu tối đa 30 ngày).</string>
+    <string name="student_assistant_privacy">Không nhập thông tin cá nhân hoặc liên hệ. Chỉ gửi câu hỏi tới nhà cung cấp AI khi bạn cho phép; bộ lọc thông tin định danh không thể phát hiện mọi trường hợp.</string>
     <string name="student_assistant_suggestions_title">Tìm thử</string>
     <string name="student_assistant_suggestion_housing">Tìm phòng gần CS2 dưới 2 triệu</string>
     <string name="student_assistant_suggestion_event">Sự kiện sắp tới còn đăng ký được</string>
     <string name="student_assistant_suggestion_book">Sách Giải tích dưới 150 nghìn</string>
     <string name="student_assistant_question_label">Bạn muốn tìm gì?</string>
-    <string name="student_assistant_groq_consent">Tùy chọn: cho phép gửi câu hỏi phù hợp đến Groq để trích xuất từ khóa. Dữ liệu có thể được lưu tối đa 30 ngày.</string>
+    <string name="student_assistant_groq_consent">Cho phép gửi câu hỏi đã qua bộ lọc đến Groq để trích xuất từ khóa. Không gửi thông tin cá nhân.</string>
     <string name="student_assistant_search">Tìm kiếm</string>
     <string name="student_assistant_new_search">Tìm mới</string>
     <string name="student_assistant_loading">Mình đang tìm dữ liệu phù hợp…</string>
@@ -1547,4 +1547,7 @@
     <string name="incident_feedback_cancelled">Đã hủy báo cáo sự cố.</string>
     <string name="incident_feedback_closed">Đã xác nhận đóng báo cáo sự cố.</string>
     <string name="incident_feedback_reopened">Đã gửi yêu cầu mở lại báo cáo sự cố.</string>
+    <string name="student_assistant_privacy_options">Quyền riêng tư và AI (tùy chọn)</string>
+    <string name="student_assistant_provider_unavailable">Dịch vụ AI hiện không khả dụng; lựa chọn của bạn vẫn được giữ.</string>
+    <string name="student_assistant_viettel_consent">Cho phép gửi câu hỏi đã lọc thông tin cá nhân đến Viettel AI để tìm tài liệu phù hợp.</string>
 </resources>

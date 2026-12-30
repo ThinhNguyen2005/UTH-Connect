@@ -14,7 +14,9 @@ data class StudentAssistantTurn(
 data class StudentAssistantUiState(
     val draftQuestion: String = "",
     val submittedQuestion: String? = null,
-    val groqConsent: Boolean = true,
+    val groqConsent: Boolean = false,
+    val viettelConsent: Boolean = false,
+    val aiAvailable: Boolean = true,
     val isSubmitting: Boolean = false,
     val response: StudentAssistantResponse? = null,
     val failure: StudentAssistantFailure? = null,
@@ -25,6 +27,8 @@ data class StudentAssistantUiState(
 sealed interface StudentAssistantAction {
     data class QuestionChanged(val question: String) : StudentAssistantAction
     data class RemoteAiEnabledChanged(val isEnabled: Boolean) : StudentAssistantAction
+    data class GroqConsentChanged(val isEnabled: Boolean) : StudentAssistantAction
+    data class ViettelConsentChanged(val isEnabled: Boolean) : StudentAssistantAction
     data class SelectFollowUp(val question: String, val clearContext: Boolean = false) : StudentAssistantAction
     data object DismissContext : StudentAssistantAction
     data object Submit : StudentAssistantAction

@@ -52,6 +52,8 @@ const hybridVectorMigration = await readFile(
 await db.exec(schemaMigration);
 await db.exec(corpusMigration);
 await db.exec(hybridVectorMigration);
+await db.exec(await readFile("supabase/migrations/20261229174000_uth_regulation_revision_guard.sql", "utf8"));
+
 const newMigration = await readFile("supabase/migrations/20261230133418_uth_regulation_2026_verified.sql", "utf8");
 const previousRows = (await db.query("select id, review_status, excerpt from public.uth_document_passages order by id")).rows;
 await db.exec(newMigration);
@@ -85,6 +87,10 @@ const handler = createStudentAssistantHandler({
   consumeRequest: async () => "allowed",
   documents: {
     load: () => [],
+    checkRevisionConflict: async (ids) => asStudent(async () => {
+      const { rows } = await db.query("select public.has_uth_regulation_revision_conflict($1::text[]) as conflict", [ids]);
+      return rows[0].conflict;
+    }),
     lookup2026: async (ids) => asStudent(async () => {
       const { rows } = await db.query("select * from public.lookup_uth_regulation_2026_passages($1::text[])", [ids]);
       return rows.map(mapRpcRowToReviewedPassage);
@@ -228,5 +234,43 @@ test("warning thresholds are distinct from warning registration caps, and compou
     const compound = await ask(q);
     assert.equal(compound.status, "INSUFFICIENT_EVIDENCE");
     assert.deepEqual(compound.citations, []);
+  }
+});
+
+test("cohort-only regulation follow-up reuses verified topic, with new source and old source kept distinct", async () => {
+  const old = await ask("K2023 bị cảnh báo học tập được đăng ký tối đa bao nhiêu tín chỉ?");
+  assert.equal(old.status, "EXACT_MATCH");
+  assert.ok(typeof old.context === "string" && old.citations.some(c => c.id === "uth-aca-006-b"));
+  const newer = await ask("Còn K26?", { context: old.context });
+  assert.equal(newer.status, "EXACT_MATCH", JSON.stringify(newer));
+  assert.deepEqual(newer.citations.map(c => c.id), ["uth-reg26-max-credit-warning", "uth-reg26-mhk"]);
+  assert.ok(!newer.aiSummary.includes("14 tín chỉ"));
+  assert.ok(typeof newer.context === "string");
+  const back = await ask("Còn K23?", { context: newer.context });
+  assert.equal(back.status, "EXACT_MATCH", JSON.stringify(back));
+  assert.ok(back.citations.some(c => c.id === "uth-aca-006-b"));
+  assert.ok(back.citations.every(c => !c.id.startsWith("uth-reg26-")));
+});
+
+test("2026 direct groups also fail closed on an overlapping reviewed revision", async () => {
+  await db.exec(`
+    insert into public.uth_approved_documents
+      (id,title,source_url,version,source_sha256,review_status,audience,cohort_scope,verified_at)
+    values ('synthetic-revision-2026','Quy chế đào tạo sửa đổi thử nghiệm',
+      'https://daotao.ut.edu.vn/synthetic-revision-fixture.pdf','fixture-only',
+      repeat('a',64),'APPROVED','PUBLIC_STUDENTS','K2026_PLUS',now());
+    insert into public.uth_document_passages
+      (id,document_id,procedure_or_topic,section,excerpt,sort_order,cohort_scope,review_status)
+    values ('synthetic-revision-2026-row','synthetic-revision-2026','ACADEMIC_REGULATION_PHASE2',
+      'Điều 9 khoản 6 điểm b, PDF tr.14',
+      'Sinh viên đang bị cảnh báo học tập từ mức 2 trở lên chỉ được đăng ký tối đa bằng 99 tín chỉ và phải ưu tiên đăng ký các học phần chưa đạt;',
+      1,'K2026_PLUS','APPROVED');
+  `);
+  try {
+    const a = await ask("K2026 bị cảnh báo học tập mức 2 được đăng ký tối đa bao nhiêu tín chỉ?");
+    assert.equal(a.status, "INSUFFICIENT_EVIDENCE");
+    assert.deepEqual(a.citations, []);
+  } finally {
+    await db.exec("delete from public.uth_approved_documents where id='synthetic-revision-2026'");
   }
 });

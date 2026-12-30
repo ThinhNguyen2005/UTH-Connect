@@ -38,7 +38,7 @@ test("sanitizeRegulationKnowledgeGap strips conversational framing, detects coho
     "INSUFFICIENT_EVIDENCE",
   );
   assert.deepEqual(clean, {
-    sampleQuery: "học phí học kỳ hè khóa K2026 tính thế nào",
+    sampleQuery: "Học phí",
     failureReason: "INSUFFICIENT_EVIDENCE",
     detectedCohort: "K2026_PLUS",
   });
@@ -158,7 +158,7 @@ test("handler logs anonymized gap only on regulation INSUFFICIENT_EVIDENCE/SOURC
   assert.equal(recorded.length, 2);
   assert.equal(recorded[1].detectedCohort, "K2026_PLUS");
   assert.match(recorded[1].sampleQuery, /tín chỉ/i);
-  assert.match(recorded[1].sampleQuery, /K2026/i);
+  assert.equal(recorded[1].sampleQuery, "Tín chỉ");
 
   // 5. Telemetry error never fails the student's HTTP 200 response
   shouldThrow = true;

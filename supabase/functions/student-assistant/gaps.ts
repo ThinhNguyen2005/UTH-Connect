@@ -35,6 +35,19 @@ function foldVietnamese(input: string): string {
     .replace(/\s+/g, " ");
 }
 
+// This is a fixed categorical label, never the student's free-text question.
+export function gapCategory(folded: string): string {
+  if (/\b(?:hoc phi|tuition)\b/.test(folded)) return "Học phí";
+  if (/\b(?:hoc bong|scholarship)\b/.test(folded)) return "Học bổng";
+  if (/\b(?:tin chi|credits?)\b/.test(folded)) return "Tín chỉ";
+  if (/\b(?:bao luu|tam dung|leave)\b/.test(folded)) return "Bảo lưu và tạm dừng học";
+  if (/\b(?:giay xac nhan|student certificate|certificate of enrollment)\b/.test(folded)) return "Giấy xác nhận sinh viên";
+  if (/\b(?:dang ky|registration)\b/.test(folded)) return "Đăng ký học phần";
+  if (/\b(?:tot nghiep|graduation)\b/.test(folded)) return "Tốt nghiệp";
+  if (/\b(?:diem|grade|gpa)\b/.test(folded)) return "Điểm và đánh giá";
+  return "Quy chế và thủ tục sinh viên";
+}
+
 export function sanitizeRegulationKnowledgeGap(
   rawQuestion: string,
   failureReason: GapFailureReason,
@@ -71,7 +84,7 @@ export function sanitizeRegulationKnowledgeGap(
     hasK26 && !hasK21 ? "K2026_PLUS" : hasK21 && !hasK26 ? "K2021_K2025" : "ALL_ACTIVE";
 
   return {
-    sampleQuery: stripped,
+    sampleQuery: gapCategory(folded),
     failureReason,
     detectedCohort,
   };

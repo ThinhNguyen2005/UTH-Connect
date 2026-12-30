@@ -51,6 +51,7 @@ class StudentAssistantViewModel @Inject constructor(
     private var contextToken: String? = null
     private var contextExpiresAtMillis = 0L
     private var searchJob: Job? = null
+    private var pendingRetry: StudentAssistantRequest? = null
 
     init {
         viewModelScope.launch {
@@ -66,7 +67,7 @@ class StudentAssistantViewModel @Inject constructor(
         viewModelScope.launch {
             aiModeState.enabled.collect { isEnabled ->
                 remoteAiEnabled = isEnabled
-                _uiState.update { it.copy(groqConsent = isEnabled) }
+                _uiState.update { it.copy(aiAvailable = isEnabled) }
             }
         }
         viewModelScope.launch {
@@ -91,7 +92,15 @@ class StudentAssistantViewModel @Inject constructor(
 
             is StudentAssistantAction.RemoteAiEnabledChanged -> {
                 remoteAiEnabled = action.isEnabled
-                _uiState.update { it.copy(groqConsent = action.isEnabled) }
+                _uiState.update { it.copy(aiAvailable = action.isEnabled) }
+            }
+
+            is StudentAssistantAction.GroqConsentChanged -> _uiState.update {
+                it.copy(groqConsent = action.isEnabled)
+            }
+
+            is StudentAssistantAction.ViettelConsentChanged -> _uiState.update {
+                it.copy(viettelConsent = action.isEnabled)
             }
 
             is StudentAssistantAction.SelectFollowUp -> if (!_uiState.value.isSubmitting) {
@@ -105,14 +114,32 @@ class StudentAssistantViewModel @Inject constructor(
 
             StudentAssistantAction.Retry -> retry()
 
-            StudentAssistantAction.Clear -> clear()
+            StudentAssistantAction.Clear -> clear(preserveConsent = true)
         }
     }
 
     private fun retry() {
         val state = _uiState.value
-        val question = state.submittedQuestion ?: return
-        if (state.failure?.isRetryable == true) submit(question, clearDraft = false)
+        val request = pendingRetry
+        val session = sessions.session.value
+        val profile = session.profile?.takeUnless { session.isRestoring }
+        if (request == null || profile == null) return
+        if (state.isSubmitting || state.failure?.isRetryable != true || profile != observedProfile) return
+        val groqRevoked = request.groqConsent && (!state.groqConsent || !remoteAiEnabled)
+        val viettelRevoked = request.viettelConsent && (!state.viettelConsent || !remoteAiEnabled)
+        if (groqRevoked || viettelRevoked) {
+            pendingRetry = null
+            _uiState.update {
+                it.copy(
+                    draftQuestion = it.draftQuestion.ifBlank { request.question },
+                    failure = StudentAssistantFailure.InvalidRequest,
+                )
+            }
+        } else {
+            activeRequestId = request.requestId
+            _uiState.update { it.copy(isSubmitting = true, failure = null) }
+            runSearch(request, profile)
+        }
     }
 
     private fun submit(question: String, clearDraft: Boolean) {
@@ -153,9 +180,11 @@ class StudentAssistantViewModel @Inject constructor(
             locale = locale,
             requestId = requestId,
             context = validContext,
-            groqConsent = _uiState.value.groqConsent,
+            groqConsent = remoteAiEnabled && _uiState.value.groqConsent,
+            viettelConsent = remoteAiEnabled && _uiState.value.viettelConsent,
         )
         activeRequestId = requestId
+        pendingRetry = request
         _uiState.update { state ->
             val archivedHistory = if (state.submittedQuestion != null && state.response != null) {
                 (state.history + StudentAssistantTurn(state.submittedQuestion, state.response))
@@ -181,9 +210,11 @@ class StudentAssistantViewModel @Inject constructor(
         searchJob = viewModelScope.launch {
             val requestJob = currentCoroutineContext()[Job]
             try {
+                if (!isCurrentRequest(requestId, profile)) return@launch
                 searchAssistant(request).fold(
                     onSuccess = { response ->
                         if (!isCurrentRequest(requestId, profile)) return@fold
+                        pendingRetry = null
                         contextToken = response.context?.takeIf(::isValidContext)
                         contextExpiresAtMillis = contextToken?.let(::contextExpiry) ?: 0L
                         _uiState.update {
@@ -230,13 +261,19 @@ class StudentAssistantViewModel @Inject constructor(
         _uiState.update { it.copy(hasActiveContext = false) }
     }
 
-    private fun clear() {
+    private fun clear(preserveConsent: Boolean = false) {
+        val state = _uiState.value
+        pendingRetry = null
         activeRequestId = null
         searchJob?.cancel()
         searchJob = null
         contextToken = null
         contextExpiresAtMillis = 0L
-        _uiState.value = StudentAssistantUiState(groqConsent = remoteAiEnabled)
+        _uiState.value = StudentAssistantUiState(
+            groqConsent = preserveConsent && state.groqConsent,
+            viettelConsent = preserveConsent && state.viettelConsent,
+            aiAvailable = remoteAiEnabled,
+        )
     }
 }
 

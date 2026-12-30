@@ -130,8 +130,9 @@ export const DOCUMENT_SELECTION_SCHEMA = {
 
 export interface DocumentAnswers {
   load?: () => readonly ReviewedDocumentPassage[];
+  query?: (question: string, signal: AbortSignal, allowExternalEmbedding?: boolean) => Promise<readonly ReviewedDocumentPassage[]>;
+  checkRevisionConflict?: (ids: readonly string[], signal: AbortSignal) => Promise<boolean>;
   lookup2026?: (ids: readonly string[], signal: AbortSignal) => Promise<readonly ReviewedDocumentPassage[]>;
-  query?: (question: string, signal: AbortSignal) => Promise<readonly ReviewedDocumentPassage[]>;
   // Local test seam. The Edge entry has no model selector for documents.
   select?: (candidate: Readonly<CitationChoice>, signal: AbortSignal) => Promise<unknown>;
 }
@@ -292,16 +293,28 @@ export function groundedRegulationFallback(
   if (citations.length && citations.every(isRegulation2026Citation)) {
     return summarizeRegulation2026(citations, locale);
   }
-  const scope = citations.every((c) => COHORT_DISCLOSURE.K2021_K2025.marker.test(c.section))
+  const labels = (c: DocumentCitation) => `${c.section} ${c.title} ${c.version}`;
+  const scope = citations.every((c) => COHORT_DISCLOSURE.K2021_K2025.marker.test(labels(c)))
     ? "K2021–K2025"
-    : citations.every((c) => COHORT_DISCLOSURE.K2026_PLUS.marker.test(c.section)) ? "K2026+" : null;
+    : citations.every((c) => COHORT_DISCLOSURE.K2026_PLUS.marker.test(labels(c))) ? "K2026+" : null;
   if (locale === "vi" && scope && splitRegulationClauses(question).length === 0) {
     const normalized = normalize(question);
     if (creditIntent(normalized) === "CONTACT_HOURS" && /\b(?:mot|1) tin chi\b/.test(normalized) &&
       /\bly thuyet\b/.test(normalized) && !/\b(?:thuc hanh|thuc tap|tu hoc|du an|do an)\b/.test(normalized)) {
       for (const citation of citations) {
-        const match = normalize(citation.excerpt).match(/\b(?:mot|1) tin chi(?:\s+\w+){0,7}\s+(\d+) tiet(?: hoc)? ly thuyet\b/);
+        const match = normalize(citation.excerpt).match(/\b(?:mot|1) tin chi (?:duoc tinh tuong duong|duoc quy dinh bang|tuong duong|bang) (\d+) tiet(?: hoc)? ly thuyet\b/);
         if (match) return `Với khóa ${scope}, một tín chỉ lý thuyết tương đương ${match[1]} tiết học.`;
+      }
+    }
+    // The published tuition-debt rule has two complementary clauses.
+    // Render a concise direct answer only when the original scope and the
+    // express prohibition are verified, and do not infer extra exceptions.
+    if (/\bhoc phi\b/.test(normalized) && /\b(?:dang ky hoc phan|dkhp)\b/.test(normalized)) {
+      const debtRule = "sinh vien chua hoan thanh viec dong hoc phi trong hoc ky se bi tam ngung dang ky hoc phan cua hoc ky ke tiep";
+      const clearedRule = "sau khi hoan thanh viec dong hoc phi sinh vien se duoc huy bo viec tam ngung dang ky hoc phan";
+      if (citations.some((c) => normalize(c.excerpt) === debtRule)) {
+        const cleared = citations.some((c) => normalize(c.excerpt).startsWith(clearedRule));
+        return `Với khóa ${scope}, sinh viên chưa đóng đủ học phí sẽ bị tạm ngừng đăng ký học phần học kỳ kế tiếp.${cleared ? " Sau khi đóng đủ, việc tạm ngừng sẽ được hủy bỏ." : " Bạn xem thêm quy định trong nguồn bên dưới nhé."}`;
       }
     }
     if (/\bcanh bao hoc tap\b/.test(normalized) && /\b(?:toi da|bao nhieu tin chi)\b/.test(normalized)) {
@@ -313,9 +326,23 @@ export function groundedRegulationFallback(
       }
     }
   }
+  // Preserve the complete excerpt and all conditions, not selected phrases.
+  // A single complete extract fits the existing 360-character wire envelope.
+  // Multiple extracts remain separate in citation cards so none is dropped or
+  // accidentally applied to the wrong cohort. Do not truncate an obligation.
+  const allShareScope = scope !== null || citations.every((c) =>
+    !Object.values(COHORT_DISCLOSURE).some((disclosure) => disclosure.marker.test(`${c.section} ${c.title} ${c.version}`)));
+  const excerpts = citations.map((c) => c.excerpt);
+  if (allShareScope && excerpts.length > 0 && excerpts.every((excerpt) => !/^\p{Ll}/u.test(excerpt) && !/\b\d{8,12}\b/u.test(excerpt))) {
+    const intro = locale === "vi"
+      ? (scope ? `Quy định áp dụng khóa ${scope}: ` : "Theo nguồn UTH đã xác minh: ")
+      : (scope ? `Verified rule for cohorts ${scope}: ` : "According to the verified UTH source: ");
+    const quoted = `${intro}${excerpts.map((excerpt) => `“${excerpt}”`).join(" ")}`;
+    if (quoted.length <= 360) return quoted;
+  }
   return locale === "vi"
-    ? "Mình tìm được trích dẫn đã xác minh bên dưới, nhưng chưa có bản tóm tắt đáng tin cậy cho câu hỏi này."
-    : "I found the verified references below, but don't have a reliable summary for this question.";
+    ? "Mình tìm được các trích dẫn đã xác minh bên dưới. Bạn xem đầy đủ điều kiện và phạm vi áp dụng trong từng nguồn nhé."
+    : "I found the verified references below. Please check each source for its full conditions and applicable scope.";
 }
 
 export function isStudentCertificateQuestion(question: string): boolean {
@@ -451,6 +478,45 @@ function hasSameSectionConflict(rows: readonly ReviewedDocumentPassage[]): boole
     const prev = excerptBySection.get(key);
     if (prev !== undefined && prev !== row.excerpt) return true;
     excerptBySection.set(key, row.excerpt);
+  }
+  return false;
+}
+
+// A new URL can be an amended document rather than a new version at the old
+// URL. Compare legal locators, not page numbers or display annotations. With
+// no explicit supersession relationship, never choose a conflicting revision.
+function legalLocator(section: string): string | null {
+  const label = normalize(section.replace(/\([^)]*\)/g, "").split(";")[0]);
+  return label.match(/\bdieu \d+ khoan \d+(?: diem [a-z](?: [a-z])?)?\b/)?.[0] ?? null;
+}
+
+function sharedRevisionSubject(left: ReviewedDocumentPassage, right: ReviewedDocumentPassage): boolean {
+  const titleFamily = /\bquy dinh dao tao\b/;
+  const amendment = /\b(?:sua doi|bo sung)\b/;
+  const leftTitle = normalize(left.title);
+  const rightTitle = normalize(right.title);
+  if (titleFamily.test(leftTitle) && titleFamily.test(rightTitle)
+    && (amendment.test(leftTitle) || amendment.test(rightTitle))) return true;
+  const generic = new Set(["sinh", "vien", "hoc", "quy", "dinh", "cac", "trong", "cua", "duoc", "cho", "mot", "theo", "nay"]);
+  const terms = (excerpt: string) => new Set(normalize(excerpt).split(" ").filter((word) => word.length >= 3 && !generic.has(word)));
+  const l = terms(left.excerpt);
+  const r = terms(right.excerpt);
+  const matches = [...l].filter((word) => r.has(word)).length;
+  return matches >= 2 && matches >= Math.min(l.size, r.size) * 0.3;
+}
+
+function hasOverlappingRevisionConflict(rows: readonly ReviewedDocumentPassage[]): boolean {
+  for (const [index, left] of rows.entries()) {
+    const locator = legalLocator(left.section);
+    if (!locator) continue;
+    for (const right of rows.slice(index + 1)) {
+      const leftScope = effectiveCohort(left);
+      const rightScope = effectiveCohort(right);
+      const overlaps = leftScope === rightScope || leftScope === "ALL_ACTIVE" || rightScope === "ALL_ACTIVE";
+      if (overlaps && left.url !== right.url && left.procedure === right.procedure
+        && legalLocator(right.section) === locator && left.excerpt !== right.excerpt
+        && sharedRevisionSubject(left, right)) return true;
+    }
   }
   return false;
 }
@@ -627,10 +693,19 @@ async function answerSingleRegulationQuestion(
 
   // Explicit scope overrides inherited scope; the new policy route does not
   // infer eligibility under Article 27 solely from a year.
-  const policyCohort = detectRequestedCohort(normalized)
+  const explicitPolicyCohort = detectRequestedCohort(normalized);
+  const policyCohort = explicitPolicyCohort
     ?? (followUpContext?.cohortScope === "ALL_ACTIVE" ? null : followUpContext?.cohortScope ?? null);
-  const policy = !isCertificate ? selectRegulation2026(normalized) : null;
-  if (documents.lookup2026 && policyCohort !== "K2021_K2025"
+  const cohortOnlyFollowUp = Boolean(followUpContext && explicitPolicyCohort !== null
+    && /^(?:(?:con|the|vay|neu|minh|em|toi)\s+)*(?:k\s*(?:20)?\d{2}|khoa\s+(?:tuyen sinh\s+)?(?:nam\s+)?(?:20)?\d{2})(?:\s+(?:thi sao|sao|nhe|nha|a|vay|roi))?$/.test(normalized));
+  const directPolicy = !isCertificate ? selectRegulation2026(normalized) : null;
+  // A verified prior regulation question can supply the topic, but only a
+  // cohort-only continuation may reuse it; an independently worded request
+  // must select a policy from its current text, never inherit stale conditions.
+  const anchorPolicy = !directPolicy && !isCertificate && cohortOnlyFollowUp && followUpContext
+    ? selectRegulation2026(normalize(followUpContext.anchorQuery)) : null;
+  const policy = directPolicy ?? anchorPolicy;
+  if (!isCertificate && documents.lookup2026 && policyCohort !== "K2021_K2025"
     && hasConflictingRegulation2026Questions(normalized)) return insufficient();
   if (policy && documents.lookup2026 &&
     (policy.scope === "ALL_ACTIVE" || policyCohort !== "K2021_K2025")) {
@@ -648,6 +723,8 @@ async function answerSingleRegulationQuestion(
       if (!(await Promise.all(matched.map((row) => matchesRegulation2026Excerpt(row!)))).every(Boolean)) {
         return insufficient();
       }
+      if (documents.checkRevisionConflict &&
+        await documents.checkRevisionConflict(policy.ids, signal)) return insufficient();
       if (!matched.every((row) => isCurrentApprovedPassage(row!, now()))) return unavailable();
       const citations = matched.map((row) => projectCitation(row!));
       if (!citations.every((c) => isPublicText(c.title, 160) && isPublicText(c.section, 80) && isPublicText(c.version, 40))) {
@@ -656,7 +733,7 @@ async function answerSingleRegulationQuestion(
       return {
         status: "EXACT_MATCH", messageCode: "REGULATION_SOURCE_MATCH",
         citations, degraded: false,
-        contextSeed: { procedure: "ACADEMIC_REGULATION_PHASE2", cohortScope: policy.scope },
+        contextSeed: { procedure: "ACADEMIC_REGULATION_PHASE2", cohortScope: policy.scope, usedAnchorFallback: Boolean(anchorPolicy) },
       };
     } catch {
       return unavailable(true);
@@ -671,13 +748,21 @@ async function answerSingleRegulationQuestion(
     const combinedNormalized = followUpContext ? normalize(combinedQuery) : normalized;
     let loaded: readonly ReviewedDocumentPassage[] = [];
     if (documents.query) {
-      loaded = await documents.query(question, signal);
-      if (loaded.length === 0 && followUpContext) {
+      // A cohort-only continuation modifies applicability, not document topic.
+      // Searching the bare cohort first could rank unrelated regulation rows.
+      if (cohortOnlyFollowUp && followUpContext) {
         loaded = await documents.query(combinedQuery, signal);
         usedAnchorFallback = loaded.length > 0;
+      } else {
+        loaded = await documents.query(question, signal);
+        if (loaded.length === 0 && followUpContext) {
+          loaded = await documents.query(combinedQuery, signal);
+          usedAnchorFallback = loaded.length > 0;
+        }
       }
       if (loaded.length === 0 && documents.load) {
-        loaded = filterByStaticQuestionRelevance(documents.load(), normalized, isCertificate);
+        loaded = filterByStaticQuestionRelevance(documents.load(), cohortOnlyFollowUp ? combinedNormalized : normalized, isCertificate);
+        if (cohortOnlyFollowUp && loaded.length > 0) usedAnchorFallback = true;
         if (loaded.length === 0 && followUpContext) {
           loaded = filterByStaticQuestionRelevance(documents.load(), combinedNormalized, isCertificate);
           usedAnchorFallback = loaded.length > 0;
@@ -791,6 +876,8 @@ async function answerSingleRegulationQuestion(
     if (cohortMatched.length === 0) return insufficient();
   }
 
+  if (hasOverlappingRevisionConflict(cohortMatched)) return insufficient();
+
   // Apply relative rank drop-off cutoff per cohort only AFTER Facet Guard and Cohort Guard
   // have inspected all eligible candidates for facet coverage and cross-cohort conflicts.
   const rankedPool = (() => {
@@ -829,6 +916,16 @@ async function answerSingleRegulationQuestion(
   }
   const primary = selected[0];
   if (!primary) return unavailable();
+
+  // SQL scans the complete visible reviewed corpus, not just the five
+  // ranked results. A revoked source or unresolved revision fails closed.
+  if (documents.checkRevisionConflict) {
+    try {
+      if (await documents.checkRevisionConflict(selected.map((row) => row.id), signal)) return insufficient();
+    } catch {
+      return unavailable(true);
+    }
+  }
 
   const primaryCitation = projectCitation(primary);
   const degraded = documents.select

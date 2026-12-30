@@ -163,4 +163,3 @@ jobs:
         run: |
           cli="$RUNNER_TEMP/buddy-cli/node_modules/.bin/supabase"
           if [ -x "$cli" ]; then "$cli" stop > "$RUNNER_TEMP/buddy-stop.log" 2>&1 || true; fi
-

@@ -4,9 +4,10 @@ import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
 
-const armed = process.argv.includes('--execute')
-const allowedArgs = process.argv.length === 2 || (process.argv.length === 3 && process.argv[2] === '--execute')
-if (!allowedArgs) throw new Error('USAGE: node staging_probe.mjs [--execute]')
+const holdout = process.argv.includes('--execute-holdout')
+const armed = process.argv.includes('--execute') || holdout
+const allowedArgs = process.argv.length === 2 || (process.argv.length === 3 && ['--execute', '--execute-holdout'].includes(process.argv[2]))
+if (!allowedArgs) throw new Error('USAGE: node staging_probe.mjs [--execute|--execute-holdout]')
 
 const confirmation = 'I_AUTHORIZE_ISOLATED_STAGING_ONLY'
 const blockedKeys = [
@@ -157,7 +158,7 @@ function businessSnapshot(config) {
   `)
 }
 
-async function post(config, token, question) {
+async function post(config, token, question, extra = {}) {
   const started = performance.now()
   const response = await fetch(config.functionUrl, {
     method: 'POST',
@@ -169,7 +170,7 @@ async function post(config, token, question) {
       authorization: `Bearer ${token}`,
       'content-type': 'application/json',
     },
-    body: JSON.stringify({ question, locale: 'vi', requestId: randomUUID() }),
+    body: JSON.stringify({ question, locale: 'vi', requestId: randomUUID(), ...extra }),
   })
   const elapsedMs = performance.now() - started
   let payload
@@ -202,6 +203,32 @@ function responseIds(payload) {
   ].map((item) => item.id)
 }
 
+// Separate execution, so holdouts do not exhaust the baseline probe's eight/minute gate.
+async function runHoldout(config) {
+  const extra = { providerConsentVersion: 1, groqConsent: false, viettelConsent: false, documentCitations: true, aiAnswer: true };
+  async function ask(token, q, context, predicate, caseId) {
+    const result = await post(config, token, q, { ...extra, ...(context ? { context } : {}) });
+    const { response, payload, elapsedMs } = result;
+    if (response.status !== 200 || payload.usedGroq !== false || !predicate(payload)) throw new Error("STAGING_HOLDOUT_FAILED:" + caseId);
+    console.log(JSON.stringify({ case: caseId, passed: true, elapsed_ms: Math.round(elapsedMs) }));
+    return payload;
+  }
+  const clarify = (p) => p.status === "INSUFFICIENT_EVIDENCE" && !p.aiSummary && p.citations.length === 0;
+  // Staging fixture must contain only the designated approved 2026-27 tuition schedule for K2023 standard.
+  let turn = await ask(config.tokenA, "Học phí 1 tín chỉ hệ thường", undefined, p => clarify(p) && typeof p.context === "string", "TUITION_SCOPE");
+  turn = await ask(config.tokenA, "Gần nhất là được", turn.context, p => clarify(p) && typeof p.context === "string", "TUITION_LATEST");
+  turn = await ask(config.tokenA, "K2023 nhé", turn.context, p => p.status === "EXACT_MATCH" && /400[.,]000/.test(p.aiSummary) && p.citations.length > 0, "TUITION_RATE");
+  const context = turn.context;
+  turn = await ask(config.tokenA, "Vậy 4 tín chỉ?", context, p => p.status === "EXACT_MATCH" && /1[.,]600[.,]000/.test(p.aiSummary), "TUITION_TOTAL");
+  await ask(config.tokenA, "tiếng Anh", turn.context, clarify, "TUITION_LANGUAGE_CHANGE");
+  await ask(config.tokenA, "Học phí 1 tín chỉ K2023 hệ chuẩn 2026–2027 học kỳ 3", undefined, clarify, "TUITION_SPECIAL_TERM");
+  await ask(config.tokenB, "4 tín chỉ", context, p => p.messageCode === "CONTEXT_EXPIRED" && !p.aiSummary && p.citations.length === 0, "TOKEN_CROSS_ACCOUNT");
+  const housing = await ask(config.tokenB, "Tìm phòng trọ dưới 3 triệu có ban công CS2", undefined, p => typeof p.context === "string", "HOUSING_INITIAL");
+  const removed = await ask(config.tokenB, "không cần ban công", housing.context, p => p.topic === "HOUSING_SEARCH" && !(p.appliedFilters ?? []).some(f => f.value === "BALCONY"), "HOUSING_REMOVE");
+  await ask(config.tokenB, "không phải CS2", removed.context, p => p.status === "NEEDS_CLARIFICATION" && p.items.length === 0, "HOUSING_NEGATION");
+  console.log("HOLDOUT: 10 checks passed (actual staging Auth/Edge/Postgres; provider and device excluded).");
+}
+
 async function main() {
   if (!armed) {
     console.log('DRY RUN only. No network or database connection was opened.')
@@ -211,6 +238,7 @@ async function main() {
   }
 
   const config = readConfig(process.env)
+  if (holdout) return await runHoldout(config)
   const preflight = runPsql(config, `
     select current_database() || '|' || current_setting('transaction_read_only') || '|' ||
       coalesce((select reserved_count::text from public.student_assistant_ai_global_daily_usage

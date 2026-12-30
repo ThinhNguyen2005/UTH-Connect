@@ -57,3 +57,11 @@ Capture separately during the approved staging session:
 - Record the staging project ref, test-account identities, UTC timestamp, exact commands, request latency samples, snapshot comparison, and any failed check without recording credential values or user data.
 
 Offline harness results are not evidence of production readiness, live RLS policy correctness, Auth revocation behavior, deployed observability, or real PostgreSQL concurrency. The guarded staging run is still required for those claims.
+
+### Separate deterministic conversation holdouts
+
+After full baseline probe and after both synthetic users' rate limiter window has reset, seed the designated approved 2026–27 K2023 standard tuition fixture (400000 VND/credit; no later matching published schedule). With the same strict isolated-stage configuration and explicit authorization, execute:
+
+    node supabase/tests/student_assistant_staging/staging_probe.mjs --execute-holdout
+
+Ten cases exercise actual Auth → Edge → Postgres, multi-turn tuition amount and unsupported term/language correction, cross-account context denial, and housing filter removal/negation. It makes no model/embedding calls, uses no real student details, and logs only case identifiers, outcome and duration. The separate command does not run the quota-race write. It still consumes normal synthetic-user request limits, so run baseline and holdouts in different windows. Dry-run remains network-free. UI/device and provider acceptance remain distinct.

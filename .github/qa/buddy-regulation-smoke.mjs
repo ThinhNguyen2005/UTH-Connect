@@ -54,10 +54,11 @@ async function newUser() {
 }
 
 const SOURCE='https://daotao.ut.edu.vn/wp-content/uploads/2026/12/2026.09.18-Quy-che-dao-tao-trinh-do-dai-hoc-UTH.pdf'
-async function ask(id,user,question,predicate){
-  const r=await request('/functions/v1/student-assistant?documentCitations=1&aiAnswer=1&smartClarify=1',{method:'POST',token:user.token,key:status.PUBLISHABLE_KEY||anon,body:{question,locale:'vi',requestId:randomUUID(),groqConsent:false}})
+async function ask(id,user,question,predicate,context){
+  const r=await request('/functions/v1/student-assistant?documentCitations=1&aiAnswer=1&smartClarify=1',{method:'POST',token:user.token,key:status.PUBLISHABLE_KEY||anon,body:{question,locale:'vi',requestId:randomUUID(),groqConsent:false,...(context?{context}:{})}})
   const pass=r.status===200 && r.json?.usedGroq===false && predicate(r.json)
   record(id,pass,'HTTP '+r.status+'; '+r.category+'; '+r.ms+'ms')
+  return {pass,p:r.json}
 }
 const exact=(ids,pattern)=>p=>p.status==='EXACT_MATCH'&&Array.isArray(p.citations)&&p.citations.map(c=>c.id).join(',')===ids.map(id=>'uth-reg26-'+id).join(',')&&p.citations.every(c=>c.url===SOURCE)&&typeof p.aiSummary==='string'&&p.aiSummary.length<=360&&pattern.test(p.aiSummary)
 const noClaim=p=>['INSUFFICIENT_EVIDENCE','SOURCE_UNAVAILABLE','NEEDS_CLARIFICATION'].includes(p?.status)&&!p.aiSummary&&(!p.citations||p.citations.length===0)
@@ -90,6 +91,15 @@ async function run(){
   await ask('WARNING_LEVEL_ONE',b,'K2026 cảnh báo học tập mức 1 được đăng ký tối đa bao nhiêu tín chỉ?',exact(['max-credits','max-credit-good','max-credit-warning'],/3\/2/))
   await ask('COMPOUND_MIN_MAX',b,'K2026 đăng ký tối đa và tối thiểu bao nhiêu tín chỉ?',noClaim)
   await ask('COMPOUND_PORTAL_MAX',b,'K2026 đăng ký học phần ở đâu và tối đa bao nhiêu tín chỉ?',noClaim)
+  const c=await newUser()
+  const oldAnswer=await ask('COMBINED_CONTEXT_K23',c,'K2023 bị cảnh báo học tập được đăng ký tối đa bao nhiêu tín chỉ?',p=>p.status==='EXACT_MATCH'&&p.citations?.some(x=>x.id==='uth-aca-006-b')&&typeof p.context==='string')
+  const newAnswer=oldAnswer.pass?await ask('COMBINED_CONTEXT_K26',c,'Còn K26?',p=>exact(['max-credit-warning','mhk'],/Mhk/)(p)&&typeof p.context==='string',oldAnswer.p.context):null
+  if(!oldAnswer.pass) record('COMBINED_CONTEXT_K26',false,'prior failed')
+  if(newAnswer?.pass) await ask('COMBINED_CONTEXT_BACK_K23',c,'Còn K23?',p=>p.status==='EXACT_MATCH'&&p.citations?.some(x=>x.id==='uth-aca-006-b')&&p.citations.every(x=>!x.id.startsWith('uth-reg26-')),newAnswer.p.context)
+  else record('COMBINED_CONTEXT_BACK_K23',false,'prior failed')
+  sql("insert into public.uth_approved_documents(id,title,source_url,version,source_sha256,review_status,audience,cohort_scope,verified_at) values('qa-conflict-2026','Quy chế đào tạo sửa đổi thử nghiệm','https://daotao.ut.edu.vn/synthetic-revision-fixture.pdf','fixture-only',repeat('a',64),'APPROVED','PUBLIC_STUDENTS','K2026_PLUS',now()); insert into public.uth_document_passages(id,document_id,procedure_or_topic,section,excerpt,sort_order,cohort_scope,review_status) values('qa-conflict-2026-row','qa-conflict-2026','ACADEMIC_REGULATION_PHASE2','Điều 9 khoản 6 điểm b, PDF tr.14','Sinh viên đang bị cảnh báo học tập từ mức 2 trở lên chỉ được đăng ký tối đa bằng 99 tín chỉ và phải ưu tiên đăng ký các học phần chưa đạt;',1,'K2026_PLUS','APPROVED')")
+  await ask('COMBINED_REVISION_GUARD',c,'K2026 bị cảnh báo học tập mức 2 được đăng ký tối đa bao nhiêu tín chỉ?',noClaim)
+  sql("delete from public.uth_approved_documents where id='qa-conflict-2026'")
   await ask('UNKNOWN_COHORT',b,'Cảnh báo học tập được đăng ký tối đa bao nhiêu tín chỉ?',noClaim)
   await ask('K26_UNSUPPORTED',b,'K2026 một tín chỉ lý thuyết bao nhiêu tiết?',noClaim)
   sql("update public.uth_document_passages set review_status='WITHDRAWN' where id='uth-reg26-mhk'")
@@ -110,4 +120,3 @@ try { await run() } catch(e) {
 }
 if(process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Isolated regulation acceptance\n\n'+results.map(r=>'- '+r.id+': '+(r.pass?'PASS':'FAIL')+' '+r.detail).join('\n')+'\n\nReal local Auth, REST, Edge and PostgreSQL. No production keys or model calls. Synthetic local account; exact official policy excerpts. No UI/device tests.\n')
 if(results.some(r=>!r.pass)) process.exitCode=1
-
