@@ -1,4 +1,4 @@
-import { isRegulation2026Citation, REGULATION_2026_SHA256, selectRegulation2026, summarizeRegulation2026 } from "./regulation-2026.ts";
+import { isRegulation2026Citation, matchesRegulation2026Excerpt, REGULATION_2026_SHA256, selectRegulation2026, summarizeRegulation2026 } from "./regulation-2026.ts";
 
 const QA_HOSTS = new Set(["daotao.ut.edu.vn"]);
 const MAX_REVIEW_AGE_MS = 90 * 24 * 60 * 60 * 1000;
@@ -266,7 +266,7 @@ export function creditClarifications(question: string, locale: "vi" | "en"): str
     default: {
       const normalized = normalize(question);
       const policy = selectRegulation2026(normalized);
-      if (question.length <= 120 && policy?.scope === "K2026_PLUS" && detectRequestedCohort(normalized) === null) {
+      if (question.length <= 74 && policy?.scope === "K2026_PLUS" && detectRequestedCohort(normalized) === null) {
         return locale === "vi"
           ? [`${question} (khóa K2026)`, `${question} (khóa K2023)`]
           : [`${question} (2026 intake)`, `${question} (2023 intake)`];
@@ -643,7 +643,14 @@ async function answerSingleRegulationQuestion(
         return insufficient();
       }
       if (policy.scope === "K2026_PLUS" && policyCohort !== "K2026_PLUS") return insufficient();
+      if (!(await Promise.all(matched.map((row) => matchesRegulation2026Excerpt(row!)))).every(Boolean)) {
+        return insufficient();
+      }
+      if (!matched.every((row) => isCurrentApprovedPassage(row!, now()))) return unavailable();
       const citations = matched.map((row) => projectCitation(row!));
+      if (!citations.every((c) => isPublicText(c.title, 160) && isPublicText(c.section, 80) && isPublicText(c.version, 40))) {
+        return unavailable();
+      }
       return {
         status: "EXACT_MATCH", messageCode: "REGULATION_SOURCE_MATCH",
         citations, degraded: false,
@@ -863,6 +870,9 @@ export async function answerRegulationQuestion(
         return unavailable(true);
       }
       if (subAnswers.every((ans) => ans.status === "EXACT_MATCH" && ans.citations.length > 0)) {
+        const allCitations = subAnswers.flatMap((ans) => ans.citations);
+        if (allCitations.some(isRegulation2026Citation) &&
+          new Set(allCitations.map((c) => c.id)).size > MAX_DOCUMENT_CITATIONS) return insufficient();
         const citations: DocumentCitation[] = [];
         const seen = new Set<string>();
         const maxDepth = Math.max(...subAnswers.map((ans) => ans.citations.length));

@@ -204,3 +204,12 @@ test("lookup respects RLS, source withdrawal, and partial groups fail closed", a
     assert.equal(a.status,"INSUFFICIENT_EVIDENCE");assert.deepEqual(a.citations,[]);
   } finally {await db.exec("update public.uth_approved_documents set review_status='APPROVED' where id='src-uth-qd260918-06'");}
 });
+
+test("an approved excerpt edited without a new verified policy version fails closed", async () => {
+  const original=(await db.query("select excerpt from public.uth_document_passages where id='uth-reg26-mhk'")).rows[0].excerpt;
+  await db.query("update public.uth_document_passages set excerpt=$1 where id='uth-reg26-mhk'", ["Mhk là 99 tín chỉ."]);
+  try {
+    const a=await ask("K2026 bị cảnh báo học tập mức 2 được đăng ký tối đa bao nhiêu tín chỉ?");
+    assert.equal(a.status,"INSUFFICIENT_EVIDENCE");assert.deepEqual(a.citations,[]);
+  } finally { await db.query("update public.uth_document_passages set excerpt=$1 where id='uth-reg26-mhk'", [original]); }
+});

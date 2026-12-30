@@ -81,6 +81,7 @@ export function isRegulation2026Citation(citation: { id: string; url: string }):
 // citations retain the complete reviewed excerpts. These short summaries
 // describe the corresponding source groups; no model invents extra rules.
 const POLICY_SUMMARIES: Record<string, string> = {
+  "grade-pass-condition": "Học phần điều kiện đạt P từ 5,00; dưới 5,00 ghi F. Học phần tích lũy dưới 4,00 là F, quy đổi 0.",
   "max-credit-warning": "Cảnh báo học tập từ mức 2 trở lên: tối đa Mhk (tín chỉ trung bình một kỳ chính theo kế hoạch chuẩn, làm tròn số nguyên) và phải ưu tiên học phần chưa đạt. Sinh viên năm đầu học theo kế hoạch chuẩn.",
   "max-credits": "Học kỳ chính: tối đa 3/2 Mhk làm tròn xuống; học lực tích lũy khá trở lên có thể vượt nhưng không quá 30 tín chỉ; cảnh báo từ mức 2 tối đa Mhk; năm đầu theo kế hoạch chuẩn.",
   "min-credits": "Tối thiểu học kỳ chính: 2/3 Mhk làm tròn lên. Có ngoại lệ cho kỳ cuối, số tín chỉ còn thiếu ít hơn mức tối thiểu và trường hợp khác được Phòng Đào tạo chấp thuận. Xem trích dẫn đầy đủ.",
@@ -97,6 +98,30 @@ const POLICY_SUMMARIES: Record<string, string> = {
   "graduation-eligibility-ab": "Cần tích lũy đủ tín chỉ, học lực tích lũy từ trung bình trở lên, không đang bị đình chỉ; hoàn thành học phần điều kiện, chuẩn đầu ra và các yêu cầu của CTĐT; hoàn thành nghĩa vụ học phí và nghĩa vụ khác.",
 };
 
+const SUMMARY_GROUPS: Readonly<Record<string, readonly string[]>> = {
+  "max-credit-warning": ["max-credit-warning", "mhk"],
+  "max-credits": ["max-credits", "max-credit-good", "max-credit-warning"],
+  "min-credits": ["min-credits", "min-exceptions", "mhk"],
+  "max-credit-good": ["max-credit-good", "max-credits", "mhk"],
+  "transition-scope": ["transition-scope", "transition-old", "transition-favorable"],
+  "transition-old": ["transition-old", "transition-exceptions", "transition-joint-recognized"],
+  "first-year": ["first-year", "adjust-assigned"],
+  "tuition-lock": ["tuition-lock", "tuition-unlock"],
+  "retake": ["retake", "grade-fail"],
+  "required-prior": ["required-prior", "prior-course", "parallel-course"],
+  "warning-criteria-ab": ["warning-criteria-ab", "warning-gpa-cum", "warning-unregistered"],
+  "dismissal": ["dismissal", "warning-reset"],
+  "leave-personal-condition": ["leave-personal-condition", "leave-personal-duration", "leave-count"],
+  "graduation-eligibility-ab": ["graduation-eligibility-ab", "graduation-eligibility-cd"],
+  "grade-pass-condition": ["grade-pass-condition", "grade-fail"],
+};
+function summarizeCompleteGroup(citations: readonly { id: string }[]): string | undefined {
+  const key = citations[0].id.slice(PREFIX.length);
+  const group = SUMMARY_GROUPS[key];
+  if (!group || group.length !== citations.length || group.some((id, i) => citations[i].id !== PREFIX + id)) return undefined;
+  return POLICY_SUMMARIES[key];
+}
+
 export function summarizeRegulation2026(
   citations: readonly { id: string; url: string; section: string; excerpt: string }[],
   locale: "vi" | "en",
@@ -110,8 +135,64 @@ export function summarizeRegulation2026(
   // and the full approved source group remains attached to the response.
   const summary = citations.length === 1
     ? first.excerpt
-    : POLICY_SUMMARIES[first.id.slice(PREFIX.length)];
+    : summarizeCompleteGroup(citations);
   if (summary && (prefix + summary).length <= 360) return prefix + summary;
   return locale === "vi" ? "Mình đã tìm được các điều khoản liên quan. Bạn xem đầy đủ các trích dẫn bên dưới."
     : "I found the relevant clauses; see the complete verified citations below.";
+}
+
+
+// Fingerprints bind the reviewed text to this versioned policy selector and
+// summaries. A later admin edit under the same document SHA cannot silently
+// change the evidence on which these deterministic conclusions depend.
+const EXCERPT_FINGERPRINTS: Readonly<Record<string, string>> = {
+  "uth-reg26-transition-scope": "d3890a28d3c74e92575cb69dd0387f562d49a793120eb89aa820ac40c9b7befd",
+  "uth-reg26-transition-old": "526025d477f65703ec48bcf0629c5ceb7d7c963f2d1eb94d05810dcaeeb7bf84",
+  "uth-reg26-transition-exceptions": "75a1d68d215f50e1826cea6e1ca978502d20845cdf3560e3238cb2e35c48c87f",
+  "uth-reg26-transition-joint": "c9f6c843fc4e0f53106a047280fa5f5beaf93f286b63f60e4bbefec5b7f1818f",
+  "uth-reg26-transition-recognized": "ab5f99f6709f8764ab6e732e88f08fb3037d2bfe0aa8c8e2ab2c865024629f9e",
+  "uth-reg26-transition-favorable": "6252fc439c3ec3bbfbbe20d74c0ee2da1a64d3fe2181d7dcce469d9b591c0c24",
+  "uth-reg26-mhk": "eba614bba11953ce9ae35fa262072b08e8004bf02d5d56a98adeadcc46084052",
+  "uth-reg26-required-prior": "f0589b14995e2f6fde508688fde341b4e9b8ed11ebdeee0dafe2616451481e8c",
+  "uth-reg26-prior-course": "c5cdfb486c7d5d1da02ff3a02731f254b1dfc804d65965c35f49cfdd24066b58",
+  "uth-reg26-parallel-course": "ee59f3ad615d40c287821a95be9dc69c226cf4361d741f74a47974185ec753d5",
+  "uth-reg26-duration-max": "32fb03a4b4fc68175d4fcfbd574e64aacffa9caa96379c888d7e6af7021856c9",
+  "uth-reg26-registration": "7b6af1032bbf20e524bd1df5e95b5d7713e33d575d03874bbe2d53a67478e4cf",
+  "uth-reg26-registration-rounds": "7c837e3345d41aa2b49f8c58c9bf27473280ef011db8d02a66ae9bc9dc5e468c",
+  "uth-reg26-registration-result": "a08eb7773e5e430519c2f494e56070d6aea32d319b3700d0f5b0109de036cc2f",
+  "uth-reg26-registration-eligibility": "31493670e164af249cf40c0bee933f3611f9e00a93a0a7fbfa737bbadf004581",
+  "uth-reg26-max-credits": "275e1c9e4aa7a5f730856826ca9f568059c816840a40889733d03e5ddf21b367",
+  "uth-reg26-max-credit-good": "4bb4cf971cb5cf135c5204923b619d2560ff306b3a101b4ad9e8946fb75dba95",
+  "uth-reg26-max-credit-warning": "b37ae3cda14369769f0ccf1aa06545213c64f647c0d96a713bc2e0820e6b3967",
+  "uth-reg26-summer-credit": "b886577f0c68cf0357fcc617ae61fb2b4c87a70befda918b78ed0282dcd13c4c",
+  "uth-reg26-tuition-lock": "b6fb00d0340649771624e8c1a1900653c615ce0b810b746af5bbef7d49b7ad5f",
+  "uth-reg26-tuition-unlock": "c9339f9bef2bb2f9a208f488471a2b0edc68240d71a6d7ab3d9be65c98d0753a",
+  "uth-reg26-grade-pass-condition": "04f8a87e643a276f65acacce23c8dcc9ca450668d40afdced8121ef188fbebd0",
+  "uth-reg26-grade-fail": "da0468f6c3ba34f056d6636860c91549301a876952a8c39a67b4da9675c45b52",
+  "uth-reg26-retake": "d543a99309ca2dfa1693fdc3fdff1d463de451da94526e195e9d341aab6021dd",
+  "uth-reg26-improve": "e19e680ca458e557deae05ba5742acb2cf5e42cbee8079f0323023ceffc1995c",
+  "uth-reg26-warning-credits": "0ed700e9dbe75faf224970d073899ad0635d1f6d73021108b07e72afdb1bd1cc",
+  "uth-reg26-warning-gpa-term": "4a6cbbb4af3f241315c2cf68fbd1e85794a56e0fbf0cb7ba2707aba3aa861fa5",
+  "uth-reg26-warning-gpa-cum": "3dff13c5d86ebea34b08a2a212ce86ab304481463a2399190b77af3245e6d371",
+  "uth-reg26-dismissal": "f208c06ff3ac3f3a0a88484923d5658171974acfa3a42af15c1c8e448baad138",
+  "uth-reg26-warning-reset": "39c4f41808555b7d355d6d28121e37573c9e7a61d4bcf0698cc98a78e0ef6379",
+  "uth-reg26-graduation-decision": "1fdc026a0908f07c3b1a21a2b8921227412a2d52fe2b21e0155c1797df7f1778",
+  "uth-reg26-leave-personal-condition": "ad329372cc6dad4141e8394ae36e881055f34462cf33d3e1c31e79536aaa1b2a",
+  "uth-reg26-leave-personal-duration": "d6742a854580c2e45a4520e3ce6f4d0c1a2c5cf18fd215cababb18597e48f9f0",
+  "uth-reg26-leave-count": "89b40719de69ec70a7fc5ce673abbe35daed4a30e7974a98c32ca486eb12d254",
+  "uth-reg26-first-year": "4cfe4fb2bb761b79184a21646f15fb631dfafd06c58cc19435d1effdafeab926",
+  "uth-reg26-adjust-assigned": "b094f5a4e8206c9893f38f6d5279bb18ce1eabab1913b6293e2d0a30255bffcf",
+  "uth-reg26-min-credits": "810238fd911880d280454d4255f0e3ac011ab928ab0988d9f6a7eaccd5ad0bda",
+  "uth-reg26-min-exceptions": "6c5a74fabb12708d1f6b81642d806c8269ab825df2ae337f9b61d1d6fadecb1a",
+  "uth-reg26-warning-criteria-ab": "8698d5694218f99d675847c7f5265bdd306137965d73907fb6b54d6d3e32f053",
+  "uth-reg26-warning-unregistered": "155cc6c2be00875d5139d0766b76b845e1b7bb40fbf04888927a9676f17c1062",
+  "uth-reg26-graduation-eligibility-ab": "6ca880334e88660bdc4acaf4d81e7432b61ccf5c5e30845536d633ae6519d45d",
+  "uth-reg26-graduation-eligibility-cd": "41fa48f953a4728bb2c9c851c245efaaa3825e2feb81ecb7bee4b6d8a30d0a49",
+  "uth-reg26-transition-joint-recognized": "479c3f7191047633211ab27c940bfb54f9f16777cefe3e228d48855d80fc5a5f",
+};
+export async function matchesRegulation2026Excerpt(row: { id: string; excerpt: string }): Promise<boolean> {
+  const expected = EXCERPT_FINGERPRINTS[row.id];
+  if (!expected) return false;
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(row.excerpt));
+  return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("") === expected;
 }
