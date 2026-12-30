@@ -204,6 +204,13 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
           },
           documents: {
             load: () => REVIEWED_DOCUMENT_PASSAGES,
+            lookup2026: async (ids, signal) => {
+              const { data, error } = await context.supabase.rpc("lookup_uth_regulation_2026_passages", {
+                p_ids: [...ids],
+              }).abortSignal(signal);
+              if (error) throw new Error("REGULATION_2026_RPC_UNAVAILABLE");
+              return Array.isArray(data) ? data.map(mapRpcRowToReviewedPassage) : [];
+            },
             query: async (q, signal) => {
               const embedded = viettelConfig.enabled ? await embedQuery(q, signal) : null;
               if (embedded) {

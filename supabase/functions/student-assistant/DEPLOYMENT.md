@@ -168,3 +168,11 @@ fee coverage from admissions snippets alone. The current ten-row JSON excludes
 postgraduate/vừa làm vừa học fee rows. Withdrawal immediately hides a source
 from the caller RPC; it is not deleted. The previous Edge revision can still
 operate with the original generic corpus if deployment rollback is needed.
+
+### Quy chế đào tạo UTH 2026 (QĐ 260918-06/QĐ-UTH-ĐT)
+
+- [Thông báo chính thức đăng 29/12/2026](https://daotao.ut.edu.vn/quyet-dinh-ban-hanh-quy-che-dao-tao-trinh-do-dai-hoc-cua-truong-dai-hoc-giao-thong-van-tai-thanh-pho-ho-chi-minh/), [PDF nguồn 40 trang](https://daotao.ut.edu.vn/wp-content/uploads/2026/12/2026.09.18-Quy-che-dao-tao-trinh-do-dai-hoc-UTH.pdf), ký và có hiệu lực 18/09/2026; SHA-256 `102f99bc1018e849a337aeb136987aceb55f21b9c98c0a0d3249e46272aa79e2`.
+- Migration `20261230133418_uth_regulation_2026_verified.sql` bổ sung 43 đoạn nguyên văn đã đối chiếu PDF (trang PDF, không phải số trang in của phần Quy chế). Điều 27 giữ quy định cũ với đối tượng chuyển tiếp; từ HK2 2026–2027 quy định có lợi có thể **được xem xét**, không tự động. Không thay thế QĐ 750/382 trong dữ liệu K2021–K2025; không phê duyệt hai đoạn tiếng Anh cũ đang DRAFT.
+- Đường tra cứu có nhóm điều khoản bắt buộc, tránh lựa chọn rời rạc từ top 5 khi quy tắc có ngoại lệ. Nếu thiếu khóa hoặc thiếu đoạn đã duyệt thì không kết luận; câu hỏi ngoài nhóm vẫn dùng đường RAG hiện có. Dữ liệu mới không được trộn vào RAG cũ khi Edge chưa nâng cấp. Không cần embedding hoặc model bên ngoài cho các câu trả lời chính sách này. Đây không phải toàn bộ 27 điều.
+- Trước khi phát hành tới production, kiểm tra source hash, trạng thái review, lịch sử migration và kiểm thử Supabase local; áp dụng migration rồi mới triển khai Edge tương ứng. Không triển khai production bằng workflow local. Không phát hành trực tiếp nếu chưa nghiệm thu chính sách / UI. Các đoạn sẽ hết hạn theo cơ chế tái xác minh 90 ngày hiện hữu.
+- Xác minh nguồn: `python supabase/tests/verify_uth_regulation_2026_source.py <pdf-goc>` (cần Poppler). Test PGlite: `PGLITE_ROOT=<path-to-pglite> node --test supabase/tests/student_assistant_regulation_2026.test.mjs`. Workflow Buddy regulation local acceptance kiểm thử Auth ES256, REST/RLS, Edge và PostgreSQL trên Docker runner riêng; không gọi production/model. Hai lỗi bootstrap migration lịch sử chỉ được xử lý trong bản sao QA, không sửa lịch sử đã phát hành.
