@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.presentation.studentassistant
 
+import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilter
 import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilterField
 import com.giathinh.uthconnect.domain.model.StudentAssistantCampus
@@ -15,6 +16,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class StudentAssistantResultSummaryTest {
+    @Test
+    fun `expired context gives explicit guidance instead of generic missing topic`() {
+        val expired = response.copy(
+            status = StudentAssistantStatus.NEEDS_CLARIFICATION,
+            messageCode = StudentAssistantMessageCode.CONTEXT_EXPIRED,
+        )
+        assertEquals(R.string.student_assistant_status_context_expired, expired.responseLabel())
+        assertEquals(emptyList<AssistantRefinementSpec>(), expired.refinementSpecs())
+    }
+
     @Test
     fun `single search counts the displayed event cards including alternatives`() {
         val result = response.copy(
@@ -136,7 +147,10 @@ class StudentAssistantResultSummaryTest {
             clarificationText = "Bạn muốn hỏi điều kiện hay thủ tục nghỉ học tạm thời?",
         )
         assertEquals(emptyList<AssistantRefinementSpec>(), clarification.refinementSpecs())
-        assertEquals(emptyList<AssistantRefinementSpec>(), clarification.copy(clarificationText = null).refinementSpecs())
+        assertEquals(
+            emptyList<AssistantRefinementSpec>(),
+            clarification.copy(clarificationText = null).refinementSpecs(),
+        )
     }
 
     @Test

@@ -91,7 +91,7 @@ export function requestedQualifierKinds(question:string):QualifierKind[] {
       case "SUMMER":case "FIRST_YEAR":return load||registration;
       case "MANDATORY":case "ELECTIVE":case "CONDITION_COURSE":case "CORE_COURSE":return assessment||registration;
       case "ONLINE":case "THESIS":return assessment;
-      case "PERSONAL_LEAVE":return leave;
+      case "PERSONAL_LEAVE":return leave&&/\b(?:dieu kien|bao lau|thoi gian|toi da|toi thieu|it nhat|may (?:ky|hoc ky|nam)|bao nhieu (?:ky|hoc ky|nam)|co duoc|duoc khong)\b/.test(q);
     }
   };
   return QUALIFIERS.filter(({kind,pattern})=>applies(kind)&&pattern.test(q)).map(q=>q.kind);

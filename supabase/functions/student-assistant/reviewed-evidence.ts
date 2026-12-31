@@ -5,104 +5,21 @@ import { foldAcademicQuestion, canonicalizeAcademicConcepts } from "./academic-i
 import type { ReviewedDocumentPassage } from "./documents.ts";
 import { LEGACY_SOURCE_REVISIONS, LEGACY_PASSAGE_BINDINGS, LEGACY_POLICY_UNITS } from "./reviewed-source-catalog.ts";
 
-const OLD_SOURCE = "https://daotao.ut.edu.vn/userfiles/files/Quy%20che/Quy%20dinh%20cua%20Truong/2021-Quyet%20dinh%20ban%20hanh%20Quy%20che%20dao%20tao%20tin%20chi%20theo%20thong%20thu%2008.pdf";
-const OLD_SHA = "7a94dbd015bdba1298493f480194d42f7dca37b18b0781b3a0f3480026efac05";
-const PREFIX = "uth-draft-20261229-leave-";
-type LeaveAspect = "personal" | "duration" | "docs" | "cancel-courses" | "return" | "return-overdue" | "withdraw-return";
-const LEAVE_UNITS: Readonly<Record<LeaveAspect, { id?:string; section:string; sha:string }>> = {
-  personal: {
-    section:"Điều 31, khoản 1, tr.26",
-    sha:"a90b5de80c53c0722e35a34a40f3ba238b99d631666eead41b51c52e50e04346",
-  },
-  duration: {
-    section:"Điều 31, khoản 1, tr.26",
-    sha:"96d69efe40051280b2f88c70b3c2efabb2f41aa2beab937be989b18a970423a0",
-  },
-  docs: {
-    section:"Điều 31, khoản 2, tr.26",
-    sha:"64a7450eede507b423582c7ae9afa83c19eafd87dce59560ce6427aae1d6190c",
-  },
-  "cancel-courses": {
-    section:"Điều 31, sau khoản 2, tr.26",
-    sha:"02abf610d95e4d743e434460dc0ec76a26c9daa290162cb16cb763fce8244054",
-  },
-  "return":{id:"uth-draft-20261229-return",section:"Điều 31, khoản 4, tr.26",sha:"f786227fa662597ff4aee2952c60acd62339965ea66235563a8c727a3a03a6fd"},
-  "return-overdue":{id:"uth-draft-20261229-return-overdue",section:"Điều 31, khoản 5, tr.27",sha:"113db3ac8f9a9b9859910777c75643f70a00e124eea43cbd7cd47cbc5525dcf8"},
-  "withdraw-return":{id:"uth-draft-20261229-withdraw-return",section:"Điều 32, khoản 2, tr.27",sha:"c5c0ba1b4412db993a3e3e0d8c54a59eabf19b0e2bdfff8cf596967dc7abf3d0"},
-};
+import { procedureFamily, isLeaveReasonUnsupported, parseProcedureIntent, expandReviewedProcedureEvidence } from "./reviewed-procedure-evidence.ts";
 
-export function isAcademicLeaveQuery(query:string):boolean {
-  return /\b(?:bao luu|nghi hoc tam thoi|nhap hoc lai|tro lai hoc|quay lai hoc|xin thoi hoc)\b/.test(query) &&
-    !/\b(?:diem|tin chi)\s+(?:cua|hoc phan)\b/.test(query);
-}
-
-export function isUnverifiedLeaveReason(query:string):boolean {
-  return isAcademicLeaveQuery(query) &&
-    /\b(?:benh|om|thai san|nghia vu quan su|tai nan|suc khoe|kho khan tai chinh)\b/.test(query) &&
-    /\b(?:bao lau|thoi gian|toi da|may (?:ky|hoc ky|nam)|bao nhieu (?:ky|hoc ky|nam)|dieu kien|duoc phep|co duoc|duoc khong)\b/.test(query);
-}
-
-function leaveAspects(query:string):LeaveAspect[] {
-  if (!isAcademicLeaveQuery(query) || isUnverifiedLeaveReason(query) || /\b(?:hoc phi|hoc bong|tot nghiep|phuc khao|thi lai)\b/.test(query)) return [];
-  // This approved source subset only establishes personal leave eligibility
-  // and duration. It does not establish health, service, or hardship rules.
-  const specificOtherReason=/\b(?:benh|om|thai san|nghia vu quan su|tai nan|suc khoe|kho khan tai chinh)\b/.test(query);
-  const reentry=/\b(?:nhap hoc lai|tro lai hoc|quay lai hoc|hoc tiep|tro lai truong|quay lai truong)\b/.test(query);
-  const overdue=/\b(?:qua han|het han|qua thoi gian|het thoi gian|khong (?:nop don|lam don|tro lai|nhap hoc lai)|khong co ly do chinh dang)\b/.test(query);
-  const withdraw=/\b(?:xin thoi hoc|da thoi hoc)\b/.test(query);
-  if(withdraw&&reentry)return ["withdraw-return"];
-  // Return procedure/deadline and overdue consequence can be asked
-  // together; preserve both independently evidenced aspects.
-  if(overdue){
-    const deadline=/\b(?:may tuan|bao nhieu tuan|truoc bao lau|thoi han nop|nop khi nao|nop truoc|can nop|phai nop|thu tuc|ho so)\b/.test(query);
-    return reentry&&deadline ? ["return","return-overdue"] : ["return-overdue"];
-  }
-  if(reentry)return ["return"];
-  const duration=/\b(?:bao lau|thoi gian|toi da|may (?:ky|hoc ky|nam)|bao nhieu (?:ky|hoc ky|nam))\b/.test(query);
-  const eligibility=/\b(?:dieu kien|duoc phep|co duoc|duoc khong)\b/.test(query);
-  if(specificOtherReason && (duration || eligibility))return [];
-  const aspects:LeaveAspect[]=[];
-  if (duration) aspects.push("duration");
-  if (/\b(?:ho so|giay to|don xin|nop (?:don|o dau)|thu tuc|cach xin)\b/.test(query)) aspects.push("docs");
-  if (/\b(?:huy (?:mon|hoc phan)|mon da dang ky|hoc phan da dang ky)\b/.test(query)) aspects.push("cancel-courses");
-  if (!specificOtherReason && !aspects.includes("cancel-courses") &&
-    (/\bdieu kien\b/.test(query) || !duration && (eligibility || /\b(?:ly do ca nhan|nhu cau ca nhan)\b/.test(query)))) aspects.push("personal");
-  return aspects;
-}
-
+export function isAcademicLeaveQuery(query:string):boolean {return procedureFamily(query)==="LEAVE";}
+export function isUnverifiedLeaveReason(query:string):boolean {return isLeaveReasonUnsupported(query);}
 async function digest(text:string):Promise<string> {
   const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
   return [...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,"0")).join("");
 }
-
 type EvidenceLookup=(ids:readonly string[])=>Promise<readonly ReviewedDocumentPassage[]>;
-function leaveId(aspect:LeaveAspect):string {return LEAVE_UNITS[aspect].id??PREFIX+aspect;}
 export async function selectLegacyLeaveEvidence(
-  query:string, candidates:readonly ReviewedDocumentPassage[], lookup?:EvidenceLookup,
-): Promise<ReviewedDocumentPassage[]|null> {
-  const aspects=leaveAspects(query);
-  if (!aspects.length || aspects.length>3) return null;
-  const selected:ReviewedDocumentPassage[]=[];
-  const ids=aspects.map(leaveId);
-  // A leave-domain hit alone cannot justify a re-entry/duration/application
-  // rule. Require ranked evidence of the selected aspect, not a different
-  // Article 31 passage, before expanding reviewed companion clauses.
-  const selectedSections=new Set(aspects.map(a=>LEAVE_UNITS[a].section));
-  if(!candidates.some(row=>ids.includes(row.id)||
-    Object.keys(LEAVE_UNITS).some(a=>leaveId(a as LeaveAspect)===row.id&&
-      row.url===OLD_SOURCE&&row.sourceSha256===OLD_SHA&&selectedSections.has(row.section))))return null;
-  const loaded=lookup?await lookup(ids):candidates;
-  for (const aspect of aspects) {
-    const unit=LEAVE_UNITS[aspect];
-    const row=loaded.find(r=>r.id===leaveId(aspect));
-    if (!row || row.url!==OLD_SOURCE || row.sourceSha256!==OLD_SHA ||
-      row.version!=="750/QĐ-ĐHGTVT (2021)" || row.section!==unit.section ||
-      row.cohortScope!=="K2021_K2025" || await digest(row.excerpt)!==unit.sha) return null;
-    selected.push(row);
-  }
-  return selected;
+  query:string,candidates:readonly ReviewedDocumentPassage[],lookup?:EvidenceLookup,
+):Promise<ReviewedDocumentPassage[]|null>{
+  const intent=parseProcedureIntent(query,"LEAVE");
+  return intent&&intent.family==="LEAVE"?expandReviewedProcedureEvidence(intent,"K2021_K2025",candidates,lookup):null;
 }
-
 
 function legacyPolicyAspect(query:string):keyof typeof LEGACY_POLICY_UNITS|null {
   // A reviewed rule must answer the whole requested aspect, not a second

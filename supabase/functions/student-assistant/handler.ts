@@ -1,3 +1,4 @@
+import { refineProcedureTurn } from "./reviewed-procedure-evidence.ts";
 import { refineRegulationTurn, requiredQualifierCoverage, dependentFacetCovered } from "./regulation-turn.ts";
 import { academicRelation, hasAcademicAnchor, tuitionPaymentFollowUp, academicClarificationPrompts, academicClarificationText, academicEvidenceFollowUps } from "./academic-intent.ts";
 import { canContinueSearchContext, canContinueRegulationContext, canAttemptContextlessRecovery, contextClarificationText, containsSemanticEdit } from "./conversation-routing.ts";
@@ -286,7 +287,7 @@ function buildWork(
   if (whole) return [whole];
   if (detectTopics(question, rawQuestion).length > 1) return [{ topic: "NEEDS_CLARIFICATION", text: question, rawText: rawQuestion }];
   if (contextIntent && !isStudentCertificateQuestion(question) && canContinueSearchContext(rawQuestion, contextIntent.topic)) return [{ topic: contextIntent.topic, text: question, rawText: rawQuestion }];
-  if (documentQaEnabled && regulationContext && (canContinueRegulationContext(rawQuestion) || refineRegulationTurn(regulationContext.anchorQuery,rawQuestion)!==null || (academicRelation(regulationContext.anchorQuery) === "TUITION_REGISTRATION" && tuitionPaymentFollowUp(rawQuestion) !== null))) return [{ topic: "UTH_REGULATION", text: question, rawText: rawQuestion }];
+  if (documentQaEnabled && regulationContext && (canContinueRegulationContext(rawQuestion) || refineProcedureTurn(regulationContext.anchorQuery,rawQuestion)!==null || refineRegulationTurn(regulationContext.anchorQuery,rawQuestion)!==null || (academicRelation(regulationContext.anchorQuery) === "TUITION_REGISTRATION" && tuitionPaymentFollowUp(rawQuestion) !== null))) return [{ topic: "UTH_REGULATION", text: question, rawText: rawQuestion }];
   return [{ topic: "NEEDS_CLARIFICATION", text: question, rawText: rawQuestion }];
 }
 

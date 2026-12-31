@@ -70,6 +70,17 @@ async function run(){
   const a=await newUser(), b=await newUser()
   check(a.id!==b.id,'DISTINCT_LOCAL_ACCOUNTS')
   record('LOCAL_AUTH_ES256',true,'two distinct local accounts; unchanged rate limiter')
+  // Issue a genuine short-lived token from the isolated Edge. Keep it only
+  // in memory; other checks run while its actual server lifetime elapses.
+  const expiryUser=await newUser()
+  const issued=await ask('CONTEXT_EXPIRY_ISSUED',expiryUser,'K2023 bị cảnh báo học tập được đăng ký tối đa bao nhiêu tín chỉ?',p=>
+    p.status==='EXACT_MATCH'&&p.citations?.some(c=>c.id==='uth-aca-006-b')&&typeof p.context==='string')
+  check(issued.pass,'EXPIRY_CONTROL_ISSUANCE_FAILED')
+  const issuedExpiry=Number(issued.p.context.split('.')[1])
+  check(Number.isSafeInteger(issuedExpiry)&&issuedExpiry>Date.now()&&issuedExpiry-Date.now()<=305000,'EXPIRY_CONTROL_INVALID_LIFETIME')
+  const validFollowup=await ask('CONTEXT_EXPIRY_VALID_BEFORE',expiryUser,'Còn K26?',p=>
+    p.status==='EXACT_MATCH'&&p.citations?.some(c=>c.id==='uth-reg26-max-credit-warning')&&p.citations.every(c=>c.id.startsWith('uth-reg26-')),issued.p.context)
+  check(validFollowup.pass,'EXPIRY_CONTROL_VALID_FOLLOWUP_FAILED')
   const payload={p_ids:['uth-reg26-mhk']}
   const anonRead=await request('/rest/v1/rpc/lookup_uth_regulation_2026_passages',{method:'POST',body:payload})
   record('ANONYMOUS_RPC_DENIED',[401,403,404].includes(anonRead.status))
@@ -186,6 +197,17 @@ async function run(){
   const second=await askTuition('SCREENSHOT_FOLLOWUP','Khoá 2023, ctrinh chuẩn, năm 2026',p=>noClaim(p)&&typeof p.context==='string'&&/2025–2026 hay 2026–2027/.test(p.clarificationText)&&!/khóa nào|chương trình chuẩn|số tín chỉ/.test(p.clarificationText),first.context)
   const year=await askTuition('SCREENSHOT_YEAR','2026-2027',p=>p.status==='EXACT_MATCH'&&/400[.,]000/.test(p.aiSummary)&&p.citations?.some(c=>c.url===src.source_url)&&typeof p.context==='string',second.context)
   await askTuition('SCREENSHOT_CREDITS','4 tín thôi',p=>p.status==='EXACT_MATCH'&&/1[.,]600[.,]000/.test(p.aiSummary),year.context)
+  // Real expiry: no re-signing, no fake clock, no server TTL override.
+  // Wait only the remaining lifetime after all preceding real checks.
+  const expiryWait=Math.max(0,issuedExpiry-Date.now()+2000)
+  check(expiryWait<=307000,'EXPIRY_CONTROL_WAIT_BOUND')
+  await new Promise(resolve=>setTimeout(resolve,expiryWait))
+  const expired=await ask('CONTEXT_EXPIRY_SERVER_REJECTED',expiryUser,'Còn K26?',p=>
+    p.status==='NEEDS_CLARIFICATION'&&p.messageCode==='CONTEXT_EXPIRED'&&!p.aiSummary&&
+    (!p.citations||p.citations.length===0)&&!p.context&&p.items?.length===0,issued.p.context)
+  check(expired.pass,'EXPIRY_CONTROL_STALE_CONTEXT_ACCEPTED')
+  const restarted=await ask('CONTEXT_EXPIRY_FRESH_QUESTION',expiryUser,'K2026 bị cảnh báo học tập mức 2 được đăng ký tối đa bao nhiêu tín chỉ?',exact(['max-credit-warning','mhk'],/từ mức 2 trở lên/))
+  check(restarted.pass,'EXPIRY_CONTROL_FRESH_QUESTION_FAILED')
   const quota=sql("select coalesce(sum(reserved_count),0) from public.student_assistant_ai_global_daily_usage")
   record('PROVIDER_QUOTA_ZERO',quota==='0')
 }

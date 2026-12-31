@@ -132,6 +132,7 @@
     <string name="student_assistant_status_clarify_price_range">The price range is inverted (minimum exceeds maximum). Enter the lower amount before the higher amount.</string>
     <string name="student_assistant_status_clarify_campus">The required campus or amenity filter conflicts or is unsupported. Please choose Campus 1, Campus 2, or Campus 3.</string>
     <string name="student_assistant_status_clarify_reference">There is no prior context for “there” or “that subject” yet. Please name the campus or subject explicitly.</string>
+    <string name="student_assistant_status_context_expired">The conversation context expired. Please restate the topic and any relevant details.</string>
     <plurals name="student_assistant_summary_exact_count">
         <item quantity="one">Found %1$d %2$s result matching all filters.</item>
         <item quantity="other">Found %1$d %2$s results matching all filters.</item>

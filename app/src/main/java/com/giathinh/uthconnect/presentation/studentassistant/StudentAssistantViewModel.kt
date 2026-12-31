@@ -82,7 +82,7 @@ class StudentAssistantViewModel @Inject constructor(
     }
 
     fun onAction(action: StudentAssistantAction) {
-        refreshActiveContext()
+        _uiState.refreshActiveContext(contextReceipt)
         when (action) {
             is StudentAssistantAction.QuestionChanged -> _uiState.update { state ->
                 state.copy(
@@ -257,19 +257,13 @@ class StudentAssistantViewModel @Inject constructor(
         }
     }
 
-    private fun refreshActiveContext() {
-        if (_uiState.value.hasActiveContext && contextReceipt.activeToken() == null) {
-            _uiState.update { it.copy(hasActiveContext = false) }
-        }
-    }
-
     private fun scheduleContextExpiry() {
         contextExpiryJob?.cancel()
         val remaining = contextReceipt.remainingMillis()
         if (remaining > 0L) {
             contextExpiryJob = viewModelScope.launch {
                 delay(remaining)
-                refreshActiveContext()
+                _uiState.refreshActiveContext(contextReceipt)
             }
         }
     }
@@ -302,5 +296,11 @@ class StudentAssistantViewModel @Inject constructor(
             viettelConsent = preserveConsent && state.viettelConsent,
             aiAvailable = remoteAiEnabled,
         )
+    }
+}
+
+private fun MutableStateFlow<StudentAssistantUiState>.refreshActiveContext(receipt: StudentAssistantContextReceipt) {
+    if (value.hasActiveContext && receipt.activeToken() == null) {
+        update { it.copy(hasActiveContext = false) }
     }
 }

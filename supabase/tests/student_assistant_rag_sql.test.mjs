@@ -149,7 +149,7 @@ async function seedCorpus() {
       cohort_scope, covered_facets, search_keywords, review_status
     ) values
       (
-        'uth-doc-001',
+        'fixture-cert-001',
         'src-019-cert',
         'STUDENT_CERTIFICATE_REGISTRATION',
         'Mục 1 - Đăng ký trực tuyến',
@@ -246,7 +246,7 @@ test("TC206/TC213/TC315: RLS enforces non-anonymous student read-only access, 90
     };
   });
   assert.deepEqual(visible.docs, ["src-001-qd750", "src-019-cert"]);
-  assert.deepEqual(visible.passages, ["uth-aca-002", "uth-aca-007a", "uth-doc-001"]);
+  assert.deepEqual(visible.passages, ["fixture-cert-001", "uth-aca-002", "uth-aca-007a"]);
 
   const anonJwtVisible = await asStudent(async () => {
     const passages = await db.query("select id from public.uth_document_passages");
@@ -263,7 +263,7 @@ test("TC206/TC213/TC315: RLS enforces non-anonymous student read-only access, 90
 
   await asStudent(async () => {
     await assert.rejects(() =>
-      db.query("delete from public.uth_document_passages where id = 'uth-doc-001'"),
+      db.query("delete from public.uth_document_passages where id = 'fixture-cert-001'"),
     );
   });
 
@@ -338,7 +338,7 @@ test("SECURITY INVOKER RPC search_uth_regulation_passages ranks Vietnamese FTS +
     return res.rows;
   });
   assert.ok(abbrMatch.length >= 1);
-  assert.equal(abbrMatch[0].id, "uth-doc-001");
+  assert.equal(abbrMatch[0].id, "fixture-cert-001");
 
   const unaccentedCredit = await asStudent(async () => {
     const res = await db.query("select * from public.search_uth_regulation_passages('1 tin chi quy doi bao nhieu tiet ly thuyet', 5)");
@@ -393,7 +393,7 @@ test("end-to-end Edge handler + PGlite RPC enforces caller RLS, Facet Guard, Coh
 
   const matchCert = await ask("Where can I request a student status certificate?");
   assert.equal(matchCert.status, "EXACT_MATCH");
-  assert.equal(matchCert.citations[0]?.id, "uth-doc-001");
+  assert.equal(matchCert.citations[0]?.id, "fixture-cert-001");
   assert.equal(matchCert.usedGroq, false);
 
   const matchCredit = await ask("1 tín chỉ bằng mấy tiết lý thuyết vậy ạ?");

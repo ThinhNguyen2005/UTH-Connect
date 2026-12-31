@@ -241,7 +241,7 @@ test("Bo_cau_hoi_RAG QA-001..QA-026 pass end-to-end before and after promoting a
   // Promote article 5464 using the documented DEPLOYMENT.md SQL and verify QA-012..014 & QA-022..024.
   await db.exec(`
     update public.uth_approved_documents
-       set source_sha256 = repeat('a', 64),
+       set source_sha256 = '094cb840cba4acde9b47148a3666a599b15a07148a26f62354389ffdf78e6359',
            verified_at = '2026-12-17T01:00:00+07:00',
            review_status = 'APPROVED',
            updated_at = now()
@@ -267,6 +267,48 @@ test("Bo_cau_hoi_RAG QA-001..QA-026 pass end-to-end before and after promoting a
   const qa014 = await ask("giấy chưa có trên cổng thì hỏi ai");
   assert.equal(qa014.status, "EXACT_MATCH");
   assert.deepEqual(qa014.citations.map((c) => c.id), ["uth-doc-003"]);
+
+  // Two requested facets are covered independently by the immutable
+  // article units even if lexical ranking puts only one first.
+  const combined=await ask("Xin giấy xác nhận sinh viên ở đâu và có những loại giấy nào?",{aiAnswer:true});
+  assert.equal(combined.status,"EXACT_MATCH",JSON.stringify(combined));
+  assert.deepEqual(combined.citations.map(c=>c.id),["uth-doc-001","uth-doc-002"]);
+  assert.ok(combined.context);
+  const support=await ask("Nếu không thấy trên cổng thì liên hệ ai?",{context:combined.context,aiAnswer:true});
+  assert.equal(support.status,"EXACT_MATCH",JSON.stringify(support));
+  assert.deepEqual(support.citations.map(c=>c.id),["uth-doc-003"]);
+  const typeEdit=await ask("Còn giấy vay vốn?",{context:support.context,aiAnswer:true});
+  assert.equal(typeEdit.status,"EXACT_MATCH",JSON.stringify(typeEdit));
+  assert.deepEqual(typeEdit.citations.map(c=>c.id),["uth-doc-002"]);
+  const portalEdit=await ask("Xin ở đâu?",{context:typeEdit.context,aiAnswer:true});
+  assert.equal(portalEdit.status,"EXACT_MATCH",JSON.stringify(portalEdit));
+  assert.deepEqual(portalEdit.citations.map(c=>c.id),["uth-doc-001"]);
+  // Changing only the certificate purpose retains the prior requested
+  // operation; the purpose listing alone is not a portal/method answer.
+  const purposeEdit=await ask("Giấy vay vốn thì sao?",{context:portalEdit.context,aiAnswer:true});
+  assert.equal(purposeEdit.status,"EXACT_MATCH",JSON.stringify(purposeEdit));
+  assert.deepEqual(purposeEdit.citations.map(c=>c.id),["uth-doc-001","uth-doc-002"]);
+  assert.match(purposeEdit.aiSummary,/portal\.ut\.edu\.vn/);
+  const method=await ask("Thủ tục xin giấy xác nhận sinh viên như thế nào?",{aiAnswer:true});
+  assert.equal(method.status,"EXACT_MATCH",JSON.stringify(method));
+  const purposeMethod=await ask("Còn tạm hoãn nghĩa vụ quân sự?",{context:method.context,aiAnswer:true});
+  assert.equal(purposeMethod.status,"EXACT_MATCH",JSON.stringify(purposeMethod));
+  assert.deepEqual(purposeMethod.citations.map(c=>c.id),["uth-doc-001","uth-doc-002"]);
+  const explicitFacet=await ask("Có những loại giấy nào?",{context:purposeMethod.context,aiAnswer:true});
+  assert.equal(explicitFacet.status,"EXACT_MATCH",JSON.stringify(explicitFacet));
+  assert.deepEqual(explicitFacet.citations.map(c=>c.id),["uth-doc-002"]);
+  const unsupported=await ask("Mất bao nhiêu tiền?",{context:purposeEdit.context,aiAnswer:true});
+  assert.notEqual(unsupported.status,"EXACT_MATCH");
+  assert.deepEqual(unsupported.citations,[]);
+  // A known ID with a modified locator or excerpt is not a verified source.
+  await db.exec("update public.uth_document_passages set section='Mục 99 - chưa xác minh' where id='uth-doc-001'");
+  try {
+    const changed=await ask("Xin giấy xác nhận sinh viên ở đâu?");
+    assert.notEqual(changed.status,"EXACT_MATCH");
+    assert.deepEqual(changed.citations,[]);
+  } finally {
+    await db.exec("update public.uth_document_passages set section='Mục 1 - Cổng đăng ký trực tuyến' where id='uth-doc-001'");
+  }
 
   // Even with 5464 APPROVED, fee, 15-minute SLA, copy-count, and personal phone questions still refuse.
   for (const [label, question, allowedStatuses] of [

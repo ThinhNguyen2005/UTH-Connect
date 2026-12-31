@@ -632,7 +632,8 @@ class StudentAssistantViewModelTest {
         sessions: FakeSessionRepository = FakeSessionRepository(StudentSession(isRestoring = false, profile = profile)),
         settings: FakeSettingsRepository = FakeSettingsRepository(),
         aiModeState: StudentAssistantAiModeState = StudentAssistantAiModeState(),
-        contextReceipt: StudentAssistantContextReceipt = StudentAssistantContextReceipt { System.nanoTime() / 1_000_000 },
+        contextReceipt: StudentAssistantContextReceipt =
+            StudentAssistantContextReceipt { System.nanoTime() / 1_000_000 },
     ) = StudentAssistantViewModel(
         SearchStudentAssistantUseCase(repository),
         sessions,

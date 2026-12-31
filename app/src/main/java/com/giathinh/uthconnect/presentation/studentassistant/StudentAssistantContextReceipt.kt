@@ -5,6 +5,7 @@ import javax.inject.Inject
 
 private const val MAX_CONTEXT_AGE_MS = 5 * 60 * 1000L
 private const val MAX_CONTEXT_LENGTH = 3_072
+private const val CONTEXT_SEGMENT_COUNT = 4
 private const val MAX_SERVER_EXPIRY = 9_007_199_254_740_991L
 private val TOKEN_SEGMENT = Regex("[A-Za-z0-9_-]+")
 private val EXPIRY_SEGMENT = Regex("[0-9]+")
@@ -44,11 +45,12 @@ class StudentAssistantContextReceipt internal constructor(
     internal fun remainingMillis(): Long {
         if (receivedToken == null || expired) return 0L
         val age = elapsedMillis() - receivedAtMillis
-        if (age !in 0L until MAX_CONTEXT_AGE_MS) {
+        return if (age in 0L until MAX_CONTEXT_AGE_MS) {
+            MAX_CONTEXT_AGE_MS - age
+        } else {
             expired = true
-            return 0L
+            0L
         }
-        return MAX_CONTEXT_AGE_MS - age
     }
 
     internal fun isExpired(): Boolean = receivedToken != null && remainingMillis() == 0L
@@ -61,9 +63,16 @@ class StudentAssistantContextReceipt internal constructor(
 
     private fun structurallyValid(token: String): Boolean {
         if (token.length !in 1..MAX_CONTEXT_LENGTH) return false
-        val parts = token.split('.', limit = 5)
-        if (parts.size != 4 || parts[0] !in setOf("v1", "v2")) return false
-        return EXPIRY_SEGMENT.matches(parts[1]) && (parts[1].toLongOrNull() ?: 0L) in 1L..MAX_SERVER_EXPIRY &&
-            TOKEN_SEGMENT.matches(parts[2]) && TOKEN_SEGMENT.matches(parts[3])
+        val parts = token.split('.', limit = CONTEXT_SEGMENT_COUNT + 1)
+        return if (parts.size == CONTEXT_SEGMENT_COUNT) {
+            val (version, expiry, payload, signature) = parts
+            version in setOf("v1", "v2") &&
+                EXPIRY_SEGMENT.matches(expiry) &&
+                (expiry.toLongOrNull() ?: 0L) in 1L..MAX_SERVER_EXPIRY &&
+                TOKEN_SEGMENT.matches(payload) &&
+                TOKEN_SEGMENT.matches(signature)
+        } else {
+            false
+        }
     }
 }

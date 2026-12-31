@@ -1,3 +1,4 @@
+import { parseProcedureIntent, procedureUnitIds, expandReviewedProcedureEvidence, hasReviewedProcedureCandidate, refineProcedureTurn, verifyProcedureBindings, discoverProcedureIntent, procedureFamily } from "./reviewed-procedure-evidence.ts";
 import { refineRegulationTurn, qualifierCoverage, requestedQualifierKinds, requiredQualifierCoverage, normalizeRegulationQualifierQuestion } from "./regulation-turn.ts";
 import { isAcademicLeaveQuery, selectLegacyLeaveEvidence, selectLegacyAcademicEvidence, isUnverifiedLeaveReason } from "./reviewed-evidence.ts";
 import { academicRelation, canonicalTuitionRegistrationQuery, tuitionPaymentFollowUp, canonicalizeAcademicConcepts } from "./academic-intent.ts";
@@ -1050,6 +1051,8 @@ async function answerVerifiedPolicyGroup(
     if (!(await Promise.all(matched.map((row) => matchesRegulation2026Excerpt(row!)))).every(Boolean)) {
       return insufficient();
     }
+    if(policy.ids.every(id=>id.startsWith("uth-reg26-leave-"))&&
+      !await verifyProcedureBindings(policy.ids,rows))return insufficient();
     if (documents.checkRevisionConflict &&
       await documents.checkRevisionConflict(policy.ids, signal)) return insufficient();
     if (!matched.every((row) => isCurrentApprovedPassage(row!, now()))) return unavailable();
@@ -1112,7 +1115,8 @@ async function answerSingleRegulationQuestion(
     || isAcademicLeaveQuery(normalized) || selectRegulation2026(normalized) !== null;
   const inheritedCert = !explicitCert && !explicitAcademic
     && followUpContext?.procedure === "STUDENT_CERTIFICATE_REGISTRATION";
-  const isCertificate = explicitCert || inheritedCert;
+  let isCertificate = explicitCert || inheritedCert;
+  let typedProcedure=parseProcedureIntent(normalized,isCertificate?"CERTIFICATE":undefined);
   if (!isCertificate && !explicitAcademic && !followUpContext && !discoveredAcademic) {
     return insufficient();
   }
@@ -1153,7 +1157,6 @@ async function answerSingleRegulationQuestion(
   const anchorPolicy = !directPolicy && !isCertificate && (cohortOnlyFollowUp || inheritedPayment) && followUpContext
     ? selectRegulation2026(canonicalizeAcademicConcepts(normalize(followUpContext.anchorQuery))) : null;
   const policy = directPolicy ?? anchorPolicy;
-  if(discoveredAcademic&&policyCohort===null&&!policy)return insufficient();
   if (policyCohort==="K2021_K2025" && /\bhoc phan dieu kien\b/.test(normalized) &&
     /\b(?:diem|dat|rot|khong dat)\b/.test(normalized))return insufficient();
   // Mixed reassessment/whole-course retake is not a single interchangeable
@@ -1193,6 +1196,11 @@ async function answerSingleRegulationQuestion(
   }
   if (isUnverifiedLeaveReason(cohortOnlyFollowUp && followUpContext
     ? canonicalizeAcademicConcepts(normalize(followUpContext.anchorQuery)) : normalized)) return insufficient();
+  if(typedProcedure?.family==="LEAVE"&&policyCohort==="K2026_PLUS"&&documents.lookup2026){
+    const ids=procedureUnitIds(typedProcedure,"K2026_PLUS");
+    if(!ids)return insufficient();
+    return answerVerifiedPolicyGroup({ids,scope:"K2026_PLUS"},policyCohort,documents,now,signal,cohortOnlyFollowUp);
+  }
   if (!isCertificate && documents.lookup2026 && policyCohort !== "K2021_K2025"
     && hasConflictingRegulation2026Questions(normalized)) return insufficient();
   if (policy && documents.lookup2026 &&
@@ -1216,7 +1224,7 @@ async function answerSingleRegulationQuestion(
       scope: policyCohort === "MULTI_COHORT" ? null : policyCohort,
       // A linked policy group can legitimately span different facets. Strict
       // facets are enforced again at answer time; keep its companion clauses.
-      facets: relation || isAcademicLeaveQuery(combinedNormalized) ? [] : detectRequestedStrictFacets(normalized, isCertificate),
+      facets: relation || typedProcedure || isAcademicLeaveQuery(combinedNormalized) ? [] : detectRequestedStrictFacets(normalized, isCertificate),
     };
     if (documents.query) {
       // A cohort-only continuation modifies applicability, not document topic.
@@ -1259,7 +1267,7 @@ async function answerSingleRegulationQuestion(
         loaded = matchedNovel;
       }
     }
-    const domainScoped = loaded.filter((row) =>
+    const domainScoped = discoveredAcademic&&!explicitAcademic&&!isCertificate?loaded:loaded.filter((row) =>
       isCertificate ? row.procedure === "STUDENT_CERTIFICATE_REGISTRATION" : row.procedure !== "STUDENT_CERTIFICATE_REGISTRATION"
     );
     const rankOrder = new Map(loaded.map((row, idx) => [row.id, idx]));
@@ -1278,8 +1286,28 @@ async function answerSingleRegulationQuestion(
   }
 
   if (candidates.length === 0) return unavailable();
+  if(discoveredAcademic&&!typedProcedure){
+    typedProcedure=discoverProcedureIntent(normalized,candidates);
+    if(typedProcedure?.family==="CERTIFICATE"){
+      isCertificate=true;
+      candidates=candidates.filter(row=>row.procedure==="STUDENT_CERTIFICATE_REGISTRATION");
+    }else candidates=candidates.filter(row=>row.procedure!=="STUDENT_CERTIFICATE_REGISTRATION");
+    if(!candidates.length)return insufficient();
+    if(policyCohort===null&&!policy&&typedProcedure?.family!=="CERTIFICATE")return insufficient();
+  }
   if(isCertificate){
     if(hasSameSectionConflict(candidates))return insufficient();
+    if(typedProcedure?.family==="CERTIFICATE"&&hasReviewedProcedureCandidate("CERTIFICATE",candidates)){
+      let rows:ReviewedDocumentPassage[]|null;
+      try{
+        rows=await expandReviewedProcedureEvidence(typedProcedure,"ALL_ACTIVE",candidates,
+          documents.lookupEvidenceUnit?ids=>documents.lookupEvidenceUnit!(ids,signal):undefined);
+        if(!rows||!documents.checkRevisionConflict||await documents.checkRevisionConflict(rows.map(row=>row.id),signal))return insufficient();
+      }catch{return unavailable(true);}
+      if(!rows.every(row=>isCurrentApprovedPassage(row,now())))return unavailable();
+      return {status:"EXACT_MATCH",messageCode:"REGULATION_SOURCE_MATCH",citations:rows.map(projectCitation),degraded:false,sourceUnit:true,
+        contextSeed:{procedure:"STUDENT_CERTIFICATE_REGISTRATION",cohortScope:"ALL_ACTIVE",usedAnchorFallback}};
+    }
     const target=inheritedCert&&followUpContext?combinedCertificateTarget(followUpContext.anchorQuery,question):normalized;
     const requested=certificateFacet(target);
     if(requested){
@@ -1291,6 +1319,11 @@ async function answerSingleRegulationQuestion(
   // Expand only an independently relevant, version-bound reviewed unit.
   // Never publish a partial 2026 clause or silently substitute a legacy rule.
   const currentCandidates = candidates.filter(row => isRegulation2026Citation(row));
+  if(typedProcedure?.family==="LEAVE"&&policyCohort==="K2026_PLUS"){
+    const ids=procedureUnitIds(typedProcedure,"K2026_PLUS");
+    if(!ids||!currentCandidates.some(row=>ids.includes(row.id)))return insufficient();
+    return answerVerifiedPolicyGroup({ids,scope:"K2026_PLUS"},policyCohort,documents,now,signal,usedAnchorFallback);
+  }
   if (currentCandidates.length && !isCertificate) {
     if (policyCohort === "K2026_PLUS") {
       const group = selectReviewedRegulation2026Group(normalized,currentCandidates);
@@ -1310,10 +1343,12 @@ async function answerSingleRegulationQuestion(
   // fingerprints instead of treating every differing extract as a conflict.
   const leaveQuestion=cohortOnlyFollowUp && followUpContext
     ? canonicalizeAcademicConcepts(normalize(followUpContext.anchorQuery)) : normalized;
-  if (!isCertificate && policyCohort === "K2021_K2025" && isAcademicLeaveQuery(leaveQuestion)) {
+  if (!isCertificate && policyCohort === "K2021_K2025" && (isAcademicLeaveQuery(leaveQuestion)||typedProcedure?.family==="LEAVE")) {
     let unit:ReviewedDocumentPassage[]|null;
-    try {unit=await selectLegacyLeaveEvidence(leaveQuestion,candidates,documents.lookupEvidenceUnit
-      ? ids=>documents.lookupEvidenceUnit!(ids,signal) : undefined);}
+    try {unit=typedProcedure?.family==="LEAVE"
+      ?await expandReviewedProcedureEvidence(typedProcedure,"K2021_K2025",candidates,documents.lookupEvidenceUnit?ids=>documents.lookupEvidenceUnit!(ids,signal):undefined)
+      :await selectLegacyLeaveEvidence(leaveQuestion,candidates,documents.lookupEvidenceUnit
+        ? ids=>documents.lookupEvidenceUnit!(ids,signal) : undefined);}
     catch {return unavailable(true);}
     if (!unit || !documents.checkRevisionConflict) return insufficient();
     try {
@@ -1564,6 +1599,13 @@ export async function answerRegulationQuestion(
   discoveredAcademic=false,
 ): Promise<DocumentAnswer> {
   if(followUpContext){
+    const procedureEdit=refineProcedureTurn(followUpContext.anchorQuery,question);
+    if(procedureEdit){
+      const refined=await answerSingleRegulationQuestion(procedureEdit,documents,now,signal,followUpContext);
+      return refined.contextSeed?{...refined,contextSeed:{...refined.contextSeed,effectiveQuestion:procedureEdit,usedAnchorFallback:false}}:refined;
+    }
+    if(procedureFamily(followUpContext.anchorQuery)&&!isRegulationQuestion(question)&&
+      !/^(?:(?:con|the|vay|minh|em|toi)\s+)*(?:k\s*(?:20)?\d{2}|khoa\s+(?:tuyen sinh\s+)?(?:nam\s+)?(?:20)?\d{2})(?:\s+(?:thi sao|sao|nhe|nha|a|vay|roi))?$/.test(normalize(question)))return insufficient();
     const refinement=refineRegulationTurn(followUpContext.anchorQuery,question);
     if(refinement?.ambiguous)return insufficient();
     if(refinement){
@@ -1582,7 +1624,7 @@ export async function answerRegulationQuestion(
     // A leave question can ask multiple compatible conditions of one policy.
     // Splitting off "hết hạn thì sao" loses the subject and cohort; resolve
     // the whole unit. Independent topics still use separate clauses.
-    if(linkedLeave&&clauses.length>=2)return answerSingleRegulationQuestion(question,documents,now,signal,followUpContext);
+    if((linkedLeave||parseProcedureIntent(whole)?.family==="CERTIFICATE")&&clauses.length>=2)return answerSingleRegulationQuestion(question,documents,now,signal,followUpContext);
     if (clauses.length >= 2) {
       const scope=sharedScope==="K2021_K2025"||sharedScope==="K2026_PLUS"?sharedScope:undefined;
       const subAnswers = await Promise.all(
