@@ -27,10 +27,9 @@ internal fun RideMapFilters.sampleRides(
     sampleEmail: String,
     now: Instant,
 ): List<RidePostSummary> {
-    if (sampleEmail.isBlank() || !sampleEmail.equals(email, ignoreCase = true)) return emptyList()
-    if (campus != UthCampus.CS1_QUANG_TRUNG || direction != RideDirection.TO_CAMPUS || eventStart != null) {
-        return emptyList()
-    }
+    val enabled = sampleEmail.isNotBlank() && sampleEmail.equals(email, ignoreCase = true)
+    val toMainCampus = campus == UthCampus.CS1_QUANG_TRUNG && direction == RideDirection.TO_CAMPUS
+    if (!enabled || !toMainCampus || eventStart != null) return emptyList()
     return stops.mapIndexed { index, (area, point) ->
         val driver = index != 1
         val id = "$SAMPLE_PREFIX$index"

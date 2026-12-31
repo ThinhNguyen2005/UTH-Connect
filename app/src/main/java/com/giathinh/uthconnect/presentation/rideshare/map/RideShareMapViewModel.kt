@@ -90,7 +90,11 @@ class RideShareMapViewModel @Inject constructor(
                     it.copy(
                         isVerified = session.profile.canPostRide(),
                         studentRoleRequired = session.profile.needsStudentRole(),
-                        candidates = if (keepSamples) it.candidates else it.candidates.filterNot { c -> c.post.isSample }.toImmutableList(),
+                        candidates = if (keepSamples) {
+                            it.candidates
+                        } else {
+                            it.candidates.filterNot { candidate -> candidate.post.isSample }.toImmutableList()
+                        },
                     )
                 }
             }
@@ -268,7 +272,9 @@ class RideShareMapViewModel @Inject constructor(
                         BuildConfig.RIDE_SAMPLE_EMAIL,
                         Instant.now(),
                     )
-                    (posts + samples).filter { filters.includesDeparture(it.departureAt) }.map { RideCandidate(post = it) }
+                    (posts + samples)
+                        .filter { filters.includesDeparture(it.departureAt) }
+                        .map { RideCandidate(post = it) }
                 }
         }
         result.fold(

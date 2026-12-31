@@ -784,10 +784,12 @@ private fun UnverifiedStudentDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(stringResource(if (needsStudentRole) R.string.ride_student_only_title else R.string.rideshare_unverified_title))
+            val title = if (needsStudentRole) R.string.ride_student_only_title else R.string.rideshare_unverified_title
+            Text(stringResource(title))
         },
         text = {
-            Text(stringResource(if (needsStudentRole) R.string.ride_student_only_body else R.string.rideshare_unverified_body))
+            val body = if (needsStudentRole) R.string.ride_student_only_body else R.string.rideshare_unverified_body
+            Text(stringResource(body))
         },
         confirmButton = {
             if (!needsStudentRole) {
@@ -798,7 +800,8 @@ private fun UnverifiedStudentDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(if (needsStudentRole) R.string.common_close else R.string.rideshare_unverified_dismiss))
+                val label = if (needsStudentRole) R.string.common_close else R.string.rideshare_unverified_dismiss
+                Text(stringResource(label))
             }
         },
     )
