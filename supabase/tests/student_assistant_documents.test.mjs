@@ -547,7 +547,7 @@ test("routes Phase 2 academic regulation topics and enforces Facet Guard (TC212)
   };
   const compoundCalls = [];
   const compoundMatch = await send({
-    text: "1 tín chỉ quy đổi thế nào, nợ hp kỳ này có đkhp kỳ sau được không",
+    text: "1 tín chỉ quy đổi thế nào, K2023 nợ hp kỳ này có đkhp kỳ sau được không",
     documents: {
       query: async (q) => {
         compoundCalls.push(q);
@@ -758,4 +758,53 @@ test("corpus-wide revision RPC result and failure are fail-closed at the handler
     assert.equal(payload.usedGroq, false);
     if (outcome !== false) assert.equal(payload.aiSummary, undefined);
   }
+});
+
+test("tuition-payment eligibility is distinct from credit price, with exact scope and reviewed evidence", async()=>{
+  const lock = {...fixture,id:"uth-aca-011",procedure:"TUITION_AND_SCHOLARSHIP",cohortScope:"K2021_K2025",
+    section:"Điều 14 khoản 3",excerpt:"Sinh viên chưa hoàn thành việc đóng học phí trong học kỳ sẽ bị tạm ngừng đăng ký học phần của học kỳ kế tiếp;",coveredFacets:["ELIGIBILITY"]};
+  const unrelated={...lock,id:"unrelated-price",section:"Điều 15 khoản 1",excerpt:"Sinh viên đóng học phí theo số tín chỉ đăng ký.",coveredFacets:["FEE"]};
+  for(const q of ["K2023 không đóng tiền học có đăng kí môn mới được không","k23 chua nop hp co dk mon moi dc ko","K2023 nợ hp có đkhp được không"]){
+    const queries=[];
+    const {payload}=await send({text:q,body:{aiAnswer:true},documents:{query:async q=>{queries.push(q);return [unrelated,lock];}}});
+    assert.equal(payload.status,"EXACT_MATCH",JSON.stringify(payload));
+    assert.deepEqual(payload.citations.map(c=>c.id),[lock.id]);
+    assert.match(payload.aiSummary,/tạm ngừng đăng ký học phần/);
+    assert.match(queries[0],/dong hoc phi.*dang ky hoc phan/);
+  }
+  const unknown=await send({text:"Không đóng tiền học có đăng kí môn mới được không",body:{aiAnswer:true},documents:{query:async()=>[lock]}});
+  assert.equal(unknown.payload.status,"INSUFFICIENT_EVIDENCE");
+  assert.equal(unknown.payload.aiSummary,undefined);
+  assert.ok(unknown.payload.followUps.some(x=>x.includes("K2023")));
+  for(const rows of [[unrelated],[{...lock,cohortScope:"K2026_PLUS"}],[{...lock,reviewStatus:"DRAFT"}]]){
+    const {payload}=await send({text:"K2023 chưa đóng học phí có đăng ký học phần được không",body:{aiAnswer:true},documents:{query:async()=>rows}});
+    assert.notEqual(payload.status,"EXACT_MATCH");
+  }
+});
+
+test("unresolved academic candidates offer relevant clarifications only, never model facts or unrelated menus",async()=>{
+  let queries=0,planner=0;
+  const opts={planAcademicIntent:async()=>{planner++;return null;}};
+  for (const [text,expected] of [["Em hỏi tốt nghiệp nhé?",/tốt nghiệp/],["Điểm thi thì sao?",/điểm/i]]){
+    const {payload}=await send({text,body:{aiAnswer:true,providerConsentVersion:1,groqConsent:true},options:opts,documents:{query:async()=>{queries++;return [];}}});
+    assert.equal(payload.status,"NEEDS_CLARIFICATION");
+    assert.equal(payload.topic,"UTH_REGULATION");
+    assert.equal(payload.usedGroq,false,"no valid plan contributed");
+    assert.deepEqual(payload.citations,[]);
+    assert.ok(payload.followUps?.length>0 && payload.followUps.every(x=>expected.test(x)));
+    assert.ok(payload.followUps.every(x=>!/học phí|đăng ký học phần/.test(x)));
+  }
+  const {payload}=await send({text:"Sinh viên thì sao?",body:{aiAnswer:true,groqConsent:false},options:opts,documents:{query:async()=>{queries++;return [];}}});
+  assert.equal(payload.status,"NEEDS_CLARIFICATION");
+  assert.equal(payload.followUps,undefined,"ambiguous domain gets neutral clarification, not invented topic");
+  assert.equal(queries,3);
+  assert.equal(planner,2);
+});
+
+test("unknown tuition facet never cites an unrelated course registration passage",async()=>{
+  const relatedWrong={...fixture,procedure:"ACADEMIC_REGULATION_PHASE2",excerpt:"Sinh viên đăng ký học phần trên Cổng thông tin sinh viên."};
+  const {payload}=await send({text:"Học phí thế nào?",body:{aiAnswer:true},documents:{query:async()=>[relatedWrong]}});
+  assert.notEqual(payload.status,"EXACT_MATCH");
+  assert.deepEqual(payload.citations,[]);
+  assert.equal(payload.aiSummary,undefined);
 });

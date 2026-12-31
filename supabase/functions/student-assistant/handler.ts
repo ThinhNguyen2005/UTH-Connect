@@ -1,10 +1,13 @@
+import { academicRelation, hasAcademicAnchor, tuitionPaymentFollowUp, academicClarificationPrompts } from "./academic-intent.ts";
 import { canContinueSearchContext, canContinueRegulationContext, canAttemptContextlessRecovery, contextClarificationText, containsSemanticEdit } from "./conversation-routing.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { issueContext, issueRegulationContext, issueTuitionContext, verifyAssistantContext, type RegulationContextState } from "./context.ts";
-import { answerRegulationQuestion, creditClarifications, groundedRegulationFallback, isRegulationQuestion, isStudentCertificateQuestion, regulationCreditHint, type DocumentAnswers, type DocumentCitation } from "./documents.ts";
+import { answerRegulationQuestion, creditClarifications, groundedRegulationFallback, probeAcademicCandidateCount, isRegulationQuestion, isStudentCertificateQuestion, regulationCreditHint, type DocumentAnswers, type DocumentCitation, type DocumentSearchConstraints } from "./documents.ts";
 import { sanitizeRegulationKnowledgeGap, type SanitizedKnowledgeGap } from "./gaps.ts";
 import {
   buildDeterministicFollowUps,
+  canonicalAcademicPlanQuery,
+  type AcademicIntentPlanner,
   hasResidualSearchTerms,
   mergeAndVerifyGroundedIntent,
   validateGroundedSynthesis,
@@ -56,6 +59,7 @@ export interface HandlerOptions {
   /** Reserved for a later validated keywords-only provider adapter. */
   supplementKeywords?: (intent: Intent, question: string, signal: AbortSignal, quotaContext: { actorId: string; requestId: string }) => Promise<unknown>;
   extractGroundedIntent?: GroundedIntentExtractor;
+  planAcademicIntent?: AcademicIntentPlanner;
   synthesizeAnswer?: GroundedAnswerSynthesizer;
 
   consumeRequest?: (actorId: string, signal: AbortSignal) => Promise<"allowed" | "limited" | "unavailable">;
@@ -216,7 +220,7 @@ function classifyClause(text: string, rawText = text, documentQaEnabled = false)
   if (BLOCKED.test(text)) return { topic: "BLOCKED", text, rawText };
   if (OUT_OF_SCOPE.test(text)) return { topic: "OUT_OF_SCOPE", text, rawText };
   const topics = detectTopics(text, rawText);
-  const hasExplicitReg = REGULATION.test(text) || (documentQaEnabled && topics.length === 0 && isTuitionPriceQuestion(rawText ?? text));
+  const hasExplicitReg = REGULATION.test(text) || academicRelation(rawText) !== null || (documentQaEnabled && topics.length === 0 && isTuitionPriceQuestion(rawText ?? text));
   const hasCertificate = documentQaEnabled && isStudentCertificateQuestion(rawText ?? text)
     && !(topics.includes("EVENT_SEARCH") && !/\b(?:giay xac nhan (?:sinh vien|sv)|gxnsv)\b/.test(text));
   if (hasExplicitReg || hasCertificate) {
@@ -281,7 +285,7 @@ function buildWork(
   if (whole) return [whole];
   if (detectTopics(question, rawQuestion).length > 1) return [{ topic: "NEEDS_CLARIFICATION", text: question, rawText: rawQuestion }];
   if (contextIntent && !isStudentCertificateQuestion(question) && canContinueSearchContext(rawQuestion, contextIntent.topic)) return [{ topic: contextIntent.topic, text: question, rawText: rawQuestion }];
-  if (documentQaEnabled && regulationContext && canContinueRegulationContext(rawQuestion)) return [{ topic: "UTH_REGULATION", text: question, rawText: rawQuestion }];
+  if (documentQaEnabled && regulationContext && (canContinueRegulationContext(rawQuestion) || (academicRelation(regulationContext.anchorQuery) === "TUITION_REGISTRATION" && tuitionPaymentFollowUp(rawQuestion) !== null))) return [{ topic: "UTH_REGULATION", text: question, rawText: rawQuestion }];
   return [{ topic: "NEEDS_CLARIFICATION", text: question, rawText: rawQuestion }];
 }
 
@@ -536,10 +540,20 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     regulationContext = undefined;
   }
   const unresolvedRegulationEdit = Boolean(regulationContext && containsSemanticEdit(rawQuestion)
-    && explicitTopics.length === 0 && !isRegulationQuestion(rawQuestion));
+    && explicitTopics.length === 0 && !isRegulationQuestion(rawQuestion)
+    && !(academicRelation(regulationContext.anchorQuery) === "TUITION_REGISTRATION" && tuitionPaymentFollowUp(rawQuestion) !== null));
   const work = unresolvedRegulationEdit
     ? [{ topic: "NEEDS_CLARIFICATION" as const, text: question, rawText: rawQuestion }]
     : buildWork(question, rawQuestion, contextIntent, documentQaEnabled, regulationContext);
+  console.info(JSON.stringify({
+    event:"student_assistant_route", route:work.length === 1 ? work[0].topic : "MIXED",
+    academic_relation:academicRelation(rawQuestion) ?? "UNRESOLVED",
+    document_qa_enabled:documentQaEnabled,
+    document_capability:acceptsDocumentCitations === true,
+    planner_available:Boolean(options.planAcademicIntent),
+    groq_opt_in:body.providerConsentVersion === 1 && body.groqConsent === true,
+    viettel_opt_in:body.providerConsentVersion === 1 && body.viettelConsent === true,
+  }));
   if (work.length > MAX_PARTS) return jsonResponse(200, { version: 1, requestId, status: "NEEDS_CLARIFICATION", messageCode: "SEARCH_CLARIFY", items: [], citations: [], actions: [], degraded: false, incomplete: false, usedGroq: false });
   // Keep the current signed state on an ungrounded clarification; do not run a
   // search or model simply because the user says "gần nhất", "còn gì", etc.
@@ -559,7 +573,7 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   const documents = options.documents && {
     ...options.documents,
     query: options.documents.query
-      ? (q: string, signal: AbortSignal) => options.documents!.query!(q, signal, consentAllowsViettel && maySendProviderText(q))
+      ? (q: string, signal: AbortSignal, _embed?: boolean, constraints?: DocumentSearchConstraints) => options.documents!.query!(q, signal, consentAllowsViettel && maySendProviderText(q), constraints)
       : undefined,
   };
 
@@ -603,10 +617,67 @@ async function handle(request: Request, context: HandlerContext, options: Handle
       ...(acceptsClarificationText ? { clarificationText: body.locale === "vi" ? "Mình vẫn đang hỏi về học phí. Bạn muốn đổi khóa, chương trình, năm học hay số tín chỉ?" : "We are still checking tuition. Which cohort, program, academic year, or credit count should change?" } : {}) });
   }
 
+  // One bounded cost/consent-controlled semantic planning call. The model
+  // chooses a retrieval relation only; normal evidence/approval/cohort
+  // validation still decides whether an answer exists.
+  let regulationQuery = rawQuestion;
+  let academicPlanUsed = false;
+  let academicSuggestion: string | null = null;
+  const academicRecovery = documentQaEnabled && work.length === 1 &&
+    work[0].topic === "NEEDS_CLARIFICATION" && !body.context &&
+    explicitTopics.length === 0 && hasAcademicAnchor(rawQuestion);
+  if (academicRecovery) {
+    const started = performance.now();
+    const candidateCount = await probeAcademicCandidateCount(rawQuestion,options.documents!,timestamp,signal);
+    if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
+    console.info(JSON.stringify({event:"student_assistant_academic_candidates",mode:"lexical",count:candidateCount,elapsed_ms:Math.round(performance.now()-started)}));
+    const plannerAttempted = consentAllowsGroq && Boolean(options.planAcademicIntent);
+    if (consentAllowsGroq && options.planAcademicIntent) {
+      try {
+        const plan = await options.planAcademicIntent(rawQuestion, signal, {actorId: claims.sub, requestId});
+        if (plan) {
+          const candidate = canonicalAcademicPlanQuery(plan, rawQuestion);
+          if (candidate && isRegulationQuestion(candidate)) {
+            regulationQuery = candidate;
+            academicPlanUsed = true;
+            academicSuggestion = candidate.length <= 90 ? candidate : null;
+            work[0] = {topic:"UTH_REGULATION", text:normalizeQuestion(candidate), rawText:candidate};
+          }
+        }
+      } catch { /* local fallback */ }
+      if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
+    }
+    console.info(JSON.stringify({event:"student_assistant_academic_plan",result:academicPlanUsed ? "RETRIEVAL_PLANNED" : "UNRESOLVED",planner_attempted:plannerAttempted,elapsed_ms:Math.round(performance.now()-started)}));
+    if (!academicPlanUsed) {
+      const prompts = academicClarificationPrompts(rawQuestion,body.locale);
+      return jsonResponse(200, {
+        version:1,requestId,topic:"UTH_REGULATION",status:"NEEDS_CLARIFICATION",messageCode:"SEARCH_CLARIFY",
+        items:[],citations:[],actions:[],degraded:false,incomplete:false,usedGroq:false,
+        ...(acceptsAiAnswer && prompts.length ? {followUps:prompts} : {}),
+      });
+    }
+  }
+
   if (documentQaEnabled && options.documents && work.length === 1 && work[0].topic === "UTH_REGULATION"
     && !CRITICAL_BLOCK.test(question) && !BLOCKED.test(question) && !OUT_OF_SCOPE.test(question)
-    && (REGULATION.test(question) || isRegulationQuestion(rawQuestion) || Boolean(regulationContext))) {
-    const { contextSeed, ...answer } = await answerRegulationQuestion(rawQuestion, documents!, options.now ?? Date.now, signal, regulationContext);
+    && (academicPlanUsed || REGULATION.test(question) || isRegulationQuestion(rawQuestion) || Boolean(regulationContext))) {
+    const selectedDocuments = academicPlanUsed && options.documents.query ? { ...documents!, query: (q: string, signal: AbortSignal, _embed?: boolean, constraints?: DocumentSearchConstraints) => options.documents!.query!(q,signal,false,constraints) } : documents!;
+    const retrievalStarted = performance.now();
+    const resolved = await answerRegulationQuestion(regulationQuery, selectedDocuments, options.now ?? Date.now, signal, regulationContext);
+    // A lexical hit alone cannot prove a model-selected relation. The
+    // reviewed 2026 policy group and typed payment-enrollment relation are
+    // independently validated in documents.ts; other planner-only legacy
+    // lexical hits remain suggestions, not authoritative answers.
+    const plannerEvidenceUnverified = academicPlanUsed && resolved.status === "EXACT_MATCH" &&
+      academicRelation(regulationQuery) === null && !resolved.citations.every(c => c.id.startsWith("uth-reg26-"));
+    const {contextSeed, ...answer} = plannerEvidenceUnverified
+      ? {status:"INSUFFICIENT_EVIDENCE" as const,messageCode:"REGULATION_INSUFFICIENT_EVIDENCE" as const,citations:[],degraded:false,contextSeed:undefined}
+      : resolved;
+    console.info(JSON.stringify({
+      event:"student_assistant_regulation_result", source_gate:answer.status,
+      plan_used:academicPlanUsed, evidence_rejected:plannerEvidenceUnverified,
+      citations:answer.citations.length,elapsed_ms:Math.round(performance.now()-retrievalStarted)
+    }));
     if (signal.aborted) return fail(504, requestId, "REQUEST_TIMEOUT");
     if (options.recordKnowledgeGap && (answer.status === "INSUFFICIENT_EVIDENCE" || answer.status === "SOURCE_UNAVAILABLE")) {
       const candidateText = regulationContext?.anchorQuery
@@ -628,7 +699,7 @@ async function handle(request: Request, context: HandlerContext, options: Handle
       items: [],
       actions: [],
       incomplete: false,
-      usedGroq: false,
+      usedGroq: academicPlanUsed,
       ...answer,
     };
     if (acceptsAiAnswer && (answer.status === "INSUFFICIENT_EVIDENCE" || answer.status === "SOURCE_UNAVAILABLE")) {
@@ -636,14 +707,29 @@ async function handle(request: Request, context: HandlerContext, options: Handle
         const hint = regulationCreditHint(rawQuestion);
         if (hint) regPayload.regulationHint = hint;
       }
-      const clarifications = creditClarifications(rawQuestion, body.locale);
-      if (clarifications.length > 0) regPayload.followUps = clarifications;
+      const specificClarifications = creditClarifications(regulationQuery, body.locale);
+      const clarifications = specificClarifications.length ? specificClarifications :
+        academicClarificationPrompts(rawQuestion,body.locale);
+      const paymentContinuation = regulationContext && academicRelation(regulationContext.anchorQuery) === "TUITION_REGISTRATION" && tuitionPaymentFollowUp(rawQuestion) !== null;
+      if (paymentContinuation && body.context && regulationContext?.cohortScope === "ALL_ACTIVE") {
+        const paidEdit = tuitionPaymentFollowUp(rawQuestion) === "PAID";
+        const anchorQuery = paidEdit
+          ? "Sau khi hoàn thành học phí thì mở lại đăng ký học phần như thế nào?"
+          : "Chưa đóng học phí có được đăng ký học phần kỳ kế tiếp không?";
+        const nextToken = await issueRegulationContext(
+          {...regulationContext, anchorQuery},claims.sub,sessionId,options.contextSecret,timestamp);
+        if (nextToken) regPayload.context = nextToken;
+        regPayload.followUps = body.locale === "vi" ? ["Mình khóa 2023", "Mình khóa 2026"] : ["K2023", "K2026"];
+      } else {
+        if (academicSuggestion && clarifications.length === 0) clarifications.push(academicSuggestion);
+        if (clarifications.length > 0) regPayload.followUps = clarifications;
+      }
     }
     if (acceptsAiAnswer && answer.status === "EXACT_MATCH" && answer.citations.length > 0) {
       if (contextSeed) {
         const nextAnchor = contextSeed.usedAnchorFallback && regulationContext?.anchorQuery
           ? regulationContext.anchorQuery
-          : rawQuestion.slice(0, 160);
+          : regulationQuery.slice(0, 160);
         const regToken = await issueRegulationContext(
           {
             procedure: contextSeed.procedure,
@@ -660,13 +746,30 @@ async function handle(request: Request, context: HandlerContext, options: Handle
       }
       // A model's citation IDs cannot prove semantic entailment. Regulation
       // answers use deterministic, scoped facts or verbatim approved evidence.
-      regPayload.aiSummary = groundedRegulationFallback(rawQuestion, answer.citations, body.locale);
-      const finalFollowUps = buildDeterministicFollowUps({
-        locale: body.locale,
-        topic: "UTH_REGULATION",
-        procedure: contextSeed?.procedure,
-        citationIds: answer.citations.map((c) => c.id),
-      });
+      const summaryQuestion = contextSeed?.usedAnchorFallback && regulationContext &&
+        tuitionPaymentFollowUp(rawQuestion) === null ? regulationContext.anchorQuery : regulationQuery;
+      regPayload.aiSummary = groundedRegulationFallback(summaryQuestion, answer.citations, body.locale);
+      const paymentEnrollment = academicRelation(regulationQuery) !== null ||
+        Boolean(regulationContext && academicRelation(regulationContext.anchorQuery));
+      const paymentScope = contextSeed?.cohortScope;
+      const scopeExample = paymentScope === "K2021_K2025" ? "K2023" : paymentScope === "K2026_PLUS" ? "K2026" : null;
+      const finalFollowUps = paymentEnrollment
+        ? scopeExample
+          ? [typeof regPayload.context === "string"
+            ? (body.locale === "vi" ? "Đóng học phí rồi thì sao?" : "What happens after paying tuition?")
+            : (body.locale === "vi" ? `Ví dụ ${scopeExample}: đóng học phí có được mở lại đăng ký học phần không?`
+              : `Example ${scopeExample}: Can course registration reopen after paying tuition?`)]
+          : typeof regPayload.context === "string"
+            ? (body.locale === "vi" ? ["Mình khóa 2023", "Mình khóa 2026"] : ["K2023", "K2026"])
+            : (body.locale === "vi"
+              ? ["Ví dụ K2023: chưa đóng học phí có đăng ký học phần được không?", "Ví dụ K2026: chưa đóng học phí có đăng ký học phần được không?"]
+              : ["Example K2023: can I register courses with unpaid tuition?", "Example K2026: can I register courses with unpaid tuition?"])
+        : buildDeterministicFollowUps({
+          locale: body.locale,
+          topic: "UTH_REGULATION",
+          procedure: contextSeed?.procedure,
+          citationIds: answer.citations.map((c) => c.id),
+        });
       if (finalFollowUps.length > 0) regPayload.followUps = finalFollowUps;
     }
     return jsonResponse(200, regPayload);
@@ -886,6 +989,8 @@ export function createStudentAssistantHandler(options: HandlerOptions = {}) {
         http_status: response.status,
         status: typeof payload.status === "string" ? payload.status : "UNKNOWN",
         message_code: typeof payload.messageCode === "string" ? payload.messageCode : "NONE",
+        topic: typeof payload.topic === "string" ? payload.topic : "MIXED_OR_UNKNOWN",
+        citations: Array.isArray(payload.citations) ? payload.citations.length : 0,
         used_groq: payload.usedGroq === true,
         degraded: payload.degraded === true,
         elapsed_ms: Math.round(performance.now() - started),

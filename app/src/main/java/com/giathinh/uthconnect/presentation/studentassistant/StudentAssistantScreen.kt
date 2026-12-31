@@ -172,6 +172,18 @@ private data class AssistantSuggestionPrompt(
 
 private val DefaultSuggestions = listOf(
     AssistantSuggestionPrompt(
+        iconRes = R.drawable.ic_utilities_tuition,
+        promptRes = R.string.student_assistant_suggestion_tuition,
+    ),
+    AssistantSuggestionPrompt(
+        iconRes = R.drawable.ic_utilities_timetable,
+        promptRes = R.string.student_assistant_suggestion_enrollment,
+    ),
+    AssistantSuggestionPrompt(
+        iconRes = R.drawable.ic_utilities_training_point,
+        promptRes = R.string.student_assistant_suggestion_retake,
+    ),
+    AssistantSuggestionPrompt(
         iconRes = R.drawable.ic_utilities_housing,
         promptRes = R.string.student_assistant_suggestion_housing,
     ),
@@ -182,6 +194,10 @@ private val DefaultSuggestions = listOf(
     AssistantSuggestionPrompt(
         iconRes = R.drawable.ic_utilities_books,
         promptRes = R.string.student_assistant_suggestion_book,
+    ),
+    AssistantSuggestionPrompt(
+        iconRes = R.drawable.ic_utilities_lost_found,
+        promptRes = R.string.student_assistant_suggestion_lost_found,
     ),
 )
 
@@ -678,7 +694,7 @@ private fun AssistantResponseSection(
             onSelect = onSelectRefinement,
         )
         val hasEmptyResults = response.items.isEmpty() && response.parts.all { it.items.isEmpty() }
-        if (response.actions.isNotEmpty() && hasEmptyResults) {
+        if (response.canChangeSearchFilters() && hasEmptyResults) {
             TextButton(
                 onClick = onClear,
                 modifier = Modifier.heightIn(min = UthDimens.Size.MinTouchTarget),

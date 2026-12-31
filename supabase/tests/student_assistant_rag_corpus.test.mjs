@@ -168,10 +168,10 @@ test("Bo_cau_hoi_RAG QA-001..QA-026 pass end-to-end before and after promoting a
     ["QA-006", "Sinh viên được đăng ký tối đa bao nhiêu tín chỉ trong học kỳ chính?", ["uth-aca-006", "uth-aca-006-b", "uth-aca-006-c"]],
     ["QA-007", "Khi nào phải học lại và khi nào được học cải thiện?", ["uth-aca-007", "uth-aca-007-b", "uth-aca-007-c"]],
     ["QA-008", "Điểm học phần bao nhiêu thì được xếp loại đạt?", ["uth-aca-008", "uth-aca-008-b", "uth-aca-008-c"]],
-    ["QA-009", "Điểm thi kết thúc học phần chiếm tỷ trọng tối thiểu bao nhiêu?", ["uth-aca-009-d", "uth-aca-009"]],
+    ["QA-009", "Điểm thi kết thúc học phần chiếm tỷ trọng tối thiểu bao nhiêu?", ["uth-aca-009-d"]],
     ["QA-010", "Điều kiện để được bố trí làm khóa luận/đồ án tốt nghiệp là gì?", ["uth-aca-010", "uth-aca-010-b", "uth-aca-010-c"]],
-    ["QA-011", "Nếu chưa hoàn thành học phí thì có ảnh hưởng đăng ký học phần không?", ["uth-aca-011", "uth-aca-011-b"]],
-    ["QA-015", "nợ hp hk này có đkhp kỳ sau đc k", ["uth-aca-011", "uth-aca-011-b"]],
+    ["QA-011", "K2023 nếu chưa hoàn thành học phí thì có ảnh hưởng đăng ký học phần không?", ["uth-aca-011", "uth-aca-011-b"]],
+    ["QA-015", "K2023 nợ hp hk này có đkhp kỳ sau đc k", ["uth-aca-011", "uth-aca-011-b"]],
     ["QA-016", "rớt F+ có học ct đc ko", ["uth-aca-007", "uth-aca-007-b"]],
     ["QA-017", "3,95 ra D hay F+ vậy?", ["uth-aca-008", "uth-aca-008-b", "uth-aca-008-c"]],
     ["QA-018", "Bảo vệ đồ án online hơn 50% được hông?", ["uth-aca-009", "uth-aca-009-b", "uth-aca-009-c"]],
@@ -188,6 +188,18 @@ test("Bo_cau_hoi_RAG QA-001..QA-026 pass end-to-end before and after promoting a
     }
     assert.equal(returnedIds.some((id) => id.includes("-old")), false, `${qaId} must never return WITHDRAWN rows`);
   }
+
+  const examWeight=await ask("K2023 điểm thi kết thúc học phần chiếm tỷ trọng tối thiểu bao nhiêu?");
+  assert.equal(examWeight.status,"EXACT_MATCH");
+  assert.deepEqual(examWeight.citations.map(c=>c.id),["uth-aca-009-d"],"online assessment cap is not the exam weighting rule");
+  const onlineAssessment=await ask("K2023 hình thức đánh giá trực tuyến chiếm tối đa bao nhiêu trọng số điểm học phần?");
+  assert.equal(onlineAssessment.status,"EXACT_MATCH");
+  assert.ok(onlineAssessment.citations.some(c=>c.id==="uth-aca-009"));
+
+  // This historical-only fixture cannot prove the same obligation for 2026+.
+  const unknownCohortPayment = await ask("Nếu chưa hoàn thành học phí thì có ảnh hưởng đăng ký học phần không?");
+  assert.equal(unknownCohortPayment.status,"INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(unknownCohortPayment.citations,[]);
 
   // Default state: article 5464 is DRAFT, so QA-012..QA-014 fail closed without leaking academic regulation rows.
   for (const [qaId, question] of [
@@ -355,7 +367,7 @@ test("regression guards: unseeded regulation sub-topics fail closed, mã số ri
 
   for (const extra of [{}, { context: housingContext }]) {
     const compound = await ask(
-      "1 tín chỉ quy đổi thế nào, nợ hp kỳ này có đkhp kỳ sau được không",
+      "K2023 1 tín chỉ quy đổi thế nào, K2023 nợ hp kỳ này có đkhp kỳ sau được không",
       extra,
     );
     assert.equal(compound.status, "EXACT_MATCH");

@@ -1,3 +1,5 @@
+import { academicRelation } from "./academic-intent.ts";
+
 // The 2026 UTH regulation has cohort exceptions and linked conditions. Resolve
 // high-stakes questions as complete source groups, not isolated ranked excerpts.
 export const REGULATION_2026_SOURCE = "https://daotao.ut.edu.vn/wp-content/uploads/2026/12/2026.09.18-Quy-che-dao-tao-trinh-do-dai-hoc-UTH.pdf";
@@ -29,7 +31,7 @@ export function selectRegulation2026(text: string): Regulation2026Selection | nu
   if (/\b(?:tuyen sinh truoc|thong bao tuyen sinh truoc|truoc ngay 0?7 thang 0?7|truoc 0?7 0?7 2026|dao tao tu xa|lien ket dao tao)\b/.test(text)) {
     return group("ALL_ACTIVE", "transition-old", "transition-exceptions", "transition-joint-recognized");
   }
-  if (/\b(?:hoc phi|dong tien)\b/.test(text) && /\b(?:dang ky|mo khoa|khoa dang ky)\b/.test(text)) {
+  if (academicRelation(text) === "TUITION_REGISTRATION") {
     return group("K2026_PLUS", "tuition-lock", "tuition-unlock");
   }
   if (/\b(?:nam nhat|nam thu nhat|nam hoc dau tien|tan sinh vien)\b/.test(text) && /\b(?:dang ky|xep lop)\b/.test(text)) {
@@ -130,6 +132,49 @@ const SUMMARY_GROUPS: Readonly<Record<string, readonly string[]>> = {
   "graduation-eligibility-ab": ["graduation-eligibility-ab", "graduation-eligibility-cd"],
   "grade-pass-condition": ["grade-pass-condition", "grade-fail"],
 };
+// Reviewed evidence units are complete policy clauses, not an intent trie.
+// Retrieval can discover one of these units from either spelling or wording;
+// the claim gate below only accepts an independently relevant complete unit.
+const SINGLE_POLICY_UNITS = [
+  "mhk", "duration-max", "registration", "registration-rounds",
+  "registration-result", "registration-eligibility", "summer-credit",
+  "grade-fail", "improve", "warning-reset", "graduation-decision",
+] as const;
+const DISCOVERY_STOP = new Set([
+  "sinh","vien","hoc","khoa","nam","quy","che","dinh","dieu","khoan",
+  "cho","em","minh","toi","hoi","vay","nhe","nha","bao","nhieu",
+  "nao","gi","sao","la","co","duoc","khong","thi","o","dau","khi",
+  "trong","cua","va","the","a","can","biet","thu","theo","mot",
+]);
+function evidenceTerms(text:string): Set<string> {
+  const norm=text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/gi,"d").toLowerCase().replace(/[^a-z0-9]+/g," ");
+  return new Set(norm.split(/\s+/).filter(t=>t.length>=2 && !DISCOVERY_STOP.has(t) && !/^k[0-9]{2,4}$|^20[0-9]{2}$/.test(t)));
+}
+export function selectReviewedRegulation2026Group(
+  query:string, candidates:readonly {id:string;excerpt:string;rankScore?:number}[],
+): Regulation2026Selection|null {
+  // No broad discovery of unreviewed comparisons, numeric hypotheticals or
+  // negative exceptional claims. The typed direct policy path handles these
+  // only where its specific evidence group has been independently reviewed.
+  if (/\b(?:neu|ngoai le|truoc|sau|hon|kem|khac|mien|giam|so sanh|vi pham)\b/.test(query)) return null;
+  const terms=evidenceTerms(query);
+  if (terms.size<3) return null;
+  const units=[...Object.values(SUMMARY_GROUPS), ...SINGLE_POLICY_UNITS.map(id=>[id])];
+  const byId=new Map(candidates.map(row=>[row.id,row]));
+  const eligible=units.flatMap(ids=>{
+    if (ids.some(id=>id.startsWith("transition"))) return [];
+    const matched=ids.map(id=>byId.get(PREFIX+id)).filter(row=>row!==undefined);
+    if (!matched.length) return [];
+
+    // All meaningful query terms must be attested in the reviewed excerpts.
+    // Retrieval keywords and score are deliberately not evidence.
+    if (!matched.some(row=>{const actual=evidenceTerms(row.excerpt);return [...terms].every(term=>actual.has(term));})) return [];
+    return [ids];
+  });
+  // Ambiguous or competing policy units cannot be answered by rank alone.
+  return eligible.length===1 ? group("K2026_PLUS",...eligible[0]) : null;
+}
+
 function summarizeCompleteGroup(citations: readonly { id: string }[]): string | undefined {
   const key = citations[0].id.slice(PREFIX.length);
   const group = SUMMARY_GROUPS[key];

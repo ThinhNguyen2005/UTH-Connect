@@ -52,6 +52,7 @@ class StudentAssistantViewModel @Inject constructor(
     private var contextExpiresAtMillis = 0L
     private var searchJob: Job? = null
     private var pendingRetry: StudentAssistantRequest? = null
+    private var draftStartsNewContext = false
 
     init {
         viewModelScope.launch {
@@ -104,8 +105,14 @@ class StudentAssistantViewModel @Inject constructor(
             }
 
             is StudentAssistantAction.SelectFollowUp -> if (!_uiState.value.isSubmitting) {
-                if (action.clearContext) dismissActiveContext()
-                submit(action.question.trim(), clearDraft = false)
+                val session = sessions.session.value
+                val profile = session.profile?.takeUnless { session.isRestoring }
+                if (profile != observedProfile) {
+                    clear()
+                } else if (profile != null && action.question.trim().length in 1..MAX_QUESTION_LENGTH) {
+                    draftStartsNewContext = action.clearContext
+                    onAction(StudentAssistantAction.QuestionChanged(action.question.trim()))
+                }
             }
 
             StudentAssistantAction.DismissContext -> if (!_uiState.value.isSubmitting) dismissActiveContext()
@@ -169,7 +176,8 @@ class StudentAssistantViewModel @Inject constructor(
     }
 
     private fun submitValidQuestion(question: String, clearDraft: Boolean, profile: StudentProfile) {
-        val validContext = activeContext()
+        val validContext = activeContext().takeUnless { draftStartsNewContext }
+        draftStartsNewContext = false
         if (validContext == null) {
             contextToken = null
             contextExpiresAtMillis = 0L
@@ -256,12 +264,14 @@ class StudentAssistantViewModel @Inject constructor(
     }
 
     private fun dismissActiveContext() {
+        draftStartsNewContext = false
         contextToken = null
         contextExpiresAtMillis = 0L
         _uiState.update { it.copy(hasActiveContext = false) }
     }
 
     private fun clear(preserveConsent: Boolean = false) {
+        draftStartsNewContext = false
         val state = _uiState.value
         pendingRetry = null
         activeRequestId = null

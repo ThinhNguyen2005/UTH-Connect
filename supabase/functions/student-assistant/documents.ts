@@ -1,4 +1,5 @@
-import { hasConflictingRegulation2026Questions, isRegulation2026Citation, matchesRegulation2026Excerpt, REGULATION_2026_SHA256, selectRegulation2026, summarizeRegulation2026 } from "./regulation-2026.ts";
+import { academicRelation, canonicalTuitionRegistrationQuery, tuitionPaymentFollowUp, canonicalizeAcademicConcepts } from "./academic-intent.ts";
+import { hasConflictingRegulation2026Questions, selectReviewedRegulation2026Group, isRegulation2026Citation, matchesRegulation2026Excerpt, REGULATION_2026_SHA256, selectRegulation2026, summarizeRegulation2026 } from "./regulation-2026.ts";
 
 const QA_HOSTS = new Set(["daotao.ut.edu.vn"]);
 const MAX_REVIEW_AGE_MS = 90 * 24 * 60 * 60 * 1000;
@@ -53,6 +54,9 @@ const TOPIC_ANCHOR_GUARDS: ReadonlyArray<readonly [RegExp, RegExp]> = [
   [/\b(?:cung luc hai chuong trinh|song nganh)\b/, /\b(?:cung luc hai chuong trinh|song nganh)\b/],
   [/\b(?:phuc khao|hoan thi)\b/, /\b(?:phuc khao|hoan thi)\b/],
   [/\b(?:hoc ky he|summer semester)\b/, /\b(?:hoc ky he|summer)\b/],
+  [/\b(?:thi ket thuc hoc phan|trong so diem)\b/, /\b(?:diem (?:thi )?ket thuc hoc phan|trong so)\b/],
+  [/\b(?:canh bao hoc tap)\b/, /\b(?:canh bao hoc tap|canh bao hoc vu)\b/],
+
 ];
 
 const COHORT_K2026_PLUS = /\b(?:k20(?:2[6-9]|3\d)|k(?:2[6-9]|3\d)|khoa\s+(?:tuyen sinh\s+)?(?:tu\s+)?(?:nam\s+)?(?:20(?:2[6-9]|3\d)|2[6-9]|3\d)|(?:tan sinh vien|sinh vien nam nhat|nhap hoc|trung tuyen|tuyen sinh)(?:\s+(?:tu|khoa|nam))*\s+20(?:2[6-9]|3\d)|thong tu 56|tt\s*56)\b/;
@@ -128,9 +132,13 @@ export const DOCUMENT_SELECTION_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+export interface DocumentSearchConstraints {
+  scope: CohortScope | null;
+  facets: readonly DocumentFacet[];
+}
 export interface DocumentAnswers {
   load?: () => readonly ReviewedDocumentPassage[];
-  query?: (question: string, signal: AbortSignal, allowExternalEmbedding?: boolean) => Promise<readonly ReviewedDocumentPassage[]>;
+  query?: (question: string, signal: AbortSignal, allowExternalEmbedding?: boolean, constraints?: DocumentSearchConstraints) => Promise<readonly ReviewedDocumentPassage[]>;
   checkRevisionConflict?: (ids: readonly string[], signal: AbortSignal) => Promise<boolean>;
   lookup2026?: (ids: readonly string[], signal: AbortSignal) => Promise<readonly ReviewedDocumentPassage[]>;
   // Local test seam. The Edge entry has no model selector for documents.
@@ -266,6 +274,13 @@ export function creditClarifications(question: string, locale: "vi" | "en"): str
       return [locale === "vi" ? "Quy định đăng ký học phần khi bị cảnh báo học tập?" : "Course registration rules under academic warning?"];
     default: {
       const normalized = normalize(question);
+      if (academicRelation(question) && detectRequestedCohort(normalized) === null) {
+        const asksReopening = /\b(?:bao lau|khi nao|may ngay|mo khoa|mo lai|sau khi dong|dong roi|nop roi)\b/.test(normalized);
+        if (asksReopening) return locale === "vi"
+          ? ["K2023 đóng học phí rồi bao lâu mở lại đăng ký học phần?", "K2026 đóng học phí rồi bao lâu mở lại đăng ký học phần?"]
+          : ["K2023: When does registration reopen after paying tuition?", "K2026: When does registration reopen after paying tuition?"];
+        return locale === "vi" ? ["K2023 chưa đóng học phí có đăng ký học phần được không?", "K2026 chưa đóng học phí có đăng ký học phần được không?"] : ["Can K2023 register courses with unpaid tuition?", "Can K2026 register courses with unpaid tuition?"];
+      }
       const policy = selectRegulation2026(normalized);
       if (question.length <= 74 && policy?.scope === "K2026_PLUS" && detectRequestedCohort(normalized) === null) {
         return locale === "vi"
@@ -285,6 +300,23 @@ export function extractWarningCreditCap(excerpt: string): string | null {
     : null;
 }
 
+function tuitionRegistrationEvidence(excerpt: string): "LOCK" | "UNLOCK" | null {
+  const e = normalize(excerpt);
+  if (!/\bhoc phi\b/.test(e) || !/\bdang ky(?: hoc phan| hoc tap)?\b/.test(e)) return null;
+  if (/\b(?:chua hoan thanh|chua dong|no hoc phi|chua nop)\b/.test(e) &&
+      /\b(?:tam ngung|tam khoa|bi khoa|khong duoc dang ky)\b/.test(e) &&
+      !/\b(?:van duoc dang ky|khong bi (?:tam ngung|khoa))\b/.test(e)) return "LOCK";
+  if (/\b(?:sau khi|khi da)\b/.test(e) && /\b(?:hoan thanh|dong du|nop du)\b/.test(e) &&
+      /\b(?:huy bo viec tam ngung|mo lai|mo khoa)\b/.test(e)) return "UNLOCK";
+  return null;
+}
+
+export function tuitionRegistrationClarification(question: string, locale: "vi" | "en"): string | undefined {
+  if (!academicRelation(question) || detectRequestedCohort(normalize(question)) !== null) return undefined;
+  return locale === "vi" ? "Bạn học khóa nào (ví dụ K2023 hay K2026)? Mình cần xác định đúng quy định về học phí và đăng ký học phần."
+    : "Which entrance cohort are you in (e.g. K2023 or K2026)? I need the applicable tuition and course registration rule.";
+}
+
 export function groundedRegulationFallback(
   question: string,
   citations: readonly DocumentCitation[],
@@ -292,6 +324,11 @@ export function groundedRegulationFallback(
 ): string {
   if (citations.length && citations.every(isRegulation2026Citation)) {
     return summarizeRegulation2026(citations, locale);
+  }
+  if ((academicRelation(question) || tuitionPaymentFollowUp(question) === "DEBT") && citations.some(isRegulation2026Citation) && citations.some(c => !isRegulation2026Citation(c)) &&
+      citations.filter(c => !isRegulation2026Citation(c)).some(c => tuitionRegistrationEvidence(c.excerpt) === "LOCK")) {
+    return locale === "vi" ? "Nếu chưa hoàn thành nghĩa vụ học phí, bạn sẽ bị tạm ngừng đăng ký học tập kỳ kế tiếp theo cả hai quy chế. Bạn học khóa nào để mình đối chiếu điều kiện mở lại đúng quy định?"
+      : "Under both regulations, unpaid tuition temporarily blocks registration for the next term. Which cohort are you in so I can check the applicable reopening rule?";
   }
   const labels = (c: DocumentCitation) => `${c.section} ${c.title} ${c.version}`;
   const scope = citations.every((c) => COHORT_DISCLOSURE.K2021_K2025.marker.test(labels(c)))
@@ -309,11 +346,14 @@ export function groundedRegulationFallback(
     // The published tuition-debt rule has two complementary clauses.
     // Render a concise direct answer only when the original scope and the
     // express prohibition are verified, and do not infer extra exceptions.
-    if (/\bhoc phi\b/.test(normalized) && /\b(?:dang ky hoc phan|dkhp)\b/.test(normalized)) {
+    if (academicRelation(question) || tuitionPaymentFollowUp(question)) {
       const debtRule = "sinh vien chua hoan thanh viec dong hoc phi trong hoc ky se bi tam ngung dang ky hoc phan cua hoc ky ke tiep";
       const clearedRule = "sau khi hoan thanh viec dong hoc phi sinh vien se duoc huy bo viec tam ngung dang ky hoc phan";
       if (citations.some((c) => normalize(c.excerpt) === debtRule)) {
         const cleared = citations.some((c) => normalize(c.excerpt).startsWith(clearedRule));
+        if (cleared && tuitionPaymentFollowUp(question) === "PAID") {
+          return `Với khóa ${scope}, sau khi hoàn thành nghĩa vụ học phí, việc tạm ngừng đăng ký học phần được hủy bỏ. Các đoạn trích này không nêu thời gian mở lại cụ thể.`;
+        }
         return `Với khóa ${scope}, sinh viên chưa đóng đủ học phí sẽ bị tạm ngừng đăng ký học phần học kỳ kế tiếp.${cleared ? " Sau khi đóng đủ, việc tạm ngừng sẽ được hủy bỏ." : " Bạn xem thêm quy định trong nguồn bên dưới nhé."}`;
       }
     }
@@ -350,9 +390,9 @@ export function isStudentCertificateQuestion(question: string): boolean {
 }
 
 export function isRegulationQuestion(question: string): boolean {
-  const norm = normalize(question);
+  const norm = canonicalizeAcademicConcepts(normalize(question));
   return STUDENT_CERTIFICATE.test(norm) || ACADEMIC_REGULATION.test(norm) || ACADEMIC_GRADE_PLUS.test(norm)
-    || selectRegulation2026(norm) !== null;
+    || academicRelation(question) !== null || selectRegulation2026(norm) !== null;
 }
 
 function toIsoTimestamp(value: unknown): string | undefined {
@@ -541,6 +581,24 @@ function detectRequestedCohort(normalized: string): RequestedCohort {
   return null;
 }
 
+// Candidate discovery for an unresolved academic question. This is lexical
+// evidence discovery, not a claim or confidence score. The normal answer
+// path still enforces relation, facets, cohort and revision checks.
+export async function probeAcademicCandidateCount(
+  question:string, documents:DocumentAnswers, timestamp:number, signal:AbortSignal
+):Promise<number|null> {
+  if (!documents.query) return null;
+  const canonical = canonicalizeAcademicConcepts(normalize(question));
+  const scope = detectRequestedCohort(canonical);
+  const facets = detectRequestedStrictFacets(canonical);
+  try {
+    const rows=await documents.query(canonical,signal,false,{scope:scope === "MULTI_COHORT" ? null : scope,facets});
+    return Math.min(5, rows.filter(row => isCurrentApprovedPassage(row,timestamp)
+      && (scope === null || scope === "MULTI_COHORT" || effectiveCohort(row) === "ALL_ACTIVE" || effectiveCohort(row) === scope)
+      && facets.every(f => effectiveFacets(row).includes(f))).length);
+  } catch { return null; }
+}
+
 function filterByStaticQuestionRelevance(
   rows: readonly ReviewedDocumentPassage[],
   normalizedQuestion: string,
@@ -563,6 +621,27 @@ function filterByStaticQuestionRelevance(
     .filter((entry) => entry.hits > 0)
     .sort((a, b) => b.hits - a.hits || Date.parse(b.row.verifiedAt) - Date.parse(a.row.verifiedAt) || a.row.id.localeCompare(b.row.id));
   return scored.map((entry) => entry.row);
+}
+
+// Search keywords, the whole document title, embeddings and rank are
+// discovery signals. The answer gate needs actual clause/section evidence.
+// Companions from the same reviewed clause may supply its linked conditions.
+const EVIDENCE_META = new Set([
+  "quy","dinh","che","sinh","vien","khoa","nam","cho","em","minh","toi",
+  "can","hoi","biet","bao","nhieu","may","vay","nhe","nha","gi","nao",
+  "co","khong","duoc","thi","o","dau","nhu","the","la","va","cua","trong",
+  "truong","uth","ban","xin","theo","mot","hai","ra","sao","roi","dc","ko",
+]);
+function claimTerms(text:string): string[] {
+  return [...new Set(normalize(text).split(" ").filter(t=>t.length>=2 &&
+    !EVIDENCE_META.has(t) && !/^k[0-9]{2,4}$|^20[0-9]{2}$/.test(t)))];
+}
+function matchesClauseEvidence(question:string,row:ReviewedDocumentPassage):boolean {
+  const terms=claimTerms(question);
+  if(terms.length<2)return false;
+  const actual=new Set(claimTerms(row.section+" "+row.excerpt));
+  const overlap=terms.filter(t=>actual.has(t)).length;
+  return overlap>=Math.max(2,Math.ceil(terms.length/2));
 }
 
 function projectCitation(row: ReviewedDocumentPassage): DocumentCitation {
@@ -669,6 +748,46 @@ function extractNovelFollowUpTokens(normalizedQuestion: string): string[] {
     );
 }
 
+async function answerVerifiedPolicyGroup(
+  policy: NonNullable<ReturnType<typeof selectRegulation2026>>,
+  policyCohort: RequestedCohort,
+  documents: DocumentAnswers,
+  now: () => number,
+  signal: AbortSignal,
+  usedAnchorFallback = false,
+): Promise<DocumentAnswer> {
+  if (!documents.lookup2026) return insufficient();
+  try {
+    const rows = await documents.lookup2026(policy.ids, signal);
+    const lookupNow = now();
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const matched = policy.ids.map((id) => byId.get(id));
+    if (rows.length !== policy.ids.length || matched.some((row) =>
+      !row || !isRegulation2026Citation(row) || row.sourceSha256 !== REGULATION_2026_SHA256
+      || effectiveCohort(row) !== policy.scope || !isCurrentApprovedPassage(row, lookupNow))) {
+      return insufficient();
+    }
+    if (policy.scope === "K2026_PLUS" && policyCohort !== "K2026_PLUS") return insufficient();
+    if (!(await Promise.all(matched.map((row) => matchesRegulation2026Excerpt(row!)))).every(Boolean)) {
+      return insufficient();
+    }
+    if (documents.checkRevisionConflict &&
+      await documents.checkRevisionConflict(policy.ids, signal)) return insufficient();
+    if (!matched.every((row) => isCurrentApprovedPassage(row!, now()))) return unavailable();
+    const citations = matched.map((row) => projectCitation(row!));
+    if (!citations.every((c) => isPublicText(c.title, 160) && isPublicText(c.section, 80) && isPublicText(c.version, 40))) {
+      return unavailable();
+    }
+    return {
+      status: "EXACT_MATCH", messageCode: "REGULATION_SOURCE_MATCH",
+      citations, degraded: false,
+      contextSeed: { procedure: "ACADEMIC_REGULATION_PHASE2", cohortScope: policy.scope, usedAnchorFallback },
+    };
+  } catch {
+    return unavailable(true);
+  }
+}
+
 async function answerSingleRegulationQuestion(
   question: string,
   documents: DocumentAnswers,
@@ -676,9 +795,19 @@ async function answerSingleRegulationQuestion(
   signal: AbortSignal,
   followUpContext?: RegulationFollowUpContext,
 ): Promise<DocumentAnswer> {
-  const normalized = normalize(question);
+  const rawNormalized = normalize(question);
+  const normalized = canonicalizeAcademicConcepts(rawNormalized);
+  const examWeightQuery = /\b(?:diem thi ket thuc hoc phan|diem ket thuc hoc phan|thi ket thuc hoc phan)\b/.test(normalized)
+    && /\b(?:phan tram|trong so|ty trong|chiem)\b/.test(normalized)
+    && !/\b(?:truc tuyen|online|bao ve do an|bao ve khoa luan)\b/.test(normalized);
+  const rewrittenQuery = examWeightQuery ? "diem qua trinh trong so diem ket thuc hoc phan ty trong"
+    : normalized !== rawNormalized ? normalized : question;
   const explicitCert = STUDENT_CERTIFICATE.test(normalized);
-  const explicitAcademic = ACADEMIC_REGULATION.test(normalized) || ACADEMIC_GRADE_PLUS.test(normalized)
+  const cohortOnly = Boolean(followUpContext && /^(?:(?:con|the|vay|neu|minh|em|toi)\s+)*(?:k\s*(?:20)?\d{2}|khoa\s+(?:tuyen sinh\s+)?(?:nam\s+)?(?:20)?\d{2})(?:\s+(?:thi sao|sao|nhe|nha|a|vay|roi))?$/.test(normalized));
+  const inheritedPayment = followUpContext && academicRelation(followUpContext.anchorQuery) === "TUITION_REGISTRATION"
+    ? tuitionPaymentFollowUp(question) : null;
+  const relation = academicRelation(question) ?? ((cohortOnly || inheritedPayment) && followUpContext ? academicRelation(followUpContext.anchorQuery) : null);
+  const explicitAcademic = relation !== null || ACADEMIC_REGULATION.test(normalized) || ACADEMIC_GRADE_PLUS.test(normalized)
     || selectRegulation2026(normalized) !== null;
   const inheritedCert = !explicitCert && !explicitAcademic
     && followUpContext?.procedure === "STUDENT_CERTIFICATE_REGISTRATION";
@@ -696,67 +825,64 @@ async function answerSingleRegulationQuestion(
   const explicitPolicyCohort = detectRequestedCohort(normalized);
   const policyCohort = explicitPolicyCohort
     ?? (followUpContext?.cohortScope === "ALL_ACTIVE" ? null : followUpContext?.cohortScope ?? null);
+  if (relation && policyCohort === null) {
+    if (inheritedPayment === "PAID") return insufficient();
+    // A shared result requires agreement from both reviewed regulatory groups.
+    if (!documents.lookup2026) return insufficient();
+    const commonQuestion = inheritedPayment === "DEBT" ? "Chưa đóng học phí có được đăng ký học phần không?" : question;
+    const [older, newer] = await Promise.all([
+      answerSingleRegulationQuestion(`${commonQuestion} K2023`, documents, now, signal),
+      answerSingleRegulationQuestion(`${commonQuestion} K2026`, documents, now, signal),
+    ]);
+    const oldLock = older.citations.find(c => tuitionRegistrationEvidence(c.excerpt) === "LOCK");
+    const newLock = newer.citations.find(c => c.id === "uth-reg26-tuition-lock");
+    if (older.status !== "EXACT_MATCH" || newer.status !== "EXACT_MATCH" || !oldLock || !newLock) return insufficient();
+    // A deadline/reopening request requires its exact scope, not only a common
+    // prohibition. No generic unlock timing is claimed.
+    if (/\b(?:bao lau|khi nao|may ngay|mo khoa|mo lai|sau khi dong|dong roi|nop roi|(?:dong|nop) hoc phi roi|da (?:dong|nop) hoc phi)\b/.test(normalized)) return insufficient();
+    return { status: "EXACT_MATCH", messageCode: "REGULATION_SOURCE_MATCH", citations: [oldLock, newLock], degraded: older.degraded || newer.degraded, contextSeed: { procedure: "ACADEMIC_REGULATION_PHASE2", cohortScope: "ALL_ACTIVE", usedAnchorFallback: Boolean(inheritedPayment) } };
+  }
+  if (relation && policyCohort === "MULTI_COHORT") return insufficient();
   const cohortOnlyFollowUp = Boolean(followUpContext && explicitPolicyCohort !== null
     && /^(?:(?:con|the|vay|neu|minh|em|toi)\s+)*(?:k\s*(?:20)?\d{2}|khoa\s+(?:tuyen sinh\s+)?(?:nam\s+)?(?:20)?\d{2})(?:\s+(?:thi sao|sao|nhe|nha|a|vay|roi))?$/.test(normalized));
   const directPolicy = !isCertificate ? selectRegulation2026(normalized) : null;
   // A verified prior regulation question can supply the topic, but only a
   // cohort-only continuation may reuse it; an independently worded request
   // must select a policy from its current text, never inherit stale conditions.
-  const anchorPolicy = !directPolicy && !isCertificate && cohortOnlyFollowUp && followUpContext
-    ? selectRegulation2026(normalize(followUpContext.anchorQuery)) : null;
+  const anchorPolicy = !directPolicy && !isCertificate && (cohortOnlyFollowUp || inheritedPayment) && followUpContext
+    ? selectRegulation2026(canonicalizeAcademicConcepts(normalize(followUpContext.anchorQuery))) : null;
   const policy = directPolicy ?? anchorPolicy;
   if (!isCertificate && documents.lookup2026 && policyCohort !== "K2021_K2025"
     && hasConflictingRegulation2026Questions(normalized)) return insufficient();
   if (policy && documents.lookup2026 &&
     (policy.scope === "ALL_ACTIVE" || policyCohort !== "K2021_K2025")) {
-    try {
-      const rows = await documents.lookup2026(policy.ids, signal);
-      const lookupNow = now();
-      const byId = new Map(rows.map((row) => [row.id, row]));
-      const matched = policy.ids.map((id) => byId.get(id));
-      if (rows.length !== policy.ids.length || matched.some((row) =>
-        !row || !isRegulation2026Citation(row) || row.sourceSha256 !== REGULATION_2026_SHA256
-        || effectiveCohort(row) !== policy.scope || !isCurrentApprovedPassage(row, lookupNow))) {
-        return insufficient();
-      }
-      if (policy.scope === "K2026_PLUS" && policyCohort !== "K2026_PLUS") return insufficient();
-      if (!(await Promise.all(matched.map((row) => matchesRegulation2026Excerpt(row!)))).every(Boolean)) {
-        return insufficient();
-      }
-      if (documents.checkRevisionConflict &&
-        await documents.checkRevisionConflict(policy.ids, signal)) return insufficient();
-      if (!matched.every((row) => isCurrentApprovedPassage(row!, now()))) return unavailable();
-      const citations = matched.map((row) => projectCitation(row!));
-      if (!citations.every((c) => isPublicText(c.title, 160) && isPublicText(c.section, 80) && isPublicText(c.version, 40))) {
-        return unavailable();
-      }
-      return {
-        status: "EXACT_MATCH", messageCode: "REGULATION_SOURCE_MATCH",
-        citations, degraded: false,
-        contextSeed: { procedure: "ACADEMIC_REGULATION_PHASE2", cohortScope: policy.scope, usedAnchorFallback: Boolean(anchorPolicy) },
-      };
-    } catch {
-      return unavailable(true);
-    }
+    return answerVerifiedPolicyGroup(policy, policyCohort, documents, now, signal, Boolean(anchorPolicy));
   }
 
   let candidates: ReviewedDocumentPassage[];
   let usedAnchorFallback = false;
   try {
     const timestamp = now();
+    const canonicalRelationQuery = relation && (policyCohort === "K2021_K2025" || policyCohort === "K2026_PLUS") ? canonicalTuitionRegistrationQuery(policyCohort) : undefined;
     const combinedQuery = followUpContext ? `${followUpContext.anchorQuery} ${question}`.trim() : question;
-    const combinedNormalized = followUpContext ? normalize(combinedQuery) : normalized;
+    const combinedNormalized = followUpContext ? canonicalizeAcademicConcepts(normalize(combinedQuery)) : normalized;
     let loaded: readonly ReviewedDocumentPassage[] = [];
+    const constraints: DocumentSearchConstraints = {
+      scope: policyCohort === "MULTI_COHORT" ? null : policyCohort,
+      // A linked policy group can legitimately span different facets. Strict
+      // facets are enforced again at answer time; keep its companion clauses.
+      facets: relation ? [] : detectRequestedStrictFacets(normalized, isCertificate),
+    };
     if (documents.query) {
       // A cohort-only continuation modifies applicability, not document topic.
       // Searching the bare cohort first could rank unrelated regulation rows.
-      if (cohortOnlyFollowUp && followUpContext) {
-        loaded = await documents.query(combinedQuery, signal);
+      if ((cohortOnlyFollowUp || inheritedPayment) && followUpContext) {
+        loaded = await documents.query(canonicalRelationQuery ?? combinedQuery, signal, undefined, constraints);
         usedAnchorFallback = loaded.length > 0;
       } else {
-        loaded = await documents.query(question, signal);
+        loaded = await documents.query(canonicalRelationQuery ?? rewrittenQuery, signal, undefined, constraints);
         if (loaded.length === 0 && followUpContext) {
-          loaded = await documents.query(combinedQuery, signal);
+          loaded = await documents.query(combinedQuery, signal, undefined, constraints);
           usedAnchorFallback = loaded.length > 0;
         }
       }
@@ -777,7 +903,7 @@ async function answerSingleRegulationQuestion(
     } else {
       return unavailable();
     }
-    if (usedAnchorFallback && loaded.length > 0) {
+    if (usedAnchorFallback && loaded.length > 0 && !inheritedPayment) {
       const novelTokens = extractNovelFollowUpTokens(normalized);
       if (novelTokens.length > 0) {
         const matchedNovel = loaded.filter((row) => {
@@ -807,6 +933,50 @@ async function answerSingleRegulationQuestion(
   }
 
   if (candidates.length === 0) return unavailable();
+  // A ranked hit in the current regulation is discovery, not authority.
+  // Expand only an independently relevant, version-bound reviewed unit.
+  // Never publish a partial 2026 clause or silently substitute a legacy rule.
+  const currentCandidates = candidates.filter(row => isRegulation2026Citation(row));
+  if (currentCandidates.length && !isCertificate) {
+    if (policyCohort === "K2026_PLUS") {
+      const group = selectReviewedRegulation2026Group(normalized,currentCandidates);
+      if (!group) return insufficient();
+      return answerVerifiedPolicyGroup(group,policyCohort,documents,now,signal,usedAnchorFallback);
+    }
+    if (policyCohort === null || policyCohort === "MULTI_COHORT") {
+      // Outside the explicitly validated common payment-lock relation, a
+      // current scoped candidate requires applicability clarification.
+      if (currentCandidates.some(row => effectiveCohort(row) === "K2026_PLUS")) return insufficient();
+    }
+    candidates = candidates.filter(row => !isRegulation2026Citation(row));
+    if (!candidates.length) return insufficient();
+  }
+  // Payment/fee policy must match tuition evidence. A generic tuition
+  // question cannot silently receive an unrelated registration/credit rule.
+  if (/\b(?:hoc phi|tuition)\b/.test(normalized)) {
+    candidates = candidates.filter(row => /\bhoc phi\b/.test(normalize(row.excerpt)));
+    if (!candidates.length) return insufficient();
+    const hasTuitionFacet = relation !== null || FACET_FEE.test(normalized)
+      || FACET_DEADLINE_DURATION.test(normalized)
+      || /\b(?:mien|giam|hoan|bao luu|hoc bong|nghia vu|nop|dong|no|cham dong|thieu|hoan thanh)\b/.test(normalized);
+    if (!hasTuitionFacet) return insufficient();
+    if (!relation && /\b(?:bao nhieu tien|hoc phi bao nhieu|muc thu|don gia|gia bao nhieu|dong bao nhieu)\b/.test(normalized)) {
+      candidates = candidates.filter(row => effectiveFacets(row).includes("FEE") &&
+        /\b\d+(?:\s+\d{3})*\s*(?:dong|vnd|nghin|trieu)\b/.test(normalize(row.excerpt)));
+      if (!candidates.length) return insufficient();
+    }
+  }
+  const registrationWhere = /\bdang ky hoc phan\b/.test(normalized) &&
+    /\b(?:o dau|cong nao|trang nao|online|truc tuyen)\b/.test(normalized) &&
+    !/\b(?:dieu kien|tien quyet|hoc truoc|song hanh)\b/.test(normalized);
+  if (registrationWhere) {
+    candidates = candidates.filter(row => {
+      const e=normalize(row.excerpt);
+      return /\bdang ky\b/.test(e) &&
+        /\b(?:cong thong tin|cong sinh vien|he thong|internet|truc tuyen|online|trang web)\b/.test(e);
+    });
+    if (!candidates.length) return insufficient();
+  }
   for (const [queryPattern, anchorPattern] of TOPIC_ANCHOR_GUARDS) {
     if (queryPattern.test(normalized)) {
       candidates = candidates.filter((row) =>
@@ -815,14 +985,41 @@ async function answerSingleRegulationQuestion(
       if (candidates.length === 0) return insufficient();
     }
   }
-  if (hasSameSectionConflict(candidates)) return insufficient();
+  const asksImprove = /\bhoc cai thien\b/.test(normalized);
+  const asksRetake = /\b(?:hoc lai|rot mon|khong dat hoc phan)\b/.test(normalized) ||
+    asksImprove && /\b(?:rot|truot|bi)\s+(?:diem\s+)?f(?:\+)?/.test(normalized);
+  if (asksRetake || asksImprove) {
+    const retake = (row:ReviewedDocumentPassage) => /\b(?:hoc lai|khong dat|diem f)\b/.test(normalize(row.excerpt));
+    const improve = (row:ReviewedDocumentPassage) => /\bhoc cai thien\b/.test(normalize(row.excerpt));
+    const gradeConsequence = (row:ReviewedDocumentPassage) => {
+      const e = normalize(row.excerpt);
+      return /\b(?:cac lan hoc|lan hoc lai|lan hoc cai thien)\b/.test(e) &&
+        /\b(?:diem|ket qua)\b/.test(e);
+    };
+    candidates = candidates.filter(row => asksRetake && retake(row) || asksImprove && improve(row) || gradeConsequence(row));
+    if ((asksRetake && !candidates.some(retake)) || (asksImprove && !candidates.some(improve))) return insufficient();
+  }
+  // Exam weighting is not grading scale or the cap on online assessment.
+  if (examWeightQuery) {
+    candidates = candidates.filter(row => {
+      const e = normalize(row.excerpt);
+      return effectiveFacets(row).includes("GRADING_CREDITS") &&
+        /\bdiem (?:thi )?ket thuc hoc phan\b/.test(e) && /\b(?:ty trong|trong so)\b/.test(e);
+    });
+    if (!candidates.length) return insufficient();
+  }
+  if (hasSameSectionConflict(candidates) || relation && hasOverlappingRevisionConflict(candidates)) return insufficient();
+  if (relation) {
+    candidates = candidates.filter(row => effectiveCohort(row) === policyCohort && tuitionRegistrationEvidence(row.excerpt) !== null);
+    if (!candidates.some(row => tuitionRegistrationEvidence(row.excerpt) === "LOCK") || inheritedPayment === "PAID" && !candidates.some(row => tuitionRegistrationEvidence(row.excerpt) === "UNLOCK")) return insufficient();
+  }
   const intent = isCertificate ? "OTHER" : creditIntent(normalized);
   // Keep both cohorts’ credit definitions until the cohort-conflict guard has run.
   candidates = candidates.filter((row) => matchesCreditIntent(intent, row, intent === "CONTACT_HOURS" ? "" : normalized));
   if (candidates.length === 0) return insufficient();
 
   // Facet Guard (TC212): reject questions asking for specific financial/deadline/dossier details absent from coveredFacets.
-  const strictFacets = detectRequestedStrictFacets(normalized, isCertificate);
+  const strictFacets = detectRequestedStrictFacets(normalized, isCertificate).filter(f => !relation || f !== "FEE");
   if (isCertificate && strictFacets.length === 0 && !CERTIFICATE_REGISTRATION_INTENT.test(normalized)) {
     return insufficient();
   }
@@ -896,10 +1093,24 @@ async function answerSingleRegulationQuestion(
     });
   })();
 
+  // For generic ranked regulations, require clause-level overlap before
+  // choosing the primary evidence. Keep companion extracts from the same
+  // source and reviewed clause family, not unrelated high-ranked paragraphs.
+  const genericEvidenceGate = documents.query && !isCertificate && !relation &&
+    intent === "OTHER" && !examWeightQuery && !asksRetake && !asksImprove && !ACADEMIC_GRADE_PLUS.test(normalized);
+  const evidenceQuestion = usedAnchorFallback && followUpContext ? `${followUpContext.anchorQuery} ${question}` : normalized;
+  const supportedAnchors = genericEvidenceGate && rankedPool.some(row=>typeof row.rankScore==="number")
+    ? rankedPool.filter(row=>matchesClauseEvidence(evidenceQuestion,row))
+    : rankedPool;
+  const clauseFamily = (row:ReviewedDocumentPassage) => row.id.replace(/-[a-z]$/,"");
+  const supportedPool = genericEvidenceGate && rankedPool.some(row=>typeof row.rankScore==="number") ? [...new Map(supportedAnchors.flatMap(anchor=>[anchor,...rankedPool.filter(row=>
+    anchor.url===row.url && effectiveCohort(anchor)===effectiveCohort(row) &&
+      clauseFamily(anchor)===clauseFamily(row))]).map(row=>[row.id,row])).values()] : rankedPool;
+  if (!supportedPool.length) return insufficient();
   const selected: ReviewedDocumentPassage[] = [];
   const seenIds = new Set<string>();
   const poolById = new Map(rankedPool.map((row) => [row.id, row]));
-  for (const row of rankedPool) {
+  for (const row of supportedPool) {
     if (/^\p{Ll}/u.test(row.excerpt)) {
       const lead = poolById.get(row.id.replace(/-[a-z]$/, ""));
       if (lead && !seenIds.has(lead.id)) {

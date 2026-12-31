@@ -14,9 +14,9 @@ This backend slice serves human-reviewed UTH student procedures and academic
 regulations (`STUDENT_CERTIFICATE_REGISTRATION`, `ACADEMIC_REGULATION_PHASE2`,
 `TUITION_AND_SCHOLARSHIP`, `STUDENT_POLICY`) through PostgreSQL Restricted RAG
 (`public.uth_approved_documents`, `public.uth_document_passages`, and the
-`SECURITY INVOKER` RPC `public.search_uth_regulation_passages`). It returns up to
-three verbatim excerpts and canonical citations in the top-level `citations`
-array, with **zero LLM calls** on document text (`TC287`).
+`SECURITY INVOKER` RPC `public.search_uth_regulation_candidates`). It returns up to three approved excerpts and canonical citations in the top-level `citations` array. An optional explicitly consented semantic planning request may classify user intent, but cannot generate academic facts. Reviewed policy groups and typed tuition answers remain deterministic.
+
+**Migration ordering:** Apply the two additive readiness/scoped-candidate migrations (20261231120500, 20261231153000) before deploying this Edge version. The old `search_uth_regulation_passages` RPC is kept unchanged for older deployed Edge; new 2026 candidate hits must be processed by the new scope/fingerprint/claim gate. Roll back Edge first, leave additive migrations in place. Do not apply to production before real Auth/Edge, held-out quality, provider/privacy and rollout acceptance. Full-corpus embedding readiness includes both revisions; only complete uniform same-model nonzero vectors enable hybrid search.
 
 It uses the normal Student Assistant authentication and rate limit. Set
 `ASSISTANT_DOCUMENT_QA_ENABLED=true` to enable retrieval for the configured

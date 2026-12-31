@@ -103,13 +103,19 @@ class StudentAssistantResultSummaryTest {
             messageCode = StudentAssistantMessageCode.CLARIFY_MISSING_TOPIC,
         )
         assertEquals(
-            listOf(
-                AssistantRefinementSpec.StarterTopic(StudentAssistantTopic.HOUSING_SEARCH),
-                AssistantRefinementSpec.StarterTopic(StudentAssistantTopic.EVENT_SEARCH),
-                AssistantRefinementSpec.StarterTopic(StudentAssistantTopic.BOOK_SEARCH),
-            ),
+            emptyList<AssistantRefinementSpec>(),
             missingTopic.refinementSpecs(),
         )
+        val clarification = missingTopic.copy(
+            messageCode = StudentAssistantMessageCode.SEARCH_CLARIFY,
+            followUps = listOf("Bạn muốn hỏi về điều kiện đóng học phí?"),
+        )
+        assertEquals(
+            listOf(AssistantRefinementSpec.SuggestedFollowUp("Bạn muốn hỏi về điều kiện đóng học phí?")),
+            clarification.refinementSpecs(),
+        )
+        assertEquals(emptyList<AssistantRefinementSpec>(), clarification.copy(followUps = emptyList()).refinementSpecs())
+        assertEquals(emptyList<AssistantRefinementSpec>(), clarification.copy(status = StudentAssistantStatus.BLOCKED).refinementSpecs())
     }
 
     @Test

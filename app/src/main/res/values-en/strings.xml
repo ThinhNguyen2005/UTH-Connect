@@ -18,15 +18,19 @@
     <string name="tab_notifications">Notifications</string>
 
     <string name="student_assistant_title">UTH Buddy</string>
-    <string name="student_assistant_utility_subtitle">Search housing, events, and books</string>
-    <string name="student_assistant_scope">Search housing, events, and books</string>
+    <string name="student_assistant_utility_subtitle">Academic questions and UTH information</string>
+    <string name="student_assistant_scope">Academic questions and UTH information</string>
     <string name="student_assistant_privacy">Do not enter personal or contact details. Questions are sent to providers only with your permission; screening cannot detect every identifier.</string>
-    <string name="student_assistant_suggestions_title">Try a search</string>
+    <string name="student_assistant_suggestions_title">Suggested questions</string>
     <string name="student_assistant_suggestion_housing">Find a room near Campus 2 under VND 2 million</string>
     <string name="student_assistant_suggestion_event">Upcoming events with open registration</string>
     <string name="student_assistant_suggestion_book">Find a Calculus book under VND 150,000</string>
-    <string name="student_assistant_question_label">What are you looking for?</string>
-    <string name="student_assistant_groq_consent">Allow screened questions to be sent to Groq for keyword extraction. Do not enter personal details.</string>
+    <string name="student_assistant_suggestion_tuition">How is tuition per credit calculated?</string>
+    <string name="student_assistant_suggestion_enrollment">What are the course registration requirements?</string>
+    <string name="student_assistant_suggestion_retake">Do I need to retake a course with an F grade?</string>
+    <string name="student_assistant_suggestion_lost_found">Find lost student ID notices</string>
+    <string name="student_assistant_question_label">What would you like to ask or find?</string>
+    <string name="student_assistant_groq_consent">Allow screened questions to be sent to Groq to interpret your intent and assist with search and answers. Do not enter personal details.</string>
     <string name="student_assistant_search">Search</string>
     <string name="student_assistant_new_search">New search</string>
     <string name="student_assistant_loading">I’m looking for matching results…</string>
@@ -50,9 +54,9 @@
     <string name="student_assistant_status_event_details">Open the event details to check registration information.</string>
     <string name="student_assistant_status_alternatives">Some suggestions differ from your preferences.</string>
     <string name="student_assistant_status_empty">No matching results found. Try changing one filter such as area, date, or maximum price. Your maximum price will stay in effect.</string>
-    <string name="student_assistant_status_clarify">Say whether you are looking for housing, events, or books, then add a specific filter. For example, a maximum price of VND 2,000,000 or near Campus 2.</string>
-    <string name="student_assistant_status_scope">The assistant currently searches UTH housing, events and books.</string>
-    <string name="student_assistant_status_blocked">The assistant only reads public information about UTH housing, events, and books. This request is not supported.</string>
+    <string name="student_assistant_status_clarify">I am not sure what you mean yet. Could you tell me a little more?</string>
+    <string name="student_assistant_status_scope">I can help with UTH academic questions, housing, events, books, and lost and found.</string>
+    <string name="student_assistant_status_blocked">I can only look up permitted UTH information. This request is not supported.</string>
     <string name="student_assistant_status_denied">You are not allowed to use this feature.</string>
     <string name="student_assistant_status_rate">You searched too frequently. Please try again later.</string>
     <string name="student_assistant_status_source">No approved UTH documents are available for this topic right now. Please try again later.</string>
@@ -123,7 +127,7 @@
     <string name="student_assistant_topic_event">Event</string>
     <string name="student_assistant_topic_book">Book</string>
     <string name="student_assistant_topic_lost_found">Lost &amp; Found</string>
-    <string name="student_assistant_status_clarify_topic">Let me know whether you are looking for housing, events, books, or UTH academic regulations, along with a specific filter.</string>
+    <string name="student_assistant_status_clarify_topic">I am not sure which topic you mean. Could you tell me more about what you need?</string>
     <string name="student_assistant_status_clarify_price_unit">The price unit is unclear. Please include the unit, such as under VND 2 million or under VND 150,000.</string>
     <string name="student_assistant_status_clarify_price_range">The price range is inverted (minimum exceeds maximum). Enter the lower amount before the higher amount.</string>
     <string name="student_assistant_status_clarify_campus">The required campus or amenity filter conflicts or is unsupported. Please choose Campus 1, Campus 2, or Campus 3.</string>
