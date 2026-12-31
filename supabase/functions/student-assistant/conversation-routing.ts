@@ -12,7 +12,7 @@ const EVENT_TIME = /\b(?:hom nay|ngay mai|cuoi tuan nay|tuan sau|tuan toi|thang 
 const HOUSING_DETAIL = /\b(?:may lanh|dieu hoa|ban cong|may giat|giu xe|bai xe|nau an|bep|wifi|internet|nuoc nong|the tu|khoa tu|gac lung|gac xep|gio tu do|gia nha nuoc|dien nuoc|air conditioning|balcony|laundry|parking|kitchen|hot water|loft|(?:\d+|mot|hai|ba|bon)\s*(?:cho|nguoi|slots?))\b/;
 const BOOK_DETAIL = /\b(?:mon (?:do|day)|con tot|good condition|da qua su dung|used|trao doi|doi sach|exchange|dung ten|exact title|sach moi)\b/;
 const LOST_DETAIL = /\b(?:the sinh vien|the sv|student card|dien thoai|laptop|tai nghe|electronics?|vi|wallet|giay to|chias? khoa|ao|balo|tui)\b/;
-const REGULATION_DETAIL = /\b(?:k(?:hoa\s*)?\s*(?:20\d{2}|\d{2})|khoa\s+(?:tuyen sinh\s+)?20\d{2}|hoc ky\s+(?:\d+|mot|hai|ba)|nam hoc\s+20\d{2}|bao nhieu tin chi|thi lai|thi cuoi ky|mon tu chon|mon bat buoc|hoc phan tu chon|hoc phan bat buoc|bi rot|rot mon|thoi han|han chot|bao lau|le phi|muc phi|giay to gi|ho so gi|dieu kien gi|can giay to|nop o dau|nhan o dau|lam o dau|co duoc khong|co can khong)\b/;
+const REGULATION_DETAIL = /\b(?:k(?:hoa\s*)?\s*(?:20\d{2}|\d{2})|khoa\s+(?:tuyen sinh\s+)?20\d{2}|hoc ky\s+(?:\d+|mot|hai|ba)|nam hoc\s+20\d{2}|bao nhieu tin chi|thi lai|thi cuoi ky|mon tu chon|mon bat buoc|hoc phan tu chon|hoc phan bat buoc|bi rot|rot mon|thoi han|han chot|bao lau|le phi|muc phi|giay to gi|ho so gi|dieu kien gi|can giay to|nop o dau|nhan o dau|lam o dau|xin o dau|loai giay|loai nao|giay nao|hoi ai|lien he ai|vay von|tam hoan nghia vu quan su|co duoc khong|co can khong)\b/;
 const RELATIVE = /\b(?:cai do|cai nay|cai kia|mon do|mon day|o do|tai do|loai do|loai nay|do vay|thi sao|con (?:lai|nua)|that one|this one|there|what about)\b/;
 const SEARCH_VERB = /\b(?:tim|kiem|xem|liet ke|loc|find|search|show|look for|list)\b/;
 const SEARCH_SUBJECT = /\b(?:phong|can ho|nha|tro|o ghep|sach|giao trinh|tai lieu mon|workshop|hoi thao|su kien|hoat dong|clb|cau lac bo|that lac|nhat duoc|mat do|room|housing|books?|event|seminar|lost|found)\b/;
@@ -38,7 +38,8 @@ export function canContinueSearchContext(rawQuestion: string, topic: Topic): boo
 /** A regulation follow-up may ask for a specific cohort, term, or procedural facet. */
 export function canContinueRegulationContext(rawQuestion: string): boolean {
   const text = fold(rawQuestion);
-  return !!text && !SMALL_TALK.test(text) && !UNRELATED.test(text) && REGULATION_DETAIL.test(text);
+  return !!text && !UNRELATED.test(text) && ( /^(?:o dau|khi nao|bao lau|where|when|how long)$/.test(text) ||
+    !SMALL_TALK.test(text) && REGULATION_DETAIL.test(text));
 }
 
 /** Model recovery requires independent evidence of a supported search, never a bare follow-up. */

@@ -155,6 +155,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
   let limiterMode: "allow" | "deny" | "error" = "allow";
   let aiReserveMode: "allow" | "deny" | "error" = "allow";
   let aiUsed = 1;
+  let embeddingReady = 0;
   let groqMode: "success" | "error500" | "error429" = "success";
   let ragRows: Array<Record<string, unknown>> = [];
   let tuitionRows: Array<Record<string, unknown>> = [];
@@ -221,9 +222,10 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     }
     if (url.pathname.endsWith("/rpc/finish_student_assistant_ai_quota")) return new Response(null, { status: 204 });
     if (url.pathname.endsWith("/rpc/has_uth_regulation_revision_conflict")) return Response.json(false);
+    if (url.pathname.endsWith("/rpc/uth_regulation_embedding_readiness")) return Response.json(embeddingReady);
     if (url.pathname.endsWith("/rpc/consume_student_assistant_embedding_quota")) return Response.json(true);
     if (url.pathname.endsWith("/rpc/record_student_assistant_knowledge_gap")) return Response.json(true);
-    if (url.pathname.endsWith("/rpc/search_uth_regulation_passages")) return Response.json(ragRows);
+    if (url.pathname.endsWith("/rpc/search_uth_regulation_candidates")) return Response.json(ragRows);
     if (url.pathname === "/rest/v1/rpc/lookup_uth_tuition_rate" || url.pathname === "/rest/v1/rpc/lookup_latest_uth_tuition_rate") return Response.json(tuitionRows);
     if (url.pathname.endsWith("/housing_posts")) return Response.json([room]);
     if (url.pathname.endsWith("/events")) return Response.json([event]);
@@ -380,9 +382,9 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     assert.equal((await publicClient.json()).status, "NEEDS_CLARIFICATION", "public search does not enable the private document pilot");
     const documentCalls = requests.slice(beforeDocuments);
     assert(documentCalls.every(({ url }) =>
-      new URL(url).origin === projectUrl && /\/(?:auth\/v1\/user|rpc\/consume_student_assistant_request|rpc\/search_uth_regulation_passages|rpc\/record_student_assistant_knowledge_gap)$/.test(new URL(url).pathname)),
+      new URL(url).origin === projectUrl && /\/(?:auth\/v1\/user|rpc\/consume_student_assistant_request|rpc\/search_uth_regulation_candidates|rpc\/record_student_assistant_knowledge_gap)$/.test(new URL(url).pathname)),
       "document questions only use auth, request quota, caller-scoped regulation RPC, and sanitized gap logging with zero provider transport");
-    const ragRpcCalls = documentCalls.filter(({ url }) => url.includes("/rpc/search_uth_regulation_passages"));
+    const ragRpcCalls = documentCalls.filter(({ url }) => url.includes("/rpc/search_uth_regulation_candidates"));
     assert.equal(ragRpcCalls.length, 1, "only the opted-in authorized caller invokes the regulation RPC");
     assert.equal(ragRpcCalls[0].headers.get("apikey"), publishableKey, "regulation RPC uses publishable API key for RLS");
     assert.equal(ragRpcCalls[0].headers.get("authorization"), `Bearer ${token}`, "regulation RPC forwards caller JWT for SECURITY INVOKER RLS");
@@ -629,6 +631,13 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
         privacyApproved: true,
       },
     });
+    const beforeEmptyVectors = requests.length;
+    const noVectors = await standingEntry.fetch(makeRequest(thirdUserToken, "1 tín chỉ bằng mấy tiết lý thuyết?", requestIds[24], true, true, true));
+    assert(noVectors.status === 200 && (await noVectors.json()).status === "EXACT_MATCH", "zero vector coverage retains lexical answer");
+    const emptyVectorCalls = requests.slice(beforeEmptyVectors);
+    assert(emptyVectorCalls.some(item => item.url.includes("uth_regulation_embedding_readiness")), "coverage checked with consent");
+    assert(!emptyVectorCalls.some(item => item.url.includes("viettelai.vn") || item.url.includes("consume_student_assistant_embedding_quota")), "zero vectors never consume provider quota or call embedder");
+    embeddingReady = 128;
     const beforeStanding = requests.length;
     const standingRes = await standingEntry.fetch(
       makeRequest(thirdUserToken, "1 tín chỉ bằng mấy tiết lý thuyết?", requestIds[24], true, true, true),
@@ -640,8 +649,8 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     assert(Array.isArray(standingPayload.followUps) && standingPayload.followUps.length >= 1, "standing entry emits followUps with ?aiAnswer=1");
     assert(standingCalls.some((item) => item.url.includes("consume_student_assistant_embedding_quota")), "Viettel embedding reserves daily embedding quota via admin RPC");
     assert(standingCalls.some((item) => item.url === "https://viettelai.vn/model-as-a-service/v1/embeddings"), "Viettel embedding endpoint is called once");
-    const hybridRpcCall = standingCalls.find((item) => item.url.includes("search_uth_regulation_passages"));
-    assert(hybridRpcCall && hybridRpcCall.body.includes("p_query_embedding"), "4-arg hybrid vector RPC parameters are sent");
+    const hybridRpcCall = standingCalls.find((item) => item.url.includes("search_uth_regulation_candidates"));
+    assert(hybridRpcCall && hybridRpcCall.body.includes("p_query_embedding"), "scoped hybrid vector RPC parameters are sent");
     const standingReserveCall = standingCalls.find((item) => item.url.includes("reserve_student_assistant_ai_quota"));
     assert(!standingReserveCall, "academic evidence does not reserve Groq quota");
     // Typed tuition lookup uses the public caller JWT, never embeddings or Groq even with consent.
@@ -702,7 +711,7 @@ Deno.test("student-assistant Edge auth, transport isolation, and operational sea
     assert.equal(latestRpc.length, 1);
     assert.deepEqual(JSON.parse(latestRpc[0].body), {p_cohort:2023,p_program:"STANDARD",p_module_language:"NOT_APPLICABLE",p_level:"UNDERGRADUATE"});
     assert.equal(latestRpc[0].headers.get("authorization"), `Bearer ${thirdUserToken}`);
-    assert(!requests.slice(beforeLatest).some(x => x.url.includes("groq.com") || x.url.includes("viettelai.vn") || x.url.includes("search_uth_regulation_passages")));
+    assert(!requests.slice(beforeLatest).some(x => x.url.includes("groq.com") || x.url.includes("viettelai.vn") || x.url.includes("search_uth_regulation_candidates")));
     tuitionRows = [];
     const missingYear = await standingEntry.fetch(makeRequest(thirdUserToken,
       "Học phí 1 tín chỉ K2023 hệ chuẩn năm học 2027-2028?", requestIds[24], true, true, true));

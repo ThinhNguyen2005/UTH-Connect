@@ -26,9 +26,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
+import com.giathinh.uthconnect.domain.model.StudentAssistantAction
 import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilterField
 import com.giathinh.uthconnect.domain.model.StudentAssistantCampus
-import com.giathinh.uthconnect.domain.model.StudentAssistantMessageCode
 import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
 import com.giathinh.uthconnect.domain.model.StudentAssistantStatus
 import com.giathinh.uthconnect.domain.model.StudentAssistantTopic
@@ -54,23 +54,14 @@ internal sealed interface AssistantRefinementSpec {
 
     data object NextWeekEvents : AssistantRefinementSpec
 
-    data class StarterTopic(
-        val topic: StudentAssistantTopic,
-    ) : AssistantRefinementSpec
-
     data class SuggestedFollowUp(
         val question: String,
     ) : AssistantRefinementSpec
 }
 
 internal fun StudentAssistantResponse.refinementSpecs(): List<AssistantRefinementSpec> = when {
-    followUps.isNotEmpty() -> followUps.map(AssistantRefinementSpec::SuggestedFollowUp)
-
-    isMissingTopicClarification() -> listOf(
-        AssistantRefinementSpec.StarterTopic(StudentAssistantTopic.HOUSING_SEARCH),
-        AssistantRefinementSpec.StarterTopic(StudentAssistantTopic.EVENT_SEARCH),
-        AssistantRefinementSpec.StarterTopic(StudentAssistantTopic.BOOK_SEARCH),
-    )
+    status in actionableFollowUpStatuses && followUps.isNotEmpty() ->
+        followUps.map(AssistantRefinementSpec::SuggestedFollowUp)
 
     status == StudentAssistantStatus.NO_MATCH && parts.isEmpty() && topic != null ->
         noMatchRefinementSpecs(requireNotNull(topic))
@@ -78,10 +69,26 @@ internal fun StudentAssistantResponse.refinementSpecs(): List<AssistantRefinemen
     else -> emptyList()
 }
 
-private fun StudentAssistantResponse.isMissingTopicClarification(): Boolean {
-    val isTopicClarify = messageCode == StudentAssistantMessageCode.CLARIFY_MISSING_TOPIC ||
-        messageCode == StudentAssistantMessageCode.SEARCH_CLARIFY
-    return status == StudentAssistantStatus.NEEDS_CLARIFICATION && isTopicClarify
+private val actionableFollowUpStatuses = setOf(
+    StudentAssistantStatus.EXACT_MATCH,
+    StudentAssistantStatus.ALTERNATIVES,
+    StudentAssistantStatus.NO_MATCH,
+    StudentAssistantStatus.NEEDS_CLARIFICATION,
+    StudentAssistantStatus.INSUFFICIENT_EVIDENCE,
+    StudentAssistantStatus.SOURCE_UNAVAILABLE,
+    StudentAssistantStatus.PARTIAL,
+)
+
+private val catalogTopics = setOf(
+    StudentAssistantTopic.HOUSING_SEARCH,
+    StudentAssistantTopic.EVENT_SEARCH,
+    StudentAssistantTopic.BOOK_SEARCH,
+    StudentAssistantTopic.LOST_FOUND_SEARCH,
+)
+
+internal fun StudentAssistantResponse.canChangeSearchFilters(): Boolean {
+    val catalogOnly = if (parts.isEmpty()) topic in catalogTopics else parts.all { it.topic in catalogTopics }
+    return StudentAssistantAction.CHANGE_FILTERS in actions && catalogOnly
 }
 
 private fun StudentAssistantResponse.noMatchRefinementSpecs(
@@ -169,7 +176,7 @@ internal fun AssistantRefinementChips(
     if (specs.isEmpty()) return
     val numberFormat = NumberFormat.getNumberInstance(locale)
     FlowRow(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().testTag("student_assistant_refinement_chips"),
         horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
     ) {
@@ -248,26 +255,6 @@ private fun resolveChipAction(
         stringResource(R.string.student_assistant_refine_next_week_events_query),
         false,
     )
-
-    is AssistantRefinementSpec.StarterTopic -> when (spec.topic) {
-        StudentAssistantTopic.HOUSING_SEARCH -> Triple(
-            stringResource(R.string.student_assistant_refine_topic_housing),
-            stringResource(R.string.student_assistant_suggestion_housing),
-            true,
-        )
-
-        StudentAssistantTopic.EVENT_SEARCH -> Triple(
-            stringResource(R.string.student_assistant_refine_topic_event),
-            stringResource(R.string.student_assistant_suggestion_event),
-            true,
-        )
-
-        else -> Triple(
-            stringResource(R.string.student_assistant_refine_topic_book),
-            stringResource(R.string.student_assistant_suggestion_book),
-            true,
-        )
-    }
 
     is AssistantRefinementSpec.SuggestedFollowUp -> Triple(
         spec.question,

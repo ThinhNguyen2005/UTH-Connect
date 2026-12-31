@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.presentation.studentassistant
 
+import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilter
 import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilterField
 import com.giathinh.uthconnect.domain.model.StudentAssistantCampus
@@ -15,6 +16,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class StudentAssistantResultSummaryTest {
+    @Test
+    fun `expired context gives explicit guidance instead of generic missing topic`() {
+        val expired = response.copy(
+            status = StudentAssistantStatus.NEEDS_CLARIFICATION,
+            messageCode = StudentAssistantMessageCode.CONTEXT_EXPIRED,
+        )
+        assertEquals(R.string.student_assistant_status_context_expired, expired.responseLabel())
+        assertEquals(emptyList<AssistantRefinementSpec>(), expired.refinementSpecs())
+    }
+
     @Test
     fun `single search counts the displayed event cards including alternatives`() {
         val result = response.copy(
@@ -61,7 +72,7 @@ class StudentAssistantResultSummaryTest {
     }
 
     @Test
-    fun `builds deterministic refinement specs for no match budgets campus and missing topic`() {
+    fun `builds deterministic refinement specs for no match budgets and campus`() {
         val housingNoMatch = response.copy(
             topic = StudentAssistantTopic.HOUSING_SEARCH,
             status = StudentAssistantStatus.NO_MATCH,
@@ -96,19 +107,49 @@ class StudentAssistantResultSummaryTest {
             ),
             specs,
         )
+    }
 
+    @Test
+    fun `missing topic only shows relevant server follow ups`() {
         val missingTopic = response.copy(
             topic = StudentAssistantTopic.NEEDS_CLARIFICATION,
             status = StudentAssistantStatus.NEEDS_CLARIFICATION,
             messageCode = StudentAssistantMessageCode.CLARIFY_MISSING_TOPIC,
         )
         assertEquals(
-            listOf(
-                AssistantRefinementSpec.StarterTopic(StudentAssistantTopic.HOUSING_SEARCH),
-                AssistantRefinementSpec.StarterTopic(StudentAssistantTopic.EVENT_SEARCH),
-                AssistantRefinementSpec.StarterTopic(StudentAssistantTopic.BOOK_SEARCH),
-            ),
+            emptyList<AssistantRefinementSpec>(),
             missingTopic.refinementSpecs(),
+        )
+        val clarification = missingTopic.copy(
+            messageCode = StudentAssistantMessageCode.SEARCH_CLARIFY,
+            followUps = listOf("Bạn muốn hỏi về điều kiện đóng học phí?"),
+        )
+        assertEquals(
+            listOf(AssistantRefinementSpec.SuggestedFollowUp("Bạn muốn hỏi về điều kiện đóng học phí?")),
+            clarification.refinementSpecs(),
+        )
+        assertEquals(
+            emptyList<AssistantRefinementSpec>(),
+            clarification.copy(followUps = emptyList()).refinementSpecs(),
+        )
+        assertEquals(
+            emptyList<AssistantRefinementSpec>(),
+            clarification.copy(status = StudentAssistantStatus.BLOCKED).refinementSpecs(),
+        )
+    }
+
+    @Test
+    fun `academic clarification never offers unrelated marketplace starter chips`() {
+        val clarification = response.copy(
+            topic = StudentAssistantTopic.UTH_REGULATION,
+            status = StudentAssistantStatus.NEEDS_CLARIFICATION,
+            messageCode = StudentAssistantMessageCode.SEARCH_CLARIFY,
+            clarificationText = "Bạn muốn hỏi điều kiện hay thủ tục nghỉ học tạm thời?",
+        )
+        assertEquals(emptyList<AssistantRefinementSpec>(), clarification.refinementSpecs())
+        assertEquals(
+            emptyList<AssistantRefinementSpec>(),
+            clarification.copy(clarificationText = null).refinementSpecs(),
         )
     }
 

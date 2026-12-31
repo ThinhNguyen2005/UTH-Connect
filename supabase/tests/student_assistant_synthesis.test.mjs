@@ -7,6 +7,7 @@ import {
   validateGroundedSynthesis,
 } from "../functions/student-assistant/provider.ts";
 import { createStudentAssistantHandler } from "../functions/student-assistant/handler.ts";
+import { renderSourceUnit, sourceUnitPlan } from "../functions/student-assistant/documents.ts";
 
 const actorId = "10000000-0000-4000-8000-000000000001";
 const requestId = "20000000-0000-4000-8000-000000000002";
@@ -150,7 +151,7 @@ test("buildDeterministicFollowUps returns 2-3 safe localized follow-up questions
     procedure: "ACADEMIC_REGULATION_PHASE2",
     citationIds: ["uth-aca-011"],
   });
-  assert.ok(regVi.length >= 2 && regVi.length <= 3);
+  assert.deepEqual(regVi, [], "academic chips require active topic and reviewed evidence");
   assert.ok(regVi.every((q) => q.length >= 8 && q.length <= 90 && !isBlockedOrOutOfScope(q)));
 
   const housingEn = buildDeterministicFollowUps({
@@ -562,5 +563,58 @@ test("academic polarity, obligation, percentage, GPA and date cannot be inferred
     const raw = { decision: "ANSWER", citedIds: ["evidence"], followUps: [], answerSummary };
     assert.equal(validateGroundedSynthesis(raw, evidence, () => false).aiSummary, null, answerSummary);
     assert.equal(validateGroundedSynthesis({ ...raw, answerSummary: detail }, evidence, () => false).aiSummary, detail);
+  }
+});
+
+test("academic claim plan accepts only ordered full source spans, no new prose, scope, numeric or negation changes",()=>{
+  const evidence=[
+    {id:"verified-a",label:"synthetic clause A",detail:"Sinh viên được đăng ký tối đa 14 tín chỉ.",cohortScope:"K2021_K2025"},
+    {id:"verified-b",label:"synthetic clause B",detail:"Không được áp dụng cho trường hợp khác.",cohortScope:"K2021_K2025"},
+  ];
+  const exact=evidence[1].detail+" "+evidence[0].detail;
+  const plan={decision:"ANSWER",answerSummary:exact,citedIds:["verified-b","verified-a"],followUps:[]};
+  assert.equal(validateGroundedSynthesis(plan,evidence,()=>false).aiSummary,exact);
+  for(const changed of [
+    {...plan,answerSummary:exact.replace("14","20")},
+    {...plan,answerSummary:exact.replace("Không được","Được")},
+    {...plan,answerSummary:"K2026+: "+exact},
+    {...plan,answerSummary:evidence[0].detail+" "+evidence[1].detail},
+    {...plan,citedIds:["verified-a","verified-a"],answerSummary:evidence[0].detail+" "+evidence[0].detail},
+    {...plan,citedIds:["unverified-id","verified-a"]},
+    {...plan,answerSummary:"Sinh viên được đăng ký tối đa 14 tín chỉ, không có điều kiện nào khác."},
+  ])assert.equal(validateGroundedSynthesis(changed,evidence,()=>false).aiSummary,null);
+  assert.equal(validateGroundedSynthesis(plan,[evidence[0],{...evidence[1],cohortScope:"K2026_PLUS"}],()=>false).aiSummary,null);
+});
+
+test("long verified evidence units offer a bounded whole-sentence plan and preserve source cards",()=>{
+  const base={section:"Điều 10, khoản 1 • Áp dụng khóa K2021–K2025",version:"fixture • K2021–K2025",url:"https://daotao.ut.edu.vn/test.pdf",title:"FIXTURE",verifiedAt:"2026-12-31T00:00:00Z"};
+  const detailA="Sinh viên gửi đơn phúc khảo trong 05 ngày làm việc.";
+  const detailB="Khoa phân công giảng viên khác chấm bài phúc khảo.";
+  const extra=" Các bộ phận phối hợp lưu trữ hồ sơ và thực hiện công tác thống kê theo kế hoạch chung của Trường về việc quản lý tài liệu, hồ sơ, văn bản, biểu mẫu, dữ liệu và kết quả tổng hợp từng học kỳ.";
+  const citations=[{...base,id:"a",excerpt:detailA+extra},{...base,id:"b",excerpt:detailB+extra}];
+  const question="Hạn nộp đơn phúc khảo bao nhiêu ngày và ai chấm phúc khảo?";
+  const plan=sourceUnitPlan(citations,question);
+  assert.deepEqual(plan.map(c=>c.detail),[detailA,detailB]);
+  const approved={decision:"ANSWER",answerSummary:detailA+" "+detailB,citedIds:["a","b"],followUps:[]};
+  assert.equal(validateGroundedSynthesis(approved,plan,()=>false).aiSummary,approved.answerSummary);
+  assert.equal(validateGroundedSynthesis({...approved,answerSummary:approved.answerSummary.replace("05","15")},plan,()=>false).aiSummary,null);
+  const visible=renderSourceUnit(citations,"vi",approved.citedIds,question,plan);
+  assert.ok(visible.length<=360);
+  assert.ok(visible.includes(detailA)&&visible.includes(detailB));
+  assert.match(visible,/Xem đầy đủ các điều kiện/);
+  const conditionCitations=[{...citations[0],excerpt:detailA+" Tuy nhiên"+extra},citations[1]];
+  assert.deepEqual(sourceUnitPlan(conditionCitations,question),[],"do not detach a rule from its following qualification");
+});
+
+
+test("source-only current-cohort marker remains explicit when the plus is at a word boundary",()=>{
+  for(const placement of [
+    {section:"Điều 18 (K2026+)",version:"2026",title:"Quy định"},
+    {section:"Điều 18",version:"2026 • K2026+",title:"Quy định"},
+    {section:"Điều 18",version:"2026",title:"Quy định K2026+"},
+  ]){
+    const c={...placement,id:"current",url:"https://daotao.ut.edu.vn/test.pdf",excerpt:"Sinh viên được nghỉ học theo quy định.",verifiedAt:"2026-12-31T00:00:00Z"};
+    assert.equal(sourceUnitPlan([c])[0].cohortScope,"K2026_PLUS");
+    assert.match(renderSourceUnit([c],"vi"),/K2026\+.*Điều 27/);
   }
 });

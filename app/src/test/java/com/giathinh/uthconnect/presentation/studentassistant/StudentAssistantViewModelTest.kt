@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -97,7 +98,7 @@ class StudentAssistantViewModelTest {
     }
 
     @Test
-    fun `v2 regulation context activates context bar and forwards on SelectFollowUp`() = runTest {
+    fun `v2 context is forwarded only after submitting selected follow up`() = runTest {
         val v2Context = "v2.${System.currentTimeMillis() + 120_000}.eyJ2ZXJzaW9uIjoyfQ.signature"
         val repository = FakeAssistantRepository { request ->
             successResponse(request.requestId, context = v2Context)
@@ -117,7 +118,39 @@ class StudentAssistantViewModelTest {
             ),
         )
         advanceUntilIdle()
+        assertEquals(1, repository.requests.size)
+        assertEquals("Còn môn tự chọn bị rớt thì sao?", viewModel.uiState.value.draftQuestion)
+        assertEquals("1 tín chỉ bằng mấy tiết?", viewModel.uiState.value.submittedQuestion)
+        assertTrue(viewModel.uiState.value.hasActiveContext)
+        viewModel.onAction(StudentAssistantAction.Submit)
+        advanceUntilIdle()
+        assertEquals(2, repository.requests.size)
         assertEquals(v2Context, repository.requests.last().context)
+        collecting.cancel()
+    }
+
+    @Test
+    fun `broadening a search keeps current context until explicit submit then clears it`() = runTest {
+        val token = "v1.${System.currentTimeMillis() + 120_000}.eyJ2ZXJzaW9uIjoxfQ.signature"
+        val repository = FakeAssistantRepository { request -> successResponse(request.requestId, context = token) }
+        val viewModel = viewModel(repository)
+        val collecting = collectUiState(viewModel)
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("Trọ gần CS2"))
+        viewModel.onAction(StudentAssistantAction.Submit)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.hasActiveContext)
+
+        viewModel.onAction(StudentAssistantAction.SelectFollowUp("Trọ mọi cơ sở", clearContext = true))
+        advanceUntilIdle()
+        assertEquals(1, repository.requests.size)
+        assertTrue(viewModel.uiState.value.hasActiveContext)
+        assertEquals("Trọ gần CS2", viewModel.uiState.value.submittedQuestion)
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("Trọ mọi cơ sở dưới 3 triệu"))
+        viewModel.onAction(StudentAssistantAction.Submit)
+        advanceUntilIdle()
+        assertEquals(2, repository.requests.size)
+        assertNull(repository.requests.last().context)
+        assertEquals("Trọ mọi cơ sở dưới 3 triệu", repository.requests.last().question)
         collecting.cancel()
     }
 
@@ -139,6 +172,54 @@ class StudentAssistantViewModelTest {
         viewModel.onAction(StudentAssistantAction.Submit)
 
         assertEquals(context, repository.requests.last().context)
+        collecting.cancel()
+    }
+
+    @Test
+    fun `fresh context survives wall skew then expires on monotonic receipt and retry cannot replay it`() = runTest {
+        val token = "v2.${System.currentTimeMillis() + 360_000}.opaque.signature"
+        var calls = 0
+        val repository = FakeAssistantRepository { request ->
+            calls++
+            if (calls == 1) {
+                successResponse(request.requestId, token)
+            } else {
+                Result.failure(StudentAssistantError(StudentAssistantFailure.Unavailable))
+            }
+        }
+        val receipt = StudentAssistantContextReceipt { testScheduler.currentTime }
+        val viewModel = viewModel(repository, contextReceipt = receipt)
+        val collecting = collectUiState(viewModel)
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("Một tín chỉ bằng mấy tiết?"))
+        viewModel.onAction(StudentAssistantAction.Submit)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.hasActiveContext)
+
+        advanceTimeBy(299_999)
+        viewModel.onAction(StudentAssistantAction.SelectFollowUp("Còn môn tự chọn?"))
+        runCurrent()
+        assertEquals(1, repository.requests.size)
+        viewModel.onAction(StudentAssistantAction.Submit)
+        runCurrent()
+        assertEquals(token, repository.requests.last().context)
+        assertEquals(StudentAssistantFailure.Unavailable, viewModel.uiState.value.failure)
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.hasActiveContext)
+        viewModel.onAction(StudentAssistantAction.Retry)
+        runCurrent()
+        assertEquals(2, repository.requests.size)
+        assertEquals(StudentAssistantFailure.InvalidRequest, viewModel.uiState.value.failure)
+        viewModel.onAction(StudentAssistantAction.SelectFollowUp("Còn khóa 2026?"))
+        runCurrent()
+        assertEquals(2, repository.requests.size)
+        assertEquals("Còn khóa 2026?", viewModel.uiState.value.draftQuestion)
+
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("Câu hỏi mới"))
+        viewModel.onAction(StudentAssistantAction.Submit)
+        runCurrent()
+        assertNull(repository.requests.last().context)
         collecting.cancel()
     }
 
@@ -505,6 +586,10 @@ class StudentAssistantViewModelTest {
 
         viewModel.onAction(StudentAssistantAction.SelectFollowUp("follow-up without context"))
         advanceUntilIdle()
+        assertEquals("query-6", viewModel.uiState.value.submittedQuestion)
+        assertEquals("follow-up without context", viewModel.uiState.value.draftQuestion)
+        viewModel.onAction(StudentAssistantAction.Submit)
+        advanceUntilIdle()
         assertNull(repository.requests.last().context)
         assertEquals("follow-up without context", viewModel.uiState.value.submittedQuestion)
 
@@ -547,11 +632,14 @@ class StudentAssistantViewModelTest {
         sessions: FakeSessionRepository = FakeSessionRepository(StudentSession(isRestoring = false, profile = profile)),
         settings: FakeSettingsRepository = FakeSettingsRepository(),
         aiModeState: StudentAssistantAiModeState = StudentAssistantAiModeState(),
+        contextReceipt: StudentAssistantContextReceipt =
+            StudentAssistantContextReceipt { System.nanoTime() / 1_000_000 },
     ) = StudentAssistantViewModel(
         SearchStudentAssistantUseCase(repository),
         sessions,
         GetSettingsUseCase(settings),
         aiModeState,
+        contextReceipt,
     )
 
     private class FakeAssistantRepository(

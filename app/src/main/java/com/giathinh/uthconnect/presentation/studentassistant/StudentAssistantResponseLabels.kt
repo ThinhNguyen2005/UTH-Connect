@@ -40,6 +40,8 @@ internal fun statusLabel(
 
     StudentAssistantMessageCode.CLARIFY_MISSING_REFERENCE -> R.string.student_assistant_status_clarify_reference
 
+    StudentAssistantMessageCode.CONTEXT_EXPIRED -> R.string.student_assistant_status_context_expired
+
     else -> statusLabel(status)
 }
 

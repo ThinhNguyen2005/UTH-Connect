@@ -1,0 +1,43 @@
+{
+  "status": 200,
+  "requestId": "123e4567-e89b-42d3-a456-426614174000",
+  "body": {
+    "version": 1,
+    "requestId": "123e4567-e89b-42d3-a456-426614174000",
+    "topic": "UTH_REGULATION",
+    "items": [],
+    "actions": [],
+    "incomplete": false,
+    "usedGroq": false,
+    "status": "EXACT_MATCH",
+    "messageCode": "REGULATION_SOURCE_MATCH",
+    "citations": [
+      {
+        "id": "uth-aca-011",
+        "title": "Quyết định 750/QĐ-ĐHGTVT • Quy định đào tạo trình độ đại học chính quy",
+        "url": "https://daotao.ut.edu.vn/userfiles/files/Quy%20che/Quy%20dinh%20cua%20Truong/2021-Quyet%20dinh%20ban%20hanh%20Quy%20che%20dao%20tao%20tin%20chi%20theo%20thong%20thu%2008.pdf",
+        "section": "Điều 14, khoản 3 (ý 1 - tạm ngừng đăng ký học phần); tr. 12 (K2021–K2025)",
+        "excerpt": "Sinh viên chưa hoàn thành việc đóng học phí trong học kỳ sẽ bị tạm ngừng đăng ký học phần của học kỳ kế tiếp;",
+        "verifiedAt": "2026-12-16T17:00:00.000Z",
+        "version": "750/QĐ-ĐHGTVT (2021) • K2021–K2025"
+      },
+      {
+        "id": "uth-reg26-tuition-lock",
+        "title": "Quyết định 260918-06/QĐ-UTH-ĐT • Quy chế đào tạo trình độ đại học (K2026+)",
+        "url": "https://daotao.ut.edu.vn/wp-content/uploads/2026/12/2026.09.18-Quy-che-dao-tao-trinh-do-dai-hoc-UTH.pdf",
+        "section": "Điều 9 khoản 7 (khóa đăng ký), PDF tr.14 • K2026+ (trừ Điều 27) (K2026+)",
+        "excerpt": "Sinh viên chưa hoàn thành nghĩa vụ học phí theo quy định của Trường bị tạm khóa chức năng đăng ký học tập của học kỳ kế tiếp cho đến khi hoàn thành nghĩa vụ (sinh viên vẫn được tra cứu thông tin, kết quả học tập);",
+        "verifiedAt": "2026-12-30T13:33:00.000Z",
+        "version": "260918-06/QĐ-UTH-ĐT (2026) • K2026+",
+        "effectiveFrom": "2026-09-17T17:00:00.000Z"
+      }
+    ],
+    "degraded": false,
+    "context": "fixture-not-a-valid-server-token",
+    "aiSummary": "Nếu chưa hoàn thành nghĩa vụ học phí, bạn sẽ bị tạm ngừng đăng ký học tập kỳ kế tiếp theo cả hai quy chế. Bạn học khóa nào để mình đối chiếu điều kiện mở lại đúng quy định?",
+    "followUps": [
+      "Mình khóa 2023",
+      "Mình khóa 2026"
+    ]
+  }
+}

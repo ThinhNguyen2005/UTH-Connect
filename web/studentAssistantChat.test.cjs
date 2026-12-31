@@ -24,7 +24,7 @@ test("chat defaults provider consent off, retries the exact original request, an
   const answers = [];
   const storage = new Map();
   global.localStorage = { getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v), removeItem: k => storage.delete(k) };
-  global.window = { setTimeout() {} };
+  global.window = { setTimeout() { return 1; }, clearTimeout() {} };
   global.fetch = (_url, init) => {
     const request = JSON.parse(init.body);
     calls.push(request);
@@ -41,11 +41,20 @@ test("chat defaults provider consent off, retries the exact original request, an
     useEffect(effect) { const i = effectCursor++; if (!(i in effects)) effects[i] = effect; },
   };
   const user = { id: "account-a", role: "student", studentIdVerified: true };
+  let elapsed = 0;
+  const receiptSource=fs.readFileSync(path.join(__dirname,"src/utils/studentAssistantContext.ts"),"utf8");
+  const receiptCode=ts.transpileModule(receiptSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+  const receiptModule={exports:{}};
+  new Function("module","exports",receiptCode)(receiptModule,receiptModule.exports);
+  class TestReceipt extends receiptModule.exports.StudentAssistantContextReceipt {
+    constructor(){super(()=>elapsed);}
+  }
   const deps = {
     react, "next/link": { default: () => null }, "next/image": { default: () => null },
     "lucide-react": new Proxy({}, { get: () => () => null }),
     "@refinedev/core": { useGetIdentity: () => ({ data: user }) },
-    "@/utils/studentAssistantClarification": { validatedAssistantClarification: () => null },
+    "@/utils/studentAssistantClarification": { validatedAssistantClarification: () => null, validatedAssistantSummary: () => null },
+    "@/utils/studentAssistantContext": { StudentAssistantContextReceipt: TestReceipt },
   };
   const mod = { exports: {} };
   new Function("require", "module", "exports", code)(id => deps[id] ?? require(id), mod, mod.exports);
@@ -93,7 +102,7 @@ test("chat defaults provider consent off, retries the exact original request, an
   try {
     for (let i = 1; i <= 6; i++) {
       sendQuestion(`bounded-question-${i}`);
-      answerLatest(token(now + 60_000), `follow-up-${i}`);
+      answerLatest(token(now + 302_000), `follow-up-${i}`);
       await settle();
     }
     assert.equal(find(render(), n => n.props.children === "bounded-question-1"), null);
@@ -110,7 +119,9 @@ test("chat defaults provider consent off, retries the exact original request, an
     assert.deepEqual(calls.at(-1), failed);
     answerLatest(token(now + 60_000), "expiry-followup");
     await settle();
-    now += 60_001;
+    now += 86_400_000;
+    assert.equal(byText("expiry-followup").props.disabled, false, "wall change does not expire receipt");
+    elapsed += 300_000;
     assert.equal(byText("expiry-followup").props.disabled, true);
     byText("expiry-followup").props.onClick();
     assert.equal(input().props.value, "");
@@ -118,8 +129,17 @@ test("chat defaults provider consent off, retries the exact original request, an
     assert.equal(input().props.value, "");
     sendQuestion("after-expiry");
     assert.equal(calls.at(-1).context, undefined);
-    answerLatest(token(now + 60_000));
+    answerLatest(token(now - 60_000));
     await settle();
+    sendQuestion("retry-context-expiry");
+    const priorCallCount=calls.length;
+    assert.ok(calls.at(-1).context,"server clock behind still accepts structural receipt");
+    answers.at(-1)({ok:false,status:503});
+    await settle();
+    elapsed+=300000;
+    byText("Thử lại câu hỏi").props.onClick();
+    assert.equal(calls.length,priorCallCount,"expired context cannot be replayed by retry");
+    assert.equal(input().props.value,"retry-context-expiry");
     byText("Cuộc trò chuyện mới").props.onClick();
     assert.equal(find(render(), n => n.props.children === "after-expiry"), null);
     sendQuestion("after-reset");

@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.net.URI
 
 plugins {
     alias(libs.plugins.android.application)
@@ -19,6 +20,7 @@ kotlin {
     }
 }
 
+val buddyQaLocal = providers.gradleProperty("buddyQaLocal").orElse("false").get().toBooleanStrict()
 val useSupabase = providers.gradleProperty("useSupabase").orElse("true").get().toBooleanStrict()
 val supabaseUrl = providers.gradleProperty("supabaseUrl").orElse("").get().trimEnd('/')
 val supabasePublishableKey = providers.gradleProperty("supabasePublishableKey").orElse("").get()
@@ -34,7 +36,7 @@ val appVersionName = providers.gradleProperty("appVersionName").orElse("1.0.0").
 require(appVersionName.matches(Regex("[0-9]+(\\.[0-9]+)*")) && appVersionName.split('.').all { it.toIntOrNull() != null }) {
     "appVersionName must contain numeric version components within the Int range"
 }
-val webBaseUrl = providers.gradleProperty("webBaseUrl")
+val webBaseUrl = if (buddyQaLocal) supabaseUrl else providers.gradleProperty("webBaseUrl")
     .orElse("https://uth-connect-web.vercel.app").get().trimEnd('/')
 require(webBaseUrl.matches(Regex("https://[A-Za-z0-9.-]+(?::[0-9]+)?"))) {
     "Supply -PwebBaseUrl as a trusted HTTPS origin"
@@ -46,6 +48,19 @@ if (useSupabase) {
     }
 }
 val googleServicesConfig = file("google-services.json")
+if (buddyQaLocal) {
+    val origin = URI(supabaseUrl)
+    require(origin.scheme == "https" && origin.host == "10.0.2.2" && origin.port in 1024..65535 &&
+        origin.rawPath.isEmpty() && origin.rawUserInfo == null && origin.rawQuery == null && origin.rawFragment == null) {
+        "Buddy QA requires exact HTTPS emulator-local origin; no production fallback"
+    }
+    require(googleWebClientId.isBlank() && !googleServicesConfig.exists()) {
+        "Buddy QA must run without production Google/Firebase configuration"
+    }
+    require(file("src/buddyQa/res/raw/buddy_qa_ca.pem").isFile) {
+        "Generate the ephemeral runner CA before building Buddy QA"
+    }
+}
 val allowMissingGoogleServices = providers.gradleProperty("allowMissingGoogleServices")
     .orElse("false").get().toBooleanStrict()
 // CI markers take precedence over a developer's local R8/ProGuard opt-out.
@@ -94,7 +109,18 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    if (buddyQaLocal) {
+        testBuildType = "buddyQa"
+    }
     buildTypes {
+        if (buddyQaLocal) {
+            create("buddyQa") {
+                initWith(getByName("debug"))
+                isDebuggable = true
+                applicationIdSuffix = ".buddyqa"
+                matchingFallbacks += listOf("debug")
+            }
+        }
         release {
             optimization {
                 enable = true
@@ -115,7 +141,15 @@ android {
     }
 }
 
+// Only the isolated QA app is buildable when the local QA endpoint is selected.
+androidComponents {
+    beforeVariants(selector().all()) { variant ->
+        if (buddyQaLocal && variant.buildType != "buddyQa") variant.enable = false
+    }
+}
+
 dependencies {
+    if (buddyQaLocal) add("buddyQaImplementation", libs.androidx.compose.ui.test.manifest)
     coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
     implementation(libs.youtube.player)
     implementation(libs.media3.exoplayer)

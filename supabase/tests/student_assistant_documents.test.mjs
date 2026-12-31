@@ -547,7 +547,7 @@ test("routes Phase 2 academic regulation topics and enforces Facet Guard (TC212)
   };
   const compoundCalls = [];
   const compoundMatch = await send({
-    text: "1 tín chỉ quy đổi thế nào, nợ hp kỳ này có đkhp kỳ sau được không",
+    text: "1 tín chỉ quy đổi thế nào, K2023 nợ hp kỳ này có đkhp kỳ sau được không",
     documents: {
       query: async (q) => {
         compoundCalls.push(q);
@@ -758,4 +758,167 @@ test("corpus-wide revision RPC result and failure are fail-closed at the handler
     assert.equal(payload.usedGroq, false);
     if (outcome !== false) assert.equal(payload.aiSummary, undefined);
   }
+});
+
+test("tuition-payment eligibility is distinct from credit price, with exact scope and reviewed evidence", async()=>{
+  const lock = {...fixture,id:"uth-aca-011",procedure:"TUITION_AND_SCHOLARSHIP",cohortScope:"K2021_K2025",
+    section:"Điều 14 khoản 3",excerpt:"Sinh viên chưa hoàn thành việc đóng học phí trong học kỳ sẽ bị tạm ngừng đăng ký học phần của học kỳ kế tiếp;",coveredFacets:["ELIGIBILITY"]};
+  const unrelated={...lock,id:"unrelated-price",section:"Điều 15 khoản 1",excerpt:"Sinh viên đóng học phí theo số tín chỉ đăng ký.",coveredFacets:["FEE"]};
+  for(const q of ["K2023 không đóng tiền học có đăng kí môn mới được không","k23 chua nop hp co dk mon moi dc ko","K2023 nợ hp có đkhp được không"]){
+    const queries=[];
+    const {payload}=await send({text:q,body:{aiAnswer:true},documents:{query:async q=>{queries.push(q);return [unrelated,lock];}}});
+    assert.equal(payload.status,"EXACT_MATCH",JSON.stringify(payload));
+    assert.deepEqual(payload.citations.map(c=>c.id),[lock.id]);
+    assert.match(payload.aiSummary,/tạm ngừng đăng ký học phần/);
+    assert.match(queries[0],/dong hoc phi.*dang ky hoc phan/);
+  }
+  const unknown=await send({text:"Không đóng tiền học có đăng kí môn mới được không",body:{aiAnswer:true},documents:{query:async()=>[lock]}});
+  assert.equal(unknown.payload.status,"INSUFFICIENT_EVIDENCE");
+  assert.equal(unknown.payload.aiSummary,undefined);
+  assert.ok(unknown.payload.followUps.some(x=>x.includes("K2023")));
+  for(const rows of [[unrelated],[{...lock,cohortScope:"K2026_PLUS"}],[{...lock,reviewStatus:"DRAFT"}]]){
+    const {payload}=await send({text:"K2023 chưa đóng học phí có đăng ký học phần được không",body:{aiAnswer:true},documents:{query:async()=>rows}});
+    assert.notEqual(payload.status,"EXACT_MATCH");
+  }
+});
+
+test("unresolved academic candidates offer relevant clarifications only, never model facts or unrelated menus",async()=>{
+  let queries=0,planner=0;
+  const opts={planAcademicIntent:async()=>{planner++;return null;}};
+  for (const [text,expected] of [["Em hỏi tốt nghiệp nhé?",/tốt nghiệp/],["Điểm thi thì sao?",/điểm/i]]){
+    const {payload}=await send({text,body:{aiAnswer:true,providerConsentVersion:1,groqConsent:true},options:opts,documents:{query:async()=>{queries++;return [];}}});
+    assert.equal(payload.status,"NEEDS_CLARIFICATION");
+    assert.equal(payload.topic,"UTH_REGULATION");
+    assert.equal(payload.usedGroq,false,"no valid plan contributed");
+    assert.deepEqual(payload.citations,[]);
+    assert.ok(payload.followUps?.length>0 && payload.followUps.every(x=>expected.test(x)));
+    assert.ok(payload.followUps.every(x=>!/học phí|đăng ký học phần/.test(x)));
+  }
+  const {payload}=await send({text:"Sinh viên thì sao?",body:{aiAnswer:true,groqConsent:false},options:opts,documents:{query:async()=>{queries++;return [];}}});
+  assert.equal(payload.status,"NEEDS_CLARIFICATION");
+  assert.equal(payload.followUps,undefined,"ambiguous domain gets neutral clarification, not invented topic");
+  assert.equal(queries,3);
+  assert.equal(planner,2);
+});
+
+test("unknown tuition facet never cites an unrelated course registration passage",async()=>{
+  const relatedWrong={...fixture,procedure:"ACADEMIC_REGULATION_PHASE2",excerpt:"Sinh viên đăng ký học phần trên Cổng thông tin sinh viên."};
+  const {payload}=await send({text:"Học phí thế nào?",body:{aiAnswer:true},documents:{query:async()=>[relatedWrong]}});
+  assert.notEqual(payload.status,"EXACT_MATCH");
+  assert.deepEqual(payload.citations,[]);
+  assert.equal(payload.aiSummary,undefined);
+});
+
+test("optional academic synthesis selects only one exact complete approved excerpt, with explicit consent and scoped fallback",async()=>{
+  // Synthetic transport/guard test. Actual provider acceptance is separate.
+  const rows=[
+    {...fixture,id:"synthetic-enrollment-one",section:"Điều 9 khoản 1",procedure:"ACADEMIC_REGULATION_PHASE2",cohortScope:"K2021_K2025",coveredFacets:["GENERAL"],rankScore:1,
+      excerpt:"Đăng ký học phần theo kế hoạch học tập của Trường được thực hiện thông qua cổng sinh viên theo lịch đã công bố."},
+    {...fixture,id:"synthetic-enrollment-two",section:"Điều 9 khoản 2",procedure:"ACADEMIC_REGULATION_PHASE2",cohortScope:"K2021_K2025",coveredFacets:["GENERAL"],rankScore:1,
+      excerpt:"Việc đăng ký học phần theo kế hoạch học tập cần hoàn thành trong thời gian quy định, sinh viên theo dõi hướng dẫn của Phòng Đào tạo."},
+  ];
+  const text="K2023 quy định đăng ký học phần theo kế hoạch?";
+  const documents={query:async()=>rows};
+  let calls=0,mode="accepted";
+  const options={synthesizeAnswer:async(input)=>{
+    calls++;
+    assert.equal(input.topic,"UTH_REGULATION");
+    assert.equal(input.evidence.length,2);
+    const second=input.evidence[1];
+    assert.equal(second.cohortScope,"K2021_K2025");
+    return {decision:"ANSWER",citedIds:[mode==="wrong-id"?"fabricated-id":second.id],
+      answerSummary:mode==="paraphrase"?"Sinh viên không phải đăng ký học phần theo kế hoạch.":second.detail,
+      followUps:["Gợi ý không được phép"]};
+  }};
+  const old=await send({text,documents,options,body:{aiAnswer:true,groqConsent:true}});
+  assert.equal(calls,0);assert.equal(old.payload.usedGroq,false);assert.equal(old.payload.status,"EXACT_MATCH");
+  const off=await send({text,documents,options,body:{aiAnswer:true,providerConsentVersion:1,groqConsent:false}});
+  assert.equal(calls,0);assert.equal(off.payload.usedGroq,false);
+  const consent={aiAnswer:true,providerConsentVersion:1,groqConsent:true};
+  const approved=await send({text,documents,options,body:consent});
+  assert.equal(calls,1);assert.equal(approved.payload.usedGroq,true);
+  assert.ok(approved.payload.aiSummary.includes(rows[1].excerpt));assert.match(approved.payload.aiSummary,/K2021–K2025/);
+  assert.equal(approved.payload.citations.length,2);
+  assert.ok(!approved.payload.followUps?.includes("Gợi ý không được phép"));
+  for(const invalid of ["wrong-id","paraphrase"]){
+    mode=invalid;
+    const res=await send({text,documents,options,body:consent});
+    assert.equal(res.payload.usedGroq,false);assert.equal(res.payload.status,"EXACT_MATCH");
+    assert.equal(res.payload.aiSummary,old.payload.aiSummary);
+  }
+  assert.equal(calls,3);
+});
+
+test("complete reviewed source-unit claim plan cannot omit a companion or transmit signed prior context",async()=>{
+  // Public source excerpts, synthetic provider/transport response only.
+  const common={...fixture,procedure:"ACADEMIC_REGULATION_PHASE2",cohortScope:"K2021_K2025",
+    coveredFacets:["GENERAL","GRADING_CREDITS"],rankScore:1,
+    url:"https://daotao.ut.edu.vn/userfiles/files/Quy%20che/Quy%20dinh%20cua%20Truong/2021-Quyet%20dinh%20ban%20hanh%20Quy%20che%20dao%20tao%20tin%20chi%20theo%20thong%20thu%2008.pdf",
+    sourceSha256:"7a94dbd015bdba1298493f480194d42f7dca37b18b0781b3a0f3480026efac05",version:"750/QĐ-ĐHGTVT (2021)"};
+  const rows=[
+    {...common,id:"uth-aca-007-b",section:"Điều 10, khoản 3; tr. 9",excerpt:"Sinh viên được quyền đăng ký học cải thiện điểm đối với các học phần cần phải tích lũy đã có kết quả đạt điểm C+, C, D+, D."},
+    {...common,id:"uth-aca-007-c",section:"Điều 10, khoản 5; tr. 10",excerpt:"Điểm của tất cả các lần học đều được ghi trong bảng điểm theo học kỳ; kết quả cao nhất trong các lần học sẽ được chọn để tính vào điểm trung bình chung tích lũy."},
+  ];
+  const documents={query:async()=>rows,checkRevisionConflict:async()=>false,lookupEvidenceUnit:async(ids)=>rows.filter(r=>ids.includes(r.id))};
+  let calls=0,mode="complete";
+  const options={contextSecret:"local-synthetic-context-secret-32b",synthesizeAnswer:async input=>{
+    calls++;
+    assert.equal(input.requireCompleteEvidence,true);
+    assert.equal(input.priorAnchor,undefined);
+    assert.equal(input.evidence.length,2);
+    const order=mode==="partial"?[input.evidence[0]]:[...input.evidence].reverse();
+    const answerSummary=order.map(item=>item.detail).join(" ");
+    return {decision:"ANSWER",citedIds:order.map(e=>e.id),answerSummary:mode==="changed"?answerSummary.replace("cao nhất","thấp nhất"):answerSummary,followUps:[]};
+  }};
+  const text="K2023 học cải thiện có được giữ điểm cao nhất không?";
+  const caller={...claims,session_id:"00000000-0000-4000-8000-000000000093"};
+  const off=await send({text,documents,options,caller,body:{aiAnswer:true,providerConsentVersion:1,groqConsent:false}});
+  assert.equal(off.payload.status,"EXACT_MATCH");assert.equal(calls,0);
+  const consent={aiAnswer:true,providerConsentVersion:1,groqConsent:true};
+  const exact=await send({text,documents,options,caller,body:consent});
+  assert.equal(exact.payload.usedGroq,true);assert.equal(calls,1);
+  assert.ok(rows.every(row=>exact.payload.aiSummary.includes(row.excerpt)));
+  for(const invalid of ["partial","changed"]){
+    mode=invalid;
+    const res=await send({text,documents,options,caller,body:consent});
+    assert.equal(res.payload.usedGroq,false);assert.equal(res.payload.aiSummary,off.payload.aiSummary);
+    assert.equal(res.payload.citations.length,2);
+  }
+  assert.equal(calls,3);
+  assert.ok(off.payload.context);
+  const continued=await send({text,documents,options,caller,body:{...consent,context:off.payload.context}});
+  assert.equal(continued.payload.status,"EXACT_MATCH");assert.equal(continued.payload.usedGroq,false);assert.equal(calls,3);
+});
+
+test("academic capability uses contextual no-evidence text, with no unrelated followups or provider on opt-out",async()=>{
+  let plannerCalls=0;
+  const options={planAcademicIntent:async()=>{plannerCalls++;return null;}};
+  for(const [text,expected] of [
+    ["Em hỏi tốt nghiệp nhé?",/tốt nghiệp/],
+    ["Điểm thi thì sao?",/điểm/],
+    ["Sinh viên thì sao?",/học vụ/],
+  ]){
+    const {payload}=await send({text,query:"?academicClarification=1",body:{aiAnswer:true},documents:{query:async()=>[]},options});
+    assert.equal(payload.topic,"UTH_REGULATION");
+    assert.equal(payload.status,"NEEDS_CLARIFICATION");
+    assert.match(payload.clarificationText,expected);
+    assert.deepEqual(payload.citations,[]);
+    assert.equal(payload.aiSummary,undefined);
+    assert.ok((payload.followUps??[]).every(p=>!/phòng trọ|chợ sách|sự kiện/.test(p)));
+  }
+  assert.equal(plannerCalls,0);
+});
+
+test("contact-hour multi-unit answer preserves verified source alternatives and refuses a missing requested unit",async()=>{
+  const theory={...warningCreditCap,id:"credits-definition",section:"Điều 4, khoản 1 (ý 1)",
+    coveredFacets:["GRADING_CREDITS"],excerpt:"Một tín chỉ được quy định bằng 15 tiết học lý thuyết trực tiếp trên lớp (hoặc giảng dạy trực tuyến) và 35 giờ tự học, chuẩn bị cá nhân có hướng dẫn;"};
+  const practice={...theory,id:"credits-definition-b",section:"Điều 4, khoản 1 (ý 2)",excerpt:"hoặc bằng 30 tiết học thực hành, thí nghiệm, thảo luận, hướng dẫn bài tập và 20 giờ tự học, chuẩn bị cá nhân có hướng dẫn; hoặc bằng 50 giờ thực tập tại cơ sở, làm tiểu luận, bài tập lớn, làm đồ án, khóa luận tốt nghiệp."};
+  const text="K2023 một tín chỉ lý thuyết, thực hành và tự học quy đổi bao nhiêu tiết, giờ?";
+  const actual=await send({text,body:{aiAnswer:true},documents:{query:async()=>[theory,practice]}});
+  assert.equal(actual.payload.status,"EXACT_MATCH",JSON.stringify(actual.payload));
+  for(const qty of ["15 tiết","35 giờ","30 tiết","20 giờ","50 giờ"])assert.ok(actual.payload.aiSummary.includes(qty),actual.payload.aiSummary);
+  assert.ok(actual.payload.aiSummary.length<=360);
+  const missing=await send({text,body:{aiAnswer:true},documents:{query:async()=>[theory]}});
+  assert.notEqual(missing.payload.status,"EXACT_MATCH");
+  assert.deepEqual(missing.payload.citations,[]);
 });

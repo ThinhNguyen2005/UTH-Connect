@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { createStudentAssistantHandler } from "../functions/student-assistant/handler.ts";
+import { issueRegulationContext } from "../functions/student-assistant/context.ts";
 
 if (!process.env.PGLITE_ROOT) {
   throw new Error("Set PGLITE_ROOT to the extracted @electric-sql/pglite package directory");
@@ -256,6 +257,7 @@ test("actual handler renders all ten approved fee rows with official citations a
   let dbReads = 0;
   const handler = createStudentAssistantHandler({
     enabled: true, consumeRequest: () => "allowed",
+    contextSecret:"isolated-tuition-context-secret-32-bytes",
     documents: { query: () => { throw new Error("Unexpected generic RAG"); } },
     synthesizeAnswer: () => { throw new Error("Unexpected model"); },
     tuition: async key => {
@@ -267,13 +269,13 @@ test("actual handler renders all ten approved fee rows with official citations a
       return result.rows[0].rows;
     },
   });
-  const query = async question => {
-    const req = new Request("https://mock/student-assistant?regulationHints=1", {
+  const query = async (question,context) => {
+    const req = new Request("https://mock/student-assistant?regulationHints=1&tuitionClarification=1", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ requestId: "10000000-0000-4000-8000-000000000004", question, locale:"vi",
-        documentCitations: true, aiAnswer:true, providerConsentVersion:1,groqConsent:true }),
+        documentCitations: true, aiAnswer:true, providerConsentVersion:1,groqConsent:true,...(context?{context}:{}) }),
     });
-    const resp = await handler(req, { jwtClaims:{ sub:studentId,role:"authenticated",aud:"authenticated",is_anonymous:false },
+    const resp = await handler(req, { jwtClaims:{ sub:studentId,session_id:"isolated-tuition-session",role:"authenticated",aud:"authenticated",is_anonymous:false },
       supabase:{ from: () => { throw new Error("Unexpected search table"); } } });
     return resp.json();
   };
@@ -292,6 +294,50 @@ test("actual handler renders all ten approved fee rows with official citations a
     assert.match(payload.citations[0].section, /tr\. 3/);
     assert.equal(payload.usedGroq, false);
   }
+  for(const [q,amount] of [
+    ["K23 hệ chuẩn năm học 26-27 đăng ký 3 tín chỉ hết bao nhiêu?", "1.200.000"],
+    ["K23 hệ chuẩn 26-27, đăng kí 3tc phải đóng bao nhiêu?", "1.200.000"],
+    ["HP K23 hệ chuẩn 26-27 3 tín bao nhiu?", "1.200.000"],
+    ["Chi phí mỗi tín K23 hệ chuẩn 26-27?", "400.000"],
+    ["Mức thu tín chỉ K23 hệ chuẩn 26-27?", "400.000"],
+  ]){
+    const payload=await query(q);
+    assert.equal(payload.status,"EXACT_MATCH",JSON.stringify(payload));
+    assert.ok(payload.aiSummary.includes(amount));
+    assert.equal(payload.citations[0].url,seed.source.source_url);
+    assert.equal(payload.usedGroq,false);
+  }
+  // A valid previous regulation token must not bind a new explicitly
+  // monetary question to the old source/operation. The new token is tuition.
+  const priorReg=await issueRegulationContext({
+    procedure:"ACADEMIC_REGULATION_PHASE2",cohortScope:"K2021_K2025",
+    anchorQuery:"K2023 được đăng ký tối đa bao nhiêu tín chỉ?",citationIds:["uth-aca-006"],
+  },studentId,"isolated-tuition-session","isolated-tuition-context-secret-32-bytes",Date.now());
+  assert.ok(priorReg);
+  const switched=await query("HP K23 hệ chuẩn 26-27 3 tín bao nhiu?",priorReg);
+  assert.equal(switched.status,"EXACT_MATCH",JSON.stringify(switched));
+  assert.match(switched.aiSummary,/1\.200\.000/);
+  assert.ok(switched.context);
+  const previous=await query("Mức thu tín chỉ K23 hệ chuẩn 26-27?");
+  assert.ok(previous.context);
+  const edited=await query("Tính cho 4",previous.context);
+  assert.equal(edited.status,"EXACT_MATCH",JSON.stringify(edited));
+  assert.match(edited.aiSummary,/1\.600\.000/);
+  const beforeAdversarial=dbReads;
+  for(const q of [
+    "K23 hệ chuẩn 26-27 chi phí bao nhiêu?",
+    "Học phí khóa 23 tín chỉ hệ chuẩn 26-27",
+    "Học phí 3 tín chỉ K23 hệ chuẩn 26-27 học kỳ 3?",
+    "K23 hệ chuẩn 26-27 đăng ký 3 tín chỉ phải đóng bao nhiêu tiền và học kỳ 3",
+    "Học phí 3 tín chỉ K23 hệ chuẩn 26-27 giảm 50%",
+    "Học phí 3 tín chỉ K23 hệ chuẩn 26-27 mỗi tín chỉ?",
+  ]){
+    const payload=await query(q);
+    assert.equal(payload.status,"INSUFFICIENT_EVIDENCE",JSON.stringify(payload));
+    assert.deepEqual(payload.citations,[]);
+    assert.equal(payload.aiSummary,undefined);
+  }
+  assert.equal(dbReads,beforeAdversarial);
   const beforeMissing = dbReads;
   assert.equal((await query("1 tín chỉ giá báo nhiêu")).status, "INSUFFICIENT_EVIDENCE");
   assert.equal(dbReads, beforeMissing);

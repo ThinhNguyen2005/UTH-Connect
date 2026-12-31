@@ -7,18 +7,59 @@ on:
       - 'supabase/functions/student-assistant/**'
       - 'supabase/tests/student_assistant_regulation_2026.test.mjs'
       - 'supabase/tests/student_assistant_tuition.test.mjs'
+      - 'supabase/tests/student_assistant_embedding_readiness.test.mjs'
       - '.github/qa/buddy-regulation-smoke.mjs'
+      - '.github/qa/buddy-local-discovery-smoke.mjs'
+      - '.github/qa/buddy-local-bootstrap.sh'
+      - '.github/qa/buddy-semantic-smoke.mjs'
+      - '.github/qa/buddy-android-local.sh'
+      - '.github/qa/buddy-android-fixture.mjs'
+      - '.github/qa/buddy_android_local_proxy*.py'
+      - 'app/src/buddyQa/**'
+      - 'app/src/androidTestBuddyQa/**'
+      - '.github/qa/buddy-isolated-qa.md'
       - '.github/workflows/buddy-regulation-local.yml'
   workflow_dispatch:
+    inputs:
+      run_android_route:
+        description: 'Run actual local-Auth/Edge Android route acceptance (no external model)'
+        required: false
+        default: false
+        type: boolean
+      run_semantic:
+        description: 'Run real Groq acceptance in protected isolated QA (default off)'
+        required: false
+        default: false
+        type: boolean
+      reviewed_ref:
+        description: 'Full reviewed branch ref (refs/heads/...)'
+        required: false
+        type: string
+      reviewed_sha:
+        description: 'Full reviewed candidate commit SHA; must equal dispatch SHA'
+        required: false
+        type: string
+      verified_at:
+        description: 'UTC time you checked your dedicated Free-plan dashboard (ISO 8601 Z, <24h)'
+        required: false
+        type: string
+      free_requests_remaining:
+        description: 'Verified remaining free requests today for exact QA model (at least 10)'
+        required: false
+        type: number
+      attestation:
+        description: 'Type FREE_ONLY_NO_OVERAGE_PRIVACY_APPROVED'
+        required: false
+        type: string
 permissions:
   contents: read
 concurrency:
-  group: buddy-regulation-${{ github.ref }}
-  cancel-in-progress: true
+  group: buddy-regulation-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 jobs:
   local-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 55
     env:
       SUPABASE_TELEMETRY_DISABLED: '1'
       CI: 'true'
@@ -32,87 +73,17 @@ jobs:
           node-version: '22'
       - name: Verify checked-out candidate
         run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git rev-parse HEAD
           git diff --exit-code
           npm install --prefix "$RUNNER_TEMP/buddy-pglite" --no-audit --no-fund @electric-sql/pglite@0.3.14
-          PGLITE_ROOT="$RUNNER_TEMP/buddy-pglite/node_modules/@electric-sql/pglite" node --test supabase/tests/student_assistant_regulation_2026.test.mjs supabase/tests/student_assistant_tuition.test.mjs
+          PGLITE_ROOT="$RUNNER_TEMP/buddy-pglite/node_modules/@electric-sql/pglite" node --test supabase/tests/student_assistant_regulation_2026.test.mjs supabase/tests/student_assistant_tuition.test.mjs supabase/tests/student_assistant_embedding_readiness.test.mjs
       - name: Start empty local Supabase
         shell: bash
         run: |
-          set -euo pipefail
-          umask 077
-          test ! -d supabase/.temp
-          test ! -f .env
-          test ! -f supabase/functions/.env
-          test -z "${SUPABASE_ACCESS_TOKEN:-}${GROQ_API_KEY:-}${OPENAI_API_KEY:-}${VIETTEL_AI_API_KEY:-}"
-          command -v psql >/dev/null
-          docker version --format '{{.Server.Version}}'
-          npm install --prefix "$RUNNER_TEMP/buddy-cli" --no-audit --no-fund supabase@3.8.0 > "$RUNNER_TEMP/buddy-install.log" 2>&1
-          cli="$RUNNER_TEMP/buddy-cli/node_modules/.bin/supabase"
-          "$cli" --version
-          printf 'project_id = "buddy-regulation-qa"\n\n[auth]\nsigning_keys_path = "./signing_keys.json"\njwt_issuer = "http://kong:8000/auth/v1"\n\n' | cat - supabase/config.toml > "$RUNNER_TEMP/buddy-config.toml"
-          cp "$RUNNER_TEMP/buddy-config.toml" supabase/config.toml
-          "$cli" gen signing-key --algorithm ES256 --append > "$RUNNER_TEMP/buddy-signing.log" 2>&1
-          # CLI v3.8.0 supplies SUPABASE_URL=http://kong:8000 to the local function.
-          # Local Auth must issue tokens with that same issuer; JWKS and JWT verification stay enabled.
-          # Never commit or print the private key. This local Auth instance issues
-          # real user tokens with the asymmetric algorithm required by @supabase/server.
-          node -e 'const j=require("./supabase/signing_keys.json");if(!Array.isArray(j)||!j.some(k=>k.alg==="ES256"&&k.kty==="EC"&&typeof k.d==="string"))process.exit(1);console.log("Ephemeral ES256 signing key configured")'
-
-          # The historical repository has duplicate migration versions. Supabase CLI's
-          # fresh-history table rejects duplicates. Only in this disposable checkout,
-          # retain all SQL bytes and lexicographic order, disambiguate versions, and
-          # explicitly log the mapping. Do not rename any tracked product migration.
-          python3 - <<'PYCODE'
-          from pathlib import Path
-          import hashlib, shutil, tempfile
-          root = Path('supabase/migrations')
-          files = sorted(root.glob('*.sql'))
-          assert files
-          old = [(p.name, hashlib.sha256(p.read_bytes()).hexdigest()) for p in files]
-          last = -1
-          mapping = []
-          with tempfile.TemporaryDirectory() as tmp:
-              for p in files:
-                  prefix, suffix = p.name.split('_', 1)
-                  assert len(prefix) == 14 and prefix.isdigit()
-                  v = max(int(prefix), last + 1)
-                  out = f'{v:014d}_{suffix}'
-                  last = v
-                  mapping.append((p.name, out))
-                  shutil.move(p, Path(tmp) / out)
-              for p in sorted(Path(tmp).glob('*.sql')):
-                  shutil.move(p, root / p.name)
-          assert len(list(root.glob('*.sql'))) == len(old)
-          new = sorted(root.glob('*.sql'))
-          assert [hashlib.sha256(p.read_bytes()).hexdigest() for p in new] == [digest for _, digest in old]
-          assert len({p.name.split('_',1)[0] for p in new}) == len(new)
-          for source, target in mapping:
-              if source != target:
-                  print(f'LOCAL-ONLY duplicate migration mapping: {source} -> {target}')
-          print(f'{len(new)} SQL migration files; all bytes and relative order unchanged.')
-          PYCODE
-          # Fresh schema lacks this historical live-only maintenance helper.
-          # The guarded ALTER/REVOKE still run when the helper exists; no bypass of
-          # permissions on any actual function. Apply to disposable copy only.
-          python3 - <<'PYCODE'
-          from pathlib import Path
-          p = Path('supabase/migrations/20261208000000_harden_trigger_search_path_and_anon_exec.sql')
-          original = p.read_text()
-          old = "alter function app.cleanup_user_roles() set search_path = '';\nrevoke all on function app.cleanup_user_roles() from public, anon, authenticated;"
-          new = "do $local_qa$ begin\n  if to_regprocedure('app.cleanup_user_roles()') is not null then\n    " + old.replace("\n", "\n    ") + "\n  end if;\nend; $local_qa$;"
-          assert original.count(old) == 1
-          p.write_text(original.replace(old, new))
-          print('LOCAL-ONLY compatibility: conditional hardening of optional app.cleanup_user_roles() (missing in clean migration history).')
-          PYCODE
-          if ! "$cli" start --exclude studio,imgproxy,logflare,vector,supavisor > "$RUNNER_TEMP/buddy-start.log" 2>&1; then
-            grep -E 'Applying migration|SQLSTATE|ERROR:' "$RUNNER_TEMP/buddy-start.log" | tail -15 | cut -c1-180 || true
-            echo "::error::Supabase local bootstrap failed; no integration tests ran."
-            exit 1
-          fi
-          "$cli" status -o json > "$RUNNER_TEMP/buddy-status.json" 2>/dev/null
-          echo "Local bootstrap completed; no hosted credentials or links."
+          bash .github/qa/buddy-local-bootstrap.sh
       - name: Serve candidate Edge Function without external providers
+        id: edge_serve
         shell: bash
         run: |
           set -euo pipefail
@@ -145,6 +116,49 @@ jobs:
             sleep 2
           done
           echo "::error::Edge gateway did not become ready"; exit 1
+      - name: Set up JDK 21 for isolated Android acceptance
+        if: (github.event_name == 'workflow_dispatch' && inputs.run_android_route == true) || (github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.head_ref == 'fix/buddy-rag-pipeline-rca' && github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Gradle for isolated Android acceptance
+        if: (github.event_name == 'workflow_dispatch' && inputs.run_android_route == true) || (github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.head_ref == 'fix/buddy-rag-pipeline-rca' && github.event.pull_request.head.repo.full_name == github.repository)
+        uses: gradle/actions/setup-gradle@v4
+      - name: Require isolated KVM runner and no existing ADB device
+        if: (github.event_name == 'workflow_dispatch' && inputs.run_android_route == true) || (github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.head_ref == 'fix/buddy-rag-pipeline-rca' && github.event.pull_request.head.repo.full_name == github.repository)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm || { echo "::error::KVM unavailable"; exit 1; }
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle
+          test -r /dev/kvm && test -w /dev/kvm
+          "$ANDROID_HOME/platform-tools/adb" start-server
+          test -z "$("$ANDROID_HOME/platform-tools/adb" devices | awk 'NR>1 && NF>=2 {print $1}')" || { echo "::error::Unexpected preexisting ADB device"; exit 1; }
+      - name: Actual Buddy route on Android emulator against isolated local Auth, Edge and PostgreSQL
+        if: (github.event_name == 'workflow_dispatch' && inputs.run_android_route == true) || (github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.head_ref == 'fix/buddy-rag-pipeline-rca' && github.event.pull_request.head.repo.full_name == github.repository)
+        uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          avd-name: buddy-android-local
+          force-avd-creation: true
+          emulator-port: 5554
+          emulator-boot-timeout: 600
+          disable-linux-hw-accel: false
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash .github/qa/buddy-android-local.sh
+      - name: Actual discovery Auth, RLS, Edge and PostgreSQL acceptance
+        if: always() && steps.edge_serve.outcome == 'success'
+        env:
+          BUDDY_DISPOSABLE_DISCOVERY_QA: '1'
+        run: node .github/qa/buddy-local-discovery-smoke.mjs "$RUNNER_TEMP/buddy-status.json"
       - name: Redacted Auth and Edge failure diagnostics
         if: failure()
         shell: bash
@@ -164,3 +178,99 @@ jobs:
         run: |
           cli="$RUNNER_TEMP/buddy-cli/node_modules/.bin/supabase"
           if [ -x "$cli" ]; then "$cli" stop > "$RUNNER_TEMP/buddy-stop.log" 2>&1 || true; fi
+  semantic-gate:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_semantic == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      REVIEWED_SHA: ${{ inputs.reviewed_sha }}
+      REVIEWED_REF: ${{ inputs.reviewed_ref }}
+      ATTESTATION: ${{ inputs.attestation }}
+      VERIFIED_AT: ${{ inputs.verified_at }}
+      FREE_REQUESTS_REMAINING: ${{ inputs.free_requests_remaining }}
+      REPOSITORY_OWNER: ${{ github.repository_owner }}
+      REPOSITORY_FORK: ${{ github.event.repository.fork }}
+    steps:
+      - name: Validate owner dispatch and free-only attestation
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" = workflow_dispatch && "$GITHUB_REF" = "$REVIEWED_REF" && "$REVIEWED_REF" = refs/heads/* ]]
+          [[ "$GITHUB_ACTOR" = "$REPOSITORY_OWNER" && "$GITHUB_TRIGGERING_ACTOR" = "$REPOSITORY_OWNER" && "$REPOSITORY_FORK" = false ]]
+          [[ "$GITHUB_RUN_ATTEMPT" = 1 ]]
+          [[ "$REVIEWED_SHA" =~ ^[0-9a-f]{40}$ && "$REVIEWED_SHA" = "$GITHUB_SHA" ]]
+          [[ "$ATTESTATION" = FREE_ONLY_NO_OVERAGE_PRIVACY_APPROVED ]]
+          node -e 'const t=process.env.VERIFIED_AT;const ms=Date.parse(t);const remaining=Number(process.env.FREE_REQUESTS_REMAINING);if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(t)||!Number.isFinite(ms)||ms>Date.now()||Date.now()-ms>86400000||!Number.isSafeInteger(remaining)||remaining<10)process.exit(1);console.log("Free-only owner attestation accepted; provider key not read.")'
+  semantic:
+    needs: [semantic-gate, local-smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: buddy-isolated-qa
+    concurrency:
+      group: buddy-isolated-qa-provider
+      cancel-in-progress: false
+    env:
+      SUPABASE_TELEMETRY_DISABLED: '1'
+      CI: 'true'
+      VERIFIED_AT: ${{ inputs.verified_at }}
+      REVIEWED_SHA: ${{ inputs.reviewed_sha }}
+      BUDDY_QA_ENV_READY: ${{ vars.BUDDY_QA_ENV_READY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify clean reviewed source
+        run: |
+          set -euo pipefail
+          test "$BUDDY_QA_ENV_READY" = "owner-protected-v1"
+          test "$(git rev-parse HEAD)" = "$REVIEWED_SHA"
+          test -z "$(git status --porcelain)"
+          test -z "${SUPABASE_ACCESS_TOKEN:-}${SUPABASE_URL:-}${DATABASE_URL:-}${GROQ_API_KEY:-}${OPENAI_API_KEY:-}${VIETTEL_AI_API_KEY:-}"
+      - name: Start empty local Supabase
+        run: bash .github/qa/buddy-local-bootstrap.sh
+      - name: Serve real provider adapter with capped free QA key
+        shell: bash
+        env:
+          BUDDY_QA_GROQ_API_KEY: ${{ secrets.BUDDY_QA_GROQ_API_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          # Revalidate after waiting for protected-environment approval + bootstrap.
+          node -e 'const m=Date.parse(process.env.VERIFIED_AT);if(!Number.isFinite(m)||m>Date.now()||Date.now()-m>86400000)process.exit(1)'
+          [[ "$BUDDY_QA_GROQ_API_KEY" =~ ^gsk_[A-Za-z0-9_-]+$ ]] || { echo "::error::Dedicated QA key missing or invalid"; exit 1; }
+          cli="$RUNNER_TEMP/buddy-cli/node_modules/.bin/supabase"
+          api=$(node -e 'const j=require(process.argv[1]);const u=new URL(j.API_URL);if(u.protocol!=="http:"||!["127.0.0.1","localhost"].includes(u.hostname)||!u.port||u.username||u.password||u.search||u.hash||u.pathname!=="/")process.exit(1);process.stdout.write(u.origin)' "$RUNNER_TEMP/buddy-status.json")
+          expires=$(node -e 'process.stdout.write(new Date(Date.now()+3600000).toISOString())')
+          {
+            printf '%s\n' ASSISTANT_ENABLED=true ASSISTANT_PUBLIC_AUTHENTICATED_SEARCH=true ASSISTANT_DOCUMENT_QA_ENABLED=true ASSISTANT_PUBLIC_DOCUMENT_QA=true
+            printf 'ASSISTANT_CONTEXT_SECRET=%s\n' "$(openssl rand -hex 32)"
+            printf '%s\n' AI_ENABLED=true AI_PROVIDER=groq AI_MODEL=openai/gpt-oss-20b AI_FREE_ONLY=true AI_MAX_PAID_COST=0 AI_AUTO_FAILOVER=false AI_FREE_ONLY_ATTESTED=true AI_NO_OVERAGE_ATTESTED=true AI_PRIVACY_APPROVED=true AI_FREE_QUOTA_CAP=10 VIETTEL_AI_ENABLED=false
+            printf 'AI_ATTESTATION_EXPIRES_AT=%s\nAI_FREE_QUOTA_VERIFIED_AT=%s\n' "$expires" "$VERIFIED_AT"
+            printf 'GROQ_API_KEY=%s\n' "$BUDDY_QA_GROQ_API_KEY"
+          } > "$RUNNER_TEMP/buddy-semantic.env"
+          unset BUDDY_QA_GROQ_API_KEY
+          trap 'rm -f "$RUNNER_TEMP/buddy-semantic.env"' EXIT
+          "$cli" functions serve student-assistant --env-file "$RUNNER_TEMP/buddy-semantic.env" > "$RUNNER_TEMP/buddy-semantic-edge.log" 2>&1 &
+          edge_pid=$!
+          for n in $(seq 1 90); do
+            kill -0 "$edge_pid" 2>/dev/null || { echo "::error::Edge serve exited"; exit 1; }
+            code=$(curl -s --max-time 2 -o /dev/null -w '%{http_code}' "$api/functions/v1/student-assistant" || :)
+            if [[ "$code" = 401 || "$code" = 403 || "$code" = 405 ]]; then
+              sleep 3
+              node .github/qa/buddy-semantic-smoke.mjs "$RUNNER_TEMP/buddy-status.json" "$RUNNER_TEMP/buddy-semantic-edge.log"
+              exit
+            fi
+            sleep 2
+          done
+          echo "::error::Edge gateway not ready"; exit 1
+      - name: Stop disposable local services
+        if: always()
+        shell: bash
+        run: |
+          cli="$RUNNER_TEMP/buddy-cli/node_modules/.bin/supabase"
+          if [ -x "$cli" ]; then "$cli" stop > "$RUNNER_TEMP/buddy-stop.log" 2>&1 || true; fi
+          rm -f "$RUNNER_TEMP/buddy-semantic.env" "$RUNNER_TEMP/buddy-semantic-edge.log" "$RUNNER_TEMP/buddy-status.json" supabase/signing_keys.json

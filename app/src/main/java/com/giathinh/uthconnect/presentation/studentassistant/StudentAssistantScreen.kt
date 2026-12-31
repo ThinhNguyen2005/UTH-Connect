@@ -56,6 +56,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -97,6 +98,7 @@ fun StudentAssistantScreen(
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val hasConversationFailure = state.failure != null && state.failure != StudentAssistantFailure.InvalidRequest
     val hasActiveConversation = state.history.isNotEmpty() ||
         state.submittedQuestion != null ||
@@ -157,6 +159,7 @@ fun StudentAssistantScreen(
             isInvalidQuestion = state.failure == StudentAssistantFailure.InvalidRequest,
             onQuestionChange = { onAction(StudentAssistantAction.QuestionChanged(it)) },
             onSubmit = {
+                keyboardController?.hide()
                 focusManager.clearFocus()
                 onAction(StudentAssistantAction.Submit)
             },
@@ -172,6 +175,18 @@ private data class AssistantSuggestionPrompt(
 
 private val DefaultSuggestions = listOf(
     AssistantSuggestionPrompt(
+        iconRes = R.drawable.ic_utilities_tuition,
+        promptRes = R.string.student_assistant_suggestion_tuition,
+    ),
+    AssistantSuggestionPrompt(
+        iconRes = R.drawable.ic_utilities_timetable,
+        promptRes = R.string.student_assistant_suggestion_enrollment,
+    ),
+    AssistantSuggestionPrompt(
+        iconRes = R.drawable.ic_utilities_training_point,
+        promptRes = R.string.student_assistant_suggestion_retake,
+    ),
+    AssistantSuggestionPrompt(
         iconRes = R.drawable.ic_utilities_housing,
         promptRes = R.string.student_assistant_suggestion_housing,
     ),
@@ -182,6 +197,10 @@ private val DefaultSuggestions = listOf(
     AssistantSuggestionPrompt(
         iconRes = R.drawable.ic_utilities_books,
         promptRes = R.string.student_assistant_suggestion_book,
+    ),
+    AssistantSuggestionPrompt(
+        iconRes = R.drawable.ic_utilities_lost_found,
+        promptRes = R.string.student_assistant_suggestion_lost_found,
     ),
 )
 
@@ -678,7 +697,7 @@ private fun AssistantResponseSection(
             onSelect = onSelectRefinement,
         )
         val hasEmptyResults = response.items.isEmpty() && response.parts.all { it.items.isEmpty() }
-        if (response.actions.isNotEmpty() && hasEmptyResults) {
+        if (response.canChangeSearchFilters() && hasEmptyResults) {
             TextButton(
                 onClick = onClear,
                 modifier = Modifier.heightIn(min = UthDimens.Size.MinTouchTarget),

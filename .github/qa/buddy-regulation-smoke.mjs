@@ -70,6 +70,17 @@ async function run(){
   const a=await newUser(), b=await newUser()
   check(a.id!==b.id,'DISTINCT_LOCAL_ACCOUNTS')
   record('LOCAL_AUTH_ES256',true,'two distinct local accounts; unchanged rate limiter')
+  // Issue a genuine short-lived token from the isolated Edge. Keep it only
+  // in memory; other checks run while its actual server lifetime elapses.
+  const expiryUser=await newUser()
+  const issued=await ask('CONTEXT_EXPIRY_ISSUED',expiryUser,'K2023 bị cảnh báo học tập được đăng ký tối đa bao nhiêu tín chỉ?',p=>
+    p.status==='EXACT_MATCH'&&p.citations?.some(c=>c.id==='uth-aca-006-b')&&typeof p.context==='string')
+  check(issued.pass,'EXPIRY_CONTROL_ISSUANCE_FAILED')
+  const issuedExpiry=Number(issued.p.context.split('.')[1])
+  check(Number.isSafeInteger(issuedExpiry)&&issuedExpiry>Date.now()&&issuedExpiry-Date.now()<=305000,'EXPIRY_CONTROL_INVALID_LIFETIME')
+  const validFollowup=await ask('CONTEXT_EXPIRY_VALID_BEFORE',expiryUser,'Còn K26?',p=>
+    p.status==='EXACT_MATCH'&&p.citations?.some(c=>c.id==='uth-reg26-max-credit-warning')&&p.citations.every(c=>c.id.startsWith('uth-reg26-')),issued.p.context)
+  check(validFollowup.pass,'EXPIRY_CONTROL_VALID_FOLLOWUP_FAILED')
   const payload={p_ids:['uth-reg26-mhk']}
   const anonRead=await request('/rest/v1/rpc/lookup_uth_regulation_2026_passages',{method:'POST',body:payload})
   record('ANONYMOUS_RPC_DENIED',[401,403,404].includes(anonRead.status))
@@ -102,6 +113,22 @@ async function run(){
   sql("delete from public.uth_approved_documents where id='qa-conflict-2026'")
   await ask('UNKNOWN_COHORT',b,'Cảnh báo học tập được đăng ký tối đa bao nhiêu tín chỉ?',noClaim)
   await ask('K26_UNSUPPORTED',b,'K2026 một tín chỉ lý thuyết bao nhiêu tiết?',noClaim)
+  const academic=await newUser()
+  const common=await ask('ACADEMIC_USER_REPORT',academic,'Không đóng tiền học có đăng kí môn mới được không',p=>p.status==='EXACT_MATCH'&&p.citations?.map(x=>x.id).join(',')==='uth-aca-011,uth-aca-011-b,uth-reg26-tuition-lock'&&/tạm ngừng đăng ký học tập kỳ kế tiếp/.test(p.aiSummary)&&!/01 ngày|1 ngày/.test(p.aiSummary)&&typeof p.context==='string')
+  await ask('ACADEMIC_NO_ACCENTS',academic,'chua nop hp co dk mon moi dc ko',p=>p.status==='EXACT_MATCH'&&p.citations?.map(x=>x.id).join(',')==='uth-aca-011,uth-aca-011-b,uth-reg26-tuition-lock')
+  if(common.pass){
+    const old=await ask('ACADEMIC_K23_CONTEXT',academic,'K23',p=>p.status==='EXACT_MATCH'&&p.citations?.every(x=>x.id.startsWith('uth-aca-011'))&&typeof p.context==='string',common.p.context)
+    await ask('ACADEMIC_K26_CONTEXT',academic,'Khóa 2026',exact(['tuition-lock','tuition-unlock'],/01 ngày làm việc/),common.p.context)
+    await ask('ACADEMIC_REMAINING_DEBT',academic,'còn nợ',p=>p.status==='EXACT_MATCH'&&p.citations?.map(x=>x.id).join(',')==='uth-aca-011,uth-aca-011-b,uth-reg26-tuition-lock',common.p.context)
+    const unknownPaid=await ask('ACADEMIC_PAID_WITHOUT_SCOPE',academic,'đóng rồi thì sao',p=>noClaim(p)&&typeof p.context==='string',common.p.context)
+    if(old.pass) await ask('ACADEMIC_OLD_PAID',academic,'đóng rồi thì sao',p=>p.status==='EXACT_MATCH'&&/hủy bỏ/.test(p.aiSummary)&&/không nêu thời gian/.test(p.aiSummary),old.p.context)
+    else record('ACADEMIC_OLD_PAID',false,'prior failed')
+    if(unknownPaid.pass) await ask('ACADEMIC_PAID_K26',academic,'Khóa 2026',exact(['tuition-lock','tuition-unlock'],/01 ngày làm việc/),unknownPaid.p.context)
+    else record('ACADEMIC_PAID_K26',false,'prior failed')
+  }else{record('ACADEMIC_K23_CONTEXT',false,'prior failed');record('ACADEMIC_K26_CONTEXT',false,'prior failed')}
+  await ask('ACADEMIC_REOPEN_SCOPE',academic,'Nộp học phí rồi bao lâu mở khóa đăng ký học phần?',noClaim)
+  const noVectors=await request('/rest/v1/rpc/uth_regulation_embedding_readiness',{method:'POST',token:academic.token,body:{p_model:'VAI-Embedding-1B'}})
+  record('EMBEDDING_ZERO_COVERAGE',noVectors.status===200&&noVectors.json===0)
   sql("update public.uth_document_passages set review_status='WITHDRAWN' where id='uth-reg26-mhk'")
   await ask('PARTIAL_GROUP_REVOKED',b,'K2026 bị cảnh báo học tập mức 2 được đăng ký tối đa bao nhiêu tín chỉ?',noClaim)
   sql("update public.uth_document_passages set review_status='APPROVED' where id='uth-reg26-mhk'")
@@ -109,8 +136,48 @@ async function run(){
   sql("update public.uth_document_passages set excerpt='Mhk là 99 tín chỉ.' where id='uth-reg26-mhk'")
   await ask('EDITED_EXCERPT_FAILS_CLOSED',b,'K2026 bị cảnh báo học tập mức 2 được đăng ký tối đa bao nhiêu tín chỉ?',noClaim)
   sql("update public.uth_document_passages set excerpt="+lit(oldExcerpt)+" where id='uth-reg26-mhk'")
-  sql("update public.uth_approved_documents set review_status='WITHDRAWN' where id='src-uth-qd260918-06'")
-  await ask('SOURCE_WITHDRAWN',b,'K2026 đăng ký học phần ở đâu?',noClaim)
+  const priorSourceStatus=sql("select review_status from public.uth_approved_documents where id='src-uth-qd260918-06'")
+  check(priorSourceStatus==='APPROVED','SOURCE_INITIAL_APPROVAL_REQUIRED')
+  try {
+    sql("update public.uth_approved_documents set review_status='WITHDRAWN' where id='src-uth-qd260918-06'")
+    await ask('SOURCE_WITHDRAWN',b,'K2026 đăng ký học phần ở đâu?',noClaim)
+  } finally {
+    // The Android route uses the same isolated DB. Never leave a negative
+    // control's withdrawn source in its fixture.
+    sql("update public.uth_approved_documents set review_status="+lit(priorSourceStatus)+" where id='src-uth-qd260918-06'")
+  }
+  check(sql("select review_status from public.uth_approved_documents where id='src-uth-qd260918-06'")==='APPROVED','SOURCE_RESTORATION_REQUIRED')
+  const afterWithdrawal=await newUser()
+  const restored=await ask('SOURCE_RESTORED_FOR_ANDROID',afterWithdrawal,'Không đóng tiền học có đăng kí môn mới được không',p=>
+    p.status==='EXACT_MATCH'&&p.citations?.some(x=>x.id==='uth-aca-011')&&
+    p.citations?.some(x=>x.id==='uth-reg26-tuition-lock')&&typeof p.context==='string')
+  check(restored.pass,'ANDROID_CORPUS_PREFLIGHT_FAILED')
+  // Actual Supabase Auth/PostgREST and source-scoped companion lookup.
+  const evidencePath='/rest/v1/rpc/lookup_uth_regulation_evidence_unit'
+  const evidenceIds=['uth-aca-005','uth-aca-005-b']
+  const evidence=await request(evidencePath,{method:'POST',token:afterWithdrawal.token,body:{p_ids:evidenceIds}})
+  record('EVIDENCE_UNIT_AUTHENTICATED',evidence.status===200&&evidence.json?.map(x=>x.id).join(',')===evidenceIds.join(','))
+  const deniedEvidence=await request(evidencePath,{method:'POST',body:{p_ids:evidenceIds}})
+  record('EVIDENCE_UNIT_ANON_DENIED',[401,403,404].includes(deniedEvidence.status))
+  const duplicateEvidence=await request(evidencePath,{method:'POST',token:afterWithdrawal.token,body:{p_ids:[evidenceIds[0],evidenceIds[0]]}})
+  record('EVIDENCE_UNIT_DUPLICATE_DENIED',duplicateEvidence.status===200&&duplicateEvidence.json?.length===0)
+  // Actual client capabilities, response and signed follow-up in the isolated stack.
+  const routeUser=await newUser()
+  async function askAcademicCapability(id,question,predicate,context,expanded=true){
+    const flags='/functions/v1/student-assistant?documentCitations=1&smartClarify=1&aiAnswer=1&regulationHints=1&tuitionClarification=1&academicClarification=1'+(expanded?'&academicAnswer=1':'')
+    const response=await request(flags,{method:'POST',token:routeUser.token,key:status.PUBLISHABLE_KEY||anon,body:{question,locale:'vi',requestId:randomUUID(),providerConsentVersion:1,groqConsent:false,viettelConsent:false,...(context?{context}:{})}})
+    const pass=response.status===200&&response.json?.usedGroq===false&&predicate(response.json)
+    record(id,pass,'HTTP '+response.status+'; '+response.category+'; '+response.ms+'ms')
+    check(pass,id+'_FAILED')
+    return response.json
+  }
+  const pending=await askAcademicCapability('ACADEMIC_SCOPE_PENDING','Đăng ký học phần tối đa bao nhiêu tín chỉ học kỳ chính?',p=>noClaim(p)&&/khóa/.test(p.clarificationText)&&typeof p.context==='string')
+  await askAcademicCapability('ACADEMIC_SCOPE_CONTINUED','K2026',p=>p.status==='EXACT_MATCH'&&p.citations?.some(c=>c.id==='uth-reg26-max-credits')&&p.citations.every(c=>c.id.startsWith('uth-reg26-')),pending.context)
+  const baselineCap=await askAcademicCapability('ACADEMIC_CREDIT_CAP','K2023 đăng ký tối đa bao nhiêu tín chỉ mỗi học kỳ chính?',p=>p.status==='EXACT_MATCH'&&typeof p.context==='string')
+  await askAcademicCapability('ACADEMIC_WARNING_RESTRICTED','Còn bị cảnh báo học tập thì sao?',p=>{
+    const summary=p.aiSummary??''
+    return p.status==='EXACT_MATCH'&&p.citations?.some(c=>c.id==='uth-aca-006-b')&&/cảnh báo học tập.*14 tín chỉ/i.test(summary)&&(!summary.includes('20 tín chỉ')||summary.indexOf('14 tín chỉ')<summary.indexOf('20 tín chỉ'))
+  },baselineCap.context)
   // Same real Auth/Edge/Postgres stack, official public tuition seed approved
   // only inside this disposable runner; never use a production account.
   const seed=JSON.parse(readFileSync('supabase/seeds/uth_tuition_2026_2027_draft.json','utf8'))
@@ -130,6 +197,17 @@ async function run(){
   const second=await askTuition('SCREENSHOT_FOLLOWUP','Khoá 2023, ctrinh chuẩn, năm 2026',p=>noClaim(p)&&typeof p.context==='string'&&/2025–2026 hay 2026–2027/.test(p.clarificationText)&&!/khóa nào|chương trình chuẩn|số tín chỉ/.test(p.clarificationText),first.context)
   const year=await askTuition('SCREENSHOT_YEAR','2026-2027',p=>p.status==='EXACT_MATCH'&&/400[.,]000/.test(p.aiSummary)&&p.citations?.some(c=>c.url===src.source_url)&&typeof p.context==='string',second.context)
   await askTuition('SCREENSHOT_CREDITS','4 tín thôi',p=>p.status==='EXACT_MATCH'&&/1[.,]600[.,]000/.test(p.aiSummary),year.context)
+  // Real expiry: no re-signing, no fake clock, no server TTL override.
+  // Wait only the remaining lifetime after all preceding real checks.
+  const expiryWait=Math.max(0,issuedExpiry-Date.now()+2000)
+  check(expiryWait<=307000,'EXPIRY_CONTROL_WAIT_BOUND')
+  await new Promise(resolve=>setTimeout(resolve,expiryWait))
+  const expired=await ask('CONTEXT_EXPIRY_SERVER_REJECTED',expiryUser,'Còn K26?',p=>
+    p.status==='NEEDS_CLARIFICATION'&&p.messageCode==='CONTEXT_EXPIRED'&&!p.aiSummary&&
+    (!p.citations||p.citations.length===0)&&!p.context&&p.items?.length===0,issued.p.context)
+  check(expired.pass,'EXPIRY_CONTROL_STALE_CONTEXT_ACCEPTED')
+  const restarted=await ask('CONTEXT_EXPIRY_FRESH_QUESTION',expiryUser,'K2026 bị cảnh báo học tập mức 2 được đăng ký tối đa bao nhiêu tín chỉ?',exact(['max-credit-warning','mhk'],/từ mức 2 trở lên/))
+  check(restarted.pass,'EXPIRY_CONTROL_FRESH_QUESTION_FAILED')
   const quota=sql("select coalesce(sum(reserved_count),0) from public.student_assistant_ai_global_daily_usage")
   record('PROVIDER_QUOTA_ZERO',quota==='0')
 }

@@ -14,6 +14,7 @@ import com.giathinh.uthconnect.domain.usecase.SearchStudentAssistantUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,8 +25,6 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
 
-private const val MAX_CONTEXT_AGE_MS = 5 * 60 * 1000L
-private const val MAX_CONTEXT_LENGTH = 3_072
 private const val MAX_HISTORY_TURNS = 4
 internal const val MAX_QUESTION_LENGTH = 400
 
@@ -35,6 +34,7 @@ class StudentAssistantViewModel @Inject constructor(
     private val sessions: SessionRepository,
     getSettings: GetSettingsUseCase,
     aiModeState: StudentAssistantAiModeState,
+    private val contextReceipt: StudentAssistantContextReceipt,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(StudentAssistantUiState())
     val uiState: StateFlow<StudentAssistantUiState> = _uiState.stateIn(
@@ -48,10 +48,10 @@ class StudentAssistantViewModel @Inject constructor(
     private var activeRequestId: String? = null
     private var locale = StudentAssistantLocale.Vietnamese
     private var remoteAiEnabled = true
-    private var contextToken: String? = null
-    private var contextExpiresAtMillis = 0L
+    private var contextExpiryJob: Job? = null
     private var searchJob: Job? = null
     private var pendingRetry: StudentAssistantRequest? = null
+    private var draftStartsNewContext = false
 
     init {
         viewModelScope.launch {
@@ -82,6 +82,7 @@ class StudentAssistantViewModel @Inject constructor(
     }
 
     fun onAction(action: StudentAssistantAction) {
+        _uiState.refreshActiveContext(contextReceipt)
         when (action) {
             is StudentAssistantAction.QuestionChanged -> _uiState.update { state ->
                 state.copy(
@@ -103,10 +104,7 @@ class StudentAssistantViewModel @Inject constructor(
                 it.copy(viettelConsent = action.isEnabled)
             }
 
-            is StudentAssistantAction.SelectFollowUp -> if (!_uiState.value.isSubmitting) {
-                if (action.clearContext) dismissActiveContext()
-                submit(action.question.trim(), clearDraft = false)
-            }
+            is StudentAssistantAction.SelectFollowUp -> selectFollowUp(action)
 
             StudentAssistantAction.DismissContext -> if (!_uiState.value.isSubmitting) dismissActiveContext()
 
@@ -115,6 +113,19 @@ class StudentAssistantViewModel @Inject constructor(
             StudentAssistantAction.Retry -> retry()
 
             StudentAssistantAction.Clear -> clear(preserveConsent = true)
+        }
+    }
+
+    private fun selectFollowUp(action: StudentAssistantAction.SelectFollowUp) {
+        if (_uiState.value.isSubmitting) return
+        val session = sessions.session.value
+        val profile = session.profile?.takeUnless { session.isRestoring }
+        val question = action.question.trim()
+        if (profile != observedProfile) {
+            clear()
+        } else if (profile != null && question.length in 1..MAX_QUESTION_LENGTH) {
+            draftStartsNewContext = action.clearContext
+            onAction(StudentAssistantAction.QuestionChanged(question))
         }
     }
 
@@ -127,7 +138,8 @@ class StudentAssistantViewModel @Inject constructor(
         if (state.isSubmitting || state.failure?.isRetryable != true || profile != observedProfile) return
         val groqRevoked = request.groqConsent && (!state.groqConsent || !remoteAiEnabled)
         val viettelRevoked = request.viettelConsent && (!state.viettelConsent || !remoteAiEnabled)
-        if (groqRevoked || viettelRevoked) {
+        val contextExpired = request.context != null && request.context != contextReceipt.activeToken()
+        if (groqRevoked || viettelRevoked || contextExpired) {
             pendingRetry = null
             _uiState.update {
                 it.copy(
@@ -169,11 +181,8 @@ class StudentAssistantViewModel @Inject constructor(
     }
 
     private fun submitValidQuestion(question: String, clearDraft: Boolean, profile: StudentProfile) {
-        val validContext = activeContext()
-        if (validContext == null) {
-            contextToken = null
-            contextExpiresAtMillis = 0L
-        }
+        if (draftStartsNewContext) dismissActiveContext()
+        val validContext = contextReceipt.activeToken()
         val requestId = UUID.randomUUID().toString()
         val request = StudentAssistantRequest(
             question = question,
@@ -215,14 +224,14 @@ class StudentAssistantViewModel @Inject constructor(
                     onSuccess = { response ->
                         if (!isCurrentRequest(requestId, profile)) return@fold
                         pendingRetry = null
-                        contextToken = response.context?.takeIf(::isValidContext)
-                        contextExpiresAtMillis = contextToken?.let(::contextExpiry) ?: 0L
+                        val receivedContext = contextReceipt.receive(response.context)
+                        scheduleContextExpiry()
                         _uiState.update {
                             it.copy(
                                 isSubmitting = false,
                                 response = response,
                                 failure = null,
-                                hasActiveContext = contextToken != null,
+                                hasActiveContext = receivedContext != null,
                             )
                         }
                     },
@@ -248,7 +257,16 @@ class StudentAssistantViewModel @Inject constructor(
         }
     }
 
-    private fun activeContext(): String? = contextToken?.takeIf { contextExpiresAtMillis > System.currentTimeMillis() }
+    private fun scheduleContextExpiry() {
+        contextExpiryJob?.cancel()
+        val remaining = contextReceipt.remainingMillis()
+        if (remaining > 0L) {
+            contextExpiryJob = viewModelScope.launch {
+                delay(remaining)
+                _uiState.refreshActiveContext(contextReceipt)
+            }
+        }
+    }
 
     private fun isCurrentRequest(requestId: String, profile: StudentProfile): Boolean {
         val session = sessions.session.value
@@ -256,19 +274,23 @@ class StudentAssistantViewModel @Inject constructor(
     }
 
     private fun dismissActiveContext() {
-        contextToken = null
-        contextExpiresAtMillis = 0L
+        draftStartsNewContext = false
+        contextExpiryJob?.cancel()
+        contextExpiryJob = null
+        contextReceipt.clear()
         _uiState.update { it.copy(hasActiveContext = false) }
     }
 
     private fun clear(preserveConsent: Boolean = false) {
+        draftStartsNewContext = false
         val state = _uiState.value
         pendingRetry = null
         activeRequestId = null
         searchJob?.cancel()
         searchJob = null
-        contextToken = null
-        contextExpiresAtMillis = 0L
+        contextExpiryJob?.cancel()
+        contextExpiryJob = null
+        contextReceipt.clear()
         _uiState.value = StudentAssistantUiState(
             groqConsent = preserveConsent && state.groqConsent,
             viettelConsent = preserveConsent && state.viettelConsent,
@@ -277,12 +299,8 @@ class StudentAssistantViewModel @Inject constructor(
     }
 }
 
-private fun isValidContext(token: String): Boolean {
-    if (token.length > MAX_CONTEXT_LENGTH) return false
-    val expiry = contextExpiry(token)
-    val now = System.currentTimeMillis()
-    val validVersion = token.startsWith("v1.") || token.startsWith("v2.")
-    return validVersion && expiry in (now + 1)..(now + MAX_CONTEXT_AGE_MS)
+private fun MutableStateFlow<StudentAssistantUiState>.refreshActiveContext(receipt: StudentAssistantContextReceipt) {
+    if (value.hasActiveContext && receipt.activeToken() == null) {
+        update { it.copy(hasActiveContext = false) }
+    }
 }
-
-private fun contextExpiry(token: String): Long = token.split('.', limit = 3).getOrNull(1)?.toLongOrNull() ?: 0L

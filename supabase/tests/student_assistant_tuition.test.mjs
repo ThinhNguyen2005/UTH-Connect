@@ -440,3 +440,63 @@ test("program shorthand maps only recognized tuition slots; no guessing or topic
   assert.equal(parseTuitionQuestion("Học phí 1 tín chỉ K23 ctrinh chuẩn và CLC 26-27","vi").kind,"UNSUPPORTED");
   assert.equal(parseTuitionQuestion("K23 hệ chuẩn 2027","vi",previous).kind,"CLARIFY");
 });
+
+
+test("price and enrollment operations use independent slots without inferring quantity",()=>{
+  const full=[
+    ["K23 hệ chuẩn 26-27 đăng ký 3 tín chỉ hết bao nhiêu?",3],
+    ["K23 hệ chuẩn 26-27 đăng kí 3tc phải đóng bao nhiêu?",3],
+    ["HP K23 hệ chuẩn 26-27 3 tín bao nhiu?",3],
+    ["Chi phí mỗi tín K23 hệ chuẩn 26-27?",1],
+    ["Mức thu tín chỉ K23 hệ chuẩn 26-27?",1],
+  ];
+  for(const [q,count] of full){
+    const result=parse(q);
+    assert.equal(result?.kind,"LOOKUP",q);
+    assert.deepEqual(result.key,lookupKey());
+    assert.equal(result.credits,count,q);
+  }
+  for(const q of ["K23 hệ chuẩn 26-27 chi phí bao nhiêu?","Học phí khóa 23 tín chỉ hệ chuẩn 26-27","Học phí năm học 2026-2027 tín chỉ K23 hệ chuẩn"]){
+    const result=parse(q);
+    assert.equal(result?.kind,"CLARIFY",q);
+    assert.equal(result.state.credits,undefined,q);
+  }
+  for(const q of [
+    "K23 hệ chuẩn 26-27 đăng ký tối đa bao nhiêu tín chỉ?",
+    "K23 hệ chuẩn 26-27 đăng ký 3 tín chỉ có được không?",
+    "Giá 3 tin nhắn K23 hệ chuẩn 26-27",
+  ])assert.equal(parse(q),null,q);
+  for(const q of [
+    "Học phí 3 tín chỉ K23 hệ chuẩn 26-27 học kỳ 3?",
+    "Học phí 26-27 tín chỉ K23 hệ chuẩn",
+    "K23 hệ chuẩn 26-27 đăng ký 3 tín chỉ phải đóng bao nhiêu tiền và học kỳ 3",
+    "Học phí 3 tín chỉ K23 hệ chuẩn 26-27 mỗi tín chỉ?",
+    "K23 hệ chuẩn 26-27 đăng ký 3 tín chỉ phải đóng bao nhiêu và được giảm không?",
+    "K23 hệ chuẩn 26-27 đăng ký 3 tín chỉ phải đóng bao nhiêu và đăng ký môn được không?",
+    "K23 hệ chuẩn 26-27 không đăng ký 3 tín chỉ phải đóng bao nhiêu?",
+    "Học phí 3 tín chỉ K23 hệ chuẩn 26-27 có được không?",
+  ])assert.equal(parse(q)?.kind,"UNSUPPORTED",q);
+  const prior={academicYearStart:2026,cohort:2023,program:"STANDARD",credits:1};
+  for(const [q,n] of [["tính cho 4",4],["tính 5",5],["4 tín thì sao",4]]){
+    assert.equal(parseTuitionQuestion(q,"vi",prior)?.credits,n,q);
+    assert.equal(parse(q),null,q);
+  }
+  for(const q of ["4 tin nhắn","tính 4 môn","3","đăng ký 4 tín chỉ được không"])assert.equal(parseTuitionQuestion(q,"vi",prior),null,q);
+});
+
+
+test("nonmonetary academic assessment and payment eligibility outrank price slot inference",()=>{
+  for(const q of [
+    "K2023 hệ chuẩn điểm thi kết thúc học phần 3 tín chiếm bao nhiêu phần trăm?",
+    "K23 hệ chuẩn 26-27 đánh giá học phần 3 tín bao nhiêu điểm?",
+    "K23 hệ chuẩn 26-27 chưa đóng học phí có đăng ký học phần 3 tín được không?",
+    "K23 hệ chuẩn 26-27 đăng ký 3 tín có được không?",
+  ])assert.equal(parse(q),null,q);
+  const q="K23 hệ chuẩn 26-27 đăng ký 3 tín phải đóng bao nhiêu tiền?";
+  assert.equal(parse(q)?.kind,"LOOKUP");
+  assert.equal(parse(q)?.credits,3);
+  for(const q of [
+    "K23 hệ chuẩn 26-27 học phí 3 tín thi lại bao nhiêu tiền?",
+    "K23 hệ chuẩn 26-27 chi phí phúc khảo học phần 3 tín bao nhiêu tiền?",
+  ])assert.equal(parse(q)?.kind,"UNSUPPORTED",q);
+});

@@ -4,6 +4,7 @@ import { mapRpcRowToReviewedPassage } from "./documents.ts";
 import {
   createGroundedAnswerSynthesizer,
   createGroundedIntentExtractor,
+  createAcademicIntentPlanner,
   createKeywordSupplementer,
   GROQ_STRUCTURED_MODEL,
   readProviderConfig,
@@ -210,6 +211,11 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
           },
           documents: {
             load: () => REVIEWED_DOCUMENT_PASSAGES,
+            lookupEvidenceUnit: async (ids, signal) => {
+              const {data,error}=await context.supabase.rpc("lookup_uth_regulation_evidence_unit",{p_ids:[...ids]}).abortSignal(signal);
+              if(error)throw new Error("REGULATION_EVIDENCE_UNIT_UNAVAILABLE");
+              return Array.isArray(data)?data.map(mapRpcRowToReviewedPassage):[];
+            },
             lookup2026: async (ids, signal) => {
               const { data, error } = await context.supabase.rpc("lookup_uth_regulation_2026_passages", {
                 p_ids: [...ids],
@@ -222,26 +228,46 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
               if (error || typeof data !== "boolean") throw new Error("DOCUMENT_REVISION_CHECK_UNAVAILABLE");
               return data;
             },
-            query: async (q, signal, allowExternalEmbedding) => {
-              const embedded = viettelConfig.enabled && allowExternalEmbedding === true ? await embedQuery(q, signal) : null;
-              if (embedded) {
+            query: async (q, signal, allowExternalEmbedding, constraints) => {
+              const started = performance.now();
+              // No provider call if the actively searched approved corpus lacks
+              // complete compatible embeddings. A readiness error stays lexical.
+              let dimensions = 0;
+              if (viettelConfig.enabled && allowExternalEmbedding === true) {
+                try {
+                  const readiness = await context.supabase.rpc("uth_regulation_embedding_readiness", {
+                    p_model: viettelConfig.model,
+                  }).abortSignal(signal);
+                  if (!readiness.error && Number.isInteger(readiness.data) && readiness.data >= 128 && readiness.data <= 4096) {
+                    dimensions = readiness.data;
+                  }
+                } catch { /* lexical fallback */ }
+              }
+              const embedded = dimensions > 0 ? await embedQuery(q, signal) : null;
+              if (embedded?.dimensions === dimensions && dimensions > 0) {
                 const hybrid = await context.supabase
-                  .rpc("search_uth_regulation_passages", {
+                  .rpc("search_uth_regulation_candidates", {
                     p_query: q,
-                    p_limit: 5,
+                    p_limit: 12,
+                    p_scope: constraints?.scope ?? null,
+                    p_facets: constraints?.facets ?? [],
                     p_query_embedding: embedded.vectorLiteral,
                     p_embedding_model: embedded.model,
                   })
                   .abortSignal(signal);
                 if (!hybrid.error) {
-                  return Array.isArray(hybrid.data) ? hybrid.data.map(mapRpcRowToReviewedPassage) : [];
+                  const rows = Array.isArray(hybrid.data) ? hybrid.data.map(mapRpcRowToReviewedPassage) : [];
+                  console.info(JSON.stringify({event:"student_assistant_retrieval",mode:"hybrid",count:rows.length,elapsed_ms:Math.round(performance.now()-started)}));
+                  return rows;
                 }
               }
               const { data, error } = await context.supabase
-                .rpc("search_uth_regulation_passages", { p_query: q, p_limit: 5 })
+                .rpc("search_uth_regulation_candidates", { p_query: q, p_limit: 12, p_query_embedding:null, p_embedding_model:null, p_scope:constraints?.scope ?? null, p_facets:constraints?.facets ?? [] })
                 .abortSignal(signal);
               if (error) throw new Error("DOCUMENT_RPC_UNAVAILABLE");
-              return Array.isArray(data) ? data.map(mapRpcRowToReviewedPassage) : [];
+              const rows = Array.isArray(data) ? data.map(mapRpcRowToReviewedPassage) : [];
+              console.info(JSON.stringify({event:"student_assistant_retrieval",mode:"lexical",count:rows.length,embedding_ready:dimensions > 0,elapsed_ms:Math.round(performance.now()-started)}));
+              return rows;
             },
           },
         }
@@ -249,6 +275,7 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
       ...(providerConfig.enabled ? {
         supplementKeywords: createKeywordSupplementer({ config: providerConfig, quota: quotaStore }),
         extractGroundedIntent: createGroundedIntentExtractor({ config: providerConfig, quota: quotaStore }),
+        planAcademicIntent: createAcademicIntentPlanner({ config: providerConfig, quota: quotaStore }),
         synthesizeAnswer: createGroundedAnswerSynthesizer({ config: providerConfig, quota: quotaStore }),
       } : {}),
       consumeRequest: async (actorId, signal) => {

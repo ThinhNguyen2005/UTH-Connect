@@ -52,6 +52,8 @@ const hybridVectorMigration = await readFile(
 await db.exec(schemaMigration);
 await db.exec(corpusMigration);
 await db.exec(hybridVectorMigration);
+await db.exec(await readFile("supabase/migrations/20261229174000_uth_regulation_revision_guard.sql","utf8"));
+await db.exec(await readFile("supabase/migrations/20261231170000_uth_regulation_evidence_unit_lookup.sql","utf8"));
 
 test.after(() => db.close());
 
@@ -82,6 +84,14 @@ const handler = createStudentAssistantHandler({
   consumeRequest: async () => "allowed",
   documents: {
     load: () => [],
+    checkRevisionConflict:async(ids)=>asStudent(async()=>{
+      const {rows}=await db.query("select public.has_uth_regulation_revision_conflict($1::text[]) conflict",[ids]);
+      return rows[0].conflict;
+    }),
+    lookupEvidenceUnit:async(ids)=>asStudent(async()=>{
+      const {rows}=await db.query("select * from public.lookup_uth_regulation_evidence_unit($1::text[])",[ids]);
+      return rows.map(mapRpcRowToReviewedPassage);
+    }),
     query: async (q) =>
       asStudent(async () => {
         const { rows } = await db.query(
@@ -168,10 +178,10 @@ test("Bo_cau_hoi_RAG QA-001..QA-026 pass end-to-end before and after promoting a
     ["QA-006", "Sinh viên được đăng ký tối đa bao nhiêu tín chỉ trong học kỳ chính?", ["uth-aca-006", "uth-aca-006-b", "uth-aca-006-c"]],
     ["QA-007", "Khi nào phải học lại và khi nào được học cải thiện?", ["uth-aca-007", "uth-aca-007-b", "uth-aca-007-c"]],
     ["QA-008", "Điểm học phần bao nhiêu thì được xếp loại đạt?", ["uth-aca-008", "uth-aca-008-b", "uth-aca-008-c"]],
-    ["QA-009", "Điểm thi kết thúc học phần chiếm tỷ trọng tối thiểu bao nhiêu?", ["uth-aca-009-d", "uth-aca-009"]],
+    ["QA-009", "Điểm thi kết thúc học phần chiếm tỷ trọng tối thiểu bao nhiêu?", ["uth-aca-009-d"]],
     ["QA-010", "Điều kiện để được bố trí làm khóa luận/đồ án tốt nghiệp là gì?", ["uth-aca-010", "uth-aca-010-b", "uth-aca-010-c"]],
-    ["QA-011", "Nếu chưa hoàn thành học phí thì có ảnh hưởng đăng ký học phần không?", ["uth-aca-011", "uth-aca-011-b"]],
-    ["QA-015", "nợ hp hk này có đkhp kỳ sau đc k", ["uth-aca-011", "uth-aca-011-b"]],
+    ["QA-011", "K2023 nếu chưa hoàn thành học phí thì có ảnh hưởng đăng ký học phần không?", ["uth-aca-011", "uth-aca-011-b"]],
+    ["QA-015", "K2023 nợ hp hk này có đkhp kỳ sau đc k", ["uth-aca-011", "uth-aca-011-b"]],
     ["QA-016", "rớt F+ có học ct đc ko", ["uth-aca-007", "uth-aca-007-b"]],
     ["QA-017", "3,95 ra D hay F+ vậy?", ["uth-aca-008", "uth-aca-008-b", "uth-aca-008-c"]],
     ["QA-018", "Bảo vệ đồ án online hơn 50% được hông?", ["uth-aca-009", "uth-aca-009-b", "uth-aca-009-c"]],
@@ -188,6 +198,18 @@ test("Bo_cau_hoi_RAG QA-001..QA-026 pass end-to-end before and after promoting a
     }
     assert.equal(returnedIds.some((id) => id.includes("-old")), false, `${qaId} must never return WITHDRAWN rows`);
   }
+
+  const examWeight=await ask("K2023 điểm thi kết thúc học phần chiếm tỷ trọng tối thiểu bao nhiêu?");
+  assert.equal(examWeight.status,"EXACT_MATCH");
+  assert.deepEqual(examWeight.citations.map(c=>c.id),["uth-aca-009-d"],"online assessment cap is not the exam weighting rule");
+  const onlineAssessment=await ask("K2023 hình thức đánh giá trực tuyến chiếm tối đa bao nhiêu trọng số điểm học phần?");
+  assert.equal(onlineAssessment.status,"EXACT_MATCH");
+  assert.ok(onlineAssessment.citations.some(c=>c.id==="uth-aca-009"));
+
+  // This historical-only fixture cannot prove the same obligation for 2026+.
+  const unknownCohortPayment = await ask("Nếu chưa hoàn thành học phí thì có ảnh hưởng đăng ký học phần không?");
+  assert.equal(unknownCohortPayment.status,"INSUFFICIENT_EVIDENCE");
+  assert.deepEqual(unknownCohortPayment.citations,[]);
 
   // Default state: article 5464 is DRAFT, so QA-012..QA-014 fail closed without leaking academic regulation rows.
   for (const [qaId, question] of [
@@ -219,7 +241,7 @@ test("Bo_cau_hoi_RAG QA-001..QA-026 pass end-to-end before and after promoting a
   // Promote article 5464 using the documented DEPLOYMENT.md SQL and verify QA-012..014 & QA-022..024.
   await db.exec(`
     update public.uth_approved_documents
-       set source_sha256 = repeat('a', 64),
+       set source_sha256 = '094cb840cba4acde9b47148a3666a599b15a07148a26f62354389ffdf78e6359',
            verified_at = '2026-12-17T01:00:00+07:00',
            review_status = 'APPROVED',
            updated_at = now()
@@ -233,7 +255,10 @@ test("Bo_cau_hoi_RAG QA-001..QA-026 pass end-to-end before and after promoting a
   const qa012 = await ask("xin gxnsv ở đâu vậy ad?");
   assert.equal(qa012.status, "EXACT_MATCH");
   assert.ok(qa012.citations.some((c) => c.id === "uth-doc-001"));
-  assert.ok(qa012.citations.some((c) => c.id === "uth-doc-002"));
+  assert.ok(!qa012.citations.some((c) => c.id === "uth-doc-002"),"a location question must not return the list of certificate types");
+  const differentFacet = await ask("Có những loại giấy xác nhận sinh viên nào?");
+  assert.equal(differentFacet.status,"EXACT_MATCH");
+  assert.deepEqual(differentFacet.citations.map(c=>c.id),["uth-doc-002"]);
 
   const qa013 = await ask("xin gxnsv vay vốn dc ko");
   assert.equal(qa013.status, "EXACT_MATCH");
@@ -242,6 +267,48 @@ test("Bo_cau_hoi_RAG QA-001..QA-026 pass end-to-end before and after promoting a
   const qa014 = await ask("giấy chưa có trên cổng thì hỏi ai");
   assert.equal(qa014.status, "EXACT_MATCH");
   assert.deepEqual(qa014.citations.map((c) => c.id), ["uth-doc-003"]);
+
+  // Two requested facets are covered independently by the immutable
+  // article units even if lexical ranking puts only one first.
+  const combined=await ask("Xin giấy xác nhận sinh viên ở đâu và có những loại giấy nào?",{aiAnswer:true});
+  assert.equal(combined.status,"EXACT_MATCH",JSON.stringify(combined));
+  assert.deepEqual(combined.citations.map(c=>c.id),["uth-doc-001","uth-doc-002"]);
+  assert.ok(combined.context);
+  const support=await ask("Nếu không thấy trên cổng thì liên hệ ai?",{context:combined.context,aiAnswer:true});
+  assert.equal(support.status,"EXACT_MATCH",JSON.stringify(support));
+  assert.deepEqual(support.citations.map(c=>c.id),["uth-doc-003"]);
+  const typeEdit=await ask("Còn giấy vay vốn?",{context:support.context,aiAnswer:true});
+  assert.equal(typeEdit.status,"EXACT_MATCH",JSON.stringify(typeEdit));
+  assert.deepEqual(typeEdit.citations.map(c=>c.id),["uth-doc-002"]);
+  const portalEdit=await ask("Xin ở đâu?",{context:typeEdit.context,aiAnswer:true});
+  assert.equal(portalEdit.status,"EXACT_MATCH",JSON.stringify(portalEdit));
+  assert.deepEqual(portalEdit.citations.map(c=>c.id),["uth-doc-001"]);
+  // Changing only the certificate purpose retains the prior requested
+  // operation; the purpose listing alone is not a portal/method answer.
+  const purposeEdit=await ask("Giấy vay vốn thì sao?",{context:portalEdit.context,aiAnswer:true});
+  assert.equal(purposeEdit.status,"EXACT_MATCH",JSON.stringify(purposeEdit));
+  assert.deepEqual(purposeEdit.citations.map(c=>c.id),["uth-doc-001","uth-doc-002"]);
+  assert.match(purposeEdit.aiSummary,/portal\.ut\.edu\.vn/);
+  const method=await ask("Thủ tục xin giấy xác nhận sinh viên như thế nào?",{aiAnswer:true});
+  assert.equal(method.status,"EXACT_MATCH",JSON.stringify(method));
+  const purposeMethod=await ask("Còn tạm hoãn nghĩa vụ quân sự?",{context:method.context,aiAnswer:true});
+  assert.equal(purposeMethod.status,"EXACT_MATCH",JSON.stringify(purposeMethod));
+  assert.deepEqual(purposeMethod.citations.map(c=>c.id),["uth-doc-001","uth-doc-002"]);
+  const explicitFacet=await ask("Có những loại giấy nào?",{context:purposeMethod.context,aiAnswer:true});
+  assert.equal(explicitFacet.status,"EXACT_MATCH",JSON.stringify(explicitFacet));
+  assert.deepEqual(explicitFacet.citations.map(c=>c.id),["uth-doc-002"]);
+  const unsupported=await ask("Mất bao nhiêu tiền?",{context:purposeEdit.context,aiAnswer:true});
+  assert.notEqual(unsupported.status,"EXACT_MATCH");
+  assert.deepEqual(unsupported.citations,[]);
+  // A known ID with a modified locator or excerpt is not a verified source.
+  await db.exec("update public.uth_document_passages set section='Mục 99 - chưa xác minh' where id='uth-doc-001'");
+  try {
+    const changed=await ask("Xin giấy xác nhận sinh viên ở đâu?");
+    assert.notEqual(changed.status,"EXACT_MATCH");
+    assert.deepEqual(changed.citations,[]);
+  } finally {
+    await db.exec("update public.uth_document_passages set section='Mục 1 - Cổng đăng ký trực tuyến' where id='uth-doc-001'");
+  }
 
   // Even with 5464 APPROVED, fee, 15-minute SLA, copy-count, and personal phone questions still refuse.
   for (const [label, question, allowedStatuses] of [
@@ -355,7 +422,7 @@ test("regression guards: unseeded regulation sub-topics fail closed, mã số ri
 
   for (const extra of [{}, { context: housingContext }]) {
     const compound = await ask(
-      "1 tín chỉ quy đổi thế nào, nợ hp kỳ này có đkhp kỳ sau được không",
+      "K2023 1 tín chỉ quy đổi thế nào, K2023 nợ hp kỳ này có đkhp kỳ sau được không",
       extra,
     );
     assert.equal(compound.status, "EXACT_MATCH");

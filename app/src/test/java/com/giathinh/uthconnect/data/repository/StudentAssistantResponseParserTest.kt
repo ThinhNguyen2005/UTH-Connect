@@ -10,6 +10,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -368,14 +370,14 @@ class StudentAssistantResponseParserTest {
         assertEquals(2, parsed.followUps.size)
         assertEquals("v2.1797530000000.payload.sig", parsed.context)
 
-        // Reject > 360 chars, URLs, phone numbers, duplicate/excess followUps, or aiSummary on INSUFFICIENT_EVIDENCE
+        // Academic answers may use the expanded limit; still reject unsafe, ungrounded, or oversized responses.
         assertThrows(IllegalArgumentException::class.java) {
             parse(
                 topic = "UTH_REGULATION",
                 status = "EXACT_MATCH",
                 messageCode = "REGULATION_SOURCE_MATCH",
                 citations = listOf(citation()),
-                aiSummary = "a".repeat(361),
+                aiSummary = "a".repeat(1001),
             )
         }
         assertThrows(IllegalArgumentException::class.java) {
@@ -403,6 +405,46 @@ class StudentAssistantResponseParserTest {
                 messageCode = "REGULATION_INSUFFICIENT_EVIDENCE",
                 citations = emptyList(),
                 aiSummary = "Tóm tắt không có dẫn chứng hợp lệ.",
+            )
+        }
+    }
+
+    @Test
+    fun `expanded academic summary requires grounded single part regulation answer`() {
+        val text = "Quy định đã xác minh. ".repeat(30).trim()
+        val expanded = parse(
+            topic = "UTH_REGULATION",
+            status = "EXACT_MATCH",
+            messageCode = "REGULATION_SOURCE_MATCH",
+            citations = listOf(citation()),
+            aiSummary = text,
+        )
+        assertEquals(text, expanded.aiSummary)
+        val housing = Json.parseToJsonElement(housingPart()).jsonObject.getValue("items").jsonArray
+        assertThrows(IllegalArgumentException::class.java) {
+            parse(
+                topic = "HOUSING_SEARCH",
+                status = "EXACT_MATCH",
+                messageCode = "SEARCH_MATCHES",
+                items = listOf(housing.first().toString()),
+                aiSummary = text,
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parse(
+                topic = "UTH_REGULATION",
+                status = "EXACT_MATCH",
+                messageCode = "SEARCH_MATCHES",
+                citations = listOf(citation()),
+                aiSummary = text,
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parse(
+                topic = "UTH_REGULATION",
+                status = "INSUFFICIENT_EVIDENCE",
+                messageCode = "REGULATION_INSUFFICIENT_EVIDENCE",
+                aiSummary = text,
             )
         }
     }
@@ -469,6 +511,34 @@ class StudentAssistantResponseParserTest {
                 topic = "UTH_REGULATION",
                 messageCode = "REGULATION_SOURCE_MATCH",
                 citations = listOf(citation()),
+                clarificationText = text,
+            )
+        }
+    }
+
+    @Test
+    fun `academic clarification without evidence accepts only regulation negative statuses`() {
+        val text = "Bạn muốn hỏi điều kiện hay thủ tục nghỉ học tạm thời?"
+        val cases = listOf(
+            "NEEDS_CLARIFICATION" to "SEARCH_CLARIFY",
+            "INSUFFICIENT_EVIDENCE" to "REGULATION_INSUFFICIENT_EVIDENCE",
+            "SOURCE_UNAVAILABLE" to "REGULATION_SOURCE_UNAVAILABLE",
+        )
+        for ((status, messageCode) in cases) {
+            val response = parse(
+                status = status,
+                messageCode = messageCode,
+                topic = "UTH_REGULATION",
+                clarificationText = text,
+            )
+            assertEquals(text, response.clarificationText)
+            assertNull(response.aiSummary)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parse(
+                status = "NEEDS_CLARIFICATION",
+                messageCode = "SEARCH_CLARIFY",
+                topic = "BOOK_SEARCH",
                 clarificationText = text,
             )
         }
