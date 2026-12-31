@@ -125,8 +125,22 @@ async function run(){
   sql("update public.uth_document_passages set excerpt='Mhk là 99 tín chỉ.' where id='uth-reg26-mhk'")
   await ask('EDITED_EXCERPT_FAILS_CLOSED',b,'K2026 bị cảnh báo học tập mức 2 được đăng ký tối đa bao nhiêu tín chỉ?',noClaim)
   sql("update public.uth_document_passages set excerpt="+lit(oldExcerpt)+" where id='uth-reg26-mhk'")
-  sql("update public.uth_approved_documents set review_status='WITHDRAWN' where id='src-uth-qd260918-06'")
-  await ask('SOURCE_WITHDRAWN',b,'K2026 đăng ký học phần ở đâu?',noClaim)
+  const priorSourceStatus=sql("select review_status from public.uth_approved_documents where id='src-uth-qd260918-06'")
+  check(priorSourceStatus==='APPROVED','SOURCE_INITIAL_APPROVAL_REQUIRED')
+  try {
+    sql("update public.uth_approved_documents set review_status='WITHDRAWN' where id='src-uth-qd260918-06'")
+    await ask('SOURCE_WITHDRAWN',b,'K2026 đăng ký học phần ở đâu?',noClaim)
+  } finally {
+    // The Android route uses the same isolated DB. Never leave a negative
+    // control's withdrawn source in its fixture.
+    sql("update public.uth_approved_documents set review_status="+lit(priorSourceStatus)+" where id='src-uth-qd260918-06'")
+  }
+  check(sql("select review_status from public.uth_approved_documents where id='src-uth-qd260918-06'")==='APPROVED','SOURCE_RESTORATION_REQUIRED')
+  const afterWithdrawal=await newUser()
+  const restored=await ask('SOURCE_RESTORED_FOR_ANDROID',afterWithdrawal,'Không đóng tiền học có đăng kí môn mới được không',p=>
+    p.status==='EXACT_MATCH'&&p.citations?.some(x=>x.id==='uth-aca-011')&&
+    p.citations?.some(x=>x.id==='uth-reg26-tuition-lock')&&typeof p.context==='string')
+  check(restored.pass,'ANDROID_CORPUS_PREFLIGHT_FAILED')
   // Same real Auth/Edge/Postgres stack, official public tuition seed approved
   // only inside this disposable runner; never use a production account.
   const seed=JSON.parse(readFileSync('supabase/seeds/uth_tuition_2026_2027_draft.json','utf8'))
