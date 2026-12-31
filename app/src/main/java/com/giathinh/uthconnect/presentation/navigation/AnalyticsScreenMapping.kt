@@ -17,6 +17,10 @@ import com.giathinh.uthconnect.presentation.incidents.IncidentsDestination
 import com.giathinh.uthconnect.presentation.lostfound.LostFoundDestination
 import com.giathinh.uthconnect.presentation.lostfound.LostFoundDetailDestination
 import com.giathinh.uthconnect.presentation.notification.NotificationDestination
+import com.giathinh.uthconnect.presentation.rideshare.CreateRidePostDestination
+import com.giathinh.uthconnect.presentation.rideshare.MyRideActivityDestination
+import com.giathinh.uthconnect.presentation.rideshare.RideMatchDestination
+import com.giathinh.uthconnect.presentation.rideshare.RideShareDestination
 import com.giathinh.uthconnect.presentation.scanner.ScannerDestination
 import com.giathinh.uthconnect.presentation.tickets.TicketQrDestination
 import com.giathinh.uthconnect.presentation.tickets.TicketsDestination
@@ -59,6 +63,10 @@ internal val registeredAnalyticsRoutes = listOf(
     RouteAnalyticsMapping(HousingLocationPickerDestination::class, AnalyticsScreen.HOUSING_LOCATION_PICKER),
     RouteAnalyticsMapping(MyListingsDestination::class, AnalyticsScreen.HOUSING_MY_LISTINGS),
     RouteAnalyticsMapping(IncidentsDestination::class, AnalyticsScreen.INCIDENTS),
+    RouteAnalyticsMapping(RideShareDestination::class, AnalyticsScreen.RIDE_SHARE),
+    RouteAnalyticsMapping(CreateRidePostDestination::class, AnalyticsScreen.RIDE_SHARE_CREATE),
+    RouteAnalyticsMapping(RideMatchDestination::class, AnalyticsScreen.RIDE_SHARE_MATCH),
+    RouteAnalyticsMapping(MyRideActivityDestination::class, AnalyticsScreen.RIDE_SHARE_MY_ACTIVITY),
 )
 
 internal fun NavDestination?.analyticsScreen(): AnalyticsScreen? = this?.let { destination ->

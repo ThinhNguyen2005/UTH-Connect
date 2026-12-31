@@ -33,8 +33,12 @@ sealed interface NotificationNavigationEvent {
 }
 
 internal fun PostNotification.sourceOnTap(): NotificationNavigationEvent.OpenSource? = when (val type = targetType) {
-    "EVENT", "HOUSING" -> targetId?.takeIf { it.isNotBlank() }?.let { NotificationNavigationEvent.OpenSource(type, it) }
+    "EVENT", "HOUSING", "RIDE_SHARE" -> targetId?.takeIf { it.isNotBlank() }?.let {
+        NotificationNavigationEvent.OpenSource(type, it)
+    }
+
     "INCIDENT" -> NotificationNavigationEvent.OpenSource(type, targetId.orEmpty())
+
     else -> null
 }
 
@@ -396,19 +400,21 @@ class NotificationViewModel @Inject constructor(
         expectedUserId: String?,
         detail: PostNotification?,
     ) {
-        val incidentSource = detail?.sourceOnTap()?.takeIf { action.fromPush && it.type == "INCIDENT" }
+        val directPushSource = detail?.sourceOnTap()?.takeIf {
+            action.fromPush && (it.type == "INCIDENT" || it.type == "RIDE_SHARE")
+        }
         val tab = detail?.inboxTab()?.takeIf { action.fromPush }
         _uiState.update {
             it.copy(
-                detailId = it.detailId.takeIf { incidentSource == null },
-                detail = detail.takeIf { incidentSource == null },
+                detailId = it.detailId.takeIf { directPushSource == null },
+                detail = detail.takeIf { directPushSource == null },
                 isDetailLoading = false,
                 selectedTab = tab ?: it.selectedTab,
                 selectedCategory = if (tab == null) it.selectedCategory else null,
             )
         }
         if (detail != null && action.markRead) handleDetailReadState(action.notificationId, expectedUserId)
-        if (incidentSource != null) _events.emit(incidentSource.copy(fromPush = true))
+        if (directPushSource != null) _events.emit(directPushSource.copy(fromPush = true))
     }
 
     private fun handleDetailReadState(notificationId: String, expectedUserId: String?) {

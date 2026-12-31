@@ -15,6 +15,7 @@ import {
   FileCheck2,
   Wrench,
   Activity,
+  Car,
   SearchCheck,
   LogOut,
   ExternalLink,
@@ -140,6 +141,11 @@ export const AdminLayout: React.FC<{
       name: "Đồ thất lạc",
       href: "/admin/lost-found",
       icon: SearchCheck,
+    },
+    {
+      name: "Ghép xe",
+      href: "/admin/rideshare",
+      icon: Car,
     },
     {
       name: "Thông báo",

@@ -127,7 +127,11 @@ class UthFirebaseMessagingService : FirebaseMessagingService() {
                 targetId = payload.targetId,
                 sourceTable = "notification_inbox",
                 recipientId = payload.recipientId,
-                sourceAudience = if (payload.targetType == "INCIDENT") NotificationAudience.PERSONAL else null,
+                sourceAudience = if (payload.targetType == "INCIDENT" || payload.targetType == "RIDE_SHARE") {
+                    NotificationAudience.PERSONAL
+                } else {
+                    null
+                },
             ),
         )
         if (userNotificationRepository.currentUserId == payload.recipientId) {

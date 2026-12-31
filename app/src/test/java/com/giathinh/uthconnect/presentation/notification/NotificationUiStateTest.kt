@@ -131,8 +131,13 @@ class NotificationUiStateTest {
             NotificationNavigationEvent.OpenSource("HOUSING", "house-1"),
             system.copy(targetType = "HOUSING", targetId = "house-1").sourceOnTap(),
         )
+        assertEquals(
+            NotificationNavigationEvent.OpenSource("RIDE_SHARE", "match-1"),
+            system.copy(targetType = "RIDE_SHARE", targetId = "match-1").sourceOnTap(),
+        )
         assertEquals(null, event.copy(targetType = "EVENT", targetId = " ").sourceOnTap())
         assertEquals(null, system.copy(targetType = "HOUSING", targetId = null).sourceOnTap())
+        assertEquals(null, system.copy(targetType = "RIDE_SHARE", targetId = " ").sourceOnTap())
         assertEquals(null, system.copy(targetType = "SYSTEM", targetId = "sys-1").sourceOnTap())
         assertEquals(null, system.copy(targetType = null, targetId = "any-1").sourceOnTap())
     }
