@@ -6,6 +6,7 @@ import { AdminLayout } from "@/components/layout/AdminLayout";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { subscribeSessionInvalidation } from "@/utils/sessionCacheCoordinator";
+import { getErrorMessage } from "@/utils/errorMessage";
 import {
   buildResolvePayload,
   campusLabel,
@@ -169,10 +170,10 @@ export default function AdminRideSharePage() {
       if (error) throw error;
       setStats(data as RideShareStats);
       setStatsError("");
-    } catch {
+    } catch (err) {
       if (requestId !== listRequestId.current) return;
       setStats(null);
-      setStatsError("Không tải được thống kê ghép xe.");
+      setStatsError(getErrorMessage(err, "Không tải được thống kê ghép xe."));
     }
   }, []);
 
@@ -227,10 +228,10 @@ export default function AdminRideSharePage() {
         DISMISSED: dismissedCountRes.count ?? 0,
         ALL: allCountRes.count ?? 0,
       });
-    } catch {
+    } catch (err) {
       if (requestId !== listRequestId.current) return;
       setReports([]);
-      setListError("Không tải được danh sách báo cáo ghép xe. Vui lòng thử làm mới.");
+      setListError(getErrorMessage(err, "Không tải được danh sách báo cáo ghép xe. Vui lòng thử làm mới."));
     } finally {
       if (requestId === listRequestId.current) {
         setLoading(false);
@@ -256,9 +257,9 @@ export default function AdminRideSharePage() {
       const parsed = data as RideReportContext;
       setContext(parsed);
       setNote(parsed.report.admin_note ?? "");
-    } catch {
+    } catch (err) {
       if (requestId !== contextRequestId.current) return;
-      setContextError("Không tải được ngữ cảnh chuyến đi và tin nhắn. Vui lòng thử lại.");
+      setContextError(getErrorMessage(err, "Không tải được ngữ cảnh chuyến đi và tin nhắn. Vui lòng thử lại."));
     } finally {
       if (requestId === contextRequestId.current) {
         setContextLoading(false);
@@ -343,8 +344,8 @@ export default function AdminRideSharePage() {
       );
       await loadReports();
       await loadStats();
-    } catch {
-      setToast("Không cập nhật được trạng thái báo cáo. Vui lòng thử lại.");
+    } catch (err) {
+      setToast(getErrorMessage(err, "Không cập nhật được trạng thái báo cáo. Vui lòng thử lại."));
     } finally {
       mutationRunning.current = false;
       setBusy(false);

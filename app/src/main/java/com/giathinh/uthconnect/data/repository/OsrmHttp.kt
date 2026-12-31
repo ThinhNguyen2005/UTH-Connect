@@ -36,7 +36,7 @@ class OsrmHttp internal constructor(
     suspend fun getJson(
         url: String,
         timeoutMs: Int = OSRM_TIMEOUT_MS,
-    ): String? = rawFetcher?.invoke(url) ?: executeGet(url, timeoutMs)
+    ): String? = if (rawFetcher != null) rawFetcher.invoke(url) else executeGet(url, timeoutMs)
 
     private suspend fun executeGet(url: String, timeoutMs: Int): String? = withContext(Dispatchers.IO) {
         val connection = URL(url).openConnection() as HttpURLConnection

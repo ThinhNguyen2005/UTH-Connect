@@ -20,6 +20,12 @@ RPC và RLS. Không chạy lại migration đã áp dụng; xem
 | `student_verification_requests` | Yêu cầu xác minh MSSV | RLS và RPC duyệt của admin |
 | `housing_posts` | Tin tìm trọ/ở ghép | RLS; chính sách ghi theo chủ sở hữu và trạng thái xác minh |
 | `lost_found` | Tin đồ thất lạc/tìm thấy | RLS; chính sách đọc/ghi theo trạng thái xác minh và chủ sở hữu |
+| `ride_posts` | Chuyến ghép xe công khai (tọa độ đã làm mờ 200–300 m) | RLS lọc theo chặn 2 chiều; ghi chỉ qua RPC `create_ride_post`/`cancel_ride_post` và job `pg_cron` hết hạn |
+| `ride_post_private_details` | Điểm đón chính xác, SĐT, tùy chọn Zalo và biển số xe | RLS khóa `SELECT` trực tiếp; chỉ mở cho 2 phía đã `CONFIRMED`/`COMPLETED` qua `reveal_ride_match_details` |
+| `ride_matches` | Lời mời/kết nối ghép xe 2 chiều (`PENDING`/`CONFIRMED`/`REJECTED`/`CANCELLED`/`COMPLETED`) | Chốt ghế atomic (`ORDER BY id FOR UPDATE`) trong `respond_ride_match`; bật Supabase Realtime |
+| `ride_messages` | Tin nhắn chat trong phiên ghép xe (đóng sau 24 giờ kể từ kết thúc/hủy) | Giới hạn 3 tin liên tiếp khi `PENDING`; bật Supabase Realtime; gom push chat 30 giây |
+| `ride_reports` | Báo cáo vi phạm tính năng ghép xe cho trang Admin `/admin/rideshare` | Tối đa 5 báo cáo/ngày; xử lý qua `admin_ride_report_context`/`admin_resolve_ride_report` |
+| `ride_user_blocks` | Danh sách chặn 2 chiều giữa sinh viên trong tính năng ghép xe | Ẩn chuyến lẫn nhau và chặn mời/chat/chốt ghép |
 
 Một số bảng lõi được tạo ban đầu trong
 [`20261103000000_init_uth_connect.sql`](../../supabase/migrations/20261103000000_init_uth_connect.sql).

@@ -63,10 +63,10 @@ internal val registeredAnalyticsRoutes = listOf(
     RouteAnalyticsMapping(HousingLocationPickerDestination::class, AnalyticsScreen.HOUSING_LOCATION_PICKER),
     RouteAnalyticsMapping(MyListingsDestination::class, AnalyticsScreen.HOUSING_MY_LISTINGS),
     RouteAnalyticsMapping(IncidentsDestination::class, AnalyticsScreen.INCIDENTS),
-    RouteAnalyticsMapping(RideShareDestination::class, AnalyticsScreen.UTILITIES),
-    RouteAnalyticsMapping(CreateRidePostDestination::class, AnalyticsScreen.UTILITIES),
-    RouteAnalyticsMapping(RideMatchDestination::class, AnalyticsScreen.UTILITIES),
-    RouteAnalyticsMapping(MyRideActivityDestination::class, AnalyticsScreen.UTILITIES),
+    RouteAnalyticsMapping(RideShareDestination::class, AnalyticsScreen.RIDE_SHARE),
+    RouteAnalyticsMapping(CreateRidePostDestination::class, AnalyticsScreen.RIDE_SHARE_CREATE),
+    RouteAnalyticsMapping(RideMatchDestination::class, AnalyticsScreen.RIDE_SHARE_MATCH),
+    RouteAnalyticsMapping(MyRideActivityDestination::class, AnalyticsScreen.RIDE_SHARE_MY_ACTIVITY),
 )
 
 internal fun NavDestination?.analyticsScreen(): AnalyticsScreen? = this?.let { destination ->

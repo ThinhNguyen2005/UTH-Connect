@@ -37,4 +37,8 @@ enum class AnalyticsScreen(val screenName: String) {
     HOUSING_LOCATION_PICKER("housing_location_picker"),
     HOUSING_MY_LISTINGS("housing_my_listings"),
     INCIDENTS("incidents"),
+    RIDE_SHARE("ride_share"),
+    RIDE_SHARE_CREATE("ride_share_create"),
+    RIDE_SHARE_MATCH("ride_share_match"),
+    RIDE_SHARE_MY_ACTIVITY("ride_share_my_activity"),
 }

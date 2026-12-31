@@ -67,7 +67,7 @@ internal fun JsonObject.toUniversityNotification(
     content = string("content").orEmpty(),
     category = NotificationCategory.fromString(
         string("category") ?: when (string("type")) {
-            "HOUSING_APPROVED", "HOUSING_REJECTED" -> "GENERAL"
+            "HOUSING_APPROVED", "HOUSING_REJECTED", "RIDE_SHARE" -> "GENERAL"
             "EVENT_REMINDER" -> "ACTIVITIES"
             else -> "GENERAL"
         },
@@ -83,6 +83,8 @@ internal fun JsonObject.toUniversityNotification(
         "HOUSING_APPROVED", "HOUSING_REJECTED" -> "HOUSING"
 
         "EVENT_REMINDER" -> "EVENT"
+
+        "RIDE_SHARE" -> "RIDE_SHARE"
 
         "INCIDENT_SUBMITTED",
         "INCIDENT_STATUS_UPDATED",
@@ -127,7 +129,7 @@ internal fun JsonObject.toInboxNotification(): PostNotification = PostNotificati
 internal fun PostNotification.mergeWithInbox(inbox: PostNotification): PostNotification {
     val useSourceTarget = when (targetType) {
         "INCIDENT" -> inbox.targetType.isNullOrBlank() || inbox.targetType == "SYSTEM"
-        "EVENT", "HOUSING" -> !targetId.isNullOrBlank()
+        "EVENT", "HOUSING", "RIDE_SHARE" -> !targetId.isNullOrBlank()
         else -> false
     }
     return copy(

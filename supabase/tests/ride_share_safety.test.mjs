@@ -277,6 +277,36 @@ test("Two-way blocks, report limits, admin RBAC/context/stats, expiration cron, 
     const mRow = (await db.query("select status, cancel_reason from public.ride_matches where id = $1", [expMatch])).rows[0];
     assert.equal(mRow.status, "CANCELLED");
     assert.equal(mRow.cancel_reason, "EXPIRED");
+
+    // 9. respond_ride_match still enforces RIDE_BLOCKED if a block row exists for a PENDING match.
+    await asUser(db, USER_A);
+    const blockPost = (
+      await db.query("select public.create_ride_post($1::jsonb) as id", [
+        JSON.stringify({
+          role: "DRIVER",
+          direction: "TO_CAMPUS",
+          destination_campus: "CS3_TO_KY",
+          exact_lat: 10.8,
+          exact_lng: 106.7,
+          area_label: "Go Vap",
+          timing: "NOW",
+          seats_total: 1,
+          author_gender: "FEMALE",
+          vehicle: "MOTORBIKE",
+        }),
+      ])
+    ).rows[0].id;
+    await asUser(db, USER_C);
+    const pendingMatch = (
+      await db.query("select public.request_ride_match($1, 1::smallint, 'Xin di nho') as id", [blockPost])
+    ).rows[0].id;
+    await asOwner(db);
+    await db.query("insert into public.ride_user_blocks (blocker_id, blocked_id) values ($1, $2)", [USER_A, USER_C]);
+    await asUser(db, USER_A);
+    await assert.rejects(
+      db.query("select public.respond_ride_match($1, true)", [pendingMatch]),
+      /RIDE_BLOCKED/,
+    );
   } finally {
     await db.close();
   }

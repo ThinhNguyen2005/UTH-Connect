@@ -39,6 +39,8 @@ begin
 end;
 $$;
 
+revoke all on function public.validate_personal_notification_type() from public, anon, authenticated;
+
 alter table public.notifications
     drop constraint if exists notifications_personal_type_check;
 
