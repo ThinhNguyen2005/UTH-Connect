@@ -104,16 +104,7 @@ class StudentAssistantViewModel @Inject constructor(
                 it.copy(viettelConsent = action.isEnabled)
             }
 
-            is StudentAssistantAction.SelectFollowUp -> if (!_uiState.value.isSubmitting) {
-                val session = sessions.session.value
-                val profile = session.profile?.takeUnless { session.isRestoring }
-                if (profile != observedProfile) {
-                    clear()
-                } else if (profile != null && action.question.trim().length in 1..MAX_QUESTION_LENGTH) {
-                    draftStartsNewContext = action.clearContext
-                    onAction(StudentAssistantAction.QuestionChanged(action.question.trim()))
-                }
-            }
+            is StudentAssistantAction.SelectFollowUp -> selectFollowUp(action)
 
             StudentAssistantAction.DismissContext -> if (!_uiState.value.isSubmitting) dismissActiveContext()
 
@@ -123,6 +114,20 @@ class StudentAssistantViewModel @Inject constructor(
 
             StudentAssistantAction.Clear -> clear(preserveConsent = true)
         }
+    }
+
+    private fun selectFollowUp(action: StudentAssistantAction.SelectFollowUp) {
+        if (_uiState.value.isSubmitting) return
+        val session = sessions.session.value
+        val profile = session.profile?.takeUnless { session.isRestoring }
+        if (profile != observedProfile) {
+            clear()
+            return
+        }
+        val question = action.question.trim()
+        if (profile == null || question.length !in 1..MAX_QUESTION_LENGTH) return
+        draftStartsNewContext = action.clearContext
+        onAction(StudentAssistantAction.QuestionChanged(question))
     }
 
     private fun retry() {

@@ -76,9 +76,7 @@ class BuddyQaActualRouteTest {
         composeRule.waitUntil(timeoutMillis = 15_000) { hasText(value) }
     }
 
-    private fun hasText(value: String): Boolean =
-        composeRule.onAllNodesWithText(value, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun hasText(value: String): Boolean = composeRule.onAllNodesWithText(value, substring = true).fetchSemanticsNodes().isNotEmpty()
 
-    private fun hasTag(value: String): Boolean =
-        composeRule.onAllNodesWithTag(value).fetchSemanticsNodes().isNotEmpty()
+    private fun hasTag(value: String): Boolean = composeRule.onAllNodesWithTag(value).fetchSemanticsNodes().isNotEmpty()
 }

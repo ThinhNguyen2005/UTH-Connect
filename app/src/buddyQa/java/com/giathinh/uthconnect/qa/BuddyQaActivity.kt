@@ -45,7 +45,9 @@ class BuddyQaActivity : ComponentActivity() {
             UTHConnectTheme {
                 when (loginState) {
                     LoginState.Pending -> Text("Isolated QA login pending", Modifier.testTag("buddy_qa_login_pending"))
+
                     LoginState.Failed -> Text("Isolated QA login failed", Modifier.testTag("buddy_qa_login_failed"))
+
                     LoginState.Success -> CompositionLocalProvider(
                         LocalUriHandler provides object : UriHandler {
                             override fun openUri(uri: String) {

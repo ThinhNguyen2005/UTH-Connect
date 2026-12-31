@@ -97,7 +97,7 @@ class StudentAssistantViewModelTest {
     }
 
     @Test
-    fun `v2 regulation context activates context bar and forwards only after submitting selected follow up`() = runTest {
+    fun `v2 context is forwarded only after submitting selected follow up`() = runTest {
         val v2Context = "v2.${System.currentTimeMillis() + 120_000}.eyJ2ZXJzaW9uIjoyfQ.signature"
         val repository = FakeAssistantRepository { request ->
             successResponse(request.requestId, context = v2Context)

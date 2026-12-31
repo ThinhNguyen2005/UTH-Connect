@@ -26,9 +26,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
+import com.giathinh.uthconnect.domain.model.StudentAssistantAction
 import com.giathinh.uthconnect.domain.model.StudentAssistantAppliedFilterField
 import com.giathinh.uthconnect.domain.model.StudentAssistantCampus
-import com.giathinh.uthconnect.domain.model.StudentAssistantAction
 import com.giathinh.uthconnect.domain.model.StudentAssistantResponse
 import com.giathinh.uthconnect.domain.model.StudentAssistantStatus
 import com.giathinh.uthconnect.domain.model.StudentAssistantTopic
@@ -86,9 +86,8 @@ private val catalogTopics = setOf(
     StudentAssistantTopic.LOST_FOUND_SEARCH,
 )
 
-internal fun StudentAssistantResponse.canChangeSearchFilters(): Boolean =
-    StudentAssistantAction.CHANGE_FILTERS in actions &&
-        if (parts.isEmpty()) topic in catalogTopics else parts.all { it.topic in catalogTopics }
+internal fun StudentAssistantResponse.canChangeSearchFilters(): Boolean = StudentAssistantAction.CHANGE_FILTERS in actions &&
+    if (parts.isEmpty()) topic in catalogTopics else parts.all { it.topic in catalogTopics }
 
 private fun StudentAssistantResponse.noMatchRefinementSpecs(
     currentTopic: StudentAssistantTopic,

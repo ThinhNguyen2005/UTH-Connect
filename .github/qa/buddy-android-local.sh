@@ -18,8 +18,19 @@ test -n "${ANDROID_HOME:-}"
 test -c /dev/kvm || { echo "::error::KVM missing, Android route test not run"; exit 1; }
 sudo chmod 0666 /dev/kvm
 test -r /dev/kvm && test -w /dev/kvm || { echo "::error::KVM unavailable"; exit 1; }
-sdkmanager --install emulator platform-tools 'system-images;android-35;google_apis;x86_64' >/dev/null
-printf 'no\n' | avdmanager create avd --name buddy-android-local --package 'system-images;android-35;google_apis;x86_64' --force >/dev/null
+# ubuntu-latest may install SDK command-line tools without adding them to PATH.
+sdk_tools=""
+for candidate in "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME"/cmdline-tools/*/bin; do
+  if [ -x "$candidate/sdkmanager" ] && [ -x "$candidate/avdmanager" ]; then
+    sdk_tools="$candidate"
+    break
+  fi
+done
+test -n "$sdk_tools" || { echo "::error::Android SDK command-line tools missing"; exit 1; }
+export PATH="$sdk_tools:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+"$sdk_tools/sdkmanager" --install emulator platform-tools 'system-images;android-35;google_apis;x86_64' >/dev/null
+test -x "$ANDROID_HOME/platform-tools/adb" && test -x "$ANDROID_HOME/emulator/emulator"
+printf 'no\n' | "$sdk_tools/avdmanager" create avd --name buddy-android-local --package 'system-images;android-35;google_apis;x86_64' --force >/dev/null
 # Never run against any preexisting device, including a physical phone.
 adb start-server >/dev/null
 test -z "$(adb devices | awk 'NR>1 && NF>=2 {print $1}')" || { echo "::error::Unexpected preexisting ADB device"; exit 1; }

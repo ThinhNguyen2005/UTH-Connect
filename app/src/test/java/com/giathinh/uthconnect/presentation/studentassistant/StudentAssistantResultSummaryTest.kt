@@ -114,8 +114,14 @@ class StudentAssistantResultSummaryTest {
             listOf(AssistantRefinementSpec.SuggestedFollowUp("Bạn muốn hỏi về điều kiện đóng học phí?")),
             clarification.refinementSpecs(),
         )
-        assertEquals(emptyList<AssistantRefinementSpec>(), clarification.copy(followUps = emptyList()).refinementSpecs())
-        assertEquals(emptyList<AssistantRefinementSpec>(), clarification.copy(status = StudentAssistantStatus.BLOCKED).refinementSpecs())
+        assertEquals(
+            emptyList<AssistantRefinementSpec>(),
+            clarification.copy(followUps = emptyList()).refinementSpecs(),
+        )
+        assertEquals(
+            emptyList<AssistantRefinementSpec>(),
+            clarification.copy(status = StudentAssistantStatus.BLOCKED).refinementSpecs(),
+        )
     }
 
     @Test
