@@ -55,8 +55,8 @@ interface TuitionAnswer {
 }
 
 const PROGRAMS: ReadonlyArray<readonly [Program, RegExp, string, string]> = [
-  ["STANDARD", /\b(?:dai tra|he chuan|he thuong|chuong trinh chuan|chuong trinh thuong|standard(?: program)?|dai hoc chuan)\b/, "chuẩn/đại trà", "standard"],
-  ["ADVANCED", /\b(?:tien tien|chat luong cao|clc|advanced(?: program)?|high quality)\b/, "tiên tiến/chất lượng cao", "advanced/high-quality"],
+  ["STANDARD", /\b(?:(?:(?:he|chuong trinh) )?dai tra|he chuan|he thuong|chuong trinh chuan|chuong trinh thuong|standard(?: program)?|dai hoc chuan)\b/, "chuẩn/đại trà", "standard"],
+  ["ADVANCED", /\b(?:(?:(?:he|chuong trinh) )?(?:tien tien|chat luong cao|clc)|advanced(?: program)?|high quality)\b/, "tiên tiến/chất lượng cao", "advanced/high-quality"],
   ["ENGLISH", /\b(?:he tieng anh|chuong trinh (?:giang day )?(?:hoan toan (?:bang )?)?tieng anh|giang day hoan toan (?:bang )?tieng anh|toan phan tieng anh|english[- ]medium(?: program)?)\b/, "giảng dạy hoàn toàn bằng tiếng Anh", "English-medium"],
 ];
 const MODULES: ReadonlyArray<readonly ["VI" | "EN", RegExp]> = [
@@ -77,8 +77,14 @@ const COMPOUND = /\b(?:so sanh|hoac|hay|va|and|or|versus|khong phai|khong thuoc|
 const UNSAFE_TEXT = /[<>\p{Cc}\p{Cf}]|https?:\/\/|www\.|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?<!\d)(?:\+?84|0)(?:[ .()-]*\d){8,10}(?!\d)/iu;
 
 function fold(text: string): string {
-  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d")
+  const normalized = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d")
     .toLowerCase().replace(/[–—]/g, "-").replace(/(\d)tc\b/g, "$1 tc").replace(/\bbnh\b/g, "bao nhieu").replace(/\b(\d+)\s+tin(?=\s*(?:thoi|nhe|nha|a|[?!.]|$))/g, "$1 tin chi").replace(/\s+/g, " ").trim();
+  // Expand common student shorthand only beside a known program label. Do not
+  // turn unrelated acronyms or "chuẩn đầu ra" into a tuition program.
+  return normalized
+    .replace(/\b(?:ct(?:rinh)?|c\s*\.\s*trinh|c trinh)\s+(?=(?:chuan|thuong|dai tra|clc|chat luong cao|tien tien|tieng anh)\b)/g, "chuong trinh ")
+    .replace(/(\b(?:tin chi|tc)\s+)(chuan|thuong)\b(?!\s+(?:dau ra|ngoai ngu|tieng anh)\b)/g, "$1he $2")
+    .replace(/(^|[,;]\s*|\b(?:k\s*|khoa\s+)(?:20)?\d{2}\s+)(chuan|thuong)(?=\s*(?:[,;?!.]|$|nhe\b|nha\b|a\b|nam(?: hoc)?\s+20))/g, "$1he $2");
 }
 
 export function isTuitionPriceQuestion(question: string): boolean {
@@ -149,7 +155,7 @@ function template(locale: Locale, year?: number, cohort?: number, program?: Prog
     : "";
   // Keep the existing client's editable suggestion length contract (90 characters).
   const compactProgram = program === "ENGLISH" ? (locale === "vi" ? "hệ tiếng Anh" : "English-medium")
-    : program === "ADVANCED" ? "CLC" : pr;
+    : program === "ADVANCED" ? "CLC" : program === "STANDARD" && locale === "vi" ? "hệ chuẩn" : pr;
   return locale === "vi"
     ? `Học phí ${credits} tín chỉ ${co} ${compactProgram}${lang} ${yr}?`
     : `Tuition ${credits} credits ${co} ${compactProgram}${lang} ${yr}?`;
@@ -165,6 +171,7 @@ function tuitionFragment(text: string): boolean {
     .replace(/\b(?:k\s*|khoa\s+(?:tuyen sinh\s+)?)(?:20)?\d{2}\b/g, "")
     .replace(/(?<![a-z0-9])(?:20)?\d{2}\s*[-/]\s*(?:20)?\d{2}(?!\d)/g, "")
     .replace(new RegExp(`\\b${QUANTITY_TOKEN}\\s+${CREDIT_UNIT}\\b`, "g"), "")
+    .replace(/\b20\d{2}\b/g, "")
     .replace(LATEST, "").replace(CURRENT_YEAR, "");
   for (const [, pattern] of [...PROGRAMS, ...MODULES]) remainder = remainder.replace(pattern, "");
   return text !== remainder && remainder.replace(/\b(?:minh|toi|em|con|neu|la|hoc|nham|y minh|thuc ra|muon|cho nam|cho|nhe|nha|a|vay|thi sao|la duoc|duoc roi|duoc|chinh xac|cho minh|cho em|doi sang|chuyen sang|tinh|thoi|va|hay|hoac|mon|hoc phan|nam hoc|please|instead|actually|yes)\b/g, "").replace(/[\s,.!?;:]+/g, "") === "";

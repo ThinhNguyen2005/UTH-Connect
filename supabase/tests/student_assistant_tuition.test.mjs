@@ -404,3 +404,39 @@ test("common short tuition follow-ups fill only explicit compatible slots",()=>{
   assert.deepEqual(typo.state,{cohort:2023,program:"STANDARD",credits:1});
   assert.equal(parseTuitionQuestion("khóa 23 và hệ thường và CLC","vi",prev)?.kind,"UNSUPPORTED");
 });
+
+test("reported natural Vietnamese conversation keeps confirmed slots through abbreviations", async () => {
+  const actor = {...claims, session_id: "natural-vietnamese"};
+  const {request,calls}=setup([baseRow],{contextSecret:"local-context-test-secret-at-least-32-bytes"});
+  const initial=await request("1 tín chỉ chuẩn giá bao nhiêu",{},actor,true);
+  assert.ok(initial.context);
+  assert.doesNotMatch(initial.clarificationText,/chương trình chuẩn/);
+  assert.match(initial.clarificationText,/khóa nào/);
+  const reply=await request("Khoá 2023, ctrinh chuẩn, năm 2026",{context:initial.context},actor,true);
+  assert.ok(reply.context && reply.followUps);
+  assert.doesNotMatch(reply.clarificationText,/khóa nào|chương trình chuẩn|số tín chỉ/);
+  assert.match(reply.clarificationText,/2025–2026 hay 2026–2027/);
+  assert.deepEqual(calls.tuition,[]);
+  const year=await request("2026-2027",{context:reply.context},actor,true);
+  assert.equal(year.status,"EXACT_MATCH");
+  assert.match(year.aiSummary,/400\.000/);
+  const total=await request("4 tín thôi",{context:year.context},actor,true);
+  assert.match(total.aiSummary,/1\.600\.000/);
+  assert.deepEqual(calls,{tuition:[lookupKey(),lookupKey()],generic:0,model:0});
+});
+
+test("program shorthand maps only recognized tuition slots; no guessing or topic hijack", () => {
+  const previous={credits:1,cohort:2023,academicYearStart:2026};
+  for(const q of ["chuẩn","chuẩn nhé","K23 chuẩn","CT chuẩn","c.trình chuẩn","ctrinh chuẩn","hệ đại trà","chương trình đại trà"]) {
+    assert.deepEqual(parseTuitionQuestion(q,"vi",previous)?.key,lookupKey(),q);
+  }
+  for(const q of ["CT CLC","hệ tiên tiến","chương trình chất lượng cao","ctrinh CLC"]) {
+    assert.deepEqual(parseTuitionQuestion(q,"vi",previous)?.key,lookupKey(2023,"ADVANCED"),q);
+  }
+  for(const q of ["chuẩn đầu ra tiếng Anh","tìm phòng trọ chuẩn","chuẩn bị học kỳ","CT thiết kế"]) {
+    assert.equal(parseTuitionQuestion(q,"vi",previous),null,q);
+  }
+  assert.equal(parseTuitionQuestion("1 tín chỉ chuẩn giá bao nhiêu, không phải hệ chuẩn","vi").kind,"UNSUPPORTED");
+  assert.equal(parseTuitionQuestion("Học phí 1 tín chỉ K23 ctrinh chuẩn và CLC 26-27","vi").kind,"UNSUPPORTED");
+  assert.equal(parseTuitionQuestion("K23 hệ chuẩn 2027","vi",previous).kind,"CLARIFY");
+});

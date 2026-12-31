@@ -111,6 +111,25 @@ async function run(){
   sql("update public.uth_document_passages set excerpt="+lit(oldExcerpt)+" where id='uth-reg26-mhk'")
   sql("update public.uth_approved_documents set review_status='WITHDRAWN' where id='src-uth-qd260918-06'")
   await ask('SOURCE_WITHDRAWN',b,'K2026 đăng ký học phần ở đâu?',noClaim)
+  // Same real Auth/Edge/Postgres stack, official public tuition seed approved
+  // only inside this disposable runner; never use a production account.
+  const seed=JSON.parse(readFileSync('supabase/seeds/uth_tuition_2026_2027_draft.json','utf8'))
+  const src=seed.source
+  const rows=seed.rates.map(r=>'('+[r.id,src.id,r.academic_year_start,r.cohort_min,r.cohort_max,r.program,r.module_language,r.level,r.amount_vnd,r.source_page,r.section].map(lit).join(',')+')').join(',')
+  sql("begin; insert into public.uth_tuition_sources(id,title,source_url,revision,source_date,source_sha256,review_status,reviewed_at) values ("+[src.id,src.title,src.source_url,src.revision,src.source_date,src.source_sha256,'APPROVED'].map(lit).join(',')+",now()); insert into public.uth_tuition_rates(id,source_id,academic_year_start,cohort_min,cohort_max,program,module_language,level,amount_vnd,source_page,section) values "+rows+"; commit;")
+  check(sql("select count(*) from public.uth_tuition_rates where source_id="+lit(src.id))==='10','SEED_TEN_REQUIRED')
+  const d=await newUser()
+  async function askTuition(id,question,predicate,context) {
+    const r=await request('/functions/v1/student-assistant?documentCitations=1&aiAnswer=1&tuitionClarification=1',{method:'POST',token:d.token,key:status.PUBLISHABLE_KEY||anon,body:{question,locale:'vi',requestId:randomUUID(),providerConsentVersion:1,groqConsent:false,viettelConsent:false,...(context?{context}:{})}})
+    const pass=r.status===200&&r.json?.usedGroq===false&&predicate(r.json)
+    record(id,pass,'HTTP '+r.status+'; '+r.category+'; '+r.ms+'ms')
+    check(pass,id+'_FAILED')
+    return r.json
+  }
+  const first=await askTuition('SCREENSHOT_START','1 tín chỉ chuẩn giá bao nhiêu',p=>noClaim(p)&&typeof p.context==='string'&&/khóa nào/.test(p.clarificationText)&&!/chương trình chuẩn/.test(p.clarificationText))
+  const second=await askTuition('SCREENSHOT_FOLLOWUP','Khoá 2023, ctrinh chuẩn, năm 2026',p=>noClaim(p)&&typeof p.context==='string'&&/2025–2026 hay 2026–2027/.test(p.clarificationText)&&!/khóa nào|chương trình chuẩn|số tín chỉ/.test(p.clarificationText),first.context)
+  const year=await askTuition('SCREENSHOT_YEAR','2026-2027',p=>p.status==='EXACT_MATCH'&&/400[.,]000/.test(p.aiSummary)&&p.citations?.some(c=>c.url===src.source_url)&&typeof p.context==='string',second.context)
+  await askTuition('SCREENSHOT_CREDITS','4 tín thôi',p=>p.status==='EXACT_MATCH'&&/1[.,]600[.,]000/.test(p.aiSummary),year.context)
   const quota=sql("select coalesce(sum(reserved_count),0) from public.student_assistant_ai_global_daily_usage")
   record('PROVIDER_QUOTA_ZERO',quota==='0')
 }
