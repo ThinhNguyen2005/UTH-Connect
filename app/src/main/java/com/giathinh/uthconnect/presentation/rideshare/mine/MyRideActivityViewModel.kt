@@ -8,6 +8,7 @@ import com.giathinh.uthconnect.domain.usecase.rideshare.GetMyRideActivityUseCase
 import com.giathinh.uthconnect.presentation.rideshare.match.toRideShareFailure
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,9 +36,7 @@ class MyRideActivityViewModel @Inject constructor(
     private val _events = Channel<MyRideActivityEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
-    init {
-        load(showLoading = true)
-    }
+    private var loadJob: Job? = null
 
     fun onAction(action: MyRideActivityAction) {
         when (action) {
@@ -58,6 +57,7 @@ class MyRideActivityViewModel @Inject constructor(
     }
 
     private fun load(showLoading: Boolean) {
+        loadJob?.cancel()
         _uiState.update {
             it.copy(
                 isLoading = showLoading,
@@ -65,7 +65,7 @@ class MyRideActivityViewModel @Inject constructor(
                 failure = if (showLoading) null else it.failure,
             )
         }
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             getMyRideActivity().fold(
                 onSuccess = { activity ->
                     _uiState.update {

@@ -96,7 +96,9 @@ fun RidePostDetailSheet(
             }
         },
         footer = {
-            if (isOwnPost) {
+            if (post.isSample) {
+                Text(stringResource(R.string.ride_sample_only))
+            } else if (isOwnPost) {
                 Button(
                     onClick = onManageOwnPost,
                     modifier = Modifier.fillMaxWidth(),
@@ -176,7 +178,7 @@ fun RidePostDetailSheet(
                     modifier = Modifier.padding(UthDimens.Spacing.Md),
                 )
             }
-        } else if (maxSeats > 0) {
+        } else if (!post.isSample && maxSeats > 0) {
             SeatRequestSection(
                 selectedSeats = requestSeats.coerceIn(RideShareRules.SEATS_MIN, maxSeats),
                 maxSeats = maxSeats,

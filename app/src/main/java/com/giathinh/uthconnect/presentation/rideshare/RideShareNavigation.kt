@@ -11,6 +11,8 @@ import com.giathinh.uthconnect.presentation.rideshare.match.RideMatchRoute
 import com.giathinh.uthconnect.presentation.rideshare.mine.MyRideActivityRoute
 import kotlinx.serialization.Serializable
 
+internal const val RIDE_POSTED = "ride_posted"
+
 /** Màn con của tab Tiện ích; bottom bar tự ẩn theo destination hiện tại. */
 @Serializable
 data class RideShareDestination(val campus: String? = null, val eventStart: Long = 0L)
@@ -31,8 +33,9 @@ fun NavGraphBuilder.rideShareGraph(
     navController: NavHostController,
     onNavigateToVerification: () -> Unit,
 ) {
-    composable<RideShareDestination> {
+    composable<RideShareDestination> { entry ->
         RideShareMapRoute(
+            savedStateHandle = entry.savedStateHandle,
             onNavigateBack = { navController.popBackStack() },
             onCreatePost = { role, filters ->
                 navController.navigate(
@@ -51,7 +54,10 @@ fun NavGraphBuilder.rideShareGraph(
             initialRole = args.role,
             onNavigateBack = { navController.popBackStack() },
             onPickLocation = { navController.navigate(HousingLocationPickerDestination) },
-            onPosted = { navController.popBackStack() },
+            onPosted = {
+                navController.previousBackStackEntry?.savedStateHandle?.set(RIDE_POSTED, true)
+                navController.popBackStack()
+            },
             savedStateHandle = entry.savedStateHandle,
         )
     }

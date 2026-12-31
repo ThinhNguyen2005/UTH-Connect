@@ -8,26 +8,34 @@ export type RideLookup = (
   filters: { p_direction: string; p_campus: string; p_role: string }, signal: AbortSignal,
 ) => Promise<Record<string, unknown>[]>;
 
+const CLOCK = /\b(?:(truoc|sau|luc|before|after|at)\s+)?(\d{1,2})(?:\s*(h|gio|:)(?:\s*(\d{1,2}))?)?(?:\s*(am|pm|sang|trua|chieu|toi|dem))?\b/g;
+
 function timeRange(question: string, now: number) {
   const local = new Date(now + 7 * 3600000);
   const day = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() +
     (/\b(mai|tomorrow)\b/.test(question) ? 1 : 0), -7);
-  const clock = question.match(/\b(truoc|sau|luc|before|after|at)\s+(\d{1,2})(?:h|:| gio)?(\d{2})?\b/);
+  const clocks = [...question.matchAll(CLOCK)].filter((m) => m[1] || m[3] || m[5]);
+  if (clocks.length > 1) return null;
+  const clock = clocks[0];
+  const period = clock?.[5];
   let from = 0, until = 1440;
   if (/\b(sang|morning)\b/.test(question)) until = 720;
   if (/\b(chieu|afternoon)\b/.test(question)) { from = 720; until = 1080; }
-  if (/\b(buoi toi|toi nay|toi mai|evening)\b/.test(question)) from = 1080;
+  if (period === "toi" || /\b(buoi toi|toi nay|toi (?:ngay )?mai|evening)\b/.test(question)) from = 1080;
   if (clock) {
     let hour = Number(clock[2]);
-    const minute = Number(clock[3] ?? 0);
-    if (hour > 23 || minute > 59) return null;
-    if (hour < 12 && from >= 720) hour += 12;
+    const minute = Number(clock[4] ?? 0);
+    if (hour > 23 || minute > 59 || (clock[3] === ":" && clock[4]?.length !== 2)) return null;
+    if ((period === "am" || period === "pm") && (hour === 0 || hour > 12)) return null;
+    if (hour === 12 && (period === "am" || period === "dem" || period === "sang")) hour = 0;
+    else if (hour < 12 && (from >= 720 || period === "pm" || period === "trua" || period === "dem")) hour += 12;
     const time = hour * 60 + minute;
+    if (time < from || time >= until) return null;
     if (["truoc", "before"].includes(clock[1])) until = Math.min(until, time);
     else if (["sau", "after"].includes(clock[1])) from = Math.max(from, time + 1);
     else { from = Math.max(from, time - 45); until = Math.min(until, time + 46); }
   }
-  return [day + from * 60000, day + until * 60000];
+  return [Math.max(now, day + from * 60000), day + until * 60000];
 }
 
 // Only aggregate public ride fields. Never send profile, contact, GPS or chat data to a model.
@@ -35,12 +43,15 @@ export async function rideAnswer(
   question: string, locale: "vi" | "en", now: number, user: string, lookup: RideLookup,
   signal: AbortSignal, normalize: (text: string) => string,
 ) {
-  if (!/\b(di chung xe|di ghep xe|ghep xe|di nho|tim xe|tim chuyen xe|xe ghep|tim nguoi di cung|tim khach|carpool|rideshare|find a ride|co ai di tu)\b/.test(question)) return null;
+  if (!/\b(di chung xe|di ghep xe|ghep xe|ghep chuyen|di nho|tim xe|tim chuyen xe|xe ghep|tim nguoi di cung|tim khach|carpool|rideshare|find a ride|co ai di tu)\b/.test(question)) return null;
   const en = locale === "en";
-  const campus = [...question.matchAll(/\b(?:co so|cs|campus)\s*([123])\b/g)];
-  const range = timeRange(question, now);
+  const campusPattern = /\b(?:co so|cs|campus)\s*([123])\b/g;
+  const campus = [...question.matchAll(campusPattern)];
+  const range = timeRange(question.replace(campusPattern, " "), now);
   const clarify = (text: string) => ({ status: "NEEDS_CLARIFICATION", messageCode: "SEARCH_CLARIFY", rideLines: [text] });
-  if (campus.length !== 1 || !range || /\b(ngay kia|tuan sau|next week|thu [2-7]|chu nhat|hom qua|yesterday)\b/.test(question)) {
+  if (!range) return clarify(en ? "Please give one departure time, such as 19:00." :
+    "Bạn cho mình một giờ khởi hành cụ thể nhé, ví dụ 19:00.");
+  if (campus.length !== 1 || /\b(ngay kia|tuan sau|next week|thu [2-7]|chu nhat|hom qua|yesterday)\b/.test(question)) {
     return clarify(en ? "Specify one campus (CS1, CS2 or CS3) and today or tomorrow." :
       "Bạn muốn đi chung xe ở CS1, CS2 hay CS3, hôm nay hay ngày mai?");
   }
@@ -51,7 +62,7 @@ export async function rideAnswer(
   const fromCampus = /\b(tu|from)\s+(co so|cs|campus)\s*[123]\b/.test(question);
   const wantsPassenger = /\b(tim khach|tim nguoi di cung|cho di nho|co xe|find passengers)\b/.test(question);
   const place = fromCampus
-    ? question.match(/\b(?:ve|den|toi|to)\s+(.+?)(?=\s+(?:truoc|sau|luc|hom nay|ngay mai|before|after|at)\b|[?.!,]|$)/)?.[1]
+    ? question.match(/\b(?:ve|den|toi(?!\s+(?:nay|mai|ngay|hom|luc)\b)|to)\s+(.+?)(?=\s+(?:truoc|sau|luc|hom nay|ngay mai|(?:sang|chieu|toi) (?:nay|mai)|before|after|at|\d{1,2}\s*(?:h|gio|:))|[?.!,]|$)/)?.[1]
     : question.match(/\b(?:tu|from)\s+(.+?)\s+(?:(?:ve|den|toi|di|to)\s+)?(?:co so|cs|campus)\s*[123]\b/)?.[1];
   const filters = {
     p_campus: campuses[Number(campus[0][1]) - 1],

@@ -3,6 +3,7 @@ package com.giathinh.uthconnect.presentation.rideshare.map
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.domain.model.GeoPoint
 import com.giathinh.uthconnect.domain.model.MyRideActivity
 import com.giathinh.uthconnect.domain.model.RideCandidate
@@ -39,9 +40,12 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.time.Instant
 import javax.inject.Inject
 
-private fun StudentProfile?.canPostRide() = this != null && uthVerified && role == UserRole.STUDENT
+internal fun StudentProfile?.canPostRide() = this != null && uthVerified && role == UserRole.STUDENT
+
+private fun StudentProfile?.needsStudentRole() = this != null && role != UserRole.STUDENT
 
 // Hilt injects each use case explicitly so the ViewModel never talks to repositories directly.
 @Suppress("LongParameterList")
@@ -60,6 +64,7 @@ class RideShareMapViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(
         RideShareMapUiState(
             isVerified = sessions.observe().value.profile.canPostRide(),
+            studentRoleRequired = sessions.observe().value.profile.needsStudentRole(),
             filters = RideMapFilters(
                 campus = UthCampus.entries.find { it.name == savedStateHandle.get<String>("campus") }
                     ?: UthCampus.CS1_QUANG_TRUNG,
@@ -80,7 +85,14 @@ class RideShareMapViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             sessions.observe().collect { session ->
-                _uiState.update { it.copy(isVerified = session.profile.canPostRide()) }
+                _uiState.update {
+                    val keepSamples = BuildConfig.RIDE_SAMPLE_EMAIL.equals(session.profile?.email, ignoreCase = true)
+                    it.copy(
+                        isVerified = session.profile.canPostRide(),
+                        studentRoleRequired = session.profile.needsStudentRole(),
+                        candidates = if (keepSamples) it.candidates else it.candidates.filterNot { c -> c.post.isSample }.toImmutableList(),
+                    )
+                }
             }
         }
         loadData()
@@ -251,7 +263,12 @@ class RideShareMapViewModel @Inject constructor(
         } else {
             browseRidePosts(filters.direction, filters.campus, filters.role)
                 .map { posts ->
-                    posts.filter { filters.includesDeparture(it.departureAt) }.map { RideCandidate(post = it) }
+                    val samples = filters.sampleRides(
+                        sessions.observe().value.profile?.email,
+                        BuildConfig.RIDE_SAMPLE_EMAIL,
+                        Instant.now(),
+                    )
+                    (posts + samples).filter { filters.includesDeparture(it.departureAt) }.map { RideCandidate(post = it) }
                 }
         }
         result.fold(
@@ -392,6 +409,8 @@ class RideShareMapViewModel @Inject constructor(
         val state = _uiState.value
         val target = state.selectedCandidate?.post
         when {
+            target?.isSample == true -> return
+
             !state.isVerified -> _uiState.update { it.copy(showUnverifiedDialog = true) }
 
             target != null && !state.isSendingRequest && !state.isSelectedOwnPost -> {

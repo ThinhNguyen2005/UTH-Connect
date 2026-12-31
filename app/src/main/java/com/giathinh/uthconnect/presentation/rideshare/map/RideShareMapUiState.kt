@@ -39,6 +39,7 @@ data class RideShareMapUiState(
     val loadState: RideShareMapLoadState = RideShareMapLoadState.Loading,
     val mode: RideShareMapMode = RideShareMapMode.BROWSE,
     val isVerified: Boolean = false,
+    val studentRoleRequired: Boolean = false,
     val filters: RideMapFilters = RideMapFilters(),
     val myOpenPost: RidePostSummary? = null,
     val ownPostIds: ImmutableSet<String> = persistentSetOf(),

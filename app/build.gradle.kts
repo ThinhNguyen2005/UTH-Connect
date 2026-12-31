@@ -95,7 +95,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            val sampleEmail = providers.gradleProperty("rideSampleEmail").orNull.orEmpty().trim()
+            require(sampleEmail.isEmpty() || sampleEmail.matches(Regex("[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+")))
+            buildConfigField("String", "RIDE_SAMPLE_EMAIL", "\"$sampleEmail\"")
+        }
         release {
+            buildConfigField("String", "RIDE_SAMPLE_EMAIL", "\"\"")
             optimization {
                 enable = true
             }

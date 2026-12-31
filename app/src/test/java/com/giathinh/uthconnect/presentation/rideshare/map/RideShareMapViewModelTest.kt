@@ -16,6 +16,7 @@ import com.giathinh.uthconnect.domain.model.RideRole
 import com.giathinh.uthconnect.domain.model.RideShareException
 import com.giathinh.uthconnect.domain.model.RideShareFailure
 import com.giathinh.uthconnect.domain.model.StudentProfile
+import com.giathinh.uthconnect.domain.model.UserRole
 import com.giathinh.uthconnect.domain.model.UthCampus
 import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.repository.StudentSession
@@ -225,11 +226,49 @@ class RideShareMapViewModelTest {
         assertEquals(listOf("own"), repo.requestedCandidatesFor.toList())
     }
 
+    @Test
+    fun verifiedAdmin_seesStudentRoleRequirementWhenPosting() = runTest {
+        val viewModel = createViewModel(FakeRideShareRepository(), role = UserRole.ADMIN)
+        viewModel.onAction(RideShareMapAction.OpenCreatePost())
+        val state = viewModel.uiState.value
+        assertTrue(state.showUnverifiedDialog)
+        assertTrue(state.studentRoleRequired)
+        assertFalse(state.isVerified)
+    }
+
+    @Test
+    fun refreshAfterPosting_entersMatchingMode() = runTest {
+        val repo = FakeRideShareRepository()
+        val viewModel = createViewModel(repo)
+        repo.myPostsResult = Result.success(listOf(samplePost("new", RideRole.DRIVER)))
+        viewModel.onAction(RideShareMapAction.Refresh)
+        assertEquals("new", viewModel.uiState.value.myOpenPost?.id)
+        assertEquals(RideShareMapMode.MATCHING, viewModel.uiState.value.mode)
+    }
+
+    @Test
+    fun samples_requireOptInAndOnlyAppearForTheConfiguredAccountAndRoute() {
+        val now = Instant.parse("2026-12-31T08:00:00Z")
+        val email = "demo@example.com"
+        val filters = RideMapFilters()
+        assertTrue(filters.sampleRides(email, "", now).isEmpty())
+        assertTrue(filters.sampleRides(null, email, now).isEmpty())
+        assertTrue(filters.sampleRides("other@example.com", email, now).isEmpty())
+        assertTrue(filters.copy(eventStart = 1L).sampleRides(email, email, now).isEmpty())
+        assertTrue(filters.copy(campus = UthCampus.CS2_THU_DUC).sampleRides(email, email, now).isEmpty())
+        assertTrue(filters.copy(direction = RideDirection.FROM_CAMPUS).sampleRides(email, email, now).isEmpty())
+        val samples = filters.sampleRides(email.uppercase(), email, now)
+        assertEquals(listOf(1800L, 3600L, 5400L), samples.map { it.departureAt.epochSecond - now.epochSecond })
+        assertTrue(samples.all { it.isSample && it.areaLabel.startsWith("[DEMO]") })
+        assertEquals(1, filters.copy(role = RideRole.PASSENGER).sampleRides(email, email, now).size)
+    }
+
     private fun createViewModel(
         repo: FakeRideShareRepository,
         estimator: FakeRideRouteEstimator = FakeRideRouteEstimator(),
         verified: Boolean = true,
         args: SavedStateHandle = SavedStateHandle(),
+        role: UserRole = UserRole.STUDENT,
     ): RideShareMapViewModel {
         val profile = StudentProfile(
             studentId = "2251120001",
@@ -240,6 +279,7 @@ class RideShareMapViewModelTest {
             faculty = "CNTT",
             phoneNumber = "0901234567",
             uthVerified = verified,
+            role = role,
         )
         val sessionRepo = FakeSessionRepository(profile)
         return RideShareMapViewModel(

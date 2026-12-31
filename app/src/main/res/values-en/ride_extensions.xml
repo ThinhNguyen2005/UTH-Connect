@@ -1,4 +1,7 @@
 <resources>
+    <string name="ride_student_only_title">Student accounts only</string>
+    <string name="ride_student_only_body">This account can browse rides. To post or join a ride, use a student account with a verified student ID.</string>
+    <string name="ride_sample_only">This sample ride is for preview only. Requests are disabled.</string>
     <string name="ride_event">Find a ride to this event</string>
     <string name="ride_until">Before %1$s · Clear time filter</string>
     <string name="ride_spots">Popular meeting points</string>

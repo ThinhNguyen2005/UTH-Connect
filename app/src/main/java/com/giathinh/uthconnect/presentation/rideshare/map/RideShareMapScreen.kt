@@ -176,6 +176,7 @@ fun RideShareMapScreen(
 
     if (uiState.showUnverifiedDialog) {
         UnverifiedStudentDialog(
+            needsStudentRole = uiState.studentRoleRequired,
             onConfirm = { onAction(RideShareMapAction.ConfirmVerification) },
             onDismiss = { onAction(RideShareMapAction.DismissUnverifiedDialog) },
         )
@@ -776,21 +777,28 @@ private fun RideFilterSheet(
 
 @Composable
 private fun UnverifiedStudentDialog(
+    needsStudentRole: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.rideshare_unverified_title)) },
-        text = { Text(stringResource(R.string.rideshare_unverified_body)) },
+        title = {
+            Text(stringResource(if (needsStudentRole) R.string.ride_student_only_title else R.string.rideshare_unverified_title))
+        },
+        text = {
+            Text(stringResource(if (needsStudentRole) R.string.ride_student_only_body else R.string.rideshare_unverified_body))
+        },
         confirmButton = {
-            Button(onClick = onConfirm) {
-                Text(stringResource(R.string.rideshare_unverified_cta))
+            if (!needsStudentRole) {
+                Button(onClick = onConfirm) {
+                    Text(stringResource(R.string.rideshare_unverified_cta))
+                }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.rideshare_unverified_dismiss))
+                Text(stringResource(if (needsStudentRole) R.string.common_close else R.string.rideshare_unverified_dismiss))
             }
         },
     )

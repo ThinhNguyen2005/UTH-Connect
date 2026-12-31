@@ -1,4 +1,7 @@
 <resources>
+    <string name="ride_student_only_title">Chỉ dành cho tài khoản sinh viên</string>
+    <string name="ride_student_only_body">Tài khoản này có thể xem chuyến. Để đăng hoặc ghép chuyến, hãy dùng tài khoản có vai trò sinh viên và đã xác thực MSSV.</string>
+    <string name="ride_sample_only">Chuyến mẫu chỉ để xem, không thể gửi yêu cầu ghép.</string>
     <string name="ride_event">Tìm xe đi sự kiện</string>
     <string name="ride_until">Trước %1$s · Bỏ lọc giờ</string>
     <string name="ride_spots">Điểm hẹn quen thuộc</string>

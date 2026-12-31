@@ -3,7 +3,9 @@ package com.giathinh.uthconnect.presentation.rideshare.mine
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.domain.model.WeeklyRide
+import com.giathinh.uthconnect.domain.usecase.AccessStudentSessionUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.ManageRideExtrasUseCase
+import com.giathinh.uthconnect.presentation.rideshare.map.canPostRide
 import com.giathinh.uthconnect.presentation.rideshare.match.toRideShareFailure
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.persistentListOf
@@ -19,6 +21,7 @@ import javax.inject.Inject
 @HiltViewModel
 class WeeklyRideViewModel @Inject constructor(
     private val extras: ManageRideExtrasUseCase,
+    private val sessions: AccessStudentSessionUseCase,
 ) : ViewModel() {
     private val list = MutableStateFlow(persistentListOf<WeeklyRide>())
     val schedules = list.asStateFlow()
@@ -36,6 +39,10 @@ class WeeklyRideViewModel @Inject constructor(
     }
 
     private fun update(change: (suspend () -> Result<Unit>)? = null) {
+        if (!sessions.observe().value.profile.canPostRide()) {
+            list.value = persistentListOf()
+            return
+        }
         if (pending.value) return
         pending.value = true
         viewModelScope.launch {
