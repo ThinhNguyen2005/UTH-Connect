@@ -216,7 +216,6 @@ test("Ride-share core RLS, privacy blur, post limits, atomic last-seat lock, rev
 
     const sched1 = new Date(Date.now() + 60 * 60 * 1000).toISOString();
     const sched2 = new Date(Date.now() + 120 * 60 * 1000).toISOString();
-    const sched3 = new Date(Date.now() + 180 * 60 * 1000).toISOString();
 
     const schedPostId = (
       await db.query("select public.create_ride_post($1::jsonb) as id", [
@@ -242,7 +241,7 @@ test("Ride-share core RLS, privacy blur, post limits, atomic last-seat lock, rev
     ).rows[0];
     assert.equal(Math.round(Number(schedPost.ttl_sec)), 15 * 60);
 
-    // Check VN date boundary: pick 2 more slots on the SAME VN day as nowPostId (using owner update if near midnight).
+    // Create a 3rd post, then verify RIDE_POST_LIMIT on a fixed tomorrow VN day (midnight-safe).
     await db.query("select public.create_ride_post($1::jsonb)", [
       JSON.stringify({
         role: "DRIVER",
@@ -258,37 +257,6 @@ test("Ride-share core RLS, privacy blur, post limits, atomic last-seat lock, rev
       }),
     ]);
 
-    // Ensure all 3 existing posts fall on today's VN date even if test runs near 23:00 VN.
-    await asOwner(db);
-    await db.query(
-      `update public.ride_posts
-       set departure_at = now() + (row_number_idx * interval '50 minutes'),
-           expires_at = now() + (row_number_idx * interval '50 minutes') + interval '15 minutes'
-       from (
-         select id, row_number() over (order by departure_at) - 1 as row_number_idx
-         from public.ride_posts where author_id = $1
-       ) s
-       where public.ride_posts.id = s.id`,
-      [DRIVER],
-    );
-    await asUser(db, DRIVER);
-    await assert.rejects(
-      db.query("select public.create_ride_post($1::jsonb)", [
-        JSON.stringify({
-          role: "DRIVER",
-          direction: "TO_CAMPUS",
-          destination_campus: "CS1_QUANG_TRUNG",
-          exact_lat: 10.8,
-          exact_lng: 106.7,
-          timing: "SCHEDULED",
-          departure_at: sched3,
-          seats_total: 1,
-          author_gender: "MALE",
-          vehicle: "MOTORBIKE",
-        }),
-      ]),
-      /RIDE_POST_LIMIT|RIDE_INVALID_DEPARTURE/,
-    );
     // Explicitly test RIDE_POST_LIMIT on same VN day using tomorrow 12:00 VN (always valid regardless of clock hour).
     await asOwner(db);
     const sameDayDep = (
