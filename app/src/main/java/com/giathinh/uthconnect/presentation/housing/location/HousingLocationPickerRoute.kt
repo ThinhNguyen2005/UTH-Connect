@@ -2,7 +2,6 @@ package com.giathinh.uthconnect.presentation.housing.location
 
 import android.Manifest
 import android.app.Activity
-import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Geocoder
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.giathinh.uthconnect.presentation.common.map.UthOsmConfig
 import com.google.android.gms.common.api.ResolvableApiException
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationServices
@@ -32,8 +32,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
-import org.osmdroid.config.Configuration
-import java.io.File
 import java.util.Locale
 
 /** Chờ bản đồ đứng yên rồi mới dịch địa chỉ — kéo tới đâu geocode tới đó sẽ giật và thừa. */
@@ -73,12 +71,7 @@ fun HousingLocationPickerRoute(
 
     // OSMDroid bắt buộc user-agent theo package và cache tile nội bộ (không xin quyền storage).
     remember(context) {
-        Configuration.getInstance().apply {
-            load(context, context.getSharedPreferences("osmdroid", Context.MODE_PRIVATE))
-            userAgentValue = context.packageName
-            osmdroidBasePath = File(context.cacheDir, "osmdroid")
-            osmdroidTileCache = File(context.cacheDir, "osmdroid/tiles")
-        }
+        UthOsmConfig.ensure(context)
     }
 
     fun fetchCurrentLocation() {

@@ -1,0 +1,16 @@
+<!-- Map marker pin for RideShare passenger (#D97706 Amber) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp"
+    android:height="44dp"
+    android:viewportWidth="36"
+    android:viewportHeight="44">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M18,1C9.16,1 2,8.16 2,17c0,10.5 13.7,24.1 14.28,24.67a2.4,2.4 0,0 0,3.44 0C20.3,41.1 34,27.5 34,17 34,8.16 26.84,1 18,1z" />
+    <path
+        android:fillColor="#FFD97706"
+        android:pathData="M18,3C10.27,3 4,9.27 4,17c0,9.25 11.96,21.52 13.31,22.87a0.97,0.97 0,0 0,1.38 0C20.04,38.52 32,26.25 32,17 32,9.27 25.73,3 18,3z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M18,10.2a3.2,3.2 0,1 1,0 6.4,3.2 3.2,0 0,1 0,-6.4zM18,18.2c3.2,0 6.5,1.6 6.5,3.8v1.2a0.6,0.6 0,0 1,-0.6 0.6H12.1a0.6,0.6 0,0 1,-0.6 -0.6V22c0,-2.2 3.3,-3.8 6.5,-3.8z" />
+</vector>

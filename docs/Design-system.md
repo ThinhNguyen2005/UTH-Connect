@@ -138,6 +138,18 @@ fun UTHConnectTheme(
 
 Tham số vẫn còn để một màn hình thử nghiệm *chủ động* bật, nhưng **không được bật ở mặc định ứng dụng**, và nếu bật phải đo lại tương phản.
 
+### 1.6. Ride-share Map Tokens (`Color.kt`)
+
+| Token | Hex | Vai trò |
+|---|---|---|
+| `RideDriverPin` | `#086F73` | Pin tài xế trên bản đồ OSM |
+| `RidePassengerPin` | `#D97706` | Pin hành khách trên bản đồ OSM |
+| `RideCampusPin` | `#0F172A` | Pin cơ sở UTH (CS1/CS2/CS3) |
+| `RideMyPin` | `#15BEC3` | Pin vị trí / chuyến của tôi |
+| `RideRoute` / `RideRouteDark` | `#086F73` / `#4DD8DC` | Đường tuyến nối trên bản đồ / overlay |
+| `RidePrivacyCircleFill` / `RidePrivacyCircleFillDark` | `#2815BEC3` / `#384DD8DC` | Nền vùng riêng tư 250 m |
+| `RidePrivacyCircleStroke` / `RidePrivacyCircleStrokeDark` | `#A6086F73` / `#B34DD8DC` | Viền vùng riêng tư 250 m |
+
 ---
 
 ## 2. Typography
@@ -211,6 +223,7 @@ Font: **Roboto** (khai sẵn của Material 3, không cần nhúng) — tương 
 | Ảnh bìa sự kiện | tỉ lệ 16:9, bo góc `Lg`, mặc định `SurfaceSubtle` khi chưa tải xong |
 | Khung QR trên vé | ≥ 220.dp vuông, nền trắng để tối đa tương phản với máy quét |
 | Thẻ carousel Trang chủ | `HomeEventCardWidth` 280.dp · `HomeHousingCardWidth` 220.dp · `HomeLostFoundCardWidth` 200.dp · `HomeBookCardWidth` 170.dp · `HomeBookCoverHeight` 68.dp |
+| Đi chung xe (`UthDimens.RideShare`) | `PinSize` 36.dp · `PinSelectedSize` 46.dp · `PinCampusSize` 40.dp · `PinMeSize` 28.dp · `RouteStroke` 4.dp · `PrivacyCircleStroke` 1.5.dp · `SheetPeekHeight` 160.dp · `SheetMaxHeight` 480.dp · `MapMinHeight` 260.dp · `MapFabClearance` 72.dp · `CampusBadgeWidth` 44.dp · `SeatButtonSize` 48.dp · `QuickReplyChipSpacing` 8.dp · `FilterBarTopPadding` 8.dp |
 
 ---
 

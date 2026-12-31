@@ -1,0 +1,16 @@
+<!-- Map marker dot for current user / own post (#15BEC3 UTH Teal) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp"
+    android:height="28dp"
+    android:viewportWidth="28"
+    android:viewportHeight="28">
+    <path
+        android:fillColor="#4015BEC3"
+        android:pathData="M14,2a12,12 0,1 1,0 24,12 12,0 0,1 0,-24z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M14,6a8,8 0,1 1,0 16,8 8,0 0,1 0,-16z" />
+    <path
+        android:fillColor="#FF15BEC3"
+        android:pathData="M14,8.2a5.8,5.8 0,1 1,0 11.6,5.8 5.8,0 0,1 0,-11.6z" />
+</vector>
