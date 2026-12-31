@@ -95,10 +95,13 @@ chmod +x gradlew
 # First prove normal debug build can be assembled without inclusion of QA code/resources.
 # This ordinary artifact uses a nonresolving example origin and is never installed.
 ./gradlew :app:assembleDebug -PsupabaseUrl=https://example.invalid -PsupabasePublishableKey=sb_publishable_qa_noninstallable
-# Normal source-set report must not include opt-in QA, including release.
-./gradlew :app:sourceSets -PsupabaseUrl=https://example.invalid -PsupabasePublishableKey=sb_publishable_qa_noninstallable > "$qa_dir/normal-sources.txt"
-if grep -qi 'buddyQa' "$qa_dir/normal-sources.txt"; then
-  echo "::error::Opt-in QA source set found in ordinary configuration"; exit 1
+# Modern AGP does not expose :app:sourceSets. Verify the actual ordinary
+# variant task graph, then inspect the compiled ordinary APK below.
+./gradlew :app:tasks --all -PsupabaseUrl=https://example.invalid -PsupabasePublishableKey=sb_publishable_qa_noninstallable > "$qa_dir/normal-tasks.txt"
+grep -E '^assembleDebug([[:space:]]|$)' "$qa_dir/normal-tasks.txt" >/dev/null
+grep -E '^assembleRelease([[:space:]]|$)' "$qa_dir/normal-tasks.txt" >/dev/null
+if grep -i 'buddyQa' "$qa_dir/normal-tasks.txt" >/dev/null; then
+  echo "::error::Opt-in QA task found in ordinary configuration"; exit 1
 fi
 debug_apk=app/build/outputs/apk/debug/app-debug.apk
 test -f "$debug_apk"
@@ -132,7 +135,7 @@ sha256sum "$qa_apk"
 "$apkanalyzer" manifest print "$qa_apk" > "$qa_dir/qa-manifest.xml"
 grep -q 'com.giathinh.uthconnect.buddyqa' "$qa_dir/qa-manifest.xml"
 grep -q 'BuddyQaActivity' "$qa_dir/qa-manifest.xml"
-echo 'Ordinary configuration/source sets and debug APK checked; signed/unsigned release APK was not built in this isolated job.'
+echo 'Ordinary variant tasks and debug APK checked; signed/unsigned release APK was not built in this isolated job.'
 # Refuse a successful Gradle exit if no relevant test case actually ran.
 python3 - "$qa_dir/test-start" <<'PY'
 import sys
