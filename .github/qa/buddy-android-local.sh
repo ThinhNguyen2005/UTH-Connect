@@ -94,10 +94,10 @@ printf '::add-mask::%s\n' "$publishable" "$email" "$password" "$second_email" "$
 chmod +x gradlew
 # First prove normal debug build can be assembled without inclusion of QA code/resources.
 # This ordinary artifact uses a nonresolving example origin and is never installed.
-./gradlew :app:assembleDebug -PsupabaseUrl=https://example.invalid -PsupabasePublishableKey=sb_publishable_qa_noninstallable
+./gradlew :app:assembleDebug -PgoogleWebClientId= -PsupabaseUrl=https://example.invalid -PsupabasePublishableKey=sb_publishable_qa_noninstallable
 # Modern AGP does not expose :app:sourceSets. Verify the actual ordinary
 # variant task graph, then inspect the compiled ordinary APK below.
-./gradlew :app:tasks --all -PsupabaseUrl=https://example.invalid -PsupabasePublishableKey=sb_publishable_qa_noninstallable > "$qa_dir/normal-tasks.txt"
+./gradlew :app:tasks --all -PgoogleWebClientId= -PsupabaseUrl=https://example.invalid -PsupabasePublishableKey=sb_publishable_qa_noninstallable > "$qa_dir/normal-tasks.txt"
 grep -E '^assembleDebug([[:space:]]|$)' "$qa_dir/normal-tasks.txt" >/dev/null
 grep -E '^assembleRelease([[:space:]]|$)' "$qa_dir/normal-tasks.txt" >/dev/null
 if grep -i 'buddyQa' "$qa_dir/normal-tasks.txt" >/dev/null; then
@@ -121,8 +121,12 @@ assert_emulator
 # Remove only generated runner instrumentation results; never accept stale XML.
 rm -rf -- app/build/outputs/androidTest-results/connected
 touch "$qa_dir/test-start"
+# The repository supplies a default public Google OAuth client ID. Override
+# it explicitly, never relax the QA variant's no-Firebase/Google guard.
+test ! -e app/google-services.json
+echo 'Ordinary variant task and manifest/DEX/resource isolation verified'
 ./gradlew :app:connectedBuddyQaAndroidTest \
-  -PbuddyQaLocal=true -PsupabaseUrl="https://10.0.2.2:$qa_port" -PsupabasePublishableKey="$publishable" \
+  -PgoogleWebClientId= -PbuddyQaLocal=true -PsupabaseUrl="https://10.0.2.2:$qa_port" -PsupabasePublishableKey="$publishable" \
   -Pandroid.testInstrumentationRunnerArguments.class=com.giathinh.uthconnect.qa.BuddyQaActualRouteTest \
   -Pandroid.testInstrumentationRunnerArguments.buddyQaEmail="$email" \
   -Pandroid.testInstrumentationRunnerArguments.buddyQaPassword="$password" \
