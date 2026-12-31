@@ -227,13 +227,7 @@ private fun RideMapTopOverlayBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = stringResource(
-                            if (uiState.mode == RideShareMapMode.MATCHING) {
-                                R.string.rideshare_status_matching
-                            } else {
-                                R.string.rideshare_status_browse
-                            },
-                        ),
+                        text = uiState.mapSubtitle(),
                         style = MaterialTheme.typography.labelSmall,
                         color = UthTheme.extendedColors.textSecondary,
                         maxLines = 1,
@@ -305,6 +299,20 @@ private fun RideMapTopOverlayBar(
                                 Text(text = uiState.activeMatchCount.toString())
                             }
                         }
+                    }
+                }
+                uiState.filters.eventStart?.let { start ->
+                    item(key = "event_window") {
+                        FilterChip(
+                            selected = true,
+                            onClick = {
+                                onAction(RideShareMapAction.ApplyFilters(uiState.filters.copy(eventStart = null)))
+                            },
+                            label = {
+                                val time = formatRideDeparture(java.time.Instant.ofEpochMilli(start))
+                                Text(stringResource(R.string.ride_until, time))
+                            },
+                        )
                     }
                 }
                 item(key = "filter_button") {

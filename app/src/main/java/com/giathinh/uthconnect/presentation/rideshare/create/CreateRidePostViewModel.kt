@@ -47,7 +47,13 @@ class CreateRidePostViewModel @Inject constructor(
 
     private var initialRoleApplied = false
 
-    private val _uiState = MutableStateFlow(buildInitialState(savedStateHandle.get<String>(INITIAL_ROLE_ARG)))
+    private val _uiState = MutableStateFlow(
+        buildInitialState(savedStateHandle.get<String>(INITIAL_ROLE_ARG)).withRideDestination(
+            savedStateHandle.get<String>("campus"),
+            savedStateHandle.get<Long>("eventStart") ?: 0L,
+            Instant.now(),
+        ),
+    )
     val uiState: StateFlow<CreateRidePostUiState> = _uiState.asStateFlow()
 
     private val _events = Channel<CreateRidePostEvent>(Channel.BUFFERED)

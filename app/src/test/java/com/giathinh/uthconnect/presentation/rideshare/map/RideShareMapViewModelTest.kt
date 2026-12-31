@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.presentation.rideshare.map
 
+import androidx.lifecycle.SavedStateHandle
 import com.giathinh.uthconnect.domain.model.DetourEstimate
 import com.giathinh.uthconnect.domain.model.GeoPoint
 import com.giathinh.uthconnect.domain.model.RideAuthorSummary
@@ -202,10 +203,33 @@ class RideShareMapViewModelTest {
         assertEquals(1, state.activeMatchCount)
     }
 
+    @Test
+    fun eventNavigationBrowsesTheRequestedCampusEvenWithAnUnrelatedOpenPost() = runTest {
+        val start = Instant.now().plusSeconds(7200)
+        val driver = samplePost("early", RideRole.DRIVER).copy(
+            departureAt = start.minusSeconds(3600),
+            destinationCampus = UthCampus.CS3_TO_KY,
+        )
+        val repo = FakeRideShareRepository().apply {
+            myPostsResult = Result.success(listOf(samplePost("own", RideRole.PASSENGER)))
+            browsePostsResult = Result.success(listOf(driver, driver.copy(id = "late", departureAt = start)))
+        }
+        val args = SavedStateHandle(mapOf("campus" to UthCampus.CS3_TO_KY.name, "eventStart" to start.toEpochMilli()))
+        val viewModel = createViewModel(repo, args = args)
+        val state = viewModel.uiState.value
+        assertEquals(UthCampus.CS3_TO_KY, state.filters.campus)
+        assertEquals(listOf("early"), state.candidates.map { it.post.id })
+        assertTrue(repo.requestedCandidatesFor.isEmpty())
+        viewModel.onAction(RideShareMapAction.ResetFilters)
+        assertEquals(null, viewModel.uiState.value.filters.eventStart)
+        assertEquals(listOf("own"), repo.requestedCandidatesFor.toList())
+    }
+
     private fun createViewModel(
         repo: FakeRideShareRepository,
         estimator: FakeRideRouteEstimator = FakeRideRouteEstimator(),
         verified: Boolean = true,
+        args: SavedStateHandle = SavedStateHandle(),
     ): RideShareMapViewModel {
         val profile = StudentProfile(
             studentId = "2251120001",
@@ -226,6 +250,7 @@ class RideShareMapViewModelTest {
             observeRideMatch = ObserveRideMatchUseCase(repo),
             routeEstimator = estimator,
             sessions = AccessStudentSessionUseCase(sessionRepo),
+            savedStateHandle = args,
         )
     }
 

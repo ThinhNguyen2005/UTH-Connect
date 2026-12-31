@@ -28,6 +28,8 @@ fun RideMatchRoute(
     modifier: Modifier = Modifier,
     viewModel: RideMatchViewModel = hiltViewModel(),
 ) {
+    val ratings: RideRatingViewModel = hiltViewModel()
+    val rating by ratings.uiState.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbars = remember { SnackbarHostState() }
@@ -46,6 +48,7 @@ fun RideMatchRoute(
     }
 
     RideMatchScreen(
+        ratingCard = { completed -> RideRatingCard(rating, completed, ratings::load) },
         uiState = uiState,
         onAction = viewModel::onAction,
         onNavigateBack = onNavigateBack,

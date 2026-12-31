@@ -69,6 +69,7 @@ fun EventDetailScreen(
     onRegister: () -> Unit,
     onCancelRegistration: () -> Unit,
     modifier: Modifier = Modifier,
+    onFindRide: (String, Long) -> Unit = { _, _ -> },
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -112,6 +113,14 @@ fun EventDetailScreen(
                     ) {
                         item { EventBanner(event) }
                         item { EventArticleBody(event) }
+                        event.rideCampus()?.let { campus ->
+                            item {
+                                OutlinedButton(
+                                    onClick = { onFindRide(campus.name, event.startAt) },
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = UthDimens.Spacing.Xl),
+                                ) { Text(stringResource(R.string.ride_event)) }
+                            }
+                        }
                     }
                     state.errorCode?.messageText(state.error)?.let { message ->
                         Text(

@@ -96,6 +96,7 @@ fun RideMatchScreen(
     onAction: (RideMatchAction) -> Unit,
     onNavigateBack: () -> Unit,
     snackbarHostState: SnackbarHostState,
+    ratingCard: @Composable (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -145,6 +146,7 @@ fun RideMatchScreen(
                 )
 
                 uiState.match != null -> RideMatchContent(
+                    ratingCard = ratingCard,
                     uiState = uiState,
                     match = uiState.match,
                     onAction = onAction,
@@ -301,6 +303,7 @@ private fun RideMatchOverflowMenu(
 
 @Composable
 private fun RideMatchContent(
+    ratingCard: @Composable (Boolean) -> Unit,
     uiState: RideMatchUiState,
     match: RideMatchSummary,
     onAction: (RideMatchAction) -> Unit,
@@ -308,7 +311,7 @@ private fun RideMatchContent(
 ) {
     val listState = rememberLazyListState()
     LaunchedEffect(uiState.messages.size) {
-        if (uiState.messages.isNotEmpty()) {
+        if (uiState.messages.isNotEmpty() && match.status != RideMatchStatus.COMPLETED) {
             val total = listState.layoutInfo.totalItemsCount
             if (total > 0) {
                 listState.animateScrollToItem(total - 1)
@@ -339,6 +342,7 @@ private fun RideMatchContent(
                 onAction = onAction,
             )
         }
+        item(key = "rating") { ratingCard(match.status == RideMatchStatus.COMPLETED) }
         if (uiState.showRevealedDetails) {
             item(key = "revealed_details") {
                 RevealedDetailsCard(

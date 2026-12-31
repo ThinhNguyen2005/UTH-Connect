@@ -13,10 +13,10 @@ import kotlinx.serialization.Serializable
 
 /** Màn con của tab Tiện ích; bottom bar tự ẩn theo destination hiện tại. */
 @Serializable
-data object RideShareDestination
+data class RideShareDestination(val campus: String? = null, val eventStart: Long = 0L)
 
 @Serializable
-data class CreateRidePostDestination(val role: String? = null)
+data class CreateRidePostDestination(val role: String? = null, val campus: String? = null, val eventStart: Long = 0L)
 
 @Serializable
 data class RideMatchDestination(val matchId: String)
@@ -34,7 +34,11 @@ fun NavGraphBuilder.rideShareGraph(
     composable<RideShareDestination> {
         RideShareMapRoute(
             onNavigateBack = { navController.popBackStack() },
-            onCreatePost = { role -> navController.navigate(CreateRidePostDestination(role = role)) },
+            onCreatePost = { role, filters ->
+                navController.navigate(
+                    CreateRidePostDestination(role, filters.campus.name, filters.eventStart ?: 0L),
+                )
+            },
             onOpenMyActivity = { navController.navigate(MyRideActivityDestination) },
             onOpenMatch = { matchId -> navController.navigate(RideMatchDestination(matchId = matchId)) },
             onNavigateToVerification = onNavigateToVerification,
@@ -65,7 +69,7 @@ fun NavGraphBuilder.rideShareGraph(
             onExploreMap = {
                 val popped = navController.popBackStack<RideShareDestination>(inclusive = false)
                 if (!popped) {
-                    navController.navigate(RideShareDestination)
+                    navController.navigate(RideShareDestination())
                 }
             },
         )

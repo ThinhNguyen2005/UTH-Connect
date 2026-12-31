@@ -56,11 +56,14 @@ import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.RideMatchSummary
 import com.giathinh.uthconnect.domain.model.RidePostStatus
 import com.giathinh.uthconnect.domain.model.RidePostSummary
+import com.giathinh.uthconnect.domain.model.WeeklyRide
 import com.giathinh.uthconnect.presentation.rideshare.match.badgeTone
 import com.giathinh.uthconnect.presentation.rideshare.match.formatRideDateTime
 import com.giathinh.uthconnect.presentation.rideshare.match.formatRideRoute
 import com.giathinh.uthconnect.presentation.rideshare.match.labelRes
 import com.giathinh.uthconnect.presentation.rideshare.match.shortLabelRes
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 
 @Composable
 fun MyRideActivityScreen(
@@ -70,6 +73,10 @@ fun MyRideActivityScreen(
     onOpenMatch: (String) -> Unit,
     onExploreMap: () -> Unit,
     snackbarHostState: SnackbarHostState,
+    schedules: ImmutableList<WeeklyRide> = persistentListOf(),
+    busy: Boolean = false,
+    onEdit: (String) -> Unit = {},
+    onPublish: (WeeklyRide) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -119,10 +126,20 @@ fun MyRideActivityScreen(
                     contentPadding = PaddingValues(UthDimens.Spacing.Lg),
                     verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
                 ) {
+                    items(items = schedules, key = { "schedule-" + it.postId }) { schedule ->
+                        WeeklyRideCard(
+                            schedule = schedule,
+                            busy = busy,
+                            onEdit = { onEdit(schedule.postId) },
+                            onPublish = { onPublish(schedule) },
+                        )
+                    }
                     items(items = uiState.posts, key = { it.id }) { post ->
                         MyRidePostCard(
                             post = post,
                             isCancelling = uiState.isCancellingPost,
+                            busy = busy,
+                            onRepeat = { onEdit(post.id) },
                             onExploreMap = onExploreMap,
                             onCancelClick = { onAction(MyRideActivityAction.RequestCancelPost(post.id)) },
                         )
@@ -235,6 +252,8 @@ private fun MyRideEmptyTabState(
 private fun MyRidePostCard(
     post: RidePostSummary,
     isCancelling: Boolean,
+    busy: Boolean,
+    onRepeat: () -> Unit,
     onExploreMap: () -> Unit,
     onCancelClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -319,6 +338,9 @@ private fun MyRidePostCard(
             )
         }
 
+        TextButton(enabled = !busy, onClick = onRepeat) {
+            Text(stringResource(R.string.ride_weekly))
+        }
         if (post.status == RidePostStatus.OPEN) {
             Spacer(Modifier.height(UthDimens.Spacing.Md))
             FlowRow(

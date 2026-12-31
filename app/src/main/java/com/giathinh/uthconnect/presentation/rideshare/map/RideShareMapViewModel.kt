@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.presentation.rideshare.map
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.domain.model.GeoPoint
@@ -13,6 +14,9 @@ import com.giathinh.uthconnect.domain.model.RidePostStatus
 import com.giathinh.uthconnect.domain.model.RidePostSummary
 import com.giathinh.uthconnect.domain.model.RideShareFailure
 import com.giathinh.uthconnect.domain.model.RideShareRules
+import com.giathinh.uthconnect.domain.model.StudentProfile
+import com.giathinh.uthconnect.domain.model.UserRole
+import com.giathinh.uthconnect.domain.model.UthCampus
 import com.giathinh.uthconnect.domain.repository.RideRouteEstimator
 import com.giathinh.uthconnect.domain.usecase.AccessStudentSessionUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.BrowseRidePostsUseCase
@@ -37,6 +41,8 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import javax.inject.Inject
 
+private fun StudentProfile?.canPostRide() = this != null && uthVerified && role == UserRole.STUDENT
+
 // Hilt injects each use case explicitly so the ViewModel never talks to repositories directly.
 @Suppress("LongParameterList")
 @HiltViewModel
@@ -48,10 +54,18 @@ class RideShareMapViewModel @Inject constructor(
     private val observeRideMatch: ObserveRideMatchUseCase,
     private val routeEstimator: RideRouteEstimator,
     private val sessions: AccessStudentSessionUseCase,
+    savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
-        RideShareMapUiState(isVerified = sessions.observe().value.profile?.uthVerified == true),
+        RideShareMapUiState(
+            isVerified = sessions.observe().value.profile.canPostRide(),
+            filters = RideMapFilters(
+                campus = UthCampus.entries.find { it.name == savedStateHandle.get<String>("campus") }
+                    ?: UthCampus.CS1_QUANG_TRUNG,
+                eventStart = savedStateHandle.get<Long>("eventStart")?.takeIf { it > 0L },
+            ),
+        ),
     )
     val uiState: StateFlow<RideShareMapUiState> = _uiState.asStateFlow()
 
@@ -66,7 +80,7 @@ class RideShareMapViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             sessions.observe().collect { session ->
-                _uiState.update { it.copy(isVerified = session.profile?.uthVerified == true) }
+                _uiState.update { it.copy(isVerified = session.profile.canPostRide()) }
             }
         }
         loadData()
@@ -189,6 +203,7 @@ class RideShareMapViewModel @Inject constructor(
             }
             trackedMatches = activity.matches
             val myOpenPost = activity.posts.firstOrNull { it.status == RidePostStatus.OPEN }
+                ?.takeIf { _uiState.value.filters.eventStart == null }
             val isConfirmed = myOpenPost != null && activity.matches.any { match ->
                 match.status == RideMatchStatus.CONFIRMED &&
                     (match.targetPostId == myOpenPost.id || match.requesterPostId == myOpenPost.id)
@@ -235,7 +250,9 @@ class RideShareMapViewModel @Inject constructor(
             findRideCandidates(myOpenPost)
         } else {
             browseRidePosts(filters.direction, filters.campus, filters.role)
-                .map { posts -> posts.map { RideCandidate(post = it) } }
+                .map { posts ->
+                    posts.filter { filters.includesDeparture(it.departureAt) }.map { RideCandidate(post = it) }
+                }
         }
         result.fold(
             onSuccess = { items ->

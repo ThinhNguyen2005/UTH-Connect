@@ -324,6 +324,7 @@ private fun RouteAndLocationSection(
             )
         }
         if (uiState.needsPin) {
+            RideMeetingPoints(uiState, onAction)
             LocationPinFields(
                 hasPin = uiState.hasRequiredPin,
                 exactAddress = uiState.exactAddress,

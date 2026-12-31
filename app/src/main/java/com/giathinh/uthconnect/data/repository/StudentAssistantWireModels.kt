@@ -23,6 +23,7 @@ internal data class WireResponse(
     val followUps: List<String> = emptyList(),
     val regulationHint: String? = null,
     val clarificationText: String? = null,
+    val rideLines: List<String> = emptyList(),
 )
 
 @Serializable

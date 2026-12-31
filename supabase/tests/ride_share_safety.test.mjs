@@ -80,6 +80,7 @@ async function setupDb() {
   // Re-run safety + notifications migrations to confirm idempotency.
   await db.exec(await readFile("supabase/migrations/20261231100200_ride_share_safety_cron.sql", "utf8"));
   await db.exec(await readFile("supabase/migrations/20261231100300_ride_share_notifications.sql", "utf8"));
+  await db.exec(await readFile("supabase/migrations/20261231151341_ride_reviews_and_weekly_schedules.sql", "utf8"));
   return db;
 }
 

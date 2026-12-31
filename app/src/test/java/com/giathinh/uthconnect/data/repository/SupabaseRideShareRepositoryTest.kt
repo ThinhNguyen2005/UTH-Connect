@@ -19,8 +19,53 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.DayOfWeek
 
 class SupabaseRideShareRepositoryTest {
+    @Test
+    fun ratingsAndWeeklySchedulesUseOnlyMatchOrPostReferences() = runTest {
+        val client = authenticatedClient { request ->
+            val body = requireNotNull(request.body)
+            when (request.path.substringAfterLast('/')) {
+                "ride_match_rating" -> {
+                    assertEquals(MATCH_ID, body["p_match_id"]?.jsonPrimitive?.content)
+                    assertEquals(5, body["p_stars"]?.jsonPrimitive?.int)
+                    RawHttpResponse(200, """{"average":4.5,"count":2,"mine":5}""")
+                }
+
+                "my_ride_schedules" -> RawHttpResponse(
+                    200,
+                    """[{"post_id":"$POST_ID","weekdays":[1,3],"role":"DRIVER","direction":"TO_CAMPUS",""" +
+                        """"destination_campus":"CS3_TO_KY","next_departure":"2027-01-04T07:00:00+07:00"}]""",
+                )
+
+                "set_ride_weekdays" -> {
+                    assertEquals("[1,3]", body["p_days"].toString())
+                    RawHttpResponse(200, "null")
+                }
+
+                "confirm_weekly_ride" -> {
+                    assertEquals(setOf("p_post_id", "p_departure"), body.keys)
+                    assertEquals(POST_ID, body["p_post_id"]?.jsonPrimitive?.content)
+                    assertEquals("2027-01-04T00:00:00Z", body["p_departure"]?.jsonPrimitive?.content)
+                    RawHttpResponse(200, """"$POST_ID"""")
+                }
+
+                else -> error(request.path)
+            }
+        }
+        val extras = SupabaseRideExtrasRepository(client)
+        val rating = extras.rating(MATCH_ID, 5).getOrThrow()
+        assertEquals(4.5, rating.average, 0.001)
+        assertEquals(5, rating.mine)
+        val days = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)
+        extras.setDays(POST_ID, days).getOrThrow()
+        val schedule = extras.schedules().getOrThrow().single()
+        assertEquals(days, schedule.days)
+        assertEquals(UthCampus.CS3_TO_KY, schedule.destination)
+        extras.confirm(schedule).getOrThrow()
+    }
+
     @Test
     fun `calls post and matching RPC endpoints and table queries`() = runTest {
         val capturedPaths = mutableListOf<String>()

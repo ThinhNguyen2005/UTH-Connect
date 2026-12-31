@@ -526,7 +526,7 @@ private fun UthNavHost(
 
                         UtilityModuleId.INCIDENTS -> navController.navigate(IncidentsDestination)
 
-                        UtilityModuleId.RIDE_SHARE -> navController.navigate(RideShareDestination)
+                        UtilityModuleId.RIDE_SHARE -> navController.navigate(RideShareDestination())
 
                         // Module chưa có graph riêng thì ở lại lưới Tiện ích với badge giai đoạn;
                         // graph của nó do branch feature của module đó thêm (docs/GIT_WORKFLOW.md mục 4).

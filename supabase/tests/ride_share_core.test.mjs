@@ -66,6 +66,7 @@ async function setupDb() {
   // Re-run both to verify idempotency.
   await db.exec(await readFile("supabase/migrations/20261231100000_ride_share_core.sql", "utf8"));
   await db.exec(await readFile("supabase/migrations/20261231100100_ride_share_rpc.sql", "utf8"));
+  await db.exec(await readFile("supabase/migrations/20261231151341_ride_reviews_and_weekly_schedules.sql", "utf8"));
   return db;
 }
 
@@ -408,6 +409,56 @@ test("Ride-share core RLS, privacy blur, post limits, atomic last-seat lock, rev
     ).rows[0];
     assert.equal(c2cPriv.exact_lat, 10.8049);
     assert.equal(c2cPriv.exact_lng, 106.7168);
+  } finally {
+    await db.close();
+  }
+});
+
+test("Review only completed matches once and confirm each weekly departure explicitly", async () => {
+  const db = await setupDb();
+  try {
+    const post = JSON.stringify({
+      role: "DRIVER", direction: "TO_CAMPUS", destination_campus: "CS3_TO_KY",
+      exact_lat: 10.83, exact_lng: 106.66, area_label: "Go Vap", timing: "NOW",
+      author_gender: "MALE", vehicle: "MOTORBIKE", contact_phone: "0905555555",
+    });
+    await asUser(db, ADMIN);
+    await assert.rejects(db.query("select public.create_ride_post($1)", [post]), /STUDENT_NOT_VERIFIED/);
+    await asUser(db, DRIVER);
+    const id = (await db.query("select public.create_ride_post($1) id", [post])).rows[0].id;
+    await asUser(db, PASS1);
+    const match = (await db.query("select public.request_ride_match($1, 1::smallint, '') id", [id])).rows[0].id;
+    const rate = async stars => (await db.query("select public.ride_match_rating($1, $2) r", [match, stars])).rows[0].r;
+    const schedule = days => db.query("select public.set_ride_weekdays($1,$2)", [id, days]);
+    const schedules = async () => (await db.query("select *, next_departure::text as exact from public.my_ride_schedules()")).rows;
+    const confirm = date => db.query("select public.confirm_weekly_ride($1,$2)", [id, date]);
+    await assert.rejects(schedule([1]), /FORBIDDEN/);
+    await assert.rejects(rate(4), /INVALID_REVIEW/);
+    await asUser(db, DRIVER);
+    await db.query("select public.respond_ride_match($1,true)", [match]);
+    await assert.rejects(rate(4), /INVALID_REVIEW/);
+    await db.query("select public.complete_ride_match($1)", [match]);
+    await assert.rejects(rate(6), /INVALID_REVIEW/);
+    assert.equal((await rate(5)).mine, 5);
+    assert.equal((await rate(1)).mine, 5);
+    await assert.rejects(schedule([8]), /INVALID_WEEKDAYS/);
+    await schedule([1,2,3,4,5,6,7]);
+    const [next] = await schedules();
+    assert.equal(JSON.stringify(next).includes("0905555555"), false);
+    await asUser(db, STRANGER);
+    await assert.rejects(rate(1), /FORBIDDEN/);
+    await assert.rejects(confirm(next.exact), /INVALID_DEPARTURE/);
+    assert.deepEqual(await schedules(), []);
+    await asUser(db, PASS1);
+    assert.deepEqual(await rate(4), { mine: 4, average: 4, count: 1 });
+    await asUser(db, DRIVER);
+    assert.equal((await rate(null)).average, 5);
+    await assert.rejects(confirm("2000-01-01"), /INVALID_DEPARTURE/);
+    await confirm(next.exact);
+    await assert.rejects(confirm(next.exact), /INVALID_DEPARTURE/);
+    assert.equal((await db.query("select count(*)::int n from public.ride_posts")).rows[0].n, 2);
+    await schedule([]);
+    assert.deepEqual(await schedules(), []);
   } finally {
     await db.close();
   }

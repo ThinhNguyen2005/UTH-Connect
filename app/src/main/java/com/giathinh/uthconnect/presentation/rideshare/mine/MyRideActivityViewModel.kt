@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 sealed interface MyRideActivityEvent {
+    data object TripPublished : MyRideActivityEvent
     data object PostCancelled : MyRideActivityEvent
     data class ShowFailure(val failure: RideShareFailure) : MyRideActivityEvent
 }

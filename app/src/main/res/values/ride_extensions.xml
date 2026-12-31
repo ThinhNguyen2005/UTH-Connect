@@ -1,0 +1,23 @@
+<resources>
+    <string name="ride_event">Tìm xe đi sự kiện</string>
+    <string name="ride_until">Trước %1$s · Bỏ lọc giờ</string>
+    <string name="ride_spots">Điểm hẹn quen thuộc</string>
+    <string name="ride_event_window">Chuyến khởi hành trong 2 giờ trước sự kiện lúc %1$s</string>
+    <string name="ride_weekly">Lặp lại hằng tuần</string>
+    <string name="ride_weekly_help">Chọn ngày đi. Bạn cần xác nhận mỗi lượt trước khi đăng.</string>
+    <string name="ride_stop">Dừng lặp</string>
+    <string name="ride_save">Lưu lịch</string>
+    <string name="ride_confirm">Đăng chuyến lúc %1$s</string>
+    <string name="ride_reuse">Dùng lại điểm hẹn, thông tin liên hệ và các tùy chọn của chuyến gốc.</string>
+    <string name="ride_next">Lượt tiếp theo · %1$s</string>
+    <string name="ride_cancel">Hủy</string>
+    <string name="ride_publish">Xác nhận đăng</string>
+    <string name="ride_rating">Bạn đồng hành · %1$.1f/5 (%2$d đánh giá)</string>
+    <string name="ride_no_rating">Chưa có đánh giá</string>
+    <string name="ride_rate">Đánh giá bạn đồng hành</string>
+    <string name="ride_rated">Bạn đã đánh giá %1$d/5 sao</string>
+    <string name="ride_send">Gửi đánh giá</string>
+    <string name="ride_star">%1$d sao</string>
+    <string name="ride_error">Không thể cập nhật. Vui lòng thử lại.</string>
+    <string name="ride_published">Đã đăng chuyến</string>
+</resources>

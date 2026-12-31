@@ -31,6 +31,7 @@ data class RideMapFilters(
     val direction: RideDirection = RideDirection.TO_CAMPUS,
     val campus: UthCampus = UthCampus.CS1_QUANG_TRUNG,
     val role: RideRole? = null,
+    val eventStart: Long? = null,
 )
 
 @Immutable

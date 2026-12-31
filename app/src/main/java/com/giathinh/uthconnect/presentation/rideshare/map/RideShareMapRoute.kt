@@ -18,7 +18,7 @@ import com.giathinh.uthconnect.core.designsystem.component.UthSnackbarHost
 @Composable
 fun RideShareMapRoute(
     onNavigateBack: () -> Unit,
-    onCreatePost: (role: String?) -> Unit,
+    onCreatePost: (role: String?, filters: RideMapFilters) -> Unit,
     onOpenMyActivity: () -> Unit,
     onOpenMatch: (matchId: String) -> Unit,
     onNavigateToVerification: () -> Unit,
@@ -32,7 +32,7 @@ fun RideShareMapRoute(
     LaunchedEffect(viewModel, context) {
         viewModel.events.collect { event ->
             when (event) {
-                is RideShareMapEvent.NavigateToCreatePost -> onCreatePost(event.role)
+                is RideShareMapEvent.NavigateToCreatePost -> onCreatePost(event.role, viewModel.uiState.value.filters)
 
                 RideShareMapEvent.NavigateToMyActivity -> onOpenMyActivity()
 

@@ -18,6 +18,26 @@ import org.junit.Test
 import java.time.LocalDate
 
 class StudentAssistantResponseParserTest {
+    @Test
+    fun rideAnswersRequireSafePublicText() {
+        fun parseRide(line: String) = parseStudentAssistantResponse(
+            buildJsonObject {
+                put("version", 1)
+                put("requestId", requestId)
+                put("status", "EXACT_MATCH")
+                put("messageCode", "SEARCH_MATCHES")
+                put("incomplete", false)
+                put("degraded", false)
+                put("items", JsonArray(emptyList()))
+                put("rideLines", JsonArray(listOf(JsonPrimitive(line))))
+            },
+            requestId,
+        )
+        val route = "Hàng Xanh → CS1 · 07:00 · 1 chỗ"
+        assertEquals(listOf(route), parseRide(route).rideLines)
+        assertThrows(IllegalArgumentException::class.java) { parseRide("Liên hệ 0901234567") }
+    }
+
     private val requestId = "123e4567-e89b-42d3-a456-426614174000"
 
     @Test

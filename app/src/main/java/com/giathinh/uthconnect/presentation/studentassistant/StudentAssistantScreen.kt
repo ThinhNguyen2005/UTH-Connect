@@ -568,6 +568,11 @@ private fun AssistantResponseSection(
             modifier = Modifier.padding(UthDimens.Spacing.Lg),
             verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
         ) {
+            if (response.rideLines.isNotEmpty()) {
+                Text(stringResource(R.string.rideshare_map_title), style = MaterialTheme.typography.titleSmall)
+                response.rideLines.forEach { line -> Text(line, style = MaterialTheme.typography.bodyMedium) }
+                return@Column
+            }
             if (response.clarificationText == null &&
                 (response.topic != StudentAssistantTopic.UTH_REGULATION || response.aiSummary == null)
             ) {

@@ -186,6 +186,12 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
       },
     });
     const handleAssistant = createStudentAssistantHandler({
+      browseRides: async (filters, signal) => {
+        const { data, error } = await context.supabase.rpc("browse_ride_posts", filters)
+          .select("author_id,area_label,departure_at,seats_left").abortSignal(signal);
+        if (error || !Array.isArray(data)) throw new Error("RIDE_LOOKUP_UNAVAILABLE");
+        return data;
+      },
       enabled: pilot ? Deno.env.get("ASSISTANT_ENABLED") !== "false" : Deno.env.get("ASSISTANT_ENABLED") === "true",
       contextSecret: Deno.env.get("ASSISTANT_CONTEXT_SECRET"),
       ...(documentQaAllowed && documentQaEnabled

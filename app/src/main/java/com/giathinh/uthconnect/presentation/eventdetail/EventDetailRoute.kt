@@ -8,12 +8,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun EventDetailRoute(
     onBack: () -> Unit,
+    onFindRide: (String, Long) -> Unit,
     viewModel: EventDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     EventDetailScreen(
         state = state,
         onBack = onBack,
+        onFindRide = onFindRide,
         onRetry = viewModel::reload,
         onRegister = viewModel::register,
         onCancelRegistration = viewModel::cancelRegistration,
