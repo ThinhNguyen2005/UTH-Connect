@@ -56,6 +56,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -97,6 +98,7 @@ fun StudentAssistantScreen(
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val hasConversationFailure = state.failure != null && state.failure != StudentAssistantFailure.InvalidRequest
     val hasActiveConversation = state.history.isNotEmpty() ||
         state.submittedQuestion != null ||
@@ -157,6 +159,7 @@ fun StudentAssistantScreen(
             isInvalidQuestion = state.failure == StudentAssistantFailure.InvalidRequest,
             onQuestionChange = { onAction(StudentAssistantAction.QuestionChanged(it)) },
             onSubmit = {
+                keyboardController?.hide()
                 focusManager.clearFocus()
                 onAction(StudentAssistantAction.Submit)
             },

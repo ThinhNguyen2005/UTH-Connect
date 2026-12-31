@@ -61,17 +61,25 @@ export function selectRegulation2026(text: string): Regulation2026Selection | nu
   if (/\b(?:tien quyet|hoc truoc|song hanh)\b/.test(text)) {
     return group("K2026_PLUS", "required-prior", "prior-course", "parallel-course");
   }
+  const leave=/\b(?:bao luu|nghi hoc tam thoi)\b/.test(text);
+  if(leave){
+    const count=/\btinh vao thoi gian (?:dao tao|hoc tap)\b/.test(text);
+    const aspectText=text.replace(/\bthoi gian (?:dao tao|hoc tap) toi da\b/g,"thoi gian dao tao");
+    const other=/\b(?:toi da|bao lau|may hoc ky|giua hai lan|giua cac lan|dieu kien|it nhat|phai hoc)\b/.test(aspectText);
+    if(count&&!other)return group("K2026_PLUS","leave-count");
+    if(other||/\b(?:ly do ca nhan|ca nhan)\b/.test(text))return group("K2026_PLUS","leave-personal-condition","leave-personal-duration","leave-count");
+    // Do not route interruption/resumption phrasing into the unrelated
+    // failed-course retake rule when no reviewed leave aspect was resolved.
+    return null;
+  }
   if (/\b(?:hoc cai thien|cai thien diem)\b/.test(text)) return group("K2026_PLUS", "improve");
   if (/\b(?:hoc lai|rot mon)\b/.test(text)) return group("K2026_PLUS", "retake", "grade-fail");
-  if (/\b(?:diem f|diem khong dat|diem rot|khong dat hoc phan)\b/.test(text)) return group("K2026_PLUS", "grade-fail");
   if (/\b(?:hoc phan dieu kien|diem p)\b/.test(text) && /\b(?:diem|dat)\b/.test(text)) return group("K2026_PLUS", "grade-pass-condition", "grade-fail");
+  if (/\b(?:diem f|diem khong dat|diem rot|khong dat hoc phan)\b/.test(text)) return group("K2026_PLUS", "grade-fail");
   if (/\b(?:canh bao hoc tap|canh bao hoc vu)\b/.test(text)) {
     if (/\b(?:buoc thoi hoc|duoi hoc)\b/.test(text)) return group("K2026_PLUS", "dismissal", "warning-reset");
     if (/\b(?:xoa|lien tiep|may lan|muc nao)\b/.test(text)) return group("K2026_PLUS", "warning-reset");
     return group("K2026_PLUS", "warning-criteria-ab", "warning-gpa-cum", "warning-unregistered");
-  }
-  if (/\b(?:bao luu|nghi hoc tam thoi)\b/.test(text) && /\b(?:ly do ca nhan|ca nhan|toi da|bao lau|may hoc ky)\b/.test(text)) {
-    return group("K2026_PLUS", "leave-personal-condition", "leave-personal-duration", "leave-count");
   }
   if (/\bthoi gian dao tao toi da\b/.test(text)) return group("K2026_PLUS", "duration-max");
   if (/\b(?:xet tot nghiep|cong nhan tot nghiep|quyet dinh tot nghiep)\b/.test(text)) {
@@ -87,6 +95,10 @@ export function hasConflictingRegulation2026Questions(text: string): boolean {
     && /\b(?:toi thieu|it nhat)\b/.test(text)) return true;
   const plans = text.split(/\s+(?:va|roi|dong thoi)\s+/)
     .map(selectRegulation2026).filter((plan): plan is Regulation2026Selection => plan !== null);
+  const leaveFamily=plans.length>0&&plans.every(plan=>plan.ids.every(id=>id.startsWith("uth-reg26-leave-")));
+  const leaveCountContinuation=/\b(?:bao luu|nghi hoc tam thoi)\b/.test(text)&&/\btinh vao thoi gian (?:dao tao|hoc tap)\b/.test(text)&&
+    plans.every(plan=>plan.ids.every(id=>id.startsWith("uth-reg26-leave-")||id==="uth-reg26-duration-max"));
+  if(leaveFamily||leaveCountContinuation)return false;
   return new Set(plans.map((plan) => plan.ids.join(","))).size > 1;
 }
 
@@ -111,7 +123,6 @@ const POLICY_SUMMARIES: Record<string, string> = {
   "required-prior": "Tiên quyết: phải học và đạt trước. Học trước: phải học trước (đạt hoặc chưa đạt). Song hành: được đăng ký học đồng thời trong cùng học kỳ.",
   "warning-criteria-ab": "Cảnh báo học tập nếu tín chỉ không đạt vượt 50% kỳ hoặc nợ trên 24 tín chỉ; GPA kỳ dưới 0,80 kỳ đầu hoặc dưới 1,00 kỳ sau; GPA tích lũy dưới 1,20/1,40/1,60/1,80 theo trình độ năm; hoặc không đăng ký học không có lý do/hết nghỉ không trở lại.",
   "dismissal": "Bị buộc thôi học nếu đã cảnh báo mức 3 và tiếp tục bị cảnh báo ở kỳ chính kế tiếp. Chuỗi cảnh báo liên tiếp được xóa khi một kỳ chính không thuộc diện cảnh báo.",
-  "leave-personal-condition": "Bảo lưu vì lý do cá nhân: đã học tối thiểu 01 kỳ và không đang bị xem xét thôi học/kỷ luật; mỗi lần tối đa 02 học kỳ chính liên tiếp; nghỉ tính vào thời gian đào tạo tối đa.",
   "graduation-eligibility-ab": "Cần tích lũy đủ tín chỉ, học lực tích lũy từ trung bình trở lên, không đang bị đình chỉ; hoàn thành học phần điều kiện, chuẩn đầu ra và các yêu cầu của CTĐT; hoàn thành nghĩa vụ học phí và nghĩa vụ khác.",
 };
 

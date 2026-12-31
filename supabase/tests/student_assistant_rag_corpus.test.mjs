@@ -52,6 +52,8 @@ const hybridVectorMigration = await readFile(
 await db.exec(schemaMigration);
 await db.exec(corpusMigration);
 await db.exec(hybridVectorMigration);
+await db.exec(await readFile("supabase/migrations/20261229174000_uth_regulation_revision_guard.sql","utf8"));
+await db.exec(await readFile("supabase/migrations/20261231170000_uth_regulation_evidence_unit_lookup.sql","utf8"));
 
 test.after(() => db.close());
 
@@ -82,6 +84,14 @@ const handler = createStudentAssistantHandler({
   consumeRequest: async () => "allowed",
   documents: {
     load: () => [],
+    checkRevisionConflict:async(ids)=>asStudent(async()=>{
+      const {rows}=await db.query("select public.has_uth_regulation_revision_conflict($1::text[]) conflict",[ids]);
+      return rows[0].conflict;
+    }),
+    lookupEvidenceUnit:async(ids)=>asStudent(async()=>{
+      const {rows}=await db.query("select * from public.lookup_uth_regulation_evidence_unit($1::text[])",[ids]);
+      return rows.map(mapRpcRowToReviewedPassage);
+    }),
     query: async (q) =>
       asStudent(async () => {
         const { rows } = await db.query(
@@ -245,7 +255,10 @@ test("Bo_cau_hoi_RAG QA-001..QA-026 pass end-to-end before and after promoting a
   const qa012 = await ask("xin gxnsv ở đâu vậy ad?");
   assert.equal(qa012.status, "EXACT_MATCH");
   assert.ok(qa012.citations.some((c) => c.id === "uth-doc-001"));
-  assert.ok(qa012.citations.some((c) => c.id === "uth-doc-002"));
+  assert.ok(!qa012.citations.some((c) => c.id === "uth-doc-002"),"a location question must not return the list of certificate types");
+  const differentFacet = await ask("Có những loại giấy xác nhận sinh viên nào?");
+  assert.equal(differentFacet.status,"EXACT_MATCH");
+  assert.deepEqual(differentFacet.citations.map(c=>c.id),["uth-doc-002"]);
 
   const qa013 = await ask("xin gxnsv vay vốn dc ko");
   assert.equal(qa013.status, "EXACT_MATCH");

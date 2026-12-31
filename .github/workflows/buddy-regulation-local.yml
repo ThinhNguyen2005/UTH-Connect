@@ -9,6 +9,7 @@ on:
       - 'supabase/tests/student_assistant_tuition.test.mjs'
       - 'supabase/tests/student_assistant_embedding_readiness.test.mjs'
       - '.github/qa/buddy-regulation-smoke.mjs'
+      - '.github/qa/buddy-local-discovery-smoke.mjs'
       - '.github/qa/buddy-local-bootstrap.sh'
       - '.github/qa/buddy-semantic-smoke.mjs'
       - '.github/qa/buddy-android-local.sh'
@@ -82,6 +83,7 @@ jobs:
         run: |
           bash .github/qa/buddy-local-bootstrap.sh
       - name: Serve candidate Edge Function without external providers
+        id: edge_serve
         shell: bash
         run: |
           set -euo pipefail
@@ -152,6 +154,11 @@ jobs:
           disable-animations: true
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: bash .github/qa/buddy-android-local.sh
+      - name: Actual discovery Auth, RLS, Edge and PostgreSQL acceptance
+        if: always() && steps.edge_serve.outcome == 'success'
+        env:
+          BUDDY_DISPOSABLE_DISCOVERY_QA: '1'
+        run: node .github/qa/buddy-local-discovery-smoke.mjs "$RUNNER_TEMP/buddy-status.json"
       - name: Redacted Auth and Edge failure diagnostics
         if: failure()
         shell: bash

@@ -28,6 +28,8 @@ internal fun WireResponse.validatedClarification(hasEvidence: Boolean, cleanSumm
         else -> false
     }
     val tuitionClarification = topic == "UTH_REGULATION" && regulationHint == "TUITION_PRICE" && tuitionStatus
+    val academicClarification = topic == "UTH_REGULATION" && regulationHint == null &&
+        (tuitionStatus || status == "NEEDS_CLARIFICATION" && messageCode == "SEARCH_CLARIFY")
     val supportedContextTopic = topic == null || topic in listOf(
         "UTH_REGULATION",
         "HOUSING_SEARCH",
@@ -37,6 +39,6 @@ internal fun WireResponse.validatedClarification(hasEvidence: Boolean, cleanSumm
     )
     val contextClarification = status == "NEEDS_CLARIFICATION" &&
         messageCode == "SEARCH_CLARIFY" && !context.isNullOrBlank() && supportedContextTopic
-    require(tuitionClarification || contextClarification)
+    require(tuitionClarification || contextClarification || academicClarification)
     return text
 }

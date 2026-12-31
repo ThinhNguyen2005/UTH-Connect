@@ -65,7 +65,7 @@ const expected = p => p.status==='EXACT_MATCH' && p.citations?.map(c=>c.id).join
   && p.citations.every(c=>c.url===SOURCE)&&typeof p.aiSummary==='string'&&/Cổng thông tin sinh viên/.test(p.aiSummary)
 const abstain = p => ['INSUFFICIENT_EVIDENCE','SOURCE_UNAVAILABLE','NEEDS_CLARIFICATION'].includes(p?.status)
   && !p.aiSummary && (!p.citations||p.citations.length===0)
-async function probe(id,user,question,consent,expectedDelta,predicate) {
+async function probe(id,user,question,consent,expectedDelta,predicate,expectUsed=expectedDelta===1) {
   const before=quota()
   const requestId=randomUUID()
   const response=await request('/functions/v1/student-assistant?documentCitations=1&aiAnswer=1&smartClarify=1',{
@@ -76,7 +76,7 @@ async function probe(id,user,question,consent,expectedDelta,predicate) {
   const reservation=outcome(requestId)
   const safeStatus=response.status===200 && response.json?.requestId===requestId
   const verified=safeStatus && after-before===expectedDelta &&
-      (expectedDelta===1 ? reservation==='success' && response.json?.usedGroq===true : reservation==='' && response.json?.usedGroq===false) &&
+      (expectedDelta===1 ? reservation==='success' && response.json?.usedGroq===expectUsed : reservation==='' && response.json?.usedGroq===false) &&
       predicate(response.json ?? {})
   record(id,verified,'HTTP '+response.status+'; '+response.category+'; reservations '+(after-before)+'; '+response.ms+'ms')
   // Do not continue after an unexpected response or quota consumption.
@@ -107,21 +107,41 @@ async function run(){
     p=>p.status==='EXACT_MATCH'&&p.citations?.some(c=>c.id==='uth-reg26-tuition-lock'))
   await probe('SEMANTIC_K26_PORTAL',user,'K2026 môn mới chọn trên trang nào?',{providerConsentVersion:1,groqConsent:true},1,expected)
   await probe('SEMANTIC_K26_PARAPHRASE',user,'K2026 môn mới chọn ở hệ thống nào?',{providerConsentVersion:1,groqConsent:true},1,expected)
-  await probe('SEMANTIC_K23_LEGACY_ABSTAIN',user,'K2023 môn mới chọn trên trang nào?',{providerConsentVersion:1,groqConsent:true},1,abstain)
+  await probe('SEMANTIC_K23_LEGACY_ABSTAIN',user,'K2023 môn mới chọn trên trang nào?',{providerConsentVersion:1,groqConsent:true},1,abstain,false)
+  const routedResult='K2026 quy định công bố kết quả ghi danh trước ngày bắt đầu học kỳ bao lâu?'
+  await probe('SCOPED_EVIDENCE_GAP_NO_CONSENT',user,routedResult,{providerConsentVersion:1,groqConsent:false},0,abstain)
+  await probe('SCOPED_SEMANTIC_EVIDENCE_RECOVERY',user,routedResult,{providerConsentVersion:1,groqConsent:true},1,
+    p=>p.status==='EXACT_MATCH'&&p.citations?.map(c=>c.id).join(',')==='uth-reg26-registration-result'&&/01 tuần/.test(p.aiSummary))
   await probe('POST_PROBE_CONSENT_OFF',user,'K2026 môn mới chọn trên trang nào?',{providerConsentVersion:1,groqConsent:false},0,abstain)
-  check(quota()===3,'EXACT_THREE_RESERVATIONS')
+  const improve='K2023 học cải thiện có được giữ điểm cao nhất không?'
+  const extractive=p=>p.status==='EXACT_MATCH'&&
+    ['uth-aca-007-b','uth-aca-007-c'].every(id=>p.citations?.some(c=>c.id===id)) &&
+    typeof p.aiSummary==='string'&&p.aiSummary.length<=360&&p.citations.every(c=>p.aiSummary.includes(c.excerpt))
+  await probe('EXTRACTIVE_CLAIM_NO_CONSENT',user,improve,{providerConsentVersion:1,groqConsent:false},0,extractive)
+  await probe('REAL_COMPLETE_APPROVED_CLAIM_PLAN',user,improve,{providerConsentVersion:1,groqConsent:true},1,extractive)
+  check(quota()===5,'EXACT_FIVE_RESERVATIONS')
   check(sql("select coalesce(sum(used_count),0) from public.student_assistant_embedding_daily_usage")==='0','EMBEDDING_QUOTA_MUST_STAY_ZERO')
   // Logs are ingested locally only. Never emit raw provider, transport, or Edge logs.
   await new Promise(resolve=>setTimeout(resolve,1000))
-  let metrics=plannerMetrics(readFileSync(process.argv[3],'utf8'))
-  if(metrics.length===0) {
+  let logText=readFileSync(process.argv[3],'utf8')
+  let metrics=plannerMetrics(logText)
+  if(metrics.length===0 || !logText.includes('student_assistant_grounded_synthesis')) {
     const localDockerLogs=spawnSync('docker',['logs','--tail','200','supabase_edge_runtime_buddy-regulation-qa'],{encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:10000})
     check(localDockerLogs.status===0,'LOCAL_METRIC_LOG_UNAVAILABLE')
-    metrics=plannerMetrics(localDockerLogs.stdout+'\n'+localDockerLogs.stderr)
+    logText=localDockerLogs.stdout+'\n'+localDockerLogs.stderr
+    metrics=plannerMetrics(logText)
   }
-  const proven=metrics.length===3&&metrics.every(m=>m.sent===true&&m.valid===true&&m.outcome==='SUCCESS')
+  const proven=metrics.length===4&&metrics.every(m=>m.sent===true&&m.valid===true&&m.outcome==='SUCCESS')
   record('REAL_ACADEMIC_ADAPTER_EVIDENCE',proven,'categorical successful sends: '+metrics.filter(m=>m.sent===true&&m.valid===true&&m.outcome==='SUCCESS').length+'; reservations: '+quota())
   check(proven,'ACADEMIC_METRIC_ASSERTION_FAILED')
+  const synth=logText.split(/\r?\n/).flatMap(line=>{
+    const start=line.indexOf('{"event":"student_assistant_grounded_synthesis"')
+    if(start<0)return []
+    try{return [JSON.parse(line.slice(start,line.indexOf('}',start)+1))]}catch{return []}
+  }).filter(row=>row.kind==='ACADEMIC')
+  const verified=synth.length===1&&synth[0].sent===true&&synth[0].valid===true&&synth[0].outcome==='SUCCESS'
+  record('REAL_APPROVED_CLAIM_PLAN_TRANSPORT',verified,'categorical complete source-plan send/validation; reservations '+quota())
+  check(verified,'ACADEMIC_CLAIM_PLAN_METRIC_ASSERTION_FAILED')
 }
 try { await run() } catch(e) {
   const msg=typeof e.message==='string' && /^[A-Z0-9_]{1,90}$/.test(e.message)?e.message:'BOOTSTRAP_OR_SQL_OR_HTTP_FAILURE'

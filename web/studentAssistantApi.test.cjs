@@ -64,7 +64,7 @@ test("forwards an authenticated student JWT and explicit Groq opt-in with fixed 
   assert.equal(result.status, 200);
   assert.equal(app.calls.upstream.length, 1);
   const [url, init] = app.calls.upstream[0];
-  assert.equal(url, "https://project.example/functions/v1/student-assistant?regulationHints=1&tuitionClarification=1");
+  assert.equal(url, "https://project.example/functions/v1/student-assistant?regulationHints=1&tuitionClarification=1&academicClarification=1&academicAnswer=1");
   assert.equal(init.headers.Authorization, "Bearer student-jwt");
   assert.equal(init.headers.apikey, "anon-key");
   assert.deepEqual(JSON.parse(init.body), { question: "Tìm ví màu đen", requestId, locale: "vi", providerConsentVersion: 1, groqConsent: true, viettelConsent: false,

@@ -128,6 +128,18 @@ class StudentAssistantResultSummaryTest {
     }
 
     @Test
+    fun `academic clarification never offers unrelated marketplace starter chips`() {
+        val clarification = response.copy(
+            topic = StudentAssistantTopic.UTH_REGULATION,
+            status = StudentAssistantStatus.NEEDS_CLARIFICATION,
+            messageCode = StudentAssistantMessageCode.SEARCH_CLARIFY,
+            clarificationText = "Bạn muốn hỏi điều kiện hay thủ tục nghỉ học tạm thời?",
+        )
+        assertEquals(emptyList<AssistantRefinementSpec>(), clarification.refinementSpecs())
+        assertEquals(emptyList<AssistantRefinementSpec>(), clarification.copy(clarificationText = null).refinementSpecs())
+    }
+
+    @Test
     fun `prefers server supplied followUps over deterministic fallback chips`() {
         val regWithFollowUps = response.copy(
             topic = StudentAssistantTopic.UTH_REGULATION,

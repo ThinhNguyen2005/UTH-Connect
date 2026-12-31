@@ -6,23 +6,14 @@ import Image from "next/image";
 import { Send, X } from "lucide-react";
 import { useGetIdentity } from "@refinedev/core";
 import type { AppUserIdentity } from "@/providers/auth-provider";
-import { validatedAssistantClarification } from "@/utils/studentAssistantClarification";
+import { validatedAssistantClarification, validatedAssistantSummary } from "@/utils/studentAssistantClarification";
+import { StudentAssistantContextReceipt } from "@/utils/studentAssistantContext";
 
 type Citation = { id: string; title: string; section: string; excerpt: string; url: string };
 type Reply = { message: string; parts?: string[]; citations?: Citation[]; items: Array<{ id: string; title: string; kind?: string; location?: string; href?: string; label: string }>; followUps?: string[] };
 type ChatMessage = { role: "user" | "assistant"; text: string; items?: Reply["items"]; citations?: Citation[]; followUps?: string[]; parts?: string[]; contextToken?: string };
 
 const MAX_PRIOR_TURNS = 4;
-const MAX_CONTEXT_AGE_MS = 5 * 60 * 1000;
-
-function activeContextToken(token: unknown, now = Date.now()): string | undefined {
-  if (typeof token !== "string" || token.length > 3072) return undefined;
-  const match = /^(?:v1|v2)\.(\d{13})\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.exec(token);
-  if (!match) return undefined;
-  const expiry = Number(match[1]);
-  return expiry > now && expiry <= now + MAX_CONTEXT_AGE_MS ? token : undefined;
-}
-
 function appendQuestion(messages: ChatMessage[], text: string): ChatMessage[] {
   // Archive completed question/answer pairs only. A failed pending turn is retained
   // until retry or a new question, never counted as a completed conversation turn.
@@ -57,6 +48,7 @@ function StudentAssistantSession({ userId }: { userId: string }) {
   const [context, setContext] = useState<string | undefined>();
   const inputRef = useRef<HTMLInputElement>(null);
   const activeRequest = useRef<AbortController | null>(null);
+  const contextReceipt = useRef(new StudentAssistantContextReceipt());
 
   useEffect(() => {
     try {
@@ -67,8 +59,16 @@ function StudentAssistantSession({ userId }: { userId: string }) {
       setViettelConsent(false);
     }
     setConsentLoaded(true);
-    return () => { activeRequest.current?.abort(); activeRequest.current = null; };
+    return () => { activeRequest.current?.abort(); activeRequest.current = null; contextReceipt.current.clear(); };
   }, [userId]);
+
+  useEffect(() => {
+    if (!context) return;
+    const timer = window.setTimeout(() => {
+      if (!contextReceipt.current.activeToken()) setContext(undefined);
+    }, Math.ceil(contextReceipt.current.remainingMillis()));
+    return () => window.clearTimeout(timer);
+  }, [context]);
 
   function updateConsent(provider: "groq" | "viettel", enabled: boolean) {
     const setConsent = provider === "groq" ? setGroqConsent : setViettelConsent;
@@ -91,6 +91,7 @@ function StudentAssistantSession({ userId }: { userId: string }) {
     activeRequest.current = null;
     setLoading(false);
     setMessages([]);
+    contextReceipt.current.clear();
     setContext(undefined);
     setQuestion("");
     setError("");
@@ -101,7 +102,7 @@ function StudentAssistantSession({ userId }: { userId: string }) {
     event.preventDefault();
     const text = question.trim();
     if (!text || activeRequest.current || !consentLoaded) return;
-    const validContext = activeContextToken(context);
+    const validContext = contextReceipt.current.activeToken();
     if (!validContext) setContext(undefined);
     const request: AssistantRequest = {
       question: text, locale: "vi", requestId: crypto.randomUUID(), context: validContext, expectedUserId: userId,
@@ -115,6 +116,13 @@ function StudentAssistantSession({ userId }: { userId: string }) {
 
   async function send(request: AssistantRequest) {
     if (activeRequest.current || !consentLoaded) return;
+    if (request.context && request.context !== contextReceipt.current.activeToken()) {
+      setContext(undefined);
+      setRetryRequest(null);
+      setQuestion((draft) => draft || request.question);
+      setError("Ngữ cảnh đã hết hạn. Hãy nêu lại câu hỏi.");
+      return;
+    }
     setLoading(true);
     setError("");
     setRetryRequest(null);
@@ -143,13 +151,11 @@ function StudentAssistantSession({ userId }: { userId: string }) {
         throw new Error("UTH AI trả về phản hồi chưa hợp lệ.");
       }
       if (activeRequest.current !== controller || controller.signal.aborted) return;
-      const replyContext = activeContextToken(data.context);
+      const replyContext = contextReceipt.current.receive(data.context);
       setContext(replyContext);
-      const message = validatedAssistantClarification(data) ?? (
-        typeof data.aiSummary === "string" && ["EXACT_MATCH", "ALTERNATIVES"].includes(String(data.status)) &&
-        (data.items.length > 0 || parseCitations(data.citations).length > 0)
-          ? data.aiSummary : messageFor(String(data.messageCode), data.regulationHint)
-      );
+      const message = validatedAssistantClarification(data) ??
+        validatedAssistantSummary(data, parseCitations(data.citations).length) ??
+        messageFor(String(data.messageCode), data.regulationHint);
       setMessages((current) => [...current, { role: "assistant", text: message,
         items: [...(data.items as unknown[]), ...(Array.isArray(data.parts) ? data.parts.flatMap((part: unknown) => {
           if (!part || typeof part !== "object") return [];
@@ -206,9 +212,9 @@ function StudentAssistantSession({ userId }: { userId: string }) {
                   </a>
                 </blockquote>
               ))}
-              {message.followUps?.map((followUp) => <button key={followUp} type="button" disabled={index !== messages.length - 1 || loading || Boolean(message.contextToken && !activeContextToken(message.contextToken))} onClick={() => {
+              {message.followUps?.map((followUp) => <button key={followUp} type="button" disabled={index !== messages.length - 1 || loading || Boolean(message.contextToken && contextReceipt.current.activeToken() !== message.contextToken)} onClick={() => {
                 if (index !== messages.length - 1 || activeRequest.current) return;
-                if (message.contextToken && (context !== message.contextToken || !activeContextToken(message.contextToken))) {
+                if (message.contextToken && contextReceipt.current.activeToken() !== message.contextToken) {
                   setContext(undefined);
                   setError("Ngữ cảnh đã hết hạn. Hãy nêu lại câu hỏi.");
                   return;

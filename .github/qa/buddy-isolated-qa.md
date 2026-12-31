@@ -77,11 +77,13 @@ No production database, production secret, or deploy credentials are needed.
 - Two distinct K26 portal paraphrases => exact official registration citation
   and natural-language portal answer. K23 paraphrase => explicit abstention
   if old source cannot prove the relation (never leak K26 citation or invented
-  claim). Each requires actual provider successful reservation and
-  `usedGroq=true`; zero embedding consumption. Fail fast on unexpected
+  claim). Each requires actual provider successful reservation;
+  `usedGroq=true` for a verified answer only, false on abstention. The routed
+  academic-result recovery adds a no-consent abstention control and one scoped
+  provider-backed exact result citation. An additional opted-in claim-plan control requires the real adapter to select both complete verified grade-improvement excerpts, with exact unchanged text and IDs; the no-consent control proves zero calls. No arbitrary free-form paraphrase accepted. Zero embedding consumption. Fail fast on unexpected
   response/quota outcome. The model must select a relation from actual text,
   never provide answer facts or alter cohort.
-- Exactly three real semantic planner reservations; categorical
+- Exactly four real semantic planner reservations plus one complete evidence-claim plan reservation (five total); categorical
   `student_assistant_structured_intent` ACADEMIC sent=true/valid=true/SUCCESS
   metrics match. Driver reads local logs only, prints bounded counts/statuses,
   never actual raw questions/model payloads, JWTs, keys, or outputs. Cap 10,

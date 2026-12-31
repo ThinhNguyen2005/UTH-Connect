@@ -1,6 +1,7 @@
 package com.giathinh.uthconnect.qa
 
 import android.os.Bundle
+import android.view.WindowInsets
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -83,11 +84,23 @@ class BuddyQaActivity : ComponentActivity() {
     fun categoricalBuddyState(): String {
         val state = buddyViewModel.uiState.value
         val response = state.response
+        val opaque = response?.context
+        val expiry = opaque?.split('.', limit = 3)?.getOrNull(1)?.toLongOrNull()
+        val localNow = System.currentTimeMillis()
+        val expiryCategory = when {
+            opaque == null -> "missing"
+            expiry == null -> "invalid"
+            expiry <= localNow -> "behind_device"
+            expiry > localNow + 300_000L -> "ahead_of_device_window"
+            else -> "inside_device_window"
+        }
+        val imeVisible = window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime())
         return "submitting=${state.isSubmitting}, submitted=${state.submittedQuestion != null}, " +
             "failure=${state.failure?.name ?: "none"}, status=${response?.status?.name ?: "none"}, " +
             "topic=${response?.topic?.name ?: "none"}, message=${response?.messageCode?.name ?: "none"}, " +
             "citations=${response?.citations?.size ?: 0}, summary=${response?.aiSummary != null}, " +
-            "context=${state.hasActiveContext}, history=${state.history.size}"
+            "context=${state.hasActiveContext}, contextReturned=${opaque != null}, expiryCategory=$expiryCategory, " +
+            "imeVisible=$imeVisible, rootHeight=${window.decorView.height}, history=${state.history.size}"
     }
 
     fun switchAccountForQa(identifier: String, password: String) {

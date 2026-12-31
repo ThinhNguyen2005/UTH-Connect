@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -171,6 +172,54 @@ class StudentAssistantViewModelTest {
         viewModel.onAction(StudentAssistantAction.Submit)
 
         assertEquals(context, repository.requests.last().context)
+        collecting.cancel()
+    }
+
+    @Test
+    fun `fresh context survives wall skew then expires on monotonic receipt and retry cannot replay it`() = runTest {
+        val token = "v2.${System.currentTimeMillis() + 360_000}.opaque.signature"
+        var calls = 0
+        val repository = FakeAssistantRepository { request ->
+            calls++
+            if (calls == 1) {
+                successResponse(request.requestId, token)
+            } else {
+                Result.failure(StudentAssistantError(StudentAssistantFailure.Unavailable))
+            }
+        }
+        val receipt = StudentAssistantContextReceipt { testScheduler.currentTime }
+        val viewModel = viewModel(repository, contextReceipt = receipt)
+        val collecting = collectUiState(viewModel)
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("Một tín chỉ bằng mấy tiết?"))
+        viewModel.onAction(StudentAssistantAction.Submit)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.hasActiveContext)
+
+        advanceTimeBy(299_999)
+        viewModel.onAction(StudentAssistantAction.SelectFollowUp("Còn môn tự chọn?"))
+        runCurrent()
+        assertEquals(1, repository.requests.size)
+        viewModel.onAction(StudentAssistantAction.Submit)
+        runCurrent()
+        assertEquals(token, repository.requests.last().context)
+        assertEquals(StudentAssistantFailure.Unavailable, viewModel.uiState.value.failure)
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.hasActiveContext)
+        viewModel.onAction(StudentAssistantAction.Retry)
+        runCurrent()
+        assertEquals(2, repository.requests.size)
+        assertEquals(StudentAssistantFailure.InvalidRequest, viewModel.uiState.value.failure)
+        viewModel.onAction(StudentAssistantAction.SelectFollowUp("Còn khóa 2026?"))
+        runCurrent()
+        assertEquals(2, repository.requests.size)
+        assertEquals("Còn khóa 2026?", viewModel.uiState.value.draftQuestion)
+
+        viewModel.onAction(StudentAssistantAction.QuestionChanged("Câu hỏi mới"))
+        viewModel.onAction(StudentAssistantAction.Submit)
+        runCurrent()
+        assertNull(repository.requests.last().context)
         collecting.cancel()
     }
 
@@ -583,11 +632,13 @@ class StudentAssistantViewModelTest {
         sessions: FakeSessionRepository = FakeSessionRepository(StudentSession(isRestoring = false, profile = profile)),
         settings: FakeSettingsRepository = FakeSettingsRepository(),
         aiModeState: StudentAssistantAiModeState = StudentAssistantAiModeState(),
+        contextReceipt: StudentAssistantContextReceipt = StudentAssistantContextReceipt { System.nanoTime() / 1_000_000 },
     ) = StudentAssistantViewModel(
         SearchStudentAssistantUseCase(repository),
         sessions,
         GetSettingsUseCase(settings),
         aiModeState,
+        contextReceipt,
     )
 
     private class FakeAssistantRepository(

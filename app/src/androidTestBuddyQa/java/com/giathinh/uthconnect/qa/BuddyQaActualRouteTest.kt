@@ -3,6 +3,7 @@ package com.giathinh.uthconnect.qa
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -38,7 +39,7 @@ class BuddyQaActualRouteTest {
         awaitText("Sinh viên chưa hoàn thành việc đóng học phí", "initial_legacy_citation")
         awaitText("Sinh viên chưa hoàn thành nghĩa vụ học phí", "initial_current_citation")
         composeRule.onNodeWithTag("student_assistant_ai_summary").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("student_assistant_active_context_bar").assertIsDisplayed()
+        assertActualContextVisible()
         composeRule.onNodeWithText("Quyết định 260918-06/QĐ-UTH-ĐT", substring = true)
             .performScrollTo()
             .performClick()
@@ -59,6 +60,19 @@ class BuddyQaActualRouteTest {
         awaitAuthenticated(secondEmail)
         assertFalse("Prior answer must not leak to another account", hasText("Sinh viên chưa hoàn thành nghĩa vụ học phí"))
         assertFalse("Prior context must not leak to another account", hasTag("student_assistant_active_context_bar"))
+    }
+
+    private fun assertActualContextVisible() {
+        val tag = "student_assistant_active_context_bar"
+        try {
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                hasTag(tag) && composeRule.onNodeWithTag(tag).isDisplayed()
+            }
+            composeRule.onNodeWithTag(tag).assertIsDisplayed()
+        } catch (failure: ComposeTimeoutException) {
+            val state = composeRule.runOnIdle { composeRule.activity.categoricalBuddyState() }
+            throw AssertionError("Isolated Buddy QA active context tagPresent=${hasTag(tag)}; $state", failure)
+        }
     }
 
     private fun awaitAuthenticated(email: String) {

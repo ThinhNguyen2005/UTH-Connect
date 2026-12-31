@@ -22,6 +22,7 @@ private const val MAX_CONTEXT_LENGTH = 3_072
 internal const val MAX_PRICE_VND = 1_000_000_000L
 private const val MAX_PUBLIC_TEXT_LENGTH = 160
 internal const val MAX_AI_SUMMARY_LENGTH = 360
+private const val MAX_ACADEMIC_SUMMARY_LENGTH = 1_000
 private const val MAX_FOLLOW_UP_LENGTH = 90
 private const val MAX_FOLLOW_UPS = 3
 private val UUID_PATTERN = Regex(
@@ -118,7 +119,10 @@ private fun WireResponse.mapValidatedAiAnswer(
     val isGroundedMatch = mappedStatus == StudentAssistantStatus.EXACT_MATCH ||
         mappedStatus == StudentAssistantStatus.ALTERNATIVES
     val hasEvidence = mappedCitations.isNotEmpty() || mappedItems.isNotEmpty()
-    val cleanSummary = aiSummary?.requireSafePublicText(MAX_AI_SUMMARY_LENGTH, UNSAFE_AI_TEXT)
+    val academicEvidence = topic == "UTH_REGULATION" && mappedStatus == StudentAssistantStatus.EXACT_MATCH &&
+        mappedCitations.isNotEmpty() && mappedItems.isEmpty() && parts.isNullOrEmpty()
+    val summaryLimit = if (academicEvidence) MAX_ACADEMIC_SUMMARY_LENGTH else MAX_AI_SUMMARY_LENGTH
+    val cleanSummary = aiSummary?.requireSafePublicText(summaryLimit, UNSAFE_AI_TEXT)
     require(cleanSummary == null || (isGroundedMatch && hasEvidence))
     val cleanFollowUps = followUps.map { it.requireSafePublicText(MAX_FOLLOW_UP_LENGTH, UNSAFE_AI_TEXT) }
     require(cleanFollowUps.size <= MAX_FOLLOW_UPS && cleanFollowUps.distinct().size == cleanFollowUps.size)

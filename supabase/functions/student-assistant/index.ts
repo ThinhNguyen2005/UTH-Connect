@@ -211,6 +211,11 @@ export function createStudentAssistantEntry(pilot?: PilotRuntimeConfig) {
           },
           documents: {
             load: () => REVIEWED_DOCUMENT_PASSAGES,
+            lookupEvidenceUnit: async (ids, signal) => {
+              const {data,error}=await context.supabase.rpc("lookup_uth_regulation_evidence_unit",{p_ids:[...ids]}).abortSignal(signal);
+              if(error)throw new Error("REGULATION_EVIDENCE_UNIT_UNAVAILABLE");
+              return Array.isArray(data)?data.map(mapRpcRowToReviewedPassage):[];
+            },
             lookup2026: async (ids, signal) => {
               const { data, error } = await context.supabase.rpc("lookup_uth_regulation_2026_passages", {
                 p_ids: [...ids],
