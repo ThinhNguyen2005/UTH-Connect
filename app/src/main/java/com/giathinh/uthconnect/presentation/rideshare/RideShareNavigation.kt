@@ -2,6 +2,13 @@ package com.giathinh.uthconnect.presentation.rideshare
 
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
+import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
+import com.giathinh.uthconnect.presentation.housing.HousingLocationPickerDestination
+import com.giathinh.uthconnect.presentation.rideshare.create.CreateRidePostRoute
+import com.giathinh.uthconnect.presentation.rideshare.map.RideShareMapRoute
+import com.giathinh.uthconnect.presentation.rideshare.match.RideMatchRoute
+import com.giathinh.uthconnect.presentation.rideshare.mine.MyRideActivityRoute
 import kotlinx.serialization.Serializable
 
 /** Màn con của tab Tiện ích; bottom bar tự ẩn theo destination hiện tại. */
@@ -18,7 +25,49 @@ data class RideMatchDestination(val matchId: String)
 data object MyRideActivityDestination
 
 /**
- * Graph điều hướng Đi chung xe; Wave 2b sẽ đăng ký các màn hình vào đây.
+ * Graph điều hướng Đi chung xe: bản đồ, tạo chuyến, chi tiết ghép/chat và chuyến của tôi.
  */
-@Suppress("UnusedParameter")
-fun NavGraphBuilder.rideShareGraph(navController: NavHostController) = Unit
+fun NavGraphBuilder.rideShareGraph(
+    navController: NavHostController,
+    onNavigateToVerification: () -> Unit,
+) {
+    composable<RideShareDestination> {
+        RideShareMapRoute(
+            onNavigateBack = { navController.popBackStack() },
+            onCreatePost = { role -> navController.navigate(CreateRidePostDestination(role = role)) },
+            onOpenMyActivity = { navController.navigate(MyRideActivityDestination) },
+            onOpenMatch = { matchId -> navController.navigate(RideMatchDestination(matchId = matchId)) },
+            onNavigateToVerification = onNavigateToVerification,
+        )
+    }
+
+    composable<CreateRidePostDestination> { entry ->
+        val args = entry.toRoute<CreateRidePostDestination>()
+        CreateRidePostRoute(
+            initialRole = args.role,
+            onNavigateBack = { navController.popBackStack() },
+            onPickLocation = { navController.navigate(HousingLocationPickerDestination) },
+            onPosted = { navController.popBackStack() },
+            savedStateHandle = entry.savedStateHandle,
+        )
+    }
+
+    composable<RideMatchDestination> {
+        RideMatchRoute(
+            onNavigateBack = { navController.popBackStack() },
+        )
+    }
+
+    composable<MyRideActivityDestination> {
+        MyRideActivityRoute(
+            onNavigateBack = { navController.popBackStack() },
+            onOpenMatch = { matchId -> navController.navigate(RideMatchDestination(matchId = matchId)) },
+            onExploreMap = {
+                val popped = navController.popBackStack<RideShareDestination>(inclusive = false)
+                if (!popped) {
+                    navController.navigate(RideShareDestination)
+                }
+            },
+        )
+    }
+}
