@@ -50,7 +50,6 @@ import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.io.Reader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -719,12 +718,6 @@ class SupabaseHousingRepository internal constructor(
 
         const val LOG_TAG = "HousingRoad"
 
-        /** OSRM demo công cộng, không key/billing — chỉ đường đi để số km khớp bản đồ người dùng tra. */
-        const val OSRM_BASE_URL = "https://router.project-osrm.org"
-
-        /** nginx của OSRM demo trả 403 cho User-Agent mặc định của Android (Dalvik) — phải tự khai báo. */
-        const val OSRM_USER_AGENT = "UTH-Connect/1.0 (student housing app)"
-
         const val OSRM_TIMEOUT_MS = 8_000
 
         /** Ngân sách OSRM cho cả feed — quá hạn thì trả feed với khoảng cách fallback. */
@@ -764,7 +757,6 @@ private data class HousingFeedCacheKey(
 )
 
 private const val NANOS_PER_MS = 1_000_000L
-private const val OSRM_BODY_CHUNK_CHARS = 4096
 private const val ROAD_CACHE_LOAD_FACTOR = 0.75f
 private const val MAX_STORED_ROAD_DISTANCE_M = 200_000
 
@@ -790,23 +782,6 @@ private class BoundedRoadDistanceCache(
     override fun removeEldestEntry(
         eldest: MutableMap.MutableEntry<String, Int>?,
     ): Boolean = size > maxEntries
-}
-
-/**
- * Đọc trọn response nhưng giới hạn TỔNG thời gian đọc chứ không chỉ từng lần
- * read (server nhỏ giọt vẫn bị chặn); quá ngân sách ném IOException để caller
- * giữ khoảng cách fallback. Clock truyền vào được để test giả lập thời gian.
- */
-internal fun readBodyWithinBudget(reader: Reader, budgetMs: Long, elapsedMs: () -> Long): String {
-    val deadline = elapsedMs() + budgetMs
-    val body = StringBuilder()
-    val chunk = CharArray(OSRM_BODY_CHUNK_CHARS)
-    while (true) {
-        if (elapsedMs() >= deadline) throw IOException("OSRM response vượt tổng thời gian đọc")
-        val read = reader.read(chunk)
-        if (read == -1) return body.toString()
-        body.append(chunk, 0, read)
-    }
 }
 
 private val HOUSING_SEARCH_SPECIAL_CHARS = Regex("[,()*%_]")

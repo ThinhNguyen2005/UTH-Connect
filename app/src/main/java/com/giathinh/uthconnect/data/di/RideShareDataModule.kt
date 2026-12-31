@@ -1,0 +1,23 @@
+package com.giathinh.uthconnect.data.di
+
+import com.giathinh.uthconnect.data.repository.OsrmRideRouteEstimator
+import com.giathinh.uthconnect.data.repository.SupabaseRideShareRepository
+import com.giathinh.uthconnect.domain.repository.RideRouteEstimator
+import com.giathinh.uthconnect.domain.repository.RideShareRepository
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class RideShareDataModule {
+    @Binds
+    @Singleton
+    abstract fun bindRideShareRepository(impl: SupabaseRideShareRepository): RideShareRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindRideRouteEstimator(impl: OsrmRideRouteEstimator): RideRouteEstimator
+}
