@@ -8,7 +8,7 @@ export type RideLookup = (
   filters: { p_direction: string; p_campus: string; p_role: string }, signal: AbortSignal,
 ) => Promise<Record<string, unknown>[]>;
 
-const CLOCK = /\b(?:(truoc|sau|luc|before|after|at)\s+)?(\d{1,2})(?:\s*(h|gio|:)(?:\s*(\d{1,2}))?)?(?:\s*(am|pm|sang|trua|chieu|toi|dem))?\b/g;
+const CLOCK = /\b(?:(truoc|sau|luc|before|after|at)\s+)?(\d{1,2})(?:\s*(h|gio|:)(?:\s*(\d{1,2}))?)?(?:\s*(am|pm|sang|trua|chieu|toi|dem|evening))?\b/g;
 
 function timeRange(question: string, now: number) {
   const local = new Date(now + 7 * 3600000);
@@ -59,10 +59,10 @@ export async function rideAnswer(
     return clarify(en ? "I can only search. Open Ride sharing to post or request a ride." :
       "Mình chỉ có thể tìm chuyến. Hãy mở Đi chung xe để đăng hoặc gửi yêu cầu.");
   }
-  const fromCampus = /\b(tu|from)\s+(co so|cs|campus)\s*[123]\b/.test(question);
+  const fromCampus = question.match(/\b(?:tu|from)\s+(?:co so|cs|campus)\s*[123]\b(.*)/);
   const wantsPassenger = /\b(tim khach|tim nguoi di cung|cho di nho|co xe|find passengers)\b/.test(question);
   const place = fromCampus
-    ? question.match(/\b(?:ve|den|toi(?!\s+(?:nay|mai|ngay|hom|luc)\b)|to)\s+(.+?)(?=\s+(?:truoc|sau|luc|hom nay|ngay mai|(?:sang|chieu|toi) (?:nay|mai)|before|after|at|\d{1,2}\s*(?:h|gio|:))|[?.!,]|$)/)?.[1]
+    ? fromCampus[1].match(/\b(?:ve|den|toi(?!\s+(?:nay|mai|ngay|hom|luc)\b)|to)\s+(.+?)(?=\s+(?:truoc|sau|luc|hom nay|ngay mai|(?:sang|chieu|toi) (?:nay|mai)|evening|before|after|at|\d{1,2}\s*(?:h|gio|:))|[?.!,]|$)/)?.[1]
     : question.match(/\b(?:tu|from)\s+(.+?)\s+(?:(?:ve|den|toi|di|to)\s+)?(?:co so|cs|campus)\s*[123]\b/)?.[1];
   const filters = {
     p_campus: campuses[Number(campus[0][1]) - 1],

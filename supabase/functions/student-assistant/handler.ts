@@ -529,9 +529,8 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   if (requestUrl.searchParams.get("rideSearch") === "1" && options.browseRides &&
       !BLOCKED.test(question) && !CRITICAL_BLOCK.test(question) && !OUT_OF_SCOPE.test(question)) {
     try {
-      // Keep “tới” (destination) distinct from “tối” (evening) before folding accents.
-      // Keep the destination marker distinct from "tối" when stripping accents.
-      const rideQuestion = normalizeQuestion(rawQuestion.replace(/tới/giu, "đến"));
+      // Preserve the meaning of "tới" and "tối" before stripping accents.
+      const rideQuestion = normalizeQuestion(rawQuestion.replace(/\btới\b/giu, "đến").replace(/\btối\b/giu, "evening"));
       const rides = await rideAnswer(rideQuestion, body.locale, timestamp, claims.sub, options.browseRides, signal, normalizeQuestion);
       if (rides) return jsonResponse(200, {
         version: 1, requestId, ...rides, items: [], citations: [], actions: [],

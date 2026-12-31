@@ -98,6 +98,7 @@ test("ride search understands Vietnamese evening, 24-hour times and minute bound
   }
   for (const [time, expected] of [
     ["ngày mai 7h tối", ["19:00", "19:45"]],
+    ["ngày mai tối lúc 7h", ["19:00", "19:45"]],
     ["lúc 7 giờ 30 tối mai", ["19:00", "19:45", "19:46", "20:00"]],
     ["trước 7h tối mai", ["18:14"]],
     ["sau 19:45 tối mai", ["19:46", "20:00"]],
@@ -123,9 +124,15 @@ test("evening is not mistaken for the destination of an outbound ride", async ()
   const browseRides = async () => [
     { departure_at: "2026-12-15T19:00:00+07:00", area_label: "Hàng Xanh", seats_left: 1, author_id: "other" },
   ];
-  for (const route of ["CS1 lúc 7h tối ngày mai", "cơ sở 1 tối mai", "CS 1 tới Hàng Xanh tối mai lúc 7h"]) {
-    const { payload } = await call("Tìm xe từ " + route, {}, { rideSearch: true, browseRides });
-    assert.match(payload.rideLines[0], /CS1 → Hàng Xanh/, route);
+  for (const question of [
+    "Tìm xe từ CS1 lúc 7h tối ngày mai",
+    "Tìm xe từ cơ sở 1 tối mai",
+    "Tìm xe từ CS 1 tới Hàng Xanh tối mai lúc 7h",
+    "Tôi muốn tìm xe từ CS1 về Hàng Xanh lúc 7h tối mai",
+    "Tìm xe từ CS1 lúc 7h tối về Hàng Xanh ngày mai",
+  ]) {
+    const { payload } = await call(question, {}, { rideSearch: true, browseRides });
+    assert.match(payload.rideLines[0], /CS1 → Hàng Xanh/, question);
   }
 });
 
