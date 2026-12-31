@@ -65,8 +65,8 @@ class StudentAssistantContextReceipt internal constructor(
         if (token.length !in 1..MAX_CONTEXT_LENGTH) return false
         val parts = token.split('.', limit = CONTEXT_SEGMENT_COUNT + 1)
         return if (parts.size == CONTEXT_SEGMENT_COUNT) {
-            val (version, expiry, payload, signature) = parts
-            version in setOf("v1", "v2") &&
+            val (expiry, payload, signature) = parts.drop(1)
+            parts.first() in setOf("v1", "v2") &&
                 EXPIRY_SEGMENT.matches(expiry) &&
                 (expiry.toLongOrNull() ?: 0L) in 1L..MAX_SERVER_EXPIRY &&
                 TOKEN_SEGMENT.matches(payload) &&

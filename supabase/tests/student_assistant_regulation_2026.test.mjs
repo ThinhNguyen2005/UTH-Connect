@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { mapRpcRowToReviewedPassage } from "../functions/student-assistant/documents.ts";
-import { issueContext } from "../functions/student-assistant/context.ts";
+import { issueContext, issueTuitionContext, verifyAssistantContext } from "../functions/student-assistant/context.ts";
 import { createStudentAssistantHandler } from "../functions/student-assistant/handler.ts";
 import { parseIntent } from "../functions/student-assistant/search.ts";
 
@@ -85,7 +85,7 @@ const sessionId = "20000000-0000-4000-8000-000000000099";
 
 let plannerCalls = 0;
 let plannerRelation="REGISTRATION_PROCEDURE";
-const handler = createStudentAssistantHandler({
+const handlerOptions = {
   planAcademicIntent: async (question) => { plannerCalls++; return {relation:plannerRelation,evidence:question}; },
   enabled: true,
   contextSecret,
@@ -114,7 +114,8 @@ const handler = createStudentAssistantHandler({
         return rows.map(mapRpcRowToReviewedPassage);
       }),
   },
-});
+};
+const handler=createStudentAssistantHandler(handlerOptions);
 
 let businessQueries = [];
 function rejectBusinessTableQuery(table) {
@@ -124,7 +125,7 @@ function rejectBusinessTableQuery(table) {
 
 const noTableSupabase = { from: rejectBusinessTableQuery };
 
-async function ask(question, extraBody = {}, academicClarification = false, academicAnswer=false) {
+async function ask(question, extraBody = {}, academicClarification = false, academicAnswer=false, handlerOverride=handler) {
   const req = new Request(
     "https://local.test/functions/v1/student-assistant?documentCitations=1&smartClarify=1&aiAnswer=1" +
       (academicClarification?"&academicClarification=1":"")+(academicAnswer?"&academicAnswer=1":""),
@@ -139,7 +140,7 @@ async function ask(question, extraBody = {}, academicClarification = false, acad
       }),
     },
   );
-  const res = await handler(req, {
+  const res = await handlerOverride(req, {
     jwtClaims: {
       sub: actorId,
       session_id: sessionId,
@@ -377,6 +378,38 @@ test("signed payment relation supports cohort and payment edits without changing
   assert.ok(businessQueries.slice(beforeSwitch).includes("housing_posts"));
   assert.equal(changed.messageCode,"SEARCH_UNAVAILABLE","fixture deliberately rejects business table; no regulation answer should leak");
   assert.deepEqual(changed.citations,[]);
+});
+
+test("signed tuition cohort bridges only an explicit payment eligibility switch; assessment keeps document route",async()=>{
+  let typedReads=0;
+  const typedEnabled=createStudentAssistantHandler({...handlerOptions,tuition:async()=>{typedReads++;throw new Error("unexpected amount lookup");}});
+  const signed=await issueTuitionContext({academicYearStart:2026,cohort:2025,program:"STANDARD",credits:3},
+    actorId,sessionId,contextSecret,nowMs);
+  assert.ok(signed);
+  const pay=await ask("Chưa đóng học phí có đăng ký học phần được không?",{context:signed},true,true,typedEnabled);
+  assert.equal(pay.status,"EXACT_MATCH",JSON.stringify(pay));
+  assert.deepEqual(pay.citations.map(c=>c.id),["uth-aca-011","uth-aca-011-b"]);
+  assert.ok(pay.context);
+  const bridged=await verifyAssistantContext(pay.context,actorId,sessionId,contextSecret,nowMs);
+  assert.equal(bridged?.kind,"REGULATION");
+  assert.equal(bridged.regulation.cohortScope,"K2021_K2025");
+  assert.equal(bridged.tuition,undefined);
+  const paid=await ask("Đóng rồi thì sao?",{context:pay.context},true,true,typedEnabled);
+  assert.equal(paid.status,"EXACT_MATCH",JSON.stringify(paid));
+  assert.ok(paid.citations.every(c=>c.id.startsWith("uth-aca-011")));
+  const replacement=await ask("K2026 chưa đóng học phí có đăng ký học phần được không?",{context:signed},true,true,typedEnabled);
+  assert.equal(replacement.status,"EXACT_MATCH",JSON.stringify(replacement));
+  assert.deepEqual(replacement.citations.map(c=>c.id),["uth-reg26-tuition-lock","uth-reg26-tuition-unlock"]);
+  const unknown=await ask("K2020 chưa đóng học phí có đăng ký học phần được không?",{context:signed},true,true,typedEnabled);
+  assert.equal(unknown.status,"INSUFFICIENT_EVIDENCE",JSON.stringify(unknown));
+  assert.deepEqual(unknown.citations,[],"unsupported explicit cohort must not reuse K2025 or a common rule");
+  const exam=await ask("K2023 hệ chuẩn điểm thi kết thúc học phần 3 tín chiếm bao nhiêu phần trăm?",{context:signed},true,true,typedEnabled);
+  assert.equal(exam.status,"EXACT_MATCH",JSON.stringify(exam));
+  assert.deepEqual(exam.citations.map(c=>c.id),["uth-aca-009-d"]);
+  const unrelated=await ask("Tìm phòng trọ",{context:signed},true,true,typedEnabled);
+  assert.deepEqual(unrelated.citations,[]);
+  assert.ok(businessQueries.includes("housing_posts"));
+  assert.equal(typedReads,0);
 });
 
 test("general academic ontology routes conversational enrollment, grade, graduation and exam terminology to reviewed source groups",async()=>{

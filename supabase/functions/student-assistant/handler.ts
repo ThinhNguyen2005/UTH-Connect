@@ -581,9 +581,13 @@ async function handle(request: Request, context: HandlerContext, options: Handle
       : undefined,
   };
 
+  // A signed unpaid-tuition eligibility conversation owns bounded payment
+  // state edits. They must not be reclassified as a tuition amount query.
+  const paymentStateEdit=Boolean(regulationContext&&
+    academicRelation(regulationContext.anchorQuery)==="TUITION_REGISTRATION"&&tuitionPaymentFollowUp(rawQuestion)!==null);
   // Exact typed tuition lookup precedes generic regulation retrieval and never invokes a model.
   // Keep the existing v1 document response contract, including for clients without aiAnswer.
-  if (documentQaEnabled && options.tuition && !CRITICAL_BLOCK.test(question) && !BLOCKED.test(question)
+  if (documentQaEnabled && options.tuition && !paymentStateEdit && !CRITICAL_BLOCK.test(question) && !BLOCKED.test(question)
     && !OUT_OF_SCOPE.test(question)) {
     const continuesTuition = tuitionContext !== undefined && explicitTopics.length === 0 && isTuitionContinuation(rawQuestion);
     const tuition = await answerTuitionQuestion(rawQuestion, body.locale, options.tuition, signal, timestamp,
@@ -678,7 +682,8 @@ async function handle(request: Request, context: HandlerContext, options: Handle
     && (academicPlanUsed || discoveredAcademic || REGULATION.test(question) || isRegulationQuestion(rawQuestion) || Boolean(regulationContext))) {
     const selectedDocuments = (academicPlanUsed||discoveredAcademic) && options.documents.query ? { ...documents!, query: (q: string, signal: AbortSignal, _embed?: boolean, constraints?: DocumentSearchConstraints) => options.documents!.query!(q,signal,false,constraints) } : documents!;
     const retrievalStarted = performance.now();
-    let resolved = await answerRegulationQuestion(regulationQuery, selectedDocuments, options.now ?? Date.now, signal, regulationContext,discoveredAcademic);
+    let resolved = await answerRegulationQuestion(regulationQuery, selectedDocuments, options.now ?? Date.now, signal, regulationContext,discoveredAcademic,
+      explicitTopics.length===0?tuitionContext?.cohort:undefined);
     // A routed academic question can still fail lexical evidence discovery. If
     // the student explicitly opted in, allow one bounded semantic plan before
     // abstaining; preserve the original scope/qualifiers and do not retry a

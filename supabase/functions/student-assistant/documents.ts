@@ -619,6 +619,21 @@ function detectRequestedCohort(normalized: string): RequestedCohort {
   return null;
 }
 
+/** A confirmed signed tuition cohort is an applicability slot, not a
+ * previous regulation or a price fact. Transfer it only to the independently
+ * established payment-enrollment relation, never an unrelated question or an
+ * explicitly replaced/ambiguous cohort. */
+const EXPLICIT_COHORT_MENTION=/\b(?:k\s*|khoa\s+(?:tuyen sinh\s+)?(?:nam\s+)?)(?:20)?\d{2}\b/;
+function tuitionEligibilityScope(question:string,cohort?:number):Exclude<CohortScope,"ALL_ACTIVE">|undefined{
+  if(cohort===undefined||academicRelation(question)!=="TUITION_REGISTRATION")return undefined;
+  const text=normalize(question);
+  if(detectRequestedCohort(text)!==null||
+    EXPLICIT_COHORT_MENTION.test(text))return undefined;
+  if(cohort>=2021&&cohort<=2025)return "K2021_K2025";
+  if(cohort>=2026&&cohort<=2039)return "K2026_PLUS";
+  return undefined;
+}
+
 // Candidate discovery for an unresolved academic question. This is lexical
 // evidence discovery, not a claim or confidence score. The normal answer
 // path still enforces relation, facets, cohort and revision checks.
@@ -1128,6 +1143,7 @@ async function answerSingleRegulationQuestion(
   // Explicit scope overrides inherited scope; the new policy route does not
   // infer eligibility under Article 27 solely from a year.
   const explicitPolicyCohort = detectRequestedCohort(rawNormalized);
+  if(relation&&explicitPolicyCohort===null&&EXPLICIT_COHORT_MENTION.test(rawNormalized))return insufficient();
   const policyCohort = explicitPolicyCohort ?? explicitScopeOverride
     ?? (followUpContext?.cohortScope === "ALL_ACTIVE" ? null : followUpContext?.cohortScope ?? null);
   if (relation && policyCohort === null) {
@@ -1597,7 +1613,9 @@ export async function answerRegulationQuestion(
   signal: AbortSignal,
   followUpContext?: RegulationFollowUpContext,
   discoveredAcademic=false,
+  confirmedTuitionCohort?:number,
 ): Promise<DocumentAnswer> {
+  const transferredScope=tuitionEligibilityScope(question,confirmedTuitionCohort);
   if(followUpContext){
     const procedureEdit=refineProcedureTurn(followUpContext.anchorQuery,question);
     if(procedureEdit){
@@ -1628,7 +1646,8 @@ export async function answerRegulationQuestion(
     if (clauses.length >= 2) {
       const scope=sharedScope==="K2021_K2025"||sharedScope==="K2026_PLUS"?sharedScope:undefined;
       const subAnswers = await Promise.all(
-        clauses.map((clause) => answerSingleRegulationQuestion(clause, documents, now, signal,undefined,scope)),
+        clauses.map((clause) => answerSingleRegulationQuestion(clause, documents, now, signal,undefined,
+          scope??(academicRelation(clause)==="TUITION_REGISTRATION"?transferredScope:undefined))),
       );
       if (subAnswers.some((ans) => ans.status === "SOURCE_UNAVAILABLE" && ans.degraded)) {
         return unavailable(true);
@@ -1665,7 +1684,7 @@ export async function answerRegulationQuestion(
       return insufficient();
     }
   }
-  return answerSingleRegulationQuestion(question, documents, now, signal, followUpContext,undefined,discoveredAcademic);
+  return answerSingleRegulationQuestion(question, documents, now, signal, followUpContext,transferredScope,discoveredAcademic);
 }
 
 export const answerStudentCertificateQuestion = answerRegulationQuestion;
