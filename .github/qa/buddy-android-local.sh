@@ -18,35 +18,26 @@ test -n "${ANDROID_HOME:-}"
 test -c /dev/kvm || { echo "::error::KVM missing, Android route test not run"; exit 1; }
 sudo chmod 0666 /dev/kvm
 test -r /dev/kvm && test -w /dev/kvm || { echo "::error::KVM unavailable"; exit 1; }
-# ubuntu-latest may install SDK command-line tools without adding them to PATH.
+# The pinned emulator runner owns the fresh AVD, waiting for boot and cleanup.
+# Verify the actual guest before any fixture creation or APK install.
 sdk_tools=""
 for candidate in "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME"/cmdline-tools/*/bin; do
-  if [ -x "$candidate/sdkmanager" ] && [ -x "$candidate/avdmanager" ]; then
+  if [ -x "$candidate/apkanalyzer" ]; then
     sdk_tools="$candidate"
     break
   fi
 done
-test -n "$sdk_tools" || { echo "::error::Android SDK command-line tools missing"; exit 1; }
-export PATH="$sdk_tools:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-"$sdk_tools/sdkmanager" --install emulator platform-tools 'system-images;android-35;google_apis;x86_64' >/dev/null
-test -x "$ANDROID_HOME/platform-tools/adb" && test -x "$ANDROID_HOME/emulator/emulator"
-printf 'no\n' | "$sdk_tools/avdmanager" create avd --name buddy-android-local --package 'system-images;android-35;google_apis;x86_64' --force >/dev/null
-# Never run against any preexisting device, including a physical phone.
-adb start-server >/dev/null
-test -z "$(adb devices | awk 'NR>1 && NF>=2 {print $1}')" || { echo "::error::Unexpected preexisting ADB device"; exit 1; }
+test -n "$sdk_tools" || { echo "::error::Android APK analyzer missing"; exit 1; }
+export PATH="$sdk_tools:$ANDROID_HOME/platform-tools:$PATH"
 export ANDROID_SERIAL=emulator-5554
-emulator -avd buddy-android-local -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/buddy-emulator.log" 2>&1 &
-emulator_pid=$!
 proxy_pid=''
 qa_dir="$RUNNER_TEMP/buddy-android-local"
 mkdir -m 700 "$qa_dir"
 cleanup() {
   if [ -n "$proxy_pid" ]; then kill "$proxy_pid" 2>/dev/null || true; fi
-  kill "$emulator_pid" 2>/dev/null || true
   rm -f "$qa_dir/ca.key" "$qa_dir/server.key" "$qa_dir/fixture.json" app/src/buddyQa/res/raw/buddy_qa_ca.pem
 }
 trap cleanup EXIT
-timeout 150 adb -s "$ANDROID_SERIAL" wait-for-device
 assert_emulator() {
   local devices
   devices=$(adb devices | awk 'NR>1 && NF>=2 {print $1}')
@@ -54,12 +45,9 @@ assert_emulator() {
   test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || { echo "::error::Not a verified emulator"; exit 1; }
 }
 assert_emulator
-for n in $(seq 1 120); do
-  kill -0 "$emulator_pid" || { echo "::error::Emulator exited before boot"; exit 1; }
-  if [ "$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then break; fi
-  sleep 2
-done
-test "$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r')" = 1
+test "$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r')" = 1 || { echo "::error::Actual emulator has not completed boot"; exit 1; }
+test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')" = 34 || { echo "::error::Unexpected isolated Android API"; exit 1; }
+echo "Actual isolated Android API 34 emulator boot verified"
 adb -s "$ANDROID_SERIAL" shell input keyevent 82 >/dev/null
 adb -s "$ANDROID_SERIAL" shell settings put global window_animation_scale 0
 adb -s "$ANDROID_SERIAL" shell settings put global transition_animation_scale 0
@@ -114,7 +102,7 @@ if grep -qi 'buddyQa' "$qa_dir/normal-sources.txt"; then
 fi
 debug_apk=app/build/outputs/apk/debug/app-debug.apk
 test -f "$debug_apk"
-apkanalyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+apkanalyzer="$sdk_tools/apkanalyzer"
 test -x "$apkanalyzer" || { echo "::error::APK manifest analyzer missing"; exit 1; }
 "$apkanalyzer" manifest print "$debug_apk" > "$qa_dir/normal-manifest.xml"
 if grep -Ei 'buddyQaActivity|buddy_qa_network_security|\.buddyqa' "$qa_dir/normal-manifest.xml" >/dev/null; then

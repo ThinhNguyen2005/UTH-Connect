@@ -61,7 +61,7 @@ class StudentAssistantResultSummaryTest {
     }
 
     @Test
-    fun `builds deterministic refinement specs for no match budgets campus and missing topic`() {
+    fun `builds deterministic refinement specs for no match budgets and campus`() {
         val housingNoMatch = response.copy(
             topic = StudentAssistantTopic.HOUSING_SEARCH,
             status = StudentAssistantStatus.NO_MATCH,
@@ -96,7 +96,10 @@ class StudentAssistantResultSummaryTest {
             ),
             specs,
         )
+    }
 
+    @Test
+    fun `missing topic only shows relevant server follow ups`() {
         val missingTopic = response.copy(
             topic = StudentAssistantTopic.NEEDS_CLARIFICATION,
             status = StudentAssistantStatus.NEEDS_CLARIFICATION,

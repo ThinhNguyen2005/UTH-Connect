@@ -86,8 +86,10 @@ private val catalogTopics = setOf(
     StudentAssistantTopic.LOST_FOUND_SEARCH,
 )
 
-internal fun StudentAssistantResponse.canChangeSearchFilters(): Boolean = StudentAssistantAction.CHANGE_FILTERS in actions &&
-    if (parts.isEmpty()) topic in catalogTopics else parts.all { it.topic in catalogTopics }
+internal fun StudentAssistantResponse.canChangeSearchFilters(): Boolean {
+    val catalogOnly = if (parts.isEmpty()) topic in catalogTopics else parts.all { it.topic in catalogTopics }
+    return StudentAssistantAction.CHANGE_FILTERS in actions && catalogOnly
+}
 
 private fun StudentAssistantResponse.noMatchRefinementSpecs(
     currentTopic: StudentAssistantTopic,

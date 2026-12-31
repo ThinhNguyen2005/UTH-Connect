@@ -120,14 +120,13 @@ class StudentAssistantViewModel @Inject constructor(
         if (_uiState.value.isSubmitting) return
         val session = sessions.session.value
         val profile = session.profile?.takeUnless { session.isRestoring }
+        val question = action.question.trim()
         if (profile != observedProfile) {
             clear()
-            return
+        } else if (profile != null && question.length in 1..MAX_QUESTION_LENGTH) {
+            draftStartsNewContext = action.clearContext
+            onAction(StudentAssistantAction.QuestionChanged(question))
         }
-        val question = action.question.trim()
-        if (profile == null || question.length !in 1..MAX_QUESTION_LENGTH) return
-        draftStartsNewContext = action.clearContext
-        onAction(StudentAssistantAction.QuestionChanged(question))
     }
 
     private fun retry() {
