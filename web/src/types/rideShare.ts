@@ -18,6 +18,18 @@ export type RideCampusCode = "CS1_QUANG_TRUNG" | "CS2_THU_DUC" | "CS3_TO_KY";
 export type RideDirection = "TO_CAMPUS" | "FROM_CAMPUS" | "CAMPUS_TO_CAMPUS";
 export type RideRole = "DRIVER" | "PASSENGER";
 export type RidePostStatus = "OPEN" | "MATCHED" | "COMPLETED" | "CANCELLED" | "EXPIRED";
+export type RideMatchStatus = "PENDING" | "CONFIRMED" | "REJECTED" | "CANCELLED" | "COMPLETED";
+
+export type RideParticipant = RideProfileSummary & { student_id: string | null };
+
+export interface AdminRide extends RidePostSummary {
+  updated_at: string;
+  role: RideRole;
+  status: RidePostStatus | RideMatchStatus;
+  author: RideParticipant;
+  requester: RideParticipant | null;
+  seats_requested: number | null;
+}
 
 export interface RideProfileSummary {
   display_name: string | null;

@@ -31,6 +31,27 @@ const POST_STATUS_LABELS: Record<string, string> = {
   EXPIRED: "Hết hạn",
 };
 
+export const MATCH_STATUS_LABELS = {
+  PENDING: "Chờ xác nhận",
+  CONFIRMED: "Đã xác nhận",
+  REJECTED: "Đã từ chối",
+  CANCELLED: "Đã hủy",
+  COMPLETED: "Hoàn thành",
+};
+
+export function rideStatusOptions(kind: "posts" | "matches") {
+  return kind === "posts" ? POST_STATUS_LABELS : MATCH_STATUS_LABELS;
+}
+
+export function canModerateRide(kind: "posts" | "matches", status: string) {
+  return kind === "posts" ? status === "OPEN" || status === "MATCHED"
+    : status === "PENDING" || status === "CONFIRMED";
+}
+
+export function rideParticipants<T>(row: { role: string; author: T; requester: T | null }) {
+  return row.role === "DRIVER" ? [row.author, row.requester] : [row.requester, row.author];
+}
+
 const CAMPUS_LABELS: Record<string, string> = {
   CS1_QUANG_TRUNG: "CS1 Võ Oanh",
   CS2_THU_DUC: "CS2 Thủ Đức",

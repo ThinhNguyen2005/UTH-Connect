@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { AdminPagination } from "@/components/admin/AdminPagination";
+import { RideWorklist } from "./RideWorklist";
+import { RideTabs, type RideTab } from "./RideTabs";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
 import { subscribeSessionInvalidation } from "@/utils/sessionCacheCoordinator";
 import { getErrorMessage } from "@/utils/errorMessage";
@@ -108,6 +110,9 @@ function isPointOutsideDialog(event: React.PointerEvent<HTMLDialogElement>, dial
 }
 
 export default function AdminRideSharePage() {
+  const [tab, setTab] = useState<RideTab>("posts");
+  const [refresh, setRefresh] = useState(0);
+  const statsRequestId = useRef(0);
   const [filter, setFilter] = useState<RideReportFilter>("OPEN");
   const [page, setPage] = useState(0);
   const [reports, setReports] = useState<RideReportRow[]>([]);
@@ -136,7 +141,10 @@ export default function AdminRideSharePage() {
     if (typeof window === "undefined") return;
     const syncFromUrl = () => {
       const params = new URLSearchParams(window.location.search);
+      const view = params.get("tab");
+      setTab(view === "matches" || view === "reports" ? view : params.has("status") ? "reports" : "posts");
       setFilter(normalizeReportFilter(params.get("status")));
+      setPage(0);
     };
     syncFromUrl();
     window.addEventListener("popstate", syncFromUrl);
@@ -145,6 +153,7 @@ export default function AdminRideSharePage() {
 
   useEffect(() => {
     return subscribeSessionInvalidation(() => {
+      statsRequestId.current += 1;
       listRequestId.current += 1;
       contextRequestId.current += 1;
       if (drawerRef.current?.open) drawerRef.current.close();
@@ -163,15 +172,15 @@ export default function AdminRideSharePage() {
   }, []);
 
   const loadStats = useCallback(async () => {
-    const requestId = listRequestId.current;
+    const requestId = ++statsRequestId.current;
     try {
       const { data, error } = await supabaseBrowserClient.rpc("admin_ride_share_stats");
-      if (requestId !== listRequestId.current) return;
+      if (requestId !== statsRequestId.current) return;
       if (error) throw error;
       setStats(data as RideShareStats);
       setStatsError("");
     } catch (err) {
-      if (requestId !== listRequestId.current) return;
+      if (requestId !== statsRequestId.current) return;
       setStats(null);
       setStatsError(getErrorMessage(err, "Không tải được thống kê ghép xe."));
     }
@@ -240,8 +249,13 @@ export default function AdminRideSharePage() {
   }, [filter, page]);
 
   useEffect(() => {
-    void loadReports().then(() => loadStats());
-  }, [loadReports, loadStats]);
+    if (tab === "reports") void loadReports();
+    return () => { listRequestId.current += 1; };
+  }, [loadReports, tab, refresh]);
+
+  useEffect(() => {
+    void loadStats();
+  }, [loadStats, refresh]);
 
   const loadReportContext = useCallback(async (reportId: string) => {
     const requestId = ++contextRequestId.current;
@@ -352,10 +366,21 @@ export default function AdminRideSharePage() {
     }
   }
 
-  async function handleRefresh() {
+  function handleRefresh() {
     setToast("");
-    await loadReports();
-    await loadStats();
+    setRefresh((value) => value + 1);
+  }
+
+  function changeTab(next: RideTab) {
+    if (next === tab) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", next);
+    url.searchParams.delete("status");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    setTab(next);
+    setFilter("OPEN");
+    setPage(0);
+    setToast("");
   }
 
   const activeReport = context?.report ?? selectedRow;
@@ -368,18 +393,18 @@ export default function AdminRideSharePage() {
 
   return (
     <AdminLayout>
-      <div aria-busy={loading} className="space-y-5">
+      <div aria-busy={tab === "reports" && loading} className="space-y-5">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="admin-heading">Ghép xe</h1>
             <p className="mt-1 text-sm leading-6 text-slate-600">
-              Theo dõi hoạt động theo cơ sở và xử lý báo cáo an toàn từ sinh viên.
+              Quản lý chuyến xe, lượt ghép và báo cáo an toàn của sinh viên.
             </p>
           </div>
           <button
             type="button"
-            onClick={() => void handleRefresh()}
-            disabled={loading}
+            onClick={handleRefresh}
+            disabled={tab === "reports" && loading}
             className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition disabled:opacity-60"
           >
             <RefreshCw aria-hidden="true" className="h-4 w-4 stroke-[1.75]" />
@@ -394,7 +419,7 @@ export default function AdminRideSharePage() {
               {statsError}
             </p>
           ) : (
-            <dl className="grid grid-cols-1 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-5 lg:divide-x">
+            <dl className="grid grid-cols-6 divide-x divide-slate-200 rounded-xl border border-slate-200 bg-white lg:grid-cols-5">
               {(
                 [
                   ["CS1_QUANG_TRUNG", stats?.open_by_campus.CS1_QUANG_TRUNG],
@@ -402,16 +427,17 @@ export default function AdminRideSharePage() {
                   ["CS3_TO_KY", stats?.open_by_campus.CS3_TO_KY],
                 ] as const
               ).map(([code, count]) => (
-                <div key={code} className="px-4 py-3.5 sm:border-b sm:border-slate-200 lg:border-b-0">
+                <div key={code} className="col-span-2 border-b border-slate-200 px-2 py-3 sm:px-4 lg:col-span-1 lg:border-b-0">
                   <dt className="text-xs font-medium text-slate-600">
-                    Chuyến mở · {campusLabel(code)}
+                    <span className="block sm:inline">Chuyến mở<span className="hidden sm:inline"> · </span></span>
+                    {campusLabel(code)}
                   </dt>
                   <dd className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">
                     {stats ? count : "—"}
                   </dd>
                 </div>
               ))}
-              <div className="px-4 py-3.5 sm:border-b sm:border-slate-200 sm:border-l lg:border-b-0 lg:border-l-0">
+              <div className="col-span-3 px-3 py-3 sm:px-4 lg:col-span-1">
                 <dt className="text-xs font-medium text-slate-600">
                   Tỉ lệ xác nhận ghép (7 ngày)
                 </dt>
@@ -426,7 +452,7 @@ export default function AdminRideSharePage() {
                   )}
                 </dd>
               </div>
-              <div className="px-4 py-3.5">
+              <div className="col-span-3 px-3 py-3 sm:px-4 lg:col-span-1">
                 <dt className="text-xs font-medium text-slate-600">Báo cáo đang mở</dt>
                 <dd
                   className={`mt-1 text-2xl font-semibold tabular-nums ${
@@ -440,6 +466,13 @@ export default function AdminRideSharePage() {
           )}
         </section>
 
+        <RideTabs active={tab} onChange={changeTab} />
+        {(["posts", "matches"] as const).map((kind) => (
+          <section key={kind} role="tabpanel" id={`panel-${kind}`} aria-labelledby={`tab-${kind}`} hidden={tab !== kind}>
+            {tab === kind && <RideWorklist kind={kind} refresh={refresh} onChanged={loadStats} />}
+          </section>
+        ))}
+        <section role="tabpanel" id="panel-reports" aria-labelledby="tab-reports" hidden={tab !== "reports"} className="space-y-5">
         {!selectedRow && toast && (
           <p role="status" className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">
             {toast}
@@ -639,6 +672,7 @@ export default function AdminRideSharePage() {
             </tbody>
           </table>
         </div>
+        </section>
       </div>
 
       {/* Report Detail Drawer */}

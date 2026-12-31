@@ -29,6 +29,8 @@ async function setupDb() {
     create table public.profiles (
       id uuid primary key,
       display_name text not null default '',
+      student_id text,
+      email text,
       avatar_url text,
       phone_number text,
       role text not null default 'student',
@@ -81,6 +83,7 @@ async function setupDb() {
   await db.exec(await readFile("supabase/migrations/20261231100200_ride_share_safety_cron.sql", "utf8"));
   await db.exec(await readFile("supabase/migrations/20261231100300_ride_share_notifications.sql", "utf8"));
   await db.exec(await readFile("supabase/migrations/20261231151341_ride_reviews_and_weekly_schedules.sql", "utf8"));
+  await db.exec(await readFile("supabase/migrations/20261231192000_admin_ride_management.sql", "utf8"));
   return db;
 }
 
@@ -93,6 +96,65 @@ async function asOwner(db) {
   await db.exec("reset role;");
   await db.query("select set_config('request.jwt.claim.sub', '', false)");
 }
+
+test("Admin worklists enforce permissions, VN day filters, matching participants and safe cancellation", async () => {
+  const db = await setupDb();
+  const list = async (kind, term = "", campus = null, status = null, day = null, offset = 0, limit = 20) =>
+    (await db.query("select public.admin_list_rides($1,$2,$3,$4,$5,$6,$7) as data",
+      [kind, term, campus, status, day, offset, limit])).rows[0].data;
+  const moderate = (kind, row) => db.query("select public.admin_moderate_ride($1,$2,$3)", [kind, row.id, row.updated_at]);
+  try {
+    await db.exec(`
+      update profiles set student_id = '123456', email = 'alice@school.test' where id = '${USER_A}';
+      update profiles set student_id = '098765', email = 'bob@school.test' where id = '${USER_B}';
+      insert into ride_posts(author_id,role,direction,destination_campus,public_lat,public_lng,timing,
+        departure_at,expires_at,seats_total,seats_filled,author_gender,vehicle,status) values
+        ('${USER_A}','DRIVER','TO_CAMPUS','CS2_THU_DUC',10,106,'SCHEDULED','2035-01-01 17:00Z',now()+interval '1 day',2,2,'MALE','CAR','MATCHED'),
+        ('${USER_B}','PASSENGER','TO_CAMPUS','CS2_THU_DUC',10,106,'SCHEDULED','2035-01-01 16:59Z',now()+interval '1 day',1,1,'FEMALE',null,'MATCHED');
+      insert into ride_matches(target_post_id,requester_id,requester_post_id,seats_requested,status)
+        select a.id, b.author_id,b.id,2,'CONFIRMED' from ride_posts a, ride_posts b where a.role='DRIVER' and b.role='PASSENGER';
+    `);
+    await db.exec("set role anon");
+    await assert.rejects(list("posts"), /permission denied/);
+    await asUser(db, USER_C);
+    await assert.rejects(list("matches"), /ADMIN_REQUIRED/);
+    await assert.rejects(moderate("posts", {id: USER_A, updated_at: null}), /ADMIN_REQUIRED/);
+    await asUser(db, ADMIN);
+    const posts = await list("posts", "", null, null, null, 0, 1);
+    assert.equal(posts.total, 2);
+    assert.equal(posts.rows.length, 1);
+    assert.equal((await list("posts", "", null, null, null, 1, 1)).rows[0].author.display_name, "Bob");
+    assert.equal((await list("posts", "ALICE", "CS2_THU_DUC", "MATCHED", "2035-01-02")).total, 1);
+    assert.equal((await list("posts", "Alice", null, null, "2035-01-01")).total, 0);
+    assert.equal((await list("posts", "%")).total, 0);
+    assert.equal((await list("matches", "", "CS3_TO_KY")).total, 0);
+    assert.equal((await list("matches", "098765")).total, 1);
+    const match = (await list("matches", "ALICE@SCHOOL")).rows[0];
+    assert.equal(match.requester.display_name, "Bob");
+    await assert.rejects(moderate("matches", {...match, updated_at: null}), /RIDE_CHANGED/);
+    await moderate("matches", match);
+    await assert.rejects(moderate("matches", match), /RIDE_CHANGED/);
+    const reopened = await list("posts", "", null, "OPEN");
+    assert.equal(reopened.total, 2);
+    assert.ok(reopened.rows.every((r) => r.seats_filled === 0));
+    await assert.rejects(moderate("posts", posts.rows[0]), /RIDE_CHANGED/);
+    await asUser(db, USER_C);
+    const request = () => db.query("select public.request_ride_match($1, 1::smallint, '')", [reopened.rows[0].id]);
+    await request();
+    await asUser(db, ADMIN);
+    const pending = (await list("matches", "", null, "PENDING")).rows[0];
+    await moderate("matches", pending);
+    assert.equal((await list("posts", "", null, "OPEN")).total, 2);
+    await asUser(db, USER_B);
+    await request();
+    await asUser(db, ADMIN);
+    await moderate("posts", reopened.rows[0]);
+    assert.equal((await list("matches", "", null, "CANCELLED")).total, 3);
+    assert.equal((await list("posts", "", null, "CANCELLED")).total, 1);
+  } finally {
+    await db.close();
+  }
+});
 
 test("Two-way blocks, report limits, admin RBAC/context/stats, expiration cron, and 30s chat notification dedupe", async () => {
   const db = await setupDb();

@@ -25,7 +25,25 @@ const {
   buildResolvePayload,
   formatRideTripSummary,
   formatVietnamTimestamp,
+  rideParticipants,
+  canModerateRide,
+  rideStatusOptions,
 } = loadRideShareAdmin();
+
+test("match columns consistently identify driver and passenger regardless of who posted", () => {
+  assert.deepEqual(rideParticipants({ role: "DRIVER", author: "A", requester: "B" }), ["A", "B"]);
+  assert.deepEqual(rideParticipants({ role: "PASSENGER", author: "A", requester: "B" }), ["B", "A"]);
+});
+
+test("only live posts and pending or confirmed matches can be moderated", () => {
+  for (const kind of ["posts", "matches"]) {
+    const statuses = Object.keys(rideStatusOptions(kind));
+    assert.equal(statuses.length, 5);
+    assert.deepEqual(statuses.filter((status) => canModerateRide(kind, status)),
+      kind === "posts" ? ["OPEN", "MATCHED"] : ["PENDING", "CONFIRMED"]);
+    assert.equal(canModerateRide(kind, "UNKNOWN"), false);
+  }
+});
 
 test("normalizeReportFilter accepts valid filters and falls back to OPEN", () => {
   assert.equal(normalizeReportFilter("OPEN"), "OPEN");
