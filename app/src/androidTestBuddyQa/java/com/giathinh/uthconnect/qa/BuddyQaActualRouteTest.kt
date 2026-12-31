@@ -1,5 +1,6 @@
 package com.giathinh.uthconnect.qa
 
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -34,8 +35,8 @@ class BuddyQaActualRouteTest {
 
         composeRule.onNode(hasSetTextAction()).performTextInput("Không đóng tiền học có đăng kí môn mới được không")
         composeRule.onNodeWithTag("student_assistant_search_button").performClick()
-        awaitText("Sinh viên chưa hoàn thành việc đóng học phí")
-        awaitText("Sinh viên chưa hoàn thành nghĩa vụ học phí")
+        awaitText("Sinh viên chưa hoàn thành việc đóng học phí", "initial_legacy_citation")
+        awaitText("Sinh viên chưa hoàn thành nghĩa vụ học phí", "initial_current_citation")
         composeRule.onNodeWithTag("student_assistant_ai_summary").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("student_assistant_active_context_bar").assertIsDisplayed()
         composeRule.onNodeWithText("Quyết định 260918-06/QĐ-UTH-ĐT", substring = true)
@@ -51,7 +52,7 @@ class BuddyQaActualRouteTest {
         composeRule.onNode(hasSetTextAction()).performTextInput("K2026")
         assertTrue(hasText("Sinh viên chưa hoàn thành nghĩa vụ học phí"))
         composeRule.onNodeWithTag("student_assistant_search_button").performClick()
-        awaitText("01 ngày làm việc")
+        awaitText("01 ngày làm việc", "scoped_follow_up")
         assertFalse("Must not show local login failure", hasTag("buddy_qa_login_failed"))
 
         composeRule.runOnUiThread { composeRule.activity.switchAccountForQa(secondEmail, secondPassword) }
@@ -72,8 +73,13 @@ class BuddyQaActualRouteTest {
         composeRule.onNode(hasSetTextAction()).assertExists()
     }
 
-    private fun awaitText(value: String) {
-        composeRule.waitUntil(timeoutMillis = 15_000) { hasText(value) }
+    private fun awaitText(value: String, stage: String) {
+        try {
+            composeRule.waitUntil(timeoutMillis = 15_000) { hasText(value) }
+        } catch (failure: ComposeTimeoutException) {
+            val state = composeRule.runOnIdle { composeRule.activity.categoricalBuddyState() }
+            throw AssertionError("Isolated Buddy QA stage=$stage; $state", failure)
+        }
     }
 
     private fun hasText(value: String): Boolean = composeRule.onAllNodesWithText(value, substring = true).fetchSemanticsNodes().isNotEmpty()

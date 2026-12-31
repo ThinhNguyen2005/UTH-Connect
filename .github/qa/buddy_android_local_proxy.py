@@ -27,6 +27,13 @@ FORWARD_HEADERS = frozenset({
     "accept-profile", "content-profile", "prefer", "x-client-info",
     "range", "range-unit", "x-request-id",
 })
+OPERATIONS = {
+    "/auth/v1/token": "auth_token",
+    "/auth/v1/user": "auth_user",
+    "/auth/v1/logout": "auth_logout",
+    "/rest/v1/profiles": "profile",
+    "/functions/v1/student-assistant": "buddy",
+}
 RESPONSE_HEADERS = frozenset({
     "content-type", "cache-control", "content-range", "range-unit",
     "www-authenticate", "retry-after", "x-request-id",
@@ -62,6 +69,12 @@ class BuddyProxy(BaseHTTPRequestHandler):
         return
 
     def reply(self, status: int, body: bytes = b"", headers=()) -> None:
+        # Only categorical allowlisted operation and numeric HTTP status.
+        try:
+            operation = OPERATIONS.get(urlsplit(self.path).path, "other")
+        except ValueError:
+            operation = "other"
+        print(f"BUDDY_QA_HTTP operation={operation} status={status}", flush=True)
         self.send_response_only(status)
         for name, value in headers:
             if name.lower() in RESPONSE_HEADERS:

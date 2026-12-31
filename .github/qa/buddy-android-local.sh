@@ -35,6 +35,9 @@ qa_dir="$RUNNER_TEMP/buddy-android-local"
 mkdir -m 700 "$qa_dir"
 cleanup() {
   if [ -n "$proxy_pid" ]; then kill "$proxy_pid" 2>/dev/null || true; fi
+  if [ -f "$qa_dir/proxy.log" ]; then
+    grep -xE 'BUDDY_QA_HTTP operation=(auth_token|auth_user|auth_logout|profile|buddy|other) status=[0-9]{3}' "$qa_dir/proxy.log" | sort | uniq -c || true
+  fi
   rm -f "$qa_dir/ca.key" "$qa_dir/server.key" "$qa_dir/fixture.json" app/src/buddyQa/res/raw/buddy_qa_ca.pem
 }
 trap cleanup EXIT

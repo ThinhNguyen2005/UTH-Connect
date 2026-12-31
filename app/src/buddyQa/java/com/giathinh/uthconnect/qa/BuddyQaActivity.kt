@@ -3,6 +3,7 @@ package com.giathinh.uthconnect.qa
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -19,6 +20,7 @@ import com.giathinh.uthconnect.domain.repository.SessionRepository
 import com.giathinh.uthconnect.domain.usecase.SignInResult
 import com.giathinh.uthconnect.domain.usecase.SignInUseCase
 import com.giathinh.uthconnect.presentation.studentassistant.StudentAssistantRoute
+import com.giathinh.uthconnect.presentation.studentassistant.StudentAssistantViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -36,6 +38,7 @@ class BuddyQaActivity : ComponentActivity() {
         private set
 
     private var loginState by mutableStateOf(LoginState.Pending)
+    private val buddyViewModel by viewModels<StudentAssistantViewModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,7 +59,7 @@ class BuddyQaActivity : ComponentActivity() {
                             }
                         },
                     ) {
-                        StudentAssistantRoute(onBack = {}, onOpenItem = { _, _ -> })
+                        StudentAssistantRoute(onBack = {}, onOpenItem = { _, _ -> }, viewModel = buddyViewModel)
                     }
                 }
             }
@@ -74,6 +77,17 @@ class BuddyQaActivity : ComponentActivity() {
     fun hasActiveQaSession(email: String): Boolean {
         val session = sessions.session.value
         return loginState == LoginState.Success && !session.isRestoring && session.profile?.email == email
+    }
+
+    // No question/answer text, ID, account, provider payload, or token in diagnostics.
+    fun categoricalBuddyState(): String {
+        val state = buddyViewModel.uiState.value
+        val response = state.response
+        return "submitting=${state.isSubmitting}, submitted=${state.submittedQuestion != null}, " +
+            "failure=${state.failure?.name ?: "none"}, status=${response?.status?.name ?: "none"}, " +
+            "topic=${response?.topic?.name ?: "none"}, message=${response?.messageCode?.name ?: "none"}, " +
+            "citations=${response?.citations?.size ?: 0}, summary=${response?.aiSummary != null}, " +
+            "context=${state.hasActiveContext}, history=${state.history.size}"
     }
 
     fun switchAccountForQa(identifier: String, password: String) {
