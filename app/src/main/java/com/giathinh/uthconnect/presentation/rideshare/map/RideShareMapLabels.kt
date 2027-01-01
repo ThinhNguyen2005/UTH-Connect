@@ -3,6 +3,8 @@
 package com.giathinh.uthconnect.presentation.rideshare.map
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.domain.model.CampusReference
 import com.giathinh.uthconnect.domain.model.GenderPreference
@@ -11,6 +13,7 @@ import com.giathinh.uthconnect.domain.model.RideCost
 import com.giathinh.uthconnect.domain.model.RideDirection
 import com.giathinh.uthconnect.domain.model.RideGender
 import com.giathinh.uthconnect.domain.model.RideInputField
+import com.giathinh.uthconnect.domain.model.RidePostSummary
 import com.giathinh.uthconnect.domain.model.RideRole
 import com.giathinh.uthconnect.domain.model.RideShareException
 import com.giathinh.uthconnect.domain.model.RideShareFailure
@@ -41,6 +44,7 @@ internal fun Throwable.toRideShareFailure(): RideShareFailure = when (this) {
 private val failureMessageMap: Map<RideShareFailure, Int> = mapOf(
     RideShareFailure.StudentNotVerified to R.string.rideshare_error_student_not_verified,
     RideShareFailure.PostLimitReached to R.string.rideshare_error_post_limit,
+    RideShareFailure.AlreadyMatched to R.string.ride_already_matched,
     RideShareFailure.PostTimeConflict to R.string.rideshare_error_post_time_conflict,
     RideShareFailure.InvalidDeparture to R.string.rideshare_error_invalid_departure,
     RideShareFailure.PostNotOpen to R.string.rideshare_error_post_not_open,
@@ -157,4 +161,11 @@ internal fun GenderPreference.rideLabelRes(): Int = when (this) {
 internal fun RideGender.labelRes(): Int = when (this) {
     RideGender.MALE -> R.string.rideshare_gender_male
     RideGender.FEMALE -> R.string.rideshare_gender_female
+}
+
+@Composable
+internal fun RidePostSummary.seatsLabel(): String = if (role == RideRole.DRIVER) {
+    stringResource(R.string.rideshare_seats_left_total, seatsLeft, seatsTotal)
+} else {
+    stringResource(R.string.ride_pickup_count, seatsTotal)
 }

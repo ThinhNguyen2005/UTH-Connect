@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,14 +17,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.giathinh.uthconnect.R
-import com.giathinh.uthconnect.domain.model.RideMatchDetails
-import com.giathinh.uthconnect.domain.model.RideMatchSummary
-import com.giathinh.uthconnect.domain.model.RideRole
+import com.giathinh.uthconnect.domain.model.RidePhase
 import com.giathinh.uthconnect.domain.model.ZaloLink
 import com.giathinh.uthconnect.presentation.common.map.UthOsmConfig
+import com.giathinh.uthconnect.presentation.rideshare.tracking.RideTrackingRoute
+import com.giathinh.uthconnect.presentation.rideshare.tracking.RideTrackingViewModel
 
 @Composable
 fun RideMatchRoute(
+    onTrack: () -> Unit,
+    onInvitationAccepted: (String) -> Unit,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: RideMatchViewModel = hiltViewModel(),
@@ -47,10 +50,23 @@ fun RideMatchRoute(
         }
     }
 
+    if (uiState.notFound) {
+        val invitation: RideTrackingViewModel = hiltViewModel()
+        val current by invitation.uiState.collectAsStateWithLifecycle()
+        LaunchedEffect(invitation) { invitation.refresh() }
+        if (!current.failed && current.ride == null) {
+            LinearProgressIndicator()
+            return
+        }
+        if (current.ride?.phase == RidePhase.INVITED) {
+            RideTrackingRoute(onNavigateBack, onInvitationAccepted, invitation)
+            return
+        }
+    }
     RideMatchScreen(
         ratingCard = { completed -> RideRatingCard(rating, completed, ratings::load) },
         uiState = uiState,
-        onAction = viewModel::onAction,
+        onAction = { if (it == RideMatchAction.ShareTrip) onTrack() else viewModel.onAction(it) },
         onNavigateBack = onNavigateBack,
         snackbarHostState = snackbars,
         modifier = modifier,
@@ -92,8 +108,6 @@ private suspend fun handleRideMatchEvent(
             snackbars.showSnackbar(context.getString(R.string.rideshare_match_address_copied))
         }
 
-        is RideMatchUiEvent.ShareTrip -> shareTrip(context, event.match, event.details, snackbars)
-
         RideMatchUiEvent.ReportSubmitted -> {
             snackbars.showSnackbar(context.getString(R.string.rideshare_report_success))
         }
@@ -102,47 +116,6 @@ private suspend fun handleRideMatchEvent(
             snackbars.showSnackbar(context.getString(R.string.rideshare_block_success))
             onNavigateBack()
         }
-    }
-}
-
-private suspend fun shareTrip(
-    context: Context,
-    match: RideMatchSummary,
-    details: RideMatchDetails?,
-    snackbars: SnackbarHostState,
-) {
-    val companionRole = resolveCompanionRole(match)
-    val routeLabel = formatRideRoute(
-        context = context,
-        direction = match.direction,
-        originCampus = match.originCampus,
-        destinationCampus = match.destinationCampus,
-        areaLabel = match.areaLabel,
-    )
-    val shareText = RideTripShare.buildText(
-        counterpartName = match.counterpartName,
-        roleLabel = companionRole?.let { context.getString(it.shortLabelRes()) }.orEmpty(),
-        vehiclePlate = details?.vehiclePlate,
-        plateFallback = context.getString(R.string.rideshare_share_plate_unknown),
-        pickupLabel = details?.exactAddress.orEmpty().ifBlank { match.areaLabel },
-        routeLabel = routeLabel,
-        departureAt = match.departureAt,
-        template = context.getString(R.string.rideshare_share_template),
-    )
-    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, shareText)
-    }
-    val chooser = Intent.createChooser(sendIntent, context.getString(R.string.rideshare_share_sheet_title))
-    openExternal(context, chooser, snackbars)
-}
-
-private fun resolveCompanionRole(match: RideMatchSummary): RideRole? {
-    val targetRole = match.targetRole ?: return null
-    return if (match.isTargetAuthor) {
-        if (targetRole == RideRole.DRIVER) RideRole.PASSENGER else RideRole.DRIVER
-    } else {
-        targetRole
     }
 }
 

@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.domain.model.GeoPoint
+import com.giathinh.uthconnect.domain.model.RideDirection
 import com.giathinh.uthconnect.domain.model.RideShareRules
 import com.giathinh.uthconnect.domain.model.RideTiming
 import com.giathinh.uthconnect.domain.model.UthCampus
@@ -47,9 +48,21 @@ internal fun CreateRidePostUiState.withRideDestination(
     campus: String?,
     eventStart: Long,
     now: Instant,
+    directionArg: String? = null,
 ): CreateRidePostUiState {
     val target = UthCampus.entries.find { it.name == campus }
-    val preset = copy(destinationCampus = target ?: destinationCampus)
+    val route = RideDirection.entries.find { it.name == directionArg } ?: direction
+    val preset = when (route) {
+        RideDirection.TO_CAMPUS -> copy(direction = route, destinationCampus = target ?: destinationCampus)
+
+        RideDirection.FROM_CAMPUS -> copy(direction = route, originCampus = target ?: originCampus)
+
+        RideDirection.CAMPUS_TO_CAMPUS -> copy(
+            direction = route,
+            originCampus = target ?: originCampus,
+            destinationCampus = UthCampus.entries.first { it != (target ?: originCampus) },
+        )
+    }
     val departure = Instant.ofEpochMilli(eventStart).minus(1, ChronoUnit.HOURS)
     if (departure <= now || !RideShareRules.isDepartureAllowed(RideTiming.SCHEDULED, departure, now)) return preset
     val local = departure.atZone(RideShareRules.HO_CHI_MINH_ZONE)

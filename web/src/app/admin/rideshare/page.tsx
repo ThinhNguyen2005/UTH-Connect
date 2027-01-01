@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { AdminPagination } from "@/components/admin/AdminPagination";
+import { TrackingDesk } from "./TrackingDesk";
 import { RideWorklist } from "./RideWorklist";
 import { RideTabs, type RideTab } from "./RideTabs";
 import { supabaseBrowserClient } from "@/utils/supabase-client";
@@ -142,7 +143,7 @@ export default function AdminRideSharePage() {
     const syncFromUrl = () => {
       const params = new URLSearchParams(window.location.search);
       const view = params.get("tab");
-      setTab(view === "matches" || view === "reports" ? view : params.has("status") ? "reports" : "posts");
+      setTab(view === "live" || view === "history" || view === "cases" || view === "matches" || view === "reports" ? view : params.has("status") ? "reports" : "posts");
       setFilter(normalizeReportFilter(params.get("status")));
       setPage(0);
     };
@@ -467,6 +468,9 @@ export default function AdminRideSharePage() {
         </section>
 
         <RideTabs active={tab} onChange={changeTab} />
+        {(tab === "live" || tab === "history" || tab === "cases") && (
+          <TrackingDesk key={tab} kind={tab} refresh={refresh} />
+        )}
         {(["posts", "matches"] as const).map((kind) => (
           <section key={kind} role="tabpanel" id={`panel-${kind}`} aria-labelledby={`tab-${kind}`} hidden={tab !== kind}>
             {tab === kind && <RideWorklist kind={kind} refresh={refresh} onChanged={loadStats} />}

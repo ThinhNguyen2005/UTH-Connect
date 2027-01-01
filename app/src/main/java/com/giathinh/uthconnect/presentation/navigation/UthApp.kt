@@ -86,8 +86,10 @@ import com.giathinh.uthconnect.presentation.reels.ReelsRoute
 import com.giathinh.uthconnect.presentation.reels.ReelsWarmupViewModel
 import com.giathinh.uthconnect.presentation.rideshare.CreateRidePostDestination
 import com.giathinh.uthconnect.presentation.rideshare.MyRideActivityDestination
+import com.giathinh.uthconnect.presentation.rideshare.RideAlerts
 import com.giathinh.uthconnect.presentation.rideshare.RideMatchDestination
 import com.giathinh.uthconnect.presentation.rideshare.RideShareDestination
+import com.giathinh.uthconnect.presentation.rideshare.RideTrackingDestination
 import com.giathinh.uthconnect.presentation.rideshare.rideShareGraph
 import com.giathinh.uthconnect.presentation.scanner.ScannerDestination
 import com.giathinh.uthconnect.presentation.scanner.scannerGraph
@@ -178,6 +180,7 @@ private fun SignedInUthApp(
     val hostLifecycleState by lifecycle.currentStateAsState()
     val isHostResumed = hostLifecycleState == Lifecycle.State.RESUMED
     val badgeUserId by badgeViewModel.userIds.collectAsStateWithLifecycle()
+    badgeUserId?.let { RideAlerts(it, navController) }
     LaunchedEffect(reelsWarmupViewModel, badgeUserId) {
         reelsWarmupViewModel.warmUpIfNeeded(badgeUserId)
     }
@@ -232,6 +235,7 @@ private fun SignedInUthApp(
             destination.hasRoute<StudentAssistantDestination>() ||
             destination.hasRoute<RideShareDestination>() ||
             destination.hasRoute<CreateRidePostDestination>() ||
+            destination.hasRoute<RideTrackingDestination>() ||
             destination.hasRoute<RideMatchDestination>() ||
             destination.hasRoute<MyRideActivityDestination>()
     } == true
@@ -449,6 +453,7 @@ private fun UthNavHost(
         composable<HomeDestination> {
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME, onEvent = onHomeResumed)
             HomeRoute(
+                onTrack = { navController.navigate(RideTrackingDestination(it)) },
                 unreadNotificationCount = unreadNotificationCount,
                 onOpenAnnouncement = { announcementId ->
                     navController.navigate(AnnouncementDetailDestination(announcementId))

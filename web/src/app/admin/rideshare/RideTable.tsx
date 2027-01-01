@@ -6,7 +6,7 @@ import {
 import type { RideTab } from "./RideTabs";
 
 type Props = {
-  kind: Exclude<RideTab, "reports">;
+  kind: Extract<RideTab, "posts" | "matches">;
   rows: AdminRide[];
   onSelect: (ride: AdminRide) => void;
 };

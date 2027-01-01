@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -40,7 +41,9 @@ class SupabaseRideRealtimeSource @Inject constructor(
         return observeForUser(normalizedMatchId, userId)
     }
 
-    private fun observeForUser(normalizedMatchId: String, userId: String): Flow<RideMatchEvent> = channelFlow {
+    fun inboxChanges(userId: String): Flow<Unit> = observeForUser(null, userId).map { Unit }
+
+    private fun observeForUser(normalizedMatchId: String?, userId: String): Flow<RideMatchEvent> = channelFlow {
         if (client.userIdOrNull != userId) return@channelFlow
 
         val supabase = createSupabaseClient(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY) {
@@ -50,8 +53,12 @@ class SupabaseRideRealtimeSource @Inject constructor(
             }
         }
         try {
-            val channel = supabase.channel("ride-match-$normalizedMatchId")
-            observeMatchChanges(channel, normalizedMatchId)
+            val channel = supabase.channel("ride-match-${normalizedMatchId ?: "inbox"}")
+            if (normalizedMatchId == null) {
+                observeInbox(channel)
+            } else {
+                observeMatchChanges(channel, normalizedMatchId)
+            }
             launch(start = CoroutineStart.UNDISPATCHED) {
                 channel.status.collect { status ->
                     if (status == RealtimeChannel.Status.SUBSCRIBED) {
@@ -87,6 +94,18 @@ class SupabaseRideRealtimeSource @Inject constructor(
     }.catch { error ->
         if (error is CancellationException) throw error
         runCatching { Log.d(TAG, "Ride match observation ended") }
+    }
+
+    // RLS limits these changes to participants. Reload via list_my_ride_matches for name and role.
+    private fun ProducerScope<RideMatchEvent>.observeInbox(channel: RealtimeChannel) {
+        val inserts = channel.postgresChangeFlow<PostgresAction.Insert>("public") { table = RIDE_MATCHES_TABLE }
+        val updates = channel.postgresChangeFlow<PostgresAction.Update>("public") { table = RIDE_MATCHES_TABLE }
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            inserts.collect { send(RideMatchEvent.Reconnected) }
+        }
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            updates.collect { send(RideMatchEvent.Reconnected) }
+        }
     }
 
     private fun ProducerScope<RideMatchEvent>.observeMatchChanges(

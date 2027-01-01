@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.BuildConfig
 import com.giathinh.uthconnect.domain.model.GeoPoint
-import com.giathinh.uthconnect.domain.model.MyRideActivity
 import com.giathinh.uthconnect.domain.model.RideCandidate
 import com.giathinh.uthconnect.domain.model.RideDirection
 import com.giathinh.uthconnect.domain.model.RideMatchEvent
@@ -13,6 +12,7 @@ import com.giathinh.uthconnect.domain.model.RideMatchStatus
 import com.giathinh.uthconnect.domain.model.RideMatchSummary
 import com.giathinh.uthconnect.domain.model.RidePostStatus
 import com.giathinh.uthconnect.domain.model.RidePostSummary
+import com.giathinh.uthconnect.domain.model.RideRole
 import com.giathinh.uthconnect.domain.model.RideShareFailure
 import com.giathinh.uthconnect.domain.model.RideShareRules
 import com.giathinh.uthconnect.domain.model.StudentProfile
@@ -25,6 +25,7 @@ import com.giathinh.uthconnect.domain.usecase.rideshare.FindRideCandidatesUseCas
 import com.giathinh.uthconnect.domain.usecase.rideshare.GetMyRideActivityUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.ObserveRideMatchUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.RequestRideMatchUseCase
+import com.giathinh.uthconnect.domain.usecase.rideshare.RideSearchMemory
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -59,8 +60,12 @@ class RideShareMapViewModel @Inject constructor(
     private val routeEstimator: RideRouteEstimator,
     private val sessions: AccessStudentSessionUseCase,
     savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    private val memory: RideSearchMemory? = null,
 ) : ViewModel() {
 
+    private var account = sessions.observe().value.profile?.studentId
+    private var search = RideSearchState(account, memory)
+    private val shownSuggestions = mutableSetOf<String>()
     private val _uiState = MutableStateFlow(
         RideShareMapUiState(
             isVerified = sessions.observe().value.profile.canPostRide(),
@@ -68,6 +73,7 @@ class RideShareMapViewModel @Inject constructor(
             filters = RideMapFilters(
                 campus = UthCampus.entries.find { it.name == savedStateHandle.get<String>("campus") }
                     ?: UthCampus.CS1_QUANG_TRUNG,
+                role = RideRole.DRIVER,
                 eventStart = savedStateHandle.get<Long>("eventStart")?.takeIf { it > 0L },
             ),
         ),
@@ -85,6 +91,15 @@ class RideShareMapViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             sessions.observe().collect { session ->
+                if (account != session.profile?.studentId) {
+                    account = session.profile?.studentId
+                    search = RideSearchState(account, memory)
+                    shownSuggestions.clear()
+                    trackedMatches = emptyList()
+                    observeMatchesJob?.cancel()
+                    _uiState.value = RideShareMapUiState(filters = RideMapFilters(role = RideRole.DRIVER))
+                    loadData()
+                }
                 _uiState.update {
                     val keepSamples = BuildConfig.RIDE_SAMPLE_EMAIL.equals(session.profile?.email, ignoreCase = true)
                     it.copy(
@@ -108,7 +123,13 @@ class RideShareMapViewModel @Inject constructor(
 
             RideShareMapAction.DismissFilterSheet -> _uiState.update { it.copy(isFilterSheetOpen = false) }
 
+            RideShareMapAction.DismissSuggestion -> {
+                _uiState.value.suggestion?.let { shownSuggestions += it.post.id }
+                _uiState.update { it.copy(suggestion = null) }
+            }
+
             is RideShareMapAction.ApplyFilters -> {
+                search.save(action.filters)
                 _uiState.update {
                     it.copy(
                         filters = action.filters,
@@ -120,7 +141,8 @@ class RideShareMapViewModel @Inject constructor(
             }
 
             RideShareMapAction.ResetFilters -> {
-                val defaults = RideMapFilters()
+                val defaults = RideMapFilters(role = _uiState.value.filters.role ?: RideRole.DRIVER)
+                search.save(defaults)
                 _uiState.update {
                     it.copy(filters = defaults, isFilterSheetOpen = false, mapCenter = campusGeoPoint(defaults.campus))
                 }
@@ -133,6 +155,12 @@ class RideShareMapViewModel @Inject constructor(
 
     private fun handleMapAction(action: RideShareMapAction): Boolean {
         when (action) {
+            is RideShareMapAction.OpenChat -> {
+                if (trackedMatches.any { it.id == action.matchId && it.status == RideMatchStatus.CONFIRMED }) {
+                    _events.trySend(RideShareMapEvent.NavigateToMatch(action.matchId, chat = true))
+                }
+            }
+
             RideShareMapAction.Refresh,
             RideShareMapAction.Retry,
             -> loadData()
@@ -162,10 +190,11 @@ class RideShareMapViewModel @Inject constructor(
     private fun handleRequestAction(action: RideShareMapAction) {
         when (action) {
             is RideShareMapAction.OpenCreatePost -> {
+                if (_uiState.value.connected || _uiState.value.loadState !is RideShareMapLoadState.Content) return
                 if (!_uiState.value.isVerified) {
                     _uiState.update { it.copy(showUnverifiedDialog = true) }
                 } else {
-                    _events.trySend(RideShareMapEvent.NavigateToCreatePost(action.role?.name))
+                    _events.trySend(RideShareMapEvent.NavigateToCreatePost((action.role ?: _uiState.value.myRole).name))
                 }
             }
 
@@ -182,10 +211,6 @@ class RideShareMapViewModel @Inject constructor(
                         requestError = null,
                     )
                 }
-            }
-
-            is RideShareMapAction.ChangeRequestIntro -> _uiState.update {
-                it.copy(requestIntro = action.intro.take(RideShareRules.MAX_MESSAGE_LENGTH), requestError = null)
             }
 
             RideShareMapAction.RequestMatch -> handleRequestMatch()
@@ -209,6 +234,7 @@ class RideShareMapViewModel @Inject constructor(
                 loadState = RideShareMapLoadState.Loading,
                 selectedPostId = null,
                 routePoints = persistentListOf(),
+                suggestion = null,
                 requestError = null,
             )
         }
@@ -217,95 +243,69 @@ class RideShareMapViewModel @Inject constructor(
                 _uiState.update { it.copy(loadState = RideShareMapLoadState.Error(error.toRideShareFailure())) }
                 return@launch
             }
+            val state = _uiState.value
+            val open = activity.posts.firstOrNull { it.status == RidePostStatus.OPEN }
+                ?.takeIf { state.filters.eventStart == null }
+            val confirmed = activity.matches.firstOrNull { it.status == RideMatchStatus.CONFIRMED }
+            val filters = search.filters(state.filters, open, activity.posts, confirmed != null)
+            val center = open?.publicLocation?.takeIf(RideShareRules::isValidCoordinate)
+                ?: campusGeoPoint(filters.campus)
             trackedMatches = activity.matches
-            val myOpenPost = activity.posts.firstOrNull { it.status == RidePostStatus.OPEN }
-                ?.takeIf { _uiState.value.filters.eventStart == null }
-            val isConfirmed = myOpenPost != null && activity.matches.any { match ->
-                match.status == RideMatchStatus.CONFIRMED &&
-                    (match.targetPostId == myOpenPost.id || match.requesterPostId == myOpenPost.id)
+            _uiState.update {
+                it.withMatches(activity.matches).copy(
+                    filters = filters,
+                    mode = if (open == null) RideShareMapMode.BROWSE else RideShareMapMode.MATCHING,
+                    myOpenPost = open.takeIf { confirmed == null },
+                    ownPostIds = activity.posts.map { post -> post.id }.toImmutableSet(),
+                    mapCenter = center,
+                    candidates = persistentListOf(),
+                    loadState = if (confirmed == null) RideShareMapLoadState.Loading else RideShareMapLoadState.Content,
+                )
             }
             observeActiveMatches(activity.matches)
-            val filters = _uiState.value.filters
-            val center = myOpenPost?.publicLocation?.takeIf(RideShareRules::isValidCoordinate)
-                ?: campusGeoPoint(filters.campus)
-            if (isConfirmed) {
-                _uiState.update {
-                    it.copy(
-                        loadState = RideShareMapLoadState.Content,
-                        mode = RideShareMapMode.MATCHING,
-                        myOpenPost = myOpenPost,
-                        ownPostIds = activity.posts.map { post -> post.id }.toImmutableSet(),
-                        candidates = persistentListOf(),
-                        activeMatch = activity.matches.firstOrNull { m -> m.status == RideMatchStatus.CONFIRMED },
-                        activeMatchCount = activity.matches.count { m ->
-                            m.status == RideMatchStatus.PENDING || m.status == RideMatchStatus.CONFIRMED
-                        },
-                        mapCenter = center,
-                    )
-                }
-            } else {
-                fetchCandidatesOrBrowse(activity, myOpenPost, center, filters)
-            }
+            if (confirmed == null) fetchCandidatesOrBrowse(open, filters)
         }
     }
 
-    private suspend fun fetchCandidatesOrBrowse(
-        activity: MyRideActivity,
-        myOpenPost: RidePostSummary?,
-        center: GeoPoint,
-        filters: RideMapFilters,
-    ) {
-        val ownIds = activity.posts.map { it.id }.toImmutableSet()
-        val activeMatch = activity.matches.firstOrNull { it.status == RideMatchStatus.CONFIRMED }
-            ?: activity.matches.firstOrNull { it.status == RideMatchStatus.PENDING }
-        val activeCount = activity.matches.count {
-            it.status == RideMatchStatus.PENDING || it.status == RideMatchStatus.CONFIRMED
-        }
-        val mode = if (myOpenPost != null) RideShareMapMode.MATCHING else RideShareMapMode.BROWSE
-        val result = if (myOpenPost != null) {
-            findRideCandidates(myOpenPost)
+    private suspend fun fetchCandidatesOrBrowse(open: RidePostSummary?, filters: RideMapFilters) {
+        val result = if (open != null) {
+            findRideCandidates(open)
         } else {
-            browseRidePosts(filters.direction, filters.campus, filters.role)
-                .map { posts ->
-                    val samples = filters.sampleRides(
-                        sessions.observe().value.profile?.email,
-                        BuildConfig.RIDE_SAMPLE_EMAIL,
-                        Instant.now(),
-                    )
-                    (posts + samples)
-                        .filter { filters.includesDeparture(it.departureAt) }
-                        .map { RideCandidate(post = it) }
-                }
+            browseRidePosts(filters.direction, filters.campus, filters.role).map { posts ->
+                val samples = filters.sampleRides(
+                    sessions.observe().value.profile?.email,
+                    BuildConfig.RIDE_SAMPLE_EMAIL,
+                    Instant.now(),
+                )
+                (posts + samples)
+                    .filter { filters.includesDeparture(it.departureAt) && it.role == filters.role }
+                    .map { RideCandidate(post = it) }
+            }
         }
+        if (_uiState.value.connected) return
         result.fold(
             onSuccess = { items ->
                 _uiState.update {
-                    it.copy(
-                        loadState = RideShareMapLoadState.Content,
-                        mode = mode,
-                        myOpenPost = myOpenPost,
-                        ownPostIds = ownIds,
-                        candidates = items.toImmutableList(),
-                        activeMatch = activeMatch,
-                        activeMatchCount = activeCount,
-                        mapCenter = center,
-                    )
+                    it.withCandidates(items, shownSuggestions).copy(loadState = RideShareMapLoadState.Content)
                 }
             },
             onFailure = { error ->
-                _uiState.update {
-                    it.copy(
-                        loadState = RideShareMapLoadState.Error(error.toRideShareFailure()),
-                        mode = mode,
-                        myOpenPost = myOpenPost,
-                        ownPostIds = ownIds,
-                        activeMatch = activeMatch,
-                        activeMatchCount = activeCount,
-                        mapCenter = center,
-                    )
-                }
+                _uiState.update { it.copy(loadState = RideShareMapLoadState.Error(error.toRideShareFailure())) }
             },
         )
+    }
+
+    // Only run while the finder is visible. Skip route estimates if the raw list hasn't changed.
+    internal suspend fun checkSuggestions() {
+        val state = _uiState.value
+        val open = state.myOpenPost?.takeIf { state.canRefreshCandidates } ?: return
+        val results = findRideCandidates(open)
+        if (_uiState.value.myOpenPost != open || !_uiState.value.canRefreshCandidates) return
+        results.onSuccess { ranked ->
+            _uiState.update { it.withCandidates(ranked, shownSuggestions) }
+        }.onFailure {
+            if (it.toRideShareFailure() == RideShareFailure.PostNotOpen) loadData()
+        }
     }
 
     private fun observeActiveMatches(matches: List<RideMatchSummary>) {
@@ -328,33 +328,35 @@ class RideShareMapViewModel @Inject constructor(
 
     private fun onMatchUpdated(updated: RideMatchSummary) {
         val previousActive = _uiState.value.activeMatch
-        val currentList = trackedMatches.toMutableList()
-        val idx = currentList.indexOfFirst { it.id == updated.id }
-        if (idx >= 0) currentList[idx] = updated else currentList.add(updated)
-        trackedMatches = currentList
-
-        val openPost = _uiState.value.myOpenPost
-        val confirmedForOpenPost = updated.status == RideMatchStatus.CONFIRMED &&
-            (openPost == null || updated.targetPostId == openPost.id || updated.requesterPostId == openPost.id)
-        val activeCount = currentList.count {
-            it.status == RideMatchStatus.PENDING || it.status == RideMatchStatus.CONFIRMED
+        trackedMatches = trackedMatches.map { match ->
+            if (match.id != updated.id) {
+                match
+            } else {
+                match.copy(
+                    status = updated.status,
+                    confirmedAt = updated.confirmedAt,
+                    completedAt = updated.completedAt,
+                    updatedAt = updated.updatedAt,
+                    chatClosesAt = updated.chatClosesAt,
+                )
+            }
         }
-        if (confirmedForOpenPost) {
+        if (updated.status == RideMatchStatus.CONFIRMED) {
             routeJob?.cancel()
             _uiState.update {
-                it.copy(
+                it.withMatches(trackedMatches).copy(
                     candidates = persistentListOf(),
                     selectedPostId = null,
+                    myOpenPost = null,
+                    suggestion = null,
+                    isFilterSheetOpen = false,
+                    loadState = RideShareMapLoadState.Content,
                     routePoints = persistentListOf(),
-                    activeMatch = updated,
-                    activeMatchCount = activeCount,
                 )
             }
             return
         }
-        val nextActive = currentList.firstOrNull { it.status == RideMatchStatus.CONFIRMED }
-            ?: currentList.firstOrNull { it.status == RideMatchStatus.PENDING }
-        _uiState.update { it.copy(activeMatch = nextActive, activeMatchCount = activeCount) }
+        _uiState.update { it.withMatches(trackedMatches) }
         val wasConfirmed = previousActive?.id == updated.id && previousActive.status == RideMatchStatus.CONFIRMED
         val isTerminal = updated.status in setOf(
             RideMatchStatus.CANCELLED,
@@ -365,13 +367,14 @@ class RideShareMapViewModel @Inject constructor(
     }
 
     private fun selectPin(postId: String) {
+        shownSuggestions += postId
         val candidate = _uiState.value.candidates.firstOrNull { it.post.id == postId } ?: return
         routeJob?.cancel()
         _uiState.update {
             it.copy(
                 selectedPostId = postId,
+                suggestion = null,
                 requestSeats = 1,
-                requestIntro = "",
                 requestError = null,
                 routePoints = persistentListOf(),
                 mapCenter = candidate.post.publicLocation,
@@ -392,27 +395,16 @@ class RideShareMapViewModel @Inject constructor(
             }
         }
         routeJob = viewModelScope.launch {
-            val geometry = fetchRouteGeometrySafely(waypoints)
+            val geometry = routeEstimator.fetchRouteGeometrySafely(waypoints)
             if (_uiState.value.selectedPostId == postId) {
                 _uiState.update { it.copy(routePoints = geometry.toImmutableList()) }
             }
         }
     }
 
-    private suspend fun fetchRouteGeometrySafely(waypoints: List<GeoPoint>): List<GeoPoint> = try {
-        routeEstimator.routeGeometry(waypoints)
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: IOException) {
-        emptyList()
-    } catch (_: IllegalStateException) {
-        emptyList()
-    } catch (_: IllegalArgumentException) {
-        emptyList()
-    }
-
     private fun handleRequestMatch() {
         val state = _uiState.value
+        if (state.connected) return
         val target = state.selectedCandidate?.post
         when {
             target?.isSample == true -> return
@@ -422,14 +414,13 @@ class RideShareMapViewModel @Inject constructor(
             target != null && !state.isSendingRequest && !state.isSelectedOwnPost -> {
                 _uiState.update { it.copy(isSendingRequest = true, requestError = null) }
                 viewModelScope.launch {
-                    requestRideMatch(target.id, state.requestSeats, state.requestIntro).fold(
+                    requestRideMatch(target.id, state.requestSeats).fold(
                         onSuccess = { matchId ->
                             _uiState.update {
                                 it.copy(
                                     isSendingRequest = false,
                                     selectedPostId = null,
                                     routePoints = persistentListOf(),
-                                    requestIntro = "",
                                     requestSeats = 1,
                                 )
                             }
@@ -451,4 +442,16 @@ class RideShareMapViewModel @Inject constructor(
             }
         }
     }
+}
+
+private suspend fun RideRouteEstimator.fetchRouteGeometrySafely(waypoints: List<GeoPoint>): List<GeoPoint> = try {
+    routeGeometry(waypoints)
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: IOException) {
+    emptyList()
+} catch (_: IllegalStateException) {
+    emptyList()
+} catch (_: IllegalArgumentException) {
+    emptyList()
 }

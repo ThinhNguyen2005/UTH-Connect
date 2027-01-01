@@ -84,6 +84,8 @@ async function setupDb() {
   await db.exec(await readFile("supabase/migrations/20261231100300_ride_share_notifications.sql", "utf8"));
   await db.exec(await readFile("supabase/migrations/20261231151341_ride_reviews_and_weekly_schedules.sql", "utf8"));
   await db.exec(await readFile("supabase/migrations/20261231192000_admin_ride_management.sql", "utf8"));
+  await db.exec(await readFile("supabase/migrations/20270101103810_ride_tracking.sql", "utf8"));
+  await db.exec(await readFile("supabase/migrations/20270101134516_ride_matching_ux.sql", "utf8"));
   return db;
 }
 
@@ -173,7 +175,7 @@ test("Two-way blocks, report limits, admin RBAC/context/stats, expiration cron, 
           timing: "NOW",
           seats_total: 2,
           author_gender: "FEMALE",
-          vehicle: "MOTORBIKE",
+          vehicle: "CAR",
         }),
       ])
     ).rows[0].id;
@@ -196,6 +198,8 @@ test("Two-way blocks, report limits, admin RBAC/context/stats, expiration cron, 
       [USER_A],
     );
 
+    await asUser(db, USER_A);
+    await db.query("select public.respond_ride_match($1, true)", [matchAB]);
     // 3. 3 chat messages from Bob within 10s -> only 1 chat notification row for Alice.
     await asUser(db, USER_B);
     await db.query("select public.send_ride_message($1, 'Chat 1', null)", [matchAB]);
@@ -229,17 +233,20 @@ test("Two-way blocks, report limits, admin RBAC/context/stats, expiration cron, 
     ).rows;
     assert.equal(chatNotifs.length, 2);
 
+    await asUser(db, USER_B);
+    await db.query("select public.cancel_ride_match($1, 'Đổi lịch')", [matchAB]);
+    const pendingAB = (await db.query("select public.request_ride_match($1, 1::smallint, '') as id", [postA])).rows[0].id;
     // 4. Block hides both ways, cancels PENDING match, and rejects new match with RIDE_BLOCKED.
     await asUser(db, USER_A);
     await db.query("select public.block_ride_user($1)", [USER_B]);
 
     await asOwner(db);
     assert.equal(
-      (await db.query("select status, cancel_reason from public.ride_matches where id = $1", [matchAB])).rows[0].status,
+      (await db.query("select status, cancel_reason from public.ride_matches where id = $1", [pendingAB])).rows[0].status,
       "CANCELLED",
     );
     assert.equal(
-      (await db.query("select cancel_reason from public.ride_matches where id = $1", [matchAB])).rows[0].cancel_reason,
+      (await db.query("select cancel_reason from public.ride_matches where id = $1", [pendingAB])).rows[0].cancel_reason,
       "BLOCKED",
     );
 
@@ -293,7 +300,7 @@ test("Two-way blocks, report limits, admin RBAC/context/stats, expiration cron, 
     const stats = (await db.query("select public.admin_ride_share_stats() as data")).rows[0].data;
     assert.equal(stats.open_by_campus.CS2_THU_DUC, 1);
     assert.equal(stats.open_by_campus.CS1_QUANG_TRUNG, 0);
-    assert.equal(stats.matches_7d_total, 1);
+    assert.equal(stats.matches_7d_total, 2);
     assert.equal(stats.matches_7d_confirmed, 0);
     assert.equal(stats.open_reports, 5);
 
@@ -322,7 +329,7 @@ test("Two-way blocks, report limits, admin RBAC/context/stats, expiration cron, 
     ).rows[0].id;
     await asUser(db, USER_C);
     const expMatch = (
-      await db.query("select public.request_ride_match($1, 1::smallint, 'Cho minh') as id", [expPost])
+      await db.query("select public.request_ride_match($1, 1::smallint, '') as id", [expPost])
     ).rows[0].id;
 
     await asOwner(db);
@@ -361,7 +368,7 @@ test("Two-way blocks, report limits, admin RBAC/context/stats, expiration cron, 
     ).rows[0].id;
     await asUser(db, USER_C);
     const pendingMatch = (
-      await db.query("select public.request_ride_match($1, 1::smallint, 'Xin di nho') as id", [blockPost])
+      await db.query("select public.request_ride_match($1, 1::smallint, '') as id", [blockPost])
     ).rows[0].id;
     await asOwner(db);
     await db.query("insert into public.ride_user_blocks (blocker_id, blocked_id) values ($1, $2)", [USER_A, USER_C]);
@@ -370,6 +377,301 @@ test("Two-way blocks, report limits, admin RBAC/context/stats, expiration cron, 
       db.query("select public.respond_ride_match($1, true)", [pendingMatch]),
       /RIDE_BLOCKED/,
     );
+  } finally {
+    await db.close();
+  }
+});
+
+test("Tracking isolates seats, PIN, bearer links and assigned incident location", async () => {
+  const db = await setupDb();
+  const call = async (sql, args = []) => (await db.query("select " + sql + " as result", args)).rows[0].result;
+  try {
+    await db.exec(`
+      update profiles set student_id='1003' where id='${USER_C}';
+      insert into ride_posts(author_id,role,direction,destination_campus,public_lat,public_lng,timing,
+        departure_at,expires_at,seats_total,seats_filled,author_gender,vehicle,status) values
+        ('${USER_A}','DRIVER','TO_CAMPUS','CS2_THU_DUC',10,106,'SCHEDULED',now(),now()+interval '1 day',2,2,'MALE','CAR','MATCHED');
+      insert into ride_matches(target_post_id,requester_id,seats_requested,status)
+        select id,'${USER_B}',2,'CONFIRMED' from ride_posts;`);
+    const id = await call("(select id from ride_matches)");
+    const act = (op, value = "", info = "") => call("ride_action($1,$2,$3,$4)", [id,op,value,info]);
+    const state = () => call("my_ride_tracking($1)", [id]);
+    const desk = kind => call("ride_desk($1)", [kind]);
+    const point = help => call("ride_point($1,$2,10.23,106.82,now())", [id,help]);
+    await asUser(db, USER_B);
+    await assert.rejects(act("START"));
+    await act("INVITE","1003");
+    await asUser(db, USER_C);
+    assert.equal((await state()).phase,"INVITED");
+    const { child } = await act("ACCEPT");
+    await assert.rejects(state());
+    await asUser(db, USER_A);
+    await act("START");
+    await call("ride_action($1,'START')",[child]);
+    assert.equal((await call("my_ride_tracking()")).items.length,2);
+    await assert.rejects(call("complete_ride_match($1)",[id]));
+    await act("GPS");
+    assert.equal(await point(false),true);
+    await act("ARRIVE");
+    assert.equal((await state()).pin,undefined);
+    assert.equal((await act("PIN","bad")).remaining,4);
+    await asUser(db, USER_B);
+    const pin = (await state()).pin;
+    assert.match(pin,/^\d{4}$/);
+    await assert.rejects(act("PIN",pin));
+    assert.equal(await point(false),false);
+    const link = () => act("SHARE","GI");
+    const view = token => call("shared_ride($1,true)",[token]);
+    const first = await link();
+    assert.equal((await view(first.token)).location,undefined);
+    await asUser(db, USER_A);
+    await act("PIN",pin);
+    await assert.rejects(act("PIN",pin));
+    await act("OPTIONS","G");
+    await asUser(db, USER_B);
+    const {token} = await link();
+    assert.equal(await view(first.token),null);
+    await db.exec("reset role; set role anon");
+    const guest = await view(token);
+    assert.equal(guest.location.lat,10.23);
+    assert.ok(guest.estimate.minutes > 0);
+    assert.doesNotMatch(JSON.stringify(guest),/Alice|Bob|Charlie|phone|pin|address|@|11111111/);
+    await assert.rejects(state());
+    await asUser(db,USER_B);
+    await act("REPORT","DANGER","need assistance");
+    await act("HELP");
+    await point(true);
+    await assert.rejects(desk("live"));
+    await asUser(db,USER_A);
+    assert.equal((await state()).incident,undefined);
+    await asUser(db,ADMIN);
+    const cases = async () => (await desk("cases"))[0].incident;
+    const c = await cases();
+    assert.equal(c.location,null);
+    const manage = (op,reason="") => call("ride_case($1,$2,$3)",[c.id,op,reason]);
+    await assert.rejects(manage("ACCESS","incident"));
+    await manage("ASSIGN");
+    await assert.rejects(manage("ACCESS"));
+    await manage("ACCESS","incident");
+    assert.equal((await cases()).location.lat,10.23);
+    assert.doesNotMatch(JSON.stringify(await desk("live")),/10\.23|106\.82|token/);
+    await manage("CLOSE","resolved");
+    assert.equal((await cases()).location,null);
+    await asUser(db,USER_A);
+    await act("END");
+    await assert.rejects(act("END"));
+    assert.equal(await view(token),null);
+    await asUser(db,USER_B);
+    await act("END");
+    assert.equal((await state()).phase,"DONE");
+    await asOwner(db);
+    await db.exec("select private.expire_ride_tracking()");
+  } finally { await db.close(); }
+});
+
+test("Missed pickups, expiring seats, old link revocation, cancellation and timed completion", async () => {
+  const db = await setupDb();
+  const call = async (sql, args = []) => (await db.query("select " + sql + " as result", args)).rows[0].result;
+  const make = async (seats = 1) => {
+    await asOwner(db);
+    const { rows } = await db.query(`with car as (
+      insert into ride_posts(author_id,role,direction,destination_campus,public_lat,public_lng,timing,
+        departure_at,expires_at,seats_total,seats_filled,author_gender,vehicle,status) values
+        ($1,'DRIVER','TO_CAMPUS','CS2_THU_DUC',10,106,'SCHEDULED',now(),now()+interval '1 day',$3,$3,'MALE','CAR','MATCHED')
+      returning id)
+      insert into ride_matches(target_post_id,requester_id,seats_requested,status)
+        select id,$2,$3,'CONFIRMED' from car returning id`,[USER_A,USER_B,seats]);
+    return rows[0].id;
+  };
+  try {
+    let id = await make(2);
+    await assert.rejects(db.exec("update ride_posts set vehicle='MOTORBIKE'"), /RIDE_POST_FULL/);
+    const act = (op,value="") => call("ride_action($1,$2,$3)", [id,op,value]);
+    const state = () => call("my_ride_tracking($1)",[id]);
+    await db.exec(`update profiles set student_id='1003' where id='${USER_C}'`);
+    await asUser(db,USER_B);
+    await act("INVITE","1003");
+    await asOwner(db);
+    await db.exec("update private.ride_invites set until_at=now(); select private.expire_ride_tracking()");
+    assert.equal(await call("(select seats_filled from ride_posts)"),1);
+    await asUser(db,USER_A);
+    await act("START");
+    await act("ARRIVE");
+    await assert.rejects(act("NO_SHOW","late"));
+    for (let i = 0; i < 5; i++) await act("PIN","wrong");
+    await assert.rejects(act("PIN","0000"));
+    await asOwner(db);
+    await db.exec("update private.ride_legs set arrived=now()-interval '11 minutes',pin_until=now()");
+    await asUser(db,USER_B);
+    await act("RENEW");
+    assert.match((await state()).pin,/^\d{4}$/);
+    await act("NO_SHOW","missed");
+    assert.equal((await state()).phase,"NO_SHOW");
+    id = await make();
+    await asUser(db,USER_A);
+    await act("START");
+    const old = await act("SHARE");
+    const { key } = (await state()).link;
+    const next = await act("SHARE");
+    await act("REVOKE",key);
+    assert.equal(await call("shared_ride($1)",[old.token]),null);
+    assert.equal((await call("shared_ride($1)",[next.token])).phase,"PICKUP");
+    await call("cancel_ride_match($1)",[id]);
+    assert.equal(await call("shared_ride($1)",[next.token]),null);
+    id = await make();
+    await asOwner(db);
+    const carId = await call("(select target_post_id from ride_matches where id=$1)",[id]);
+    await db.query("update ride_posts set seats_total=3, status='OPEN' where id=$1", [carId]);
+    await asUser(db,USER_C);
+    const late = await call("request_ride_match($1,1::smallint,'')", [carId]);
+    await asUser(db,USER_A);
+    await act("START");
+    await act("ARRIVE");
+    await asUser(db,USER_B);
+    const code = (await state()).pin;
+    await asUser(db,USER_A);
+    await act("PIN",code);
+    await act("END");
+    await asOwner(db);
+    await db.exec("update private.ride_legs set end_at=now()-interval '16 minutes' where phase='ENDING'; select private.expire_ride_tracking()");
+    await asUser(db,USER_B);
+    assert.equal((await state()).phase,"UNCONFIRMED");
+    await asOwner(db);
+    assert.equal(await call("(select status from ride_posts where id=$1)", [carId]), "COMPLETED");
+    assert.equal(await call("(select status from ride_matches where id=$1)", [late]), "REJECTED");
+  } finally { await db.close(); }
+});
+
+test("Incident access expires, is audit-bound and never follows a different administrator", async () => {
+  const db = await setupDb();
+  const call = async (sql, args = []) => (await db.query("select " + sql + " as result", args)).rows[0].result;
+  try {
+    await db.exec(`
+      update profiles set role='admin' where id='${USER_C}';
+      insert into ride_posts(author_id,role,direction,destination_campus,public_lat,public_lng,timing,
+        departure_at,expires_at,seats_total,seats_filled,author_gender,vehicle,status) values
+        ('${USER_A}','DRIVER','TO_CAMPUS','CS2_THU_DUC',10,106,'NOW',now(),now()+interval '1 day',1,1,'MALE','MOTORBIKE','MATCHED');
+      insert into ride_matches(target_post_id, requester_id, status)
+        select id,'${USER_B}','CONFIRMED' from ride_posts;`);
+    const id = await call("(select id from ride_matches)");
+    const act = (op, value = "", info = "") => call("ride_action($1,$2,$3,$4)", [id,op,value,info]);
+    const issue = async () => (await call("ride_desk('cases')"))[0].incident;
+    const point = () => call("ride_point($1,true,10.22,106.4,now())",[id]);
+    await asUser(db,USER_A);
+    await act("START");
+    const {token} = await act("SHARE","G");
+    await asUser(db,ADMIN);
+    await assert.rejects(act("REPORT","OTHER","admin"));
+    await asUser(db,USER_B);
+    await act("REPORT","ACCIDENT","test");
+    assert.equal(await point(),false);
+    await act("ONCE");
+    assert.equal(await point(),true);
+    assert.equal(await point(),false);
+    assert.equal((await call("shared_ride($1)",[token])).location,undefined);
+    await asUser(db,ADMIN);
+    const incident = await issue();
+    const command = op => call("ride_case($1,$2,'review incident')",[incident.id,op]);
+    await command("ASSIGN");
+    await command("ACCESS");
+    assert.ok((await issue()).location);
+    await asUser(db,USER_C);
+    assert.equal((await issue()).location,null);
+    await assert.rejects(command("ASSIGN"));
+    await assert.rejects(command("ACCESS"));
+    await asOwner(db);
+    await db.exec("update private.ride_incidents set access_until=now()-interval '1 second'");
+    await asUser(db,ADMIN);
+    assert.equal((await issue()).location,null);
+    await command("ACCESS");
+    await asUser(db,USER_B);
+    await act("STOP_HELP");
+    await asUser(db,ADMIN);
+    assert.equal((await issue()).location,null);
+    await assert.rejects(command("ACCESS"));
+    const events = (await call("ride_desk('cases')"))[0].events;
+    assert.equal(events.filter(e => e.action==="ACCESS" && e.actor==="Admin" && e.reason==="review incident").length,2);
+    await asUser(db,USER_B);
+    await call("block_ride_user($1)",[USER_A]);
+    await call("unblock_ride_user($1)",[USER_A]);
+    assert.equal(await call("shared_ride($1)",[token]),null);
+  } finally { await db.close(); }
+});
+
+test("Only connected riders can chat, one active trip per participant and seats can share a car", async () => {
+  const db = await setupDb();
+  const call = async (sql, args = []) => (await db.query("select public." + sql + " as result", args)).rows[0].result;
+  try {
+    const post = async (role, lat, lng, seats = 1) => call("create_ride_post($1::jsonb)", [
+      JSON.stringify({
+        role, direction: "TO_CAMPUS", destination_campus: "CS2_THU_DUC", exact_lat: lat, exact_lng: lng,
+        area_label: "Thủ Đức", timing: "NOW", seats_total: seats, author_gender: "FEMALE",
+        vehicle: role === "DRIVER" ? "CAR" : null,
+      }),
+    ]);
+    const request = (id, msg = "") => call("request_ride_match($1, 1::smallint, $2)", [id, msg]);
+    const send = id => call("send_ride_message($1, 'Xin chào', null)", [id]);
+    await asUser(db, USER_A);
+    const car = await post("DRIVER", 10.8, 106.70, 2);
+    await asUser(db, USER_B);
+    await assert.rejects(request(car, "No intro"), /RIDE_CHAT_CLOSED/);
+    const first = await request(car);
+    await assert.rejects(send(first), /RIDE_CHAT_CLOSED/);
+    await asUser(db, USER_A);
+    await call("respond_ride_match($1,true)", [first]);
+    await send(first);
+    await asUser(db, USER_B);
+    await assert.rejects(post("PASSENGER", 10.8, 106.71), /RIDE_ALREADY_MATCHED/);
+    await send(first);
+    await asUser(db, USER_C);
+    const second = await request(car);
+    await asUser(db, USER_A);
+    await call("respond_ride_match($1,true)", [second]);
+    await assert.rejects(post("DRIVER", 10.8, 106.71), /RIDE_ALREADY_MATCHED/);
+    const act = (op, pin = "") => call("ride_action($1,$2,$3)", [first, op, pin]);
+    await act("START");
+    await act("ARRIVE");
+    await asUser(db, USER_B);
+    const { pin } = await call("my_ride_tracking($1)", [first]);
+    await asUser(db, USER_A);
+    await act("PIN", pin);
+    await act("END");
+    await asUser(db, USER_B);
+    await act("END");
+    await asUser(db, USER_A);
+    await assert.rejects(send(first), /RIDE_CHAT_CLOSED/);
+    await send(second);
+    await asUser(db, USER_B);
+    assert.ok(await post("PASSENGER", 10.8, 106.71));
+    await asUser(db, USER_A);
+    await call("cancel_ride_match($1, 'Đổi lịch')", [second]);
+    await assert.rejects(send(second), /RIDE_CHAT_CLOSED/);
+  } finally {
+    await db.close();
+  }
+});
+
+test("Candidates follow the driver segment and the closest eligible passenger comes first", async () => {
+  const db = await setupDb();
+  try {
+    async function create(user, role, lat, lng) {
+      await asUser(db, user);
+      return (await db.query("select public.create_ride_post($1::jsonb) as id", [JSON.stringify({
+        role, direction: "TO_CAMPUS", destination_campus: "CS2_THU_DUC", exact_lat: lat, exact_lng: lng,
+        area_label: "Thủ Đức", timing: "NOW", author_gender: "MALE", vehicle: role === "DRIVER" ? "CAR" : null,
+      })])).rows[0].id;
+    }
+    const car = await create(USER_A, "DRIVER", 10.7921, 106.67);
+    const near = await create(USER_B, "PASSENGER", 10.7921, 106.68);
+    const far = await create(USER_C, "PASSENGER", 10.7921, 106.72);
+    const ids = async () => (await db.query("select post_id from public.find_ride_candidates($1)", [car]))
+      .rows.map(row => row.post_id);
+    await asUser(db, USER_A);
+    assert.deepEqual(await ids(), [near, far]);
+    await asOwner(db);
+    await db.query("update ride_post_private_details set exact_lng = 106.668 where post_id = $1", [near]);
+    await asUser(db, USER_A);
+    assert.deepEqual(await ids(), [far]);
   } finally {
     await db.close();
   }

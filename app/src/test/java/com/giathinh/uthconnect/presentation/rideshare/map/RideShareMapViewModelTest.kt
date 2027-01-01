@@ -26,8 +26,11 @@ import com.giathinh.uthconnect.domain.usecase.rideshare.FindRideCandidatesUseCas
 import com.giathinh.uthconnect.domain.usecase.rideshare.GetMyRideActivityUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.ObserveRideMatchUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.RequestRideMatchUseCase
+import com.giathinh.uthconnect.domain.usecase.rideshare.RideSearch
+import com.giathinh.uthconnect.domain.usecase.rideshare.RideSearchMemory
 import com.giathinh.uthconnect.fake.FakeRideRouteEstimator
 import com.giathinh.uthconnect.fake.FakeRideShareRepository
+import com.giathinh.uthconnect.presentation.rideshare.RideAlertViewModel
 import com.giathinh.uthconnect.testing.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
@@ -144,7 +148,7 @@ class RideShareMapViewModelTest {
             viewModel.uiState.value.loadState,
         )
 
-        repo.browsePostsResult = Result.success(listOf(samplePost(id = "recovered-1", role = RideRole.PASSENGER)))
+        repo.browsePostsResult = Result.success(listOf(samplePost(id = "recovered-1", role = RideRole.DRIVER)))
         viewModel.onAction(RideShareMapAction.Retry)
 
         assertEquals(RideShareMapLoadState.Content, viewModel.uiState.value.loadState)
@@ -261,6 +265,114 @@ class RideShareMapViewModelTest {
         assertEquals(listOf(1800L, 3600L, 5400L), samples.map { it.departureAt.epochSecond - now.epochSecond })
         assertTrue(samples.all { it.isSample && it.areaLabel.startsWith("[DEMO]") })
         assertEquals(1, filters.copy(role = RideRole.PASSENGER).sampleRides(email, email, now).size)
+    }
+
+    @Test
+    fun confirmationLocksBothRolesEvenWhenNoOpenPostOrEventLink() = runTest {
+        for (isOwner in listOf(true, false)) {
+            val confirmed = RideMatchSummary(
+                id = "receipt",
+                targetPostId = "full-car",
+                requesterId = "requester",
+                isTargetAuthor = isOwner,
+                status = RideMatchStatus.CONFIRMED,
+            )
+            val repo = FakeRideShareRepository().apply {
+                myMatchesResult = Result.success(listOf(confirmed))
+                if (isOwner) {
+                    myPostsResult = Result.success(
+                        listOf(samplePost("full-car", RideRole.DRIVER).copy(status = RidePostStatus.MATCHED)),
+                    )
+                }
+            }
+            val vm = createViewModel(repo, args = SavedStateHandle(mapOf("eventStart" to 1L)))
+            assertTrue(vm.uiState.value.connected)
+            assertTrue(vm.uiState.value.candidates.isEmpty())
+            vm.onAction(RideShareMapAction.OpenCreatePost(RideRole.PASSENGER))
+            vm.onAction(RideShareMapAction.OpenChat(confirmed.id))
+            assertEquals(RideShareMapEvent.NavigateToMatch(confirmed.id, chat = true), vm.events.first())
+            repo.myMatchesResult = Result.success(listOf(confirmed.copy(status = RideMatchStatus.COMPLETED)))
+            vm.onAction(RideShareMapAction.Refresh)
+            assertFalse(vm.uiState.value.connected)
+            vm.onAction(RideShareMapAction.OpenCreatePost(RideRole.DRIVER))
+            assertEquals(RideShareMapEvent.NavigateToCreatePost("DRIVER"), vm.events.first())
+        }
+    }
+
+    @Test
+    fun newPassengerAppearsOnceAndDoesNotDisplaceIncomingRequest() = runTest {
+        val repo = FakeRideShareRepository().apply {
+            myPostsResult = Result.success(listOf(samplePost("own", RideRole.DRIVER)))
+        }
+        val vm = createViewModel(repo)
+        assertEquals(null, vm.uiState.value.suggestion)
+        val near = RideCandidate(samplePost("near", RideRole.PASSENGER))
+        val far = RideCandidate(samplePost("far", RideRole.PASSENGER, GeoPoint(10.81, 106.72)))
+        repo.candidatesResult = Result.success(listOf(far, near))
+        vm.checkSuggestions()
+        assertEquals("near", vm.uiState.value.suggestion?.post?.id)
+        vm.onAction(RideShareMapAction.DismissSuggestion)
+        vm.checkSuggestions()
+        assertEquals(null, vm.uiState.value.suggestion)
+        repo.myMatchesResult = Result.success(
+            listOf(RideMatchSummary("invite", "own", "other", status = RideMatchStatus.PENDING, isTargetAuthor = true)),
+        )
+        repo.candidatesResult = Result.success(listOf(far))
+        vm.onAction(RideShareMapAction.Refresh)
+        assertEquals(null, vm.uiState.value.suggestion)
+        assertEquals("invite", vm.uiState.value.activeMatch?.id)
+    }
+
+    @Test
+    fun searchRemembersAccountAndRouteWithoutLearningTemporaryEvent() {
+        val saved = mutableMapOf<String, RideSearch>()
+        val memory = object : RideSearchMemory {
+            override fun recall(account: String) = saved[account]
+            override fun remember(account: String, search: RideSearch) {
+                saved[account] = search
+            }
+        }
+        val filters = RideMapFilters(RideDirection.FROM_CAMPUS, UthCampus.CS2_THU_DUC, RideRole.DRIVER)
+        val first = RideSearchState("one", memory)
+        first.save(filters)
+        first.save(RideMapFilters(eventStart = 1))
+        fun restore(id: String) = RideSearchState(id, memory).filters(RideMapFilters(), null, emptyList(), false)
+        assertEquals(filters, restore("one"))
+        assertEquals(RideMapFilters(), restore("two"))
+        val previous = samplePost("last", RideRole.DRIVER).copy(status = RidePostStatus.COMPLETED)
+        val next = RideSearchState("two", memory).filters(RideMapFilters(), null, listOf(previous), false)
+        assertEquals(RideRole.PASSENGER, next.role)
+    }
+
+    @Test
+    fun incomingAndAcceptedRequestsNotifyOnlyTheirRecipientOnce() = runTest {
+        val user = StudentProfile("1", "student@ut.edu.vn", "An", "A", "B", "C", uthVerified = true)
+        val repo = FakeRideShareRepository()
+        val vm = RideAlertViewModel(
+            AccessStudentSessionUseCase(FakeSessionRepository(user)),
+            ObserveRideMatchUseCase(repo),
+        )
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.watch("account") {} }
+        val sent = RideMatchSummary("sent", "car", "self", status = RideMatchStatus.PENDING)
+        val received = sent.copy(id = "received", isTargetAuthor = true)
+        suspend fun notify(vararg items: RideMatchSummary) {
+            repo.myMatchesResult = Result.success(items.toList())
+            repo.inboxEvents.emit(Unit)
+            runCurrent()
+        }
+        runCurrent()
+        notify(sent)
+        assertEquals(null, vm.current.value)
+        notify(sent, received)
+        assertEquals(received, vm.current.value)
+        vm.dismiss()
+        notify(received)
+        assertEquals(null, vm.current.value)
+        notify(sent.copy(status = RideMatchStatus.CONFIRMED))
+        assertEquals("sent", vm.current.value?.id)
+        notify(sent.copy(status = RideMatchStatus.COMPLETED))
+        assertEquals(null, vm.current.value)
+        job.cancel()
     }
 
     private fun createViewModel(

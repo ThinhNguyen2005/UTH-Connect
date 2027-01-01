@@ -178,3 +178,16 @@ export function formatVietnamTimestamp(value: string | null | undefined): string
   if (Number.isNaN(date.getTime())) return "—";
   return date.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
 }
+
+/** The capability never goes into the URL path or query sent to the web server. */
+export function tripToken(fragment: string): string | null {
+  return /^#[a-f0-9]{64}$/.test(fragment) ? fragment.slice(1) : null;
+}
+
+export function incidentVisible(
+  issue: { mine: boolean; closed?: string; consent?: string; until?: string },
+  now: number,
+): boolean {
+  return issue.mine && !issue.closed && !!issue.consent && !!issue.until &&
+    Date.parse(issue.consent) > now && Date.parse(issue.until) > now;
+}

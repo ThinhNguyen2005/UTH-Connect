@@ -204,6 +204,7 @@ sealed interface RideMatchEvent {
 sealed interface RideShareFailure {
     data object StudentNotVerified : RideShareFailure
     data object PostLimitReached : RideShareFailure
+    data object AlreadyMatched : RideShareFailure
     data object PostTimeConflict : RideShareFailure
     data object InvalidDeparture : RideShareFailure
     data object PostNotOpen : RideShareFailure
@@ -227,6 +228,7 @@ sealed interface RideShareFailure {
     companion object {
         private val serverTokenMap: List<Pair<String, RideShareFailure>> = listOf(
             "STUDENT_NOT_VERIFIED" to StudentNotVerified,
+            "RIDE_ALREADY_MATCHED" to AlreadyMatched,
             "RIDE_POST_TIME_CONFLICT" to PostTimeConflict,
             "RIDE_POST_LIMIT" to PostLimitReached,
             "RIDE_INVALID_DEPARTURE" to InvalidDeparture,

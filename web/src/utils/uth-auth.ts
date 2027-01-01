@@ -94,7 +94,8 @@ const authLoopPaths = new Set([
   verificationPath,
   "/auth/callback",
 ]);
-const publicAuthPaths = new Set([...authLoopPaths].filter((path) => path !== verificationPath));
+// Only the link viewer shell is public. The guest capability is verified by shared_ride.
+const publicAuthPaths = new Set(["/trip", ...[...authLoopPaths].filter((path) => path !== verificationPath)]);
 
 function cleanPathname(destination: string): string {
   return destination.split("#")[0].split("?")[0].replace(/\/+$/, "") || "/";

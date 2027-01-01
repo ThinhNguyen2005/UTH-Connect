@@ -14,7 +14,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,7 +28,6 @@ import com.giathinh.uthconnect.core.designsystem.component.BadgeTone
 import com.giathinh.uthconnect.core.designsystem.component.UthFormBottomSheet
 import com.giathinh.uthconnect.core.designsystem.component.UthPrimaryButton
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
-import com.giathinh.uthconnect.core.designsystem.component.uthInputFieldColors
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
 import com.giathinh.uthconnect.domain.model.DetourEstimate
@@ -50,18 +48,17 @@ fun RidePostDetailSheet(
     displayDestinationCampus: UthCampus?,
     isOwnPost: Boolean,
     requestSeats: Int,
-    requestIntro: String,
     isSendingRequest: Boolean,
     requestError: RideShareFailure?,
     onSeatsChange: (Int) -> Unit,
-    onIntroChange: (String) -> Unit,
     onSendRequest: () -> Unit,
     onManageOwnPost: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val post = candidate.post
-    val maxSeats = post.seatsLeft.coerceIn(0, RideShareRules.SEATS_MAX)
+    val groupRide = post.role == RideRole.DRIVER && post.vehicle == RideVehicle.CAR
+    val maxSeats = post.seatsLeft.coerceIn(0, if (groupRide) RideShareRules.SEATS_MAX else 1)
     val routeSummary = formatRideRouteSummary(
         areaLabel = post.areaLabel,
         direction = displayDirection,
@@ -107,7 +104,13 @@ fun RidePostDetailSheet(
                 }
             } else {
                 UthPrimaryButton(
-                    text = stringResource(R.string.rideshare_detail_send_request),
+                    text = stringResource(
+                        if (post.role == RideRole.DRIVER) {
+                            R.string.ride_passenger_invite
+                        } else {
+                            R.string.ride_driver_invite
+                        },
+                    ),
                     onClick = onSendRequest,
                     enabled = post.seatsLeft > 0,
                     loading = isSendingRequest,
@@ -133,7 +136,7 @@ fun RidePostDetailSheet(
             verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
         ) {
             UthStatusBadge(
-                text = stringResource(R.string.rideshare_seats_left_total, post.seatsLeft, post.seatsTotal),
+                text = post.seatsLabel(),
                 tone = if (post.seatsLeft > 0) BadgeTone.Info else BadgeTone.Neutral,
                 icon = null,
             )
@@ -182,9 +185,8 @@ fun RidePostDetailSheet(
             SeatRequestSection(
                 selectedSeats = requestSeats.coerceIn(RideShareRules.SEATS_MIN, maxSeats),
                 maxSeats = maxSeats,
-                intro = requestIntro,
                 onSeatsChange = onSeatsChange,
-                onIntroChange = onIntroChange,
+                driver = post.role == RideRole.PASSENGER,
             )
         }
     }
@@ -394,15 +396,16 @@ private fun PrivacyHintBanner() {
 
 @Composable
 private fun SeatRequestSection(
+    driver: Boolean,
     selectedSeats: Int,
     maxSeats: Int,
-    intro: String,
     onSeatsChange: (Int) -> Unit,
-    onIntroChange: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm)) {
         Text(
-            text = stringResource(R.string.rideshare_detail_seats_label),
+            text = stringResource(
+                if (driver) R.string.ride_driver_seats else R.string.rideshare_detail_seats_label,
+            ),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -430,16 +433,7 @@ private fun SeatRequestSection(
                 Text(text = "+", style = MaterialTheme.typography.titleMedium)
             }
         }
-        OutlinedTextField(
-            value = intro,
-            onValueChange = onIntroChange,
-            label = { Text(stringResource(R.string.rideshare_detail_intro_label)) },
-            placeholder = { Text(stringResource(R.string.rideshare_detail_intro_hint)) },
-            colors = uthInputFieldColors(),
-            shape = UthDimens.Radius.LgShape,
-            maxLines = 3,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Text(stringResource(R.string.ride_wait_chat), style = MaterialTheme.typography.bodySmall)
     }
 }
 

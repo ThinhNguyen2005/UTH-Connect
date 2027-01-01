@@ -43,6 +43,7 @@ internal fun RideShareFailure.labelRes(): Int = postFailureLabelRes()
 private fun RideShareFailure.postFailureLabelRes(): Int? = when (this) {
     RideShareFailure.StudentNotVerified -> R.string.rideshare_error_student_not_verified
     RideShareFailure.PostLimitReached -> R.string.rideshare_error_post_limit
+    RideShareFailure.AlreadyMatched -> R.string.ride_already_matched
     RideShareFailure.PostTimeConflict -> R.string.rideshare_error_post_time_conflict
     RideShareFailure.InvalidDeparture -> R.string.rideshare_error_invalid_departure
     RideShareFailure.PostNotOpen -> R.string.rideshare_error_post_not_open

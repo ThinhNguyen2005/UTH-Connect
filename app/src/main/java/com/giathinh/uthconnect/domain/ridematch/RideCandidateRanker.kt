@@ -2,6 +2,7 @@ package com.giathinh.uthconnect.domain.ridematch
 
 import com.giathinh.uthconnect.domain.model.RideCandidate
 import com.giathinh.uthconnect.domain.model.RidePostSummary
+import com.giathinh.uthconnect.domain.model.RideRole
 import com.giathinh.uthconnect.domain.model.RideShareRules
 
 object RideCandidateRanker {
@@ -19,7 +20,13 @@ object RideCandidateRanker {
     }
 
     fun rank(candidates: List<RideCandidate>, me: RidePostSummary): List<RideCandidate> = candidates.sortedWith(
-        compareBy { candidate ->
+        compareBy<RideCandidate> { candidate ->
+            if (me.role == RideRole.DRIVER) {
+                RideShareRules.haversineMeters(me.publicLocation, candidate.post.publicLocation)
+            } else {
+                0.0
+            }
+        }.thenBy { candidate ->
             val pickupKm = RideShareRules.haversineMeters(me.publicLocation, candidate.post.publicLocation) /
                 METERS_PER_KM
             score(candidate, pickupKm)

@@ -53,10 +53,12 @@ import com.giathinh.uthconnect.core.designsystem.component.UthSnackbarHost
 import com.giathinh.uthconnect.core.designsystem.component.UthStatusBadge
 import com.giathinh.uthconnect.core.designsystem.theme.UthDimens
 import com.giathinh.uthconnect.core.designsystem.theme.UthTheme
+import com.giathinh.uthconnect.domain.model.RideMatchStatus
 import com.giathinh.uthconnect.domain.model.RideMatchSummary
 import com.giathinh.uthconnect.domain.model.RidePostStatus
 import com.giathinh.uthconnect.domain.model.RidePostSummary
 import com.giathinh.uthconnect.domain.model.WeeklyRide
+import com.giathinh.uthconnect.presentation.rideshare.map.seatsLabel
 import com.giathinh.uthconnect.presentation.rideshare.match.badgeTone
 import com.giathinh.uthconnect.presentation.rideshare.match.formatRideDateTime
 import com.giathinh.uthconnect.presentation.rideshare.match.formatRideRoute
@@ -129,7 +131,7 @@ fun MyRideActivityScreen(
                     items(items = schedules, key = { "schedule-" + it.postId }) { schedule ->
                         WeeklyRideCard(
                             schedule = schedule,
-                            busy = busy,
+                            busy = busy || uiState.matches.any { it.status == RideMatchStatus.CONFIRMED },
                             onEdit = { onEdit(schedule.postId) },
                             onPublish = { onPublish(schedule) },
                         )
@@ -138,7 +140,7 @@ fun MyRideActivityScreen(
                         MyRidePostCard(
                             post = post,
                             isCancelling = uiState.isCancellingPost,
-                            busy = busy,
+                            busy = busy || uiState.matches.any { it.status == RideMatchStatus.CONFIRMED },
                             onRepeat = { onEdit(post.id) },
                             onExploreMap = onExploreMap,
                             onCancelClick = { onAction(MyRideActivityAction.RequestCancelPost(post.id)) },
@@ -332,7 +334,7 @@ private fun MyRidePostCard(
                 color = MaterialTheme.colorScheme.outline,
             )
             Text(
-                text = stringResource(R.string.rideshare_seats_left_total, post.seatsLeft, post.seatsTotal),
+                text = post.seatsLabel(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -369,7 +371,7 @@ private fun MyRidePostCard(
 }
 
 @Composable
-private fun MyRideMatchCard(
+internal fun MyRideMatchCard(
     match: RideMatchSummary,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

@@ -13,7 +13,6 @@ sealed interface RideMatchAction {
     data object DismissCancelDialog : RideMatchAction
     data class ConfirmCancelMatch(val reason: String) : RideMatchAction
     data object CancelPendingRequest : RideMatchAction
-    data object CompleteMatch : RideMatchAction
     data object OpenDirections : RideMatchAction
     data object CallCounterpart : RideMatchAction
     data object OpenZalo : RideMatchAction

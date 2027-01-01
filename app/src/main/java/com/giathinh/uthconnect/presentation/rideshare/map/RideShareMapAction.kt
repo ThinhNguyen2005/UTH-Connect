@@ -15,9 +15,10 @@ sealed interface RideShareMapAction {
     data object RecenterMap : RideShareMapAction
     data class OpenCreatePost(val role: RideRole? = null) : RideShareMapAction
     data object OpenMyActivity : RideShareMapAction
+    data class OpenChat(val matchId: String) : RideShareMapAction
     data class OpenMatch(val matchId: String) : RideShareMapAction
     data class ChangeRequestSeats(val seats: Int) : RideShareMapAction
-    data class ChangeRequestIntro(val intro: String) : RideShareMapAction
+    data object DismissSuggestion : RideShareMapAction
     data object RequestMatch : RideShareMapAction
     data object ConfirmVerification : RideShareMapAction
     data object DismissUnverifiedDialog : RideShareMapAction
@@ -26,7 +27,7 @@ sealed interface RideShareMapAction {
 sealed interface RideShareMapEvent {
     data class NavigateToCreatePost(val role: String?) : RideShareMapEvent
     data object NavigateToMyActivity : RideShareMapEvent
-    data class NavigateToMatch(val matchId: String) : RideShareMapEvent
+    data class NavigateToMatch(val matchId: String, val chat: Boolean = false) : RideShareMapEvent
     data object NavigateToVerification : RideShareMapEvent
     data class RequestSent(val matchId: String) : RideShareMapEvent
 }

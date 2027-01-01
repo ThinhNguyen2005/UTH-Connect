@@ -14,7 +14,6 @@ import com.giathinh.uthconnect.domain.model.UthCampus
 import com.giathinh.uthconnect.domain.repository.RideShareRepository
 import com.giathinh.uthconnect.domain.usecase.rideshare.BlockRideUserUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.CancelRideMatchUseCase
-import com.giathinh.uthconnect.domain.usecase.rideshare.CompleteRideMatchUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.GetMyRideActivityUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.GetRideMessagesUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.ObserveRideMatchUseCase
@@ -80,13 +79,41 @@ class RideMatchViewModelTest {
         revealMatch = RevealRideMatchUseCase(repo),
         respondMatch = RespondRideMatchUseCase(repo),
         cancelMatch = CancelRideMatchUseCase(repo),
-        completeMatch = CompleteRideMatchUseCase(repo),
         sendMessage = SendRideMessageUseCase(repo),
         reportUser = ReportRideUserUseCase(repo),
         blockUser = BlockRideUserUseCase(repo),
         routeEstimator = FakeRideRouteEstimator(),
         nowProvider = { now },
     )
+
+    @Test
+    fun chatFollowsConnectionAndClosesEvenWithOldGracePeriod() = runTest {
+        val pending = baseMatch()
+        val repo = FakeRideShareRepository().apply { myMatchesResult = Result.success(listOf(pending)) }
+        val vm = createViewModel(repo)
+        advanceUntilIdle()
+        fun send() {
+            vm.onAction(RideMatchAction.DraftMessageChanged("Xin chào"))
+            vm.onAction(RideMatchAction.SendDraftMessage)
+        }
+        send()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isChatClosed)
+        assertTrue(repo.sentMessages.isEmpty())
+        repo.matchEventsFlow.emit(RideMatchEvent.MatchUpdated(pending.copy(status = RideMatchStatus.CONFIRMED)))
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isChatClosed)
+        send()
+        advanceUntilIdle()
+        assertEquals(1, repo.sentMessages.size)
+        val done = pending.copy(status = RideMatchStatus.COMPLETED, chatClosesAt = fixedNow.plusSeconds(3600))
+        repo.matchEventsFlow.emit(RideMatchEvent.MatchUpdated(done))
+        advanceUntilIdle()
+        send()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isChatClosed)
+        assertEquals(1, repo.sentMessages.size)
+    }
 
     @Test
     fun `message inserted appends sorted without duplicates across reconnect reload`() = runTest {
@@ -188,7 +215,7 @@ class RideMatchViewModelTest {
     @Test
     fun `sendMessage returning ChatRateLimited surfaces failure cleanly`() = runTest {
         val repo = FakeRideShareRepository().apply {
-            myMatchesResult = Result.success(listOf(baseMatch(status = RideMatchStatus.PENDING)))
+            myMatchesResult = Result.success(listOf(baseMatch(status = RideMatchStatus.CONFIRMED)))
             sendMessageResult = Result.failure(RideShareException(RideShareFailure.ChatRateLimited))
         }
 
