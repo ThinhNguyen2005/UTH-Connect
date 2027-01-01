@@ -275,7 +275,7 @@ Trong tab Cá nhân:      MyTickets → TicketQr (QR vé) · ProfileNavRow → V
 Trong tab Cá nhân*:     OrganizerEvents → EventEditor → AttendanceScanner → EventStats
 Trong tab Tiện ích:    Cài đặt (thông báo · ngôn ngữ EN/VI · giao diện) — đã dựng và có hiệu lực thật
 Trong tab Tiện ích:    Học phí · Điểm RLL · Cơ sở (màn con của graph tiện ích)
-Trong tab Tiện ích:    Events · LostFound (ô lưới đã bật) — Books · Housing · RideShare (ô lộ trình)
+Trong tab Tiện ích:    Events · LostFound · Housing · RideShare (ô lưới đã bật) — Books (ô lộ trình)
 (*) chỉ hiện với Organizer
 ```
 

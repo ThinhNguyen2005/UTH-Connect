@@ -706,7 +706,9 @@ function toSourceNotification(payload: WebhookEventPayload) {
   const linkedType = linkedId
     ? ["HOUSING_APPROVED", "HOUSING_REJECTED"].includes(stringValue(row.type))
       ? "HOUSING"
-      : row.type === "EVENT_REMINDER" ? "EVENT" : null
+      : row.type === "EVENT_REMINDER"
+        ? "EVENT"
+        : row.type === "RIDE_SHARE" ? "RIDE_SHARE" : null
     : null;
   return {
     sourceId: requiredString(row.id), recipientId: userId ?? legacyRecipientId, excludeUserId: null,

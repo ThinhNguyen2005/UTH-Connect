@@ -84,6 +84,11 @@ import com.giathinh.uthconnect.presentation.profile.ProfileRoute
 import com.giathinh.uthconnect.presentation.publishannouncement.PublishAnnouncementRoute
 import com.giathinh.uthconnect.presentation.reels.ReelsRoute
 import com.giathinh.uthconnect.presentation.reels.ReelsWarmupViewModel
+import com.giathinh.uthconnect.presentation.rideshare.CreateRidePostDestination
+import com.giathinh.uthconnect.presentation.rideshare.MyRideActivityDestination
+import com.giathinh.uthconnect.presentation.rideshare.RideMatchDestination
+import com.giathinh.uthconnect.presentation.rideshare.RideShareDestination
+import com.giathinh.uthconnect.presentation.rideshare.rideShareGraph
 import com.giathinh.uthconnect.presentation.scanner.ScannerDestination
 import com.giathinh.uthconnect.presentation.scanner.scannerGraph
 import com.giathinh.uthconnect.presentation.schedule.ScheduleRoute
@@ -224,7 +229,11 @@ private fun SignedInUthApp(
             destination.hasRoute<SettingsDestination>() ||
             destination.hasRoute<UtilitiesDestination>() ||
             destination.hasRoute<ProfileDestination>() ||
-            destination.hasRoute<StudentAssistantDestination>()
+            destination.hasRoute<StudentAssistantDestination>() ||
+            destination.hasRoute<RideShareDestination>() ||
+            destination.hasRoute<CreateRidePostDestination>() ||
+            destination.hasRoute<RideMatchDestination>() ||
+            destination.hasRoute<MyRideActivityDestination>()
     } == true
     val showBottomBar = selectedDestination != null && selectedDestination != UthDestination.SCANNER
     val largeText = LocalDensity.current.fontScale >= UthDimens.Layout.LargeTextScale
@@ -517,6 +526,8 @@ private fun UthNavHost(
 
                         UtilityModuleId.INCIDENTS -> navController.navigate(IncidentsDestination)
 
+                        UtilityModuleId.RIDE_SHARE -> navController.navigate(RideShareDestination())
+
                         // Module chưa có graph riêng thì ở lại lưới Tiện ích với badge giai đoạn;
                         // graph của nó do branch feature của module đó thêm (docs/GIT_WORKFLOW.md mục 4).
                         else -> Unit
@@ -554,6 +565,10 @@ private fun UthNavHost(
         booksGraph(navController)
         housingGraph(navController)
         incidentsGraph(navController)
+        rideShareGraph(
+            navController = navController,
+            onNavigateToVerification = { navController.navigate(ProfileDestination) },
+        )
     }
 }
 

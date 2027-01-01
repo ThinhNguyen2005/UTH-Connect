@@ -1,0 +1,16 @@
+<!-- Map marker pin for UTH campus (#0F172A Slate 900) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp"
+    android:height="48dp"
+    android:viewportWidth="40"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M20,1.5C10.34,1.5 2.5,9.34 2.5,19c0,11.4 15.1,26.2 15.74,26.82a2.5,2.5 0,0 0,3.52 0C22.4,45.2 37.5,30.4 37.5,19 37.5,9.34 29.66,1.5 20,1.5z" />
+    <path
+        android:fillColor="#FF0F172A"
+        android:pathData="M20,3.8C11.6,3.8 4.8,10.6 4.8,19c0,10.1 13.05,23.5 14.48,24.92a1.02,1.02 0,0 0,1.44 0C22.15,42.5 35.2,29.1 35.2,19 35.2,10.6 28.4,3.8 20,3.8z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M20,11.2L10.5,16.4l9.5,5.2 7.7,-4.2v5.4h1.8v-6.4L20,11.2zM14.2,19.9v3.7l5.8,3.2 5.8,-3.2v-3.7L20,23.1l-5.8,-3.2z" />
+</vector>

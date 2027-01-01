@@ -451,7 +451,12 @@ class SupabaseMappersTest {
         """,
         ).toInboxNotification()
 
-        val types = mapOf("HOUSING_APPROVED" to "HOUSING", "HOUSING_REJECTED" to "HOUSING", "EVENT_REMINDER" to "EVENT")
+        val types = mapOf(
+            "HOUSING_APPROVED" to "HOUSING",
+            "HOUSING_REJECTED" to "HOUSING",
+            "EVENT_REMINDER" to "EVENT",
+            "RIDE_SHARE" to "RIDE_SHARE",
+        )
         for ((type, expectedTarget) in types) {
             val source = objectFromJson(
                 """

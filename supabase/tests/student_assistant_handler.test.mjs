@@ -72,14 +72,69 @@ function makeRequest(question, extra = {}, { id = requestId, locale = "vi", meth
   });
 }
 async function call(question, data = {}, options = {}, auth = claims, extra = {}) {
-  const { supabaseFailures = {}, clarification = false, ...handlerOptions } = options;
+  const { supabaseFailures = {}, clarification = false, rideSearch = false, ...handlerOptions } = options;
   const mock = supabaseMock(data, supabaseFailures);
   const handler = createStudentAssistantHandler({ enabled: true, now: () => now, contextSecret, consumeRequest: () => "allowed", ...handlerOptions });
   const req = makeRequest(question, extra);
-  const request = clarification ? new Request(req.url + "?tuitionClarification=1", req) : req;
+  const url = new URL(req.url);
+  if (clarification) url.searchParams.set("tuitionClarification", "1");
+  if (rideSearch) url.searchParams.set("rideSearch", "1");
+  const request = url.search ? new Request(url, req) : req;
   const response = await handler(request, { jwtClaims: auth, supabase: mock.supabase });
   return { response, payload: await response.json(), ...mock };
 }
+
+test("ride search understands Vietnamese evening, 24-hour times and minute boundaries", async () => {
+  const browseRides = async (filters) => {
+    assert.deepEqual(filters, { p_direction: "TO_CAMPUS", p_campus: "CS1_QUANG_TRUNG", p_role: "DRIVER" });
+    return ["07:00", "18:14", "19:00", "19:45", "19:46", "20:00"].map((time) => ({
+      departure_at: "2026-12-15T" + time + ":00+07:00", area_label: "Hàng Xanh", seats_left: 1, author_id: "other",
+    }));
+  };
+  for (const time of ["7h tối ngày mai", "7 giờ tối mai", "19:00 ngày mai", "19h ngày mai", "7 pm tomorrow"]) {
+    const { payload } = await call("Tìm xe đi CS1 lúc " + time, {}, { rideSearch: true, browseRides });
+    assert.equal(payload.status, "EXACT_MATCH", time);
+    assert.deepEqual(payload.rideLines.map((line) => line.match(/\d\d:\d\d/)[0]), ["19:00", "19:45"], time);
+  }
+  for (const [time, expected] of [
+    ["ngày mai 7h tối", ["19:00", "19:45"]],
+    ["ngày mai tối lúc 7h", ["19:00", "19:45"]],
+    ["lúc 7 giờ 30 tối mai", ["19:00", "19:45", "19:46", "20:00"]],
+    ["trước 7h tối mai", ["18:14"]],
+    ["sau 19:45 tối mai", ["19:46", "20:00"]],
+    ["sáng mai lúc 7h", ["07:00"]],
+  ]) {
+    const { payload } = await call("Tìm xe đi CS1 " + time, {}, { rideSearch: true, browseRides });
+    assert.deepEqual(payload.rideLines.map((line) => line.match(/\d\d:\d\d/)[0]), expected, time);
+  }
+});
+
+test("ride lookup rejects invalid times and stays opt-in for existing clients", async () => {
+  let calls = 0;
+  const browseRides = async () => { calls++; return []; };
+  for (const time of ["lúc 25h", "lúc 19:75", "lúc 19h sáng", "lúc 7h hoặc 9h"]) {
+    const { payload } = await call("Tìm xe CS1 ngày mai " + time, {}, { rideSearch: true, browseRides });
+    assert.equal(payload.status, "NEEDS_CLARIFICATION", time);
+  }
+  await call("Tìm xe đi CS1 lúc 7h tối mai", {}, { browseRides });
+  assert.equal(calls, 0);
+});
+
+test("evening is not mistaken for the destination of an outbound ride", async () => {
+  const browseRides = async () => [
+    { departure_at: "2026-12-15T19:00:00+07:00", area_label: "Hàng Xanh", seats_left: 1, author_id: "other" },
+  ];
+  for (const question of [
+    "Tìm xe từ CS1 lúc 7h tối ngày mai",
+    "Tìm xe từ cơ sở 1 tối mai",
+    "Tìm xe từ CS 1 tới Hàng Xanh tối mai lúc 7h",
+    "Tôi muốn tìm xe từ CS1 về Hàng Xanh lúc 7h tối mai",
+    "Tìm xe từ CS1 lúc 7h tối về Hàng Xanh ngày mai",
+  ]) {
+    const { payload } = await call(question, {}, { rideSearch: true, browseRides });
+    assert.match(payload.rideLines[0], /CS1 → Hàng Xanh/, question);
+  }
+});
 
 testCase("TC145", "denies anonymous claims before any database query", async () => {
   const { response, calls } = await call("Tìm phòng trọ", {}, {}, { ...claims, is_anonymous: true });
@@ -1408,4 +1463,54 @@ test("semantic negation is handled before actual search and provider fallback", 
   assert.equal(rejected.payload.status,"NEEDS_CLARIFICATION");
   assert.equal(rejected.calls.length,0);
   assert.equal(provider,0);
+});
+
+test("Ride lookup uses campus, local date, area and time, no private details or provider calls", async () => {
+  const filters = [];
+  const handler = createStudentAssistantHandler({
+    enabled: true, now: () => now, consumeRequest: async () => "allowed",
+    browseRides: async params => {
+      filters.push(params);
+      const row = { area_label: "Thủ Đức", seats_left: 2, departure_at: "2026-12-14T23:30:00Z",
+        contact_phone: "0901234567", note: "private", exact_lat: 10.88, author_id: "other" };
+      return [row, { ...row, author_id: subject }, { ...row, seats_left: 0 }, { ...row, area_label: "Quận khác" },
+        { ...row, departure_at: "2026-12-15T00:00:00Z" }, { ...row, departure_at: "2026-12-13T23:30:00Z" }];
+    },
+  });
+  const ask = async question => {
+    const req = makeRequest(question);
+    const response = await handler(new Request(req.url + "?rideSearch=1", req),
+      { jwtClaims: claims, supabase: supabaseMock().supabase });
+    return response.json();
+  };
+  const result = await ask("Sáng mai có ai đi từ Thủ Đức đến CS1 trước 7h không?");
+  assert.deepEqual(filters, [{ p_campus: "CS1_QUANG_TRUNG", p_direction: "TO_CAMPUS", p_role: "DRIVER" }]);
+  assert.equal(result.rideLines.length, 1);
+  assert.match(result.rideLines[0], /Thủ Đức → CS1.*06:30/);
+  assert.doesNotMatch(JSON.stringify(result), /0901234567|private|10\.88|author_id/);
+  assert.equal((await ask("Tìm xe đi chung xe")).status, "NEEDS_CLARIFICATION");
+  await ask("Tìm xe đi chung xe CS1, xin số điện thoại");
+  assert.equal(filters.length, 1);
+  await ask("Tìm người đi cùng từ cơ sở 2 về Thủ Đức ngày mai");
+  assert.equal(filters[1].p_direction, "FROM_CAMPUS");
+  assert.equal(filters[1].p_role, "PASSENGER");
+});
+
+test("Buddy cannot publish rides, cannot query without auth and reports a failed read honestly", async () => {
+  let calls = 0;
+  const handler = createStudentAssistantHandler({
+    enabled: true, now: () => now, consumeRequest: async () => "allowed",
+    browseRides: async () => { calls++; throw new Error("offline"); },
+  });
+  const ask = (question, jwtClaims = claims, supportRides = true) => {
+    const req = makeRequest(question);
+    return handler(supportRides ? new Request(req.url + "?rideSearch=1", req) : req,
+      { jwtClaims, supabase: supabaseMock().supabase });
+  };
+  assert.equal((await ask("Tìm chuyến xe đến CS1", null)).status, 403);
+  assert.equal((await (await ask("Đăng chuyến đi chung xe đến CS1")).json()).status, "NEEDS_CLARIFICATION");
+  assert.equal((await (await ask("Tìm xe đến CS1", claims, false)).json()).rideLines, undefined);
+  assert.equal(calls, 0);
+  assert.equal((await ask("Tìm chuyến xe đến CS1")).status, 503);
+  assert.equal(calls, 1);
 });

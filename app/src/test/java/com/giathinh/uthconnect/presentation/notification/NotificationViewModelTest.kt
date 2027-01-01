@@ -198,7 +198,12 @@ class NotificationViewModelTest {
     @Test
     fun `explicit targets win over campus announcement details`() {
         val campus = notification("campus").copy(sourceTable = "notifications")
-        val targets = listOf("EVENT" to "event-1", "HOUSING" to "housing-1", "INCIDENT" to "incident-1")
+        val targets = listOf(
+            "EVENT" to "event-1",
+            "HOUSING" to "housing-1",
+            "INCIDENT" to "incident-1",
+            "RIDE_SHARE" to "match-1",
+        )
         targets.forEach { (type, id) ->
             assertEquals(
                 NotificationNavigationEvent.OpenSource(type, id),
@@ -238,6 +243,41 @@ class NotificationViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf(NotificationNavigationEvent.OpenSource("INCIDENT", "", fromPush = true)), events)
+        assertEquals(listOf(item.id), repository.markedIds)
+        assertEquals(null, viewModel.uiState.value.detailId)
+    }
+
+    @Test
+    fun `ride share inbox tap opens match detail and marks the notification read`() = runTest {
+        val item = notification("ride-inbox").copy(targetType = "RIDE_SHARE", targetId = "match-99")
+        val repository = FakeNotificationRepository()
+        val viewModel = createViewModel(repository)
+        val events = mutableListOf<NotificationNavigationEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.collect { events += it } }
+        advanceUntilIdle()
+        repository.emit(listOf(item))
+        advanceUntilIdle()
+
+        viewModel.onAction(NotificationAction.ClickNotification(item.id))
+        advanceUntilIdle()
+
+        assertEquals(listOf(NotificationNavigationEvent.OpenSource("RIDE_SHARE", "match-99")), events)
+        assertEquals(listOf(item.id), repository.markedIds)
+    }
+
+    @Test
+    fun `ride share push tap opens match detail directly and marks read without inline detail`() = runTest {
+        val item = notification("ride-push").copy(targetType = "RIDE_SHARE", targetId = "match-42")
+        val repository = FakeNotificationRepository(detail = item)
+        val viewModel = createViewModel(repository)
+        val events = mutableListOf<NotificationNavigationEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.collect { events += it } }
+        advanceUntilIdle()
+
+        viewModel.onAction(NotificationAction.LoadDetail(item.id, fromPush = true))
+        advanceUntilIdle()
+
+        assertEquals(listOf(NotificationNavigationEvent.OpenSource("RIDE_SHARE", "match-42", fromPush = true)), events)
         assertEquals(listOf(item.id), repository.markedIds)
         assertEquals(null, viewModel.uiState.value.detailId)
     }

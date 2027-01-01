@@ -12,6 +12,7 @@ import {
   type GroundedIntentExtractor,
   type SynthesisEvidenceItem,
 } from "./provider.ts";
+import { rideAnswer, type RideLookup } from "./rides.ts";
 import { searchRows } from "./queries.ts";
 import { answerTuitionQuestion, isTuitionPriceQuestion, isTuitionContinuation, missingTuitionPrompts, type TuitionConversationState, type LatestTuitionLookup, type TuitionLookup } from "./tuition.ts";
 import { hasHousingTopic, HOUSING_TOPIC_PATTERN, isIntent, parseIntentResult, type ClarifyCode, type Intent, type Item, type Topic } from "./search.ts";
@@ -47,6 +48,7 @@ export interface HandlerContext {
 import { search } from "./search.ts";
 
 export interface HandlerOptions {
+  browseRides?: RideLookup;
   enabled?: boolean;
   contextSecret?: string;
   now?: () => number;
@@ -523,6 +525,21 @@ async function handle(request: Request, context: HandlerContext, options: Handle
   }
 
   const requestUrl = new URL(request.url);
+  // Older clients strictly validate the response schema and cannot display ride results.
+  if (requestUrl.searchParams.get("rideSearch") === "1" && options.browseRides &&
+      !BLOCKED.test(question) && !CRITICAL_BLOCK.test(question) && !OUT_OF_SCOPE.test(question)) {
+    try {
+      // Preserve the meaning of "tới" and "tối" before stripping accents.
+      const rideQuestion = normalizeQuestion(rawQuestion.replace(/\btới\b/giu, "đến").replace(/\btối\b/giu, "evening"));
+      const rides = await rideAnswer(rideQuestion, body.locale, timestamp, claims.sub, options.browseRides, signal, normalizeQuestion);
+      if (rides) return jsonResponse(200, {
+        version: 1, requestId, ...rides, items: [], citations: [], actions: [],
+        degraded: false, incomplete: false, usedGroq: false,
+      });
+    } catch {
+      return signal.aborted ? fail(504, requestId, "REQUEST_TIMEOUT") : fail(503, requestId, "SEARCH_UNAVAILABLE");
+    }
+  }
   const acceptsDocumentCitations = body.documentCitations
     ?? (requestUrl.searchParams.get("documentCitations") === "1");
   const acceptsSmartClarify = body.smartClarify

@@ -19,10 +19,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.giathinh.uthconnect.R
 import com.giathinh.uthconnect.domain.model.ServerErrorCode
+import com.giathinh.uthconnect.presentation.common.map.UthOsmConfig
 import com.giathinh.uthconnect.presentation.housing.HousingToastTone
 import com.giathinh.uthconnect.presentation.housing.showHousingToast
-import org.osmdroid.config.Configuration
-import java.io.File
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -38,12 +37,7 @@ fun HousingDetailRoute(
     val snackbars = remember { SnackbarHostState() }
 
     remember(context) {
-        Configuration.getInstance().apply {
-            load(context, context.getSharedPreferences("osmdroid", Context.MODE_PRIVATE))
-            userAgentValue = context.packageName
-            osmdroidBasePath = File(context.cacheDir, "osmdroid")
-            osmdroidTileCache = File(context.cacheDir, "osmdroid/tiles")
-        }
+        UthOsmConfig.ensure(context)
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onAction(HousingDetailAction.Refresh) }

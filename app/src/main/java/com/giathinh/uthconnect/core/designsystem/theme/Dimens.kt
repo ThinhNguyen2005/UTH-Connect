@@ -316,6 +316,24 @@ object UthDimens {
         val AssistantSendButton: Dp = 54.dp
     }
 
+    /** Kích thước riêng cho module Đi chung xe (bản đồ OSM, pin, vòng riêng tư, bottom sheet). */
+    object RideShare {
+        val PinSize: Dp = 36.dp
+        val PinSelectedSize: Dp = 46.dp
+        val PinCampusSize: Dp = 40.dp
+        val PinMeSize: Dp = 28.dp
+        val RouteStroke: Dp = 4.dp
+        val PrivacyCircleStroke: Dp = 1.5.dp
+        val SheetPeekHeight: Dp = 160.dp
+        val SheetMaxHeight: Dp = 480.dp
+        val MapMinHeight: Dp = 260.dp
+        val MapFabClearance: Dp = 72.dp
+        val CampusBadgeWidth: Dp = 44.dp
+        val SeatButtonSize: Dp = 48.dp
+        val QuickReplyChipSpacing: Dp = 8.dp
+        val FilterBarTopPadding: Dp = 8.dp
+    }
+
     /**
      * Nền nâng (elevation) — cũng phải token hoá, vì `tonalElevation`/`defaultElevation`
      * nhận `Dp` nên rất dễ bị viết số lẻ trực tiếp trong Composable.

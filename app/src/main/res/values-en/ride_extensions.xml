@@ -1,0 +1,26 @@
+<resources>
+    <string name="ride_student_only_title">Student accounts only</string>
+    <string name="ride_student_only_body">This account can browse rides. To post or join a ride, use a student account with a verified student ID.</string>
+    <string name="ride_sample_only">This sample ride is for preview only. Requests are disabled.</string>
+    <string name="ride_event">Find a ride to this event</string>
+    <string name="ride_until">Before %1$s · Clear time filter</string>
+    <string name="ride_spots">Popular meeting points</string>
+    <string name="ride_event_window">Rides leaving within 2 hours before the event at %1$s</string>
+    <string name="ride_weekly">Repeat weekly</string>
+    <string name="ride_weekly_help">Select travel days. Confirm each trip before publishing.</string>
+    <string name="ride_stop">Stop repeating</string>
+    <string name="ride_save">Save schedule</string>
+    <string name="ride_confirm">Publish trip at %1$s</string>
+    <string name="ride_reuse">Reuse the original meeting point, contact details and ride preferences.</string>
+    <string name="ride_next">Next trip · %1$s</string>
+    <string name="ride_cancel">Cancel</string>
+    <string name="ride_publish">Confirm and publish</string>
+    <string name="ride_rating">Travel partner · %1$.1f/5 (%2$d ratings)</string>
+    <string name="ride_no_rating">No ratings yet</string>
+    <string name="ride_rate">Rate your travel partner</string>
+    <string name="ride_rated">You rated this ride %1$d/5</string>
+    <string name="ride_send">Submit rating</string>
+    <string name="ride_star">%1$d stars</string>
+    <string name="ride_error">Could not update. Please retry.</string>
+    <string name="ride_published">Trip published</string>
+</resources>

@@ -176,3 +176,16 @@ val PetalHighlightDark = Color(0xFFFFDFDB)
 val PetalShadowDark = Color(0xFFFF85A9)
 val PetalHighlightLight = Color(0xFFFFB5C3)
 val PetalShadowLight = Color(0xFFD94D79)
+
+// ───────────────────────── Ride-share map ─────────────────────────
+
+val RideDriverPin = Color(0xFF086F73)
+val RidePassengerPin = Color(0xFFD97706)
+val RideCampusPin = Color(0xFF0F172A)
+val RideMyPin = Color(0xFF15BEC3)
+val RideRoute = Color(0xFF086F73)
+val RideRouteDark = Color(0xFF4DD8DC)
+val RidePrivacyCircleFill = Color(0x2815BEC3)
+val RidePrivacyCircleStroke = Color(0xA6086F73)
+val RidePrivacyCircleFillDark = Color(0x384DD8DC)
+val RidePrivacyCircleStrokeDark = Color(0xB34DD8DC)

@@ -88,6 +88,7 @@ internal fun WireResponse.toDomain(expectedRequestId: String): StudentAssistantR
         mappedFollowUps,
         regulationHint?.toEnum<StudentAssistantRegulationHint>(),
         mappedClarification,
+        rideLines.map { it.requireSafePublicText(disallowed = UNSAFE_AI_TEXT) },
     )
 }
 
@@ -97,7 +98,9 @@ private fun WireResponse.validateEnvelopeShape(
     mappedItems: List<StudentAssistantItem>,
     mappedParts: List<StudentAssistantPart>,
 ) {
-    if (mappedParts.isNotEmpty()) {
+    if (rideLines.isNotEmpty()) {
+        validateRideResponse(mappedStatus, MAX_RESPONSE_ITEMS)
+    } else if (mappedParts.isNotEmpty()) {
         require(
             topic == null && mappedItems.isEmpty() && appliedFilters.isEmpty() &&
                 mappedParts.size in 2..MAX_RESPONSE_PARTS,
