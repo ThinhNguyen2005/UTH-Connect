@@ -40,6 +40,7 @@ interface RideShareRepository {
     ): Result<String>
     suspend fun messages(matchId: String): Result<List<RideMessage>>
     suspend fun myMatches(): Result<List<RideMatchSummary>>
+    fun inboxChanges(userId: String): Flow<Unit>
     fun observeMatchEvents(matchId: String): Flow<RideMatchEvent>
     suspend fun reportUser(
         reportedUserId: String,

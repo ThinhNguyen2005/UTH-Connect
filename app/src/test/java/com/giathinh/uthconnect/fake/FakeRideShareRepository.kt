@@ -109,6 +109,9 @@ class FakeRideShareRepository : RideShareRepository {
 
     override suspend fun myMatches(): Result<List<RideMatchSummary>> = myMatchesResult
 
+    val inboxEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    override fun inboxChanges(userId: String): Flow<Unit> = inboxEvents
+
     override fun observeMatchEvents(matchId: String): Flow<RideMatchEvent> = matchEventsFlow
 
     override suspend fun reportUser(

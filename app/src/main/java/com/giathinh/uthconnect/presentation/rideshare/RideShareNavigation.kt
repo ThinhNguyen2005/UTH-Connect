@@ -19,10 +19,15 @@ internal const val RIDE_POSTED = "ride_posted"
 data class RideShareDestination(val campus: String? = null, val eventStart: Long = 0L)
 
 @Serializable
-data class CreateRidePostDestination(val role: String? = null, val campus: String? = null, val eventStart: Long = 0L)
+data class CreateRidePostDestination(
+    val role: String? = null,
+    val campus: String? = null,
+    val eventStart: Long = 0L,
+    val direction: String? = null,
+)
 
 @Serializable
-data class RideMatchDestination(val matchId: String)
+data class RideMatchDestination(val matchId: String, val chat: Boolean = false)
 
 @Serializable
 data class RideTrackingDestination(val matchId: String)
@@ -43,11 +48,16 @@ fun NavGraphBuilder.rideShareGraph(
             onNavigateBack = { navController.popBackStack() },
             onCreatePost = { role, filters ->
                 navController.navigate(
-                    CreateRidePostDestination(role, filters.campus.name, filters.eventStart ?: 0L),
+                    CreateRidePostDestination(
+                        role,
+                        filters.campus.name,
+                        filters.eventStart ?: 0L,
+                        filters.direction.name,
+                    ),
                 )
             },
             onOpenMyActivity = { navController.navigate(MyRideActivityDestination) },
-            onOpenMatch = { matchId -> navController.navigate(RideMatchDestination(matchId = matchId)) },
+            onOpenMatch = { id, chat -> navController.navigate(RideMatchDestination(id, chat)) },
             onNavigateToVerification = onNavigateToVerification,
         )
     }

@@ -16,6 +16,7 @@ import com.giathinh.uthconnect.domain.model.UthCampus
 import com.giathinh.uthconnect.domain.repository.RideShareRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -33,6 +34,7 @@ import javax.inject.Singleton
 @Suppress("TooManyFunctions")
 class SupabaseRideShareRepository internal constructor(
     private val client: SupabaseRestClient,
+    private val inbox: (String) -> Flow<Unit> = { emptyFlow() },
     private val realtimeEventsProvider: (String) -> Flow<RideMatchEvent>,
 ) : RideShareRepository {
 
@@ -42,6 +44,7 @@ class SupabaseRideShareRepository internal constructor(
         realtimeSource: SupabaseRideRealtimeSource,
     ) : this(
         client = client,
+        inbox = realtimeSource::inboxChanges,
         realtimeEventsProvider = realtimeSource::observeMatchEvents,
     )
 
@@ -178,6 +181,8 @@ class SupabaseRideShareRepository internal constructor(
         client.rpc("list_my_ride_matches", buildJsonObject {})
             .jsonArray.map { it.jsonObject.toRideMatchSummary() }
     }
+
+    override fun inboxChanges(userId: String): Flow<Unit> = inbox(userId)
 
     override fun observeMatchEvents(matchId: String): Flow<RideMatchEvent> = realtimeEventsProvider(matchId)
 

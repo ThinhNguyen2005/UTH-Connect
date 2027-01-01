@@ -13,6 +13,7 @@ import kotlinx.collections.immutable.persistentListOf
 
 @Immutable
 data class RideMatchUiState(
+    val openChat: Boolean = false,
     val isLoading: Boolean = true,
     val notFound: Boolean = false,
     val loadFailure: RideShareFailure? = null,
@@ -25,7 +26,7 @@ data class RideMatchUiState(
     val messages: ImmutableList<RideMessage> = persistentListOf(),
     val draftMessage: String = "",
     val isSendingMessage: Boolean = false,
-    val isChatClosed: Boolean = false,
+    val isChatClosed: Boolean = true,
     val isSubmittingAction: Boolean = false,
     val showCancelDialog: Boolean = false,
     val showReportDialog: Boolean = false,

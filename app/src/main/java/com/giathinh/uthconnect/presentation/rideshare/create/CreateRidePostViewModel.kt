@@ -53,6 +53,7 @@ class CreateRidePostViewModel @Inject constructor(
             savedStateHandle.get<String>("campus"),
             savedStateHandle.get<Long>("eventStart") ?: 0L,
             Instant.now(),
+            savedStateHandle.get<String>("direction"),
         ),
     )
     val uiState: StateFlow<CreateRidePostUiState> = _uiState.asStateFlow()

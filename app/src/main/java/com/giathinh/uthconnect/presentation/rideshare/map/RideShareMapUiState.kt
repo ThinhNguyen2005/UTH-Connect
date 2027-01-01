@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.giathinh.uthconnect.domain.model.GeoPoint
 import com.giathinh.uthconnect.domain.model.RideCandidate
 import com.giathinh.uthconnect.domain.model.RideDirection
+import com.giathinh.uthconnect.domain.model.RideMatchStatus
 import com.giathinh.uthconnect.domain.model.RideMatchSummary
 import com.giathinh.uthconnect.domain.model.RidePostSummary
 import com.giathinh.uthconnect.domain.model.RideRole
@@ -46,18 +47,23 @@ data class RideShareMapUiState(
     val candidates: ImmutableList<RideCandidate> = persistentListOf(),
     val activeMatch: RideMatchSummary? = null,
     val activeMatchCount: Int = 0,
-    val isListExpanded: Boolean = false,
+    val isListExpanded: Boolean = true,
     val isFilterSheetOpen: Boolean = false,
     val selectedPostId: String? = null,
     val routePoints: ImmutableList<GeoPoint> = persistentListOf(),
     val requestSeats: Int = 1,
-    val requestIntro: String = "",
+    val matches: ImmutableList<RideMatchSummary> = persistentListOf(),
+    val suggestion: RideCandidate? = null,
     val isSendingRequest: Boolean = false,
     val requestError: RideShareFailure? = null,
     val showUnverifiedDialog: Boolean = false,
     val mapCenter: GeoPoint = campusGeoPoint(UthCampus.CS1_QUANG_TRUNG),
     val recenterNonce: Int = 0,
 ) {
+    val connected: Boolean
+        get() = activeMatch?.status == RideMatchStatus.CONFIRMED
+    val myRole: RideRole
+        get() = myOpenPost?.role ?: if (filters.role == RideRole.PASSENGER) RideRole.DRIVER else RideRole.PASSENGER
     val selectedCandidate: RideCandidate?
         get() = selectedPostId?.let { id -> candidates.firstOrNull { it.post.id == id } }
 

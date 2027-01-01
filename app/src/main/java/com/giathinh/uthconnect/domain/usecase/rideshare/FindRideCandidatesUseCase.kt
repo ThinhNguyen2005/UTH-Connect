@@ -22,11 +22,24 @@ class FindRideCandidatesUseCase @Inject constructor(
     private val repository: RideShareRepository,
     private val estimator: RideRouteEstimator,
 ) {
+    // Scoped to the use case. Polling an unchanged route must not keep hitting OSRM.
+    private var lastRequest: Pair<RidePostSummary, List<RideCandidate>>? = null
+    private var lastResult = emptyList<RideCandidate>()
+
     suspend operator fun invoke(me: RidePostSummary): Result<List<RideCandidate>> {
         val candidates = repository.candidatesFor(me.id).getOrElse { return Result.failure(it) }
+        return Result.success(rank(me, candidates))
+    }
+
+    private suspend fun rank(me: RidePostSummary, candidates: List<RideCandidate>): List<RideCandidate> {
+        val request = me to candidates
+        if (request == lastRequest) return lastResult
         val (origin, destination) = routeEndpoints(me)
         val enriched = enrichTopCandidates(candidates, origin, destination)
-        return Result.success(RideCandidateRanker.rank(enriched, me))
+        val ranked = RideCandidateRanker.rank(enriched, me)
+        lastRequest = request
+        lastResult = ranked
+        return ranked
     }
 
     private suspend fun enrichTopCandidates(

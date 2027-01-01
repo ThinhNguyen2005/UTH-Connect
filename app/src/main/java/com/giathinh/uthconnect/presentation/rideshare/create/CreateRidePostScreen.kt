@@ -101,7 +101,13 @@ fun CreateRidePostScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = stringResource(R.string.rideshare_create_title),
+                        text = stringResource(
+                            if (uiState.role == RideRole.DRIVER) {
+                                R.string.ride_post_driver
+                            } else {
+                                R.string.ride_post_passenger
+                            },
+                        ),
                         style = MaterialTheme.typography.titleLarge,
                     )
                 },
@@ -121,7 +127,9 @@ fun CreateRidePostScreen(
                 shadowElevation = UthDimens.Elevation.BottomBar,
             ) {
                 UthPrimaryButton(
-                    text = stringResource(R.string.rideshare_create_submit),
+                    text = stringResource(
+                        if (uiState.role == RideRole.DRIVER) R.string.ride_offer_seats else R.string.ride_seek_driver,
+                    ),
                     onClick = { onAction(CreateRidePostAction.Submit) },
                     enabled = uiState.canSubmit,
                     loading = uiState.isSubmitting,
@@ -161,33 +169,19 @@ fun CreateRidePostScreen(
                     }
                 }
             }
-            item(key = "role") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(UthDimens.Spacing.Lg),
-                    verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-                ) {
-                    StepTitle(stringResource(R.string.rideshare_create_step_role))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
-                        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
+            item(key = "role_details") {
+                if (uiState.role == RideRole.DRIVER) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(UthDimens.Spacing.Lg),
+                        verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
                     ) {
-                        RideRole.entries.forEach { role ->
-                            FilterChip(
-                                selected = uiState.role == role,
-                                onClick = { onAction(CreateRidePostAction.ChangeRole(role)) },
-                                label = { Text(stringResource(role.labelRes())) },
-                            )
-                        }
+                        StepTitle(stringResource(R.string.ride_your_vehicle))
+                        DriverVehicleFields(uiState, onAction)
                     }
+                } else {
+                    RideSeatFields(uiState, onAction)
                 }
-            }
-            item {
-                HorizontalDivider(
-                    thickness = UthDimens.Spacing.Sm,
-                    color = UthTheme.extendedColors.surfaceSubtle,
-                )
+                HorizontalDivider()
             }
             item(key = "route") {
                 RouteAndLocationSection(
@@ -215,21 +209,11 @@ fun CreateRidePostScreen(
                     color = UthTheme.extendedColors.surfaceSubtle,
                 )
             }
-            item(key = "seats_cost") {
-                SeatsAndCostSection(
-                    role = uiState.role,
-                    seatsTotal = uiState.seatsTotal,
-                    bike = uiState.vehicle == RideVehicle.MOTORBIKE,
-                    cost = uiState.cost,
-                    onSeatsChange = { onAction(CreateRidePostAction.ChangeSeats(it)) },
-                    onCostChange = { onAction(CreateRidePostAction.ChangeCost(it)) },
-                )
-            }
-            item {
-                HorizontalDivider(
-                    thickness = UthDimens.Spacing.Sm,
-                    color = UthTheme.extendedColors.surfaceSubtle,
-                )
+            if (uiState.role == RideRole.DRIVER) {
+                item(key = "seats_cost") {
+                    RideSeatFields(uiState, onAction)
+                    HorizontalDivider()
+                }
             }
             item(key = "preferences") {
                 PreferencesAndVehicleSection(uiState = uiState, onAction = onAction)
@@ -297,7 +281,11 @@ private fun RouteAndLocationSection(
             .padding(UthDimens.Spacing.Lg),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
     ) {
-        StepTitle(stringResource(R.string.rideshare_create_step_direction))
+        StepTitle(
+            stringResource(
+                if (uiState.role == RideRole.DRIVER) R.string.ride_driver_route else R.string.ride_passenger_route,
+            ),
+        )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
             verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Xs),
@@ -325,6 +313,13 @@ private fun RouteAndLocationSection(
             )
         }
         if (uiState.needsPin) {
+            Text(
+                text = stringResource(
+                    if (uiState.role == RideRole.DRIVER) R.string.ride_driver_pin else R.string.ride_passenger_pin,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
             RideMeetingPoints(uiState, onAction)
             LocationPinFields(
                 hasPin = uiState.hasRequiredPin,
@@ -486,21 +481,24 @@ private fun TimingSection(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SeatsAndCostSection(
-    role: RideRole,
-    seatsTotal: Int,
-    bike: Boolean,
-    cost: RideCost,
-    onSeatsChange: (Int) -> Unit,
-    onCostChange: (RideCost) -> Unit,
-) {
+private fun RideSeatFields(uiState: CreateRidePostUiState, onAction: (CreateRidePostAction) -> Unit) {
+    val role = uiState.role
+    val seatsTotal = uiState.seatsTotal
+    val bike = uiState.vehicle == RideVehicle.MOTORBIKE
+    val cost = uiState.cost
+    val onSeatsChange: (Int) -> Unit = { onAction(CreateRidePostAction.ChangeSeats(it)) }
+    val onCostChange: (RideCost) -> Unit = { onAction(CreateRidePostAction.ChangeCost(it)) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(UthDimens.Spacing.Lg),
         verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Md),
     ) {
-        StepTitle(stringResource(R.string.rideshare_create_step_seats_cost))
+        StepTitle(
+            stringResource(
+                if (role == RideRole.DRIVER) R.string.rideshare_create_step_seats_cost else R.string.ride_party,
+            ),
+        )
         Text(
             text = stringResource(
                 if (role == RideRole.DRIVER) {
@@ -606,9 +604,6 @@ private fun PreferencesAndVehicleSection(
                     label = { Text(stringResource(preference.rideLabelRes())) },
                 )
             }
-        }
-        if (uiState.role == RideRole.DRIVER) {
-            DriverVehicleFields(uiState = uiState, onAction = onAction)
         }
     }
 }

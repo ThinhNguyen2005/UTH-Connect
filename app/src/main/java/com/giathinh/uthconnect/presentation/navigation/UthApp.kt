@@ -86,6 +86,7 @@ import com.giathinh.uthconnect.presentation.reels.ReelsRoute
 import com.giathinh.uthconnect.presentation.reels.ReelsWarmupViewModel
 import com.giathinh.uthconnect.presentation.rideshare.CreateRidePostDestination
 import com.giathinh.uthconnect.presentation.rideshare.MyRideActivityDestination
+import com.giathinh.uthconnect.presentation.rideshare.RideAlerts
 import com.giathinh.uthconnect.presentation.rideshare.RideMatchDestination
 import com.giathinh.uthconnect.presentation.rideshare.RideShareDestination
 import com.giathinh.uthconnect.presentation.rideshare.RideTrackingDestination
@@ -179,6 +180,7 @@ private fun SignedInUthApp(
     val hostLifecycleState by lifecycle.currentStateAsState()
     val isHostResumed = hostLifecycleState == Lifecycle.State.RESUMED
     val badgeUserId by badgeViewModel.userIds.collectAsStateWithLifecycle()
+    badgeUserId?.let { RideAlerts(it, navController) }
     LaunchedEffect(reelsWarmupViewModel, badgeUserId) {
         reelsWarmupViewModel.warmUpIfNeeded(badgeUserId)
     }

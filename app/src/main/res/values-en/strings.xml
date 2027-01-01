@@ -1636,8 +1636,6 @@
     <string name="rideshare_detail_no_note">No additional note</string>
     <string name="rideshare_detail_gender_pref">Gender preference: %1$s</string>
     <string name="rideshare_detail_seats_label">Seats requested</string>
-    <string name="rideshare_detail_intro_label">Intro message (optional)</string>
-    <string name="rideshare_detail_intro_hint">e.g., I\'ll wait near the main gate…</string>
     <string name="rideshare_detail_privacy_note">Exact pickup address, license plate, and phone are only revealed after both sides confirm.</string>
     <string name="rideshare_detail_send_request">Send match request</string>
     <string name="rideshare_detail_request_sent">Match request sent</string>
@@ -1647,7 +1645,6 @@
 
     <!-- Ride-share — Create Post Screen -->
     <string name="rideshare_create_title">Post a ride</string>
-    <string name="rideshare_create_step_role">1. What is your role?</string>
     <string name="rideshare_create_step_direction">2. Route direction</string>
     <string name="rideshare_create_origin_campus">Origin campus</string>
     <string name="rideshare_create_dest_campus">Destination campus</string>
@@ -1658,15 +1655,15 @@
     <string name="rideshare_create_area_label">Public area label</string>
     <string name="rideshare_create_area_hint">e.g., Hang Xanh Intersection, near Giga Mall…</string>
     <string name="rideshare_create_area_helper">Only this general area is visible before matching.</string>
-    <string name="rideshare_create_step_timing">3. Departure time</string>
+    <string name="rideshare_create_step_timing">Departure time</string>
     <string name="rideshare_create_day_today">Today</string>
     <string name="rideshare_create_day_tomorrow">Tomorrow</string>
     <string name="rideshare_create_time_picker_label">Select time: %1$s</string>
-    <string name="rideshare_create_step_seats_cost">4. Seats &amp; cost</string>
+    <string name="rideshare_create_step_seats_cost">Seats &amp; cost</string>
     <string name="rideshare_create_seats_driver_label">Available seats (1–4)</string>
     <string name="rideshare_create_seats_passenger_label">Passengers joining (1–4)</string>
     <string name="rideshare_create_cost_label">Cost</string>
-    <string name="rideshare_create_step_preferences">5. Details &amp; preferences</string>
+    <string name="rideshare_create_step_preferences">Details &amp; preferences</string>
     <string name="rideshare_create_author_gender">Your gender</string>
     <string name="rideshare_create_gender_pref">Preferred ride partner</string>
     <string name="rideshare_create_vehicle_label">Vehicle type</string>
@@ -1674,7 +1671,7 @@
     <string name="rideshare_create_plate_label">License plate (optional)</string>
     <string name="rideshare_create_plate_hint">e.g., 59X1-123.45</string>
     <string name="rideshare_create_plate_helper">Shown only after the match is confirmed</string>
-    <string name="rideshare_create_step_contact">6. Contact &amp; note</string>
+    <string name="rideshare_create_step_contact">Contact &amp; note</string>
     <string name="rideshare_create_phone_label">Contact phone number</string>
     <string name="rideshare_create_phone_hint">e.g., 0901234567</string>
     <string name="rideshare_create_zalo_toggle">Allow opening Zalo with this number</string>
@@ -1735,7 +1732,6 @@
     <string name="rideshare_match_chat_send_cd">Send message</string>
     <string name="rideshare_match_chat_empty">Say hi or tap a quick reply to coordinate pickup.</string>
     <string name="rideshare_match_chat_closed_banner">Chat is closed for this match.</string>
-    <string name="rideshare_match_chat_pending_limit_hint">Up to 3 consecutive messages until the other person replies.</string>
     <string name="rideshare_quick_on_my_way">I\'m on my way</string>
     <string name="rideshare_quick_meet_at_gate">Let\'s meet at the campus gate</string>
     <string name="rideshare_quick_i_pass_here">I\'m passing by this area</string>
@@ -1811,7 +1807,7 @@
     <string name="rideshare_activity_cancel_post_success">Ride post cancelled</string>
     <string name="rideshare_activity_role_incoming">Incoming request</string>
     <string name="rideshare_activity_role_outgoing">Sent request</string>
-    <string name="rideshare_post_status_open">Open</string>
+    <string name="rideshare_post_status_open">Searching</string>
     <string name="rideshare_post_status_matched">Matched</string>
     <string name="rideshare_post_status_completed">Completed</string>
     <string name="rideshare_post_status_cancelled">Cancelled</string>

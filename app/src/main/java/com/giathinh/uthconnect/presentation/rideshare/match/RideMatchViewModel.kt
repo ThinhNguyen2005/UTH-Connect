@@ -96,7 +96,7 @@ class RideMatchViewModel internal constructor(
 
     private val matchId: String = checkNotNull(savedStateHandle["matchId"])
 
-    private val _uiState = MutableStateFlow(RideMatchUiState())
+    private val _uiState = MutableStateFlow(RideMatchUiState(openChat = savedStateHandle.get<Boolean>("chat") == true))
     val uiState: StateFlow<RideMatchUiState> = _uiState.asStateFlow()
 
     private val _events = Channel<RideMatchUiEvent>(Channel.BUFFERED)
@@ -370,7 +370,7 @@ class RideMatchViewModel internal constructor(
 
     private fun submitMessage(content: String, quickReplyCode: String?) {
         val state = _uiState.value
-        if (state.isSendingMessage || state.isChatClosed || content.isBlank()) return
+        if (state.isSendingMessage || content.isBlank() || state.match?.let(::isChatClosed) != false) return
         _uiState.update { it.copy(isSendingMessage = true) }
         viewModelScope.launch {
             sendMessage(matchId, content, quickReplyCode).fold(
@@ -502,9 +502,7 @@ class RideMatchViewModel internal constructor(
     private fun isChatClosed(match: RideMatchSummary): Boolean {
         val closesAt = match.chatClosesAt
         val pastCloseTime = closesAt != null && !nowProvider().isBefore(closesAt)
-        val isTerminalStatus = match.status == RideMatchStatus.REJECTED ||
-            match.status == RideMatchStatus.CANCELLED
-        return chatClosedByServer || pastCloseTime || isTerminalStatus
+        return chatClosedByServer || pastCloseTime || match.status != RideMatchStatus.CONFIRMED
     }
 
     private fun resolveCurrentUserId(match: RideMatchSummary): String? = if (match.isTargetAuthor) {

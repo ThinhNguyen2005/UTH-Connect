@@ -1,7 +1,6 @@
 @file:Suppress("TooManyFunctions")
 
 package com.giathinh.uthconnect.presentation.rideshare.match
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,6 +87,7 @@ import com.giathinh.uthconnect.presentation.common.map.UthOsmMapCanvas
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.flow.first
 
 private const val MESSAGE_BUBBLE_MAX_WIDTH_FRACTION = 0.85f
 
@@ -310,12 +311,12 @@ private fun RideMatchContent(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    LaunchedEffect(uiState.messages.size) {
-        if (uiState.messages.isNotEmpty() && match.status == RideMatchStatus.PENDING) {
-            val total = listState.layoutInfo.totalItemsCount
-            if (total > 0) {
-                listState.animateScrollToItem(total - 1)
-            }
+    LaunchedEffect(uiState.openChat, uiState.isChatClosed, uiState.messages.lastOrNull()?.id) {
+        // Leave trip details in view unless the user entered the conversation.
+        val atEnd = listState.canScrollBackward && !listState.canScrollForward
+        if ((uiState.openChat || atEnd) && !uiState.isChatClosed) {
+            val total = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
+            listState.animateScrollToItem(total - 1)
         }
     }
 
@@ -364,8 +365,9 @@ private fun RideMatchContent(
                 )
             }
         }
+        if (uiState.isChatClosed && uiState.messages.isEmpty()) return@LazyColumn
         item(key = "chat_header") {
-            ChatSectionHeader(isPending = match.status == RideMatchStatus.PENDING)
+            ChatSectionHeader()
         }
         if (uiState.messages.isEmpty()) {
             item(key = "chat_empty") {
@@ -779,7 +781,6 @@ private fun RevealedDetailsBody(
 
 @Composable
 private fun ChatSectionHeader(
-    isPending: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -794,13 +795,6 @@ private fun ChatSectionHeader(
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (isPending) {
-            Text(
-                text = stringResource(R.string.rideshare_match_chat_pending_limit_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = UthTheme.extendedColors.textTertiary,
-            )
-        }
     }
 }
 
@@ -872,7 +866,13 @@ private fun RideMatchBottomArea(
         ) {
             if (uiState.isChatClosed) {
                 Text(
-                    text = stringResource(R.string.rideshare_match_chat_closed_banner),
+                    text = stringResource(
+                        if (uiState.match?.status == RideMatchStatus.PENDING) {
+                            R.string.ride_wait_chat
+                        } else {
+                            R.string.rideshare_match_chat_closed_banner
+                        },
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = UthTheme.extendedColors.textSecondary,
                     modifier = Modifier.padding(

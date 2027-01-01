@@ -1630,8 +1630,6 @@
     <string name="rideshare_detail_no_note">Không có ghi chú thêm</string>
     <string name="rideshare_detail_gender_pref">Ưu tiên giới tính: %1$s</string>
     <string name="rideshare_detail_seats_label">Số chỗ muốn đi</string>
-    <string name="rideshare_detail_intro_label">Lời nhắn gửi kèm (tùy chọn)</string>
-    <string name="rideshare_detail_intro_hint">VD: Mình đứng gần cổng chính…</string>
     <string name="rideshare_detail_privacy_note">Địa chỉ chính xác, biển số và SĐT chỉ hiển thị sau khi hai bên chốt ghép xe.</string>
     <string name="rideshare_detail_send_request">Gửi lời mời ghép</string>
     <string name="rideshare_detail_request_sent">Đã gửi lời mời ghép xe</string>
@@ -1641,7 +1639,6 @@
 
     <!-- Ride-share — Create Post Screen -->
     <string name="rideshare_create_title">Đăng chuyến đi chung</string>
-    <string name="rideshare_create_step_role">1. Bạn là ai trong chuyến này?</string>
     <string name="rideshare_create_step_direction">2. Lộ trình di chuyển</string>
     <string name="rideshare_create_origin_campus">Cơ sở xuất phát</string>
     <string name="rideshare_create_dest_campus">Cơ sở đến</string>
@@ -1652,15 +1649,15 @@
     <string name="rideshare_create_area_label">Tên khu vực công khai</string>
     <string name="rideshare_create_area_hint">VD: Ngã tư Hàng Xanh, Gần Giga Mall…</string>
     <string name="rideshare_create_area_helper">Chỉ khu vực này hiển thị trước khi chốt ghép.</string>
-    <string name="rideshare_create_step_timing">3. Thời gian khởi hành</string>
+    <string name="rideshare_create_step_timing">Thời gian khởi hành</string>
     <string name="rideshare_create_day_today">Hôm nay</string>
     <string name="rideshare_create_day_tomorrow">Ngày mai</string>
     <string name="rideshare_create_time_picker_label">Chọn giờ đi: %1$s</string>
-    <string name="rideshare_create_step_seats_cost">4. Số chỗ &amp; chi phí</string>
+    <string name="rideshare_create_step_seats_cost">Số chỗ &amp; chi phí</string>
     <string name="rideshare_create_seats_driver_label">Số chỗ trống (1–4)</string>
     <string name="rideshare_create_seats_passenger_label">Số người đi cùng (1–4)</string>
     <string name="rideshare_create_cost_label">Chi phí</string>
-    <string name="rideshare_create_step_preferences">5. Thông tin &amp; ưu tiên</string>
+    <string name="rideshare_create_step_preferences">Thông tin &amp; ưu tiên</string>
     <string name="rideshare_create_author_gender">Giới tính của bạn</string>
     <string name="rideshare_create_gender_pref">Ưu tiên người ghép</string>
     <string name="rideshare_create_vehicle_label">Loại phương tiện</string>
@@ -1668,7 +1665,7 @@
     <string name="rideshare_create_plate_label">Biển số xe (tùy chọn)</string>
     <string name="rideshare_create_plate_hint">VD: 59X1-123.45</string>
     <string name="rideshare_create_plate_helper">Chỉ hiện sau khi chốt ghép</string>
-    <string name="rideshare_create_step_contact">6. Liên hệ &amp; ghi chú</string>
+    <string name="rideshare_create_step_contact">Liên hệ &amp; ghi chú</string>
     <string name="rideshare_create_phone_label">Số điện thoại liên hệ</string>
     <string name="rideshare_create_phone_hint">VD: 0901234567</string>
     <string name="rideshare_create_zalo_toggle">Cho phép mở Zalo bằng số này</string>
@@ -1729,7 +1726,6 @@
     <string name="rideshare_match_chat_send_cd">Gửi tin nhắn</string>
     <string name="rideshare_match_chat_empty">Hãy gửi lời chào hoặc chọn gợi ý nhanh để hẹn điểm đón.</string>
     <string name="rideshare_match_chat_closed_banner">Kênh chat đã đóng cho lượt ghép này.</string>
-    <string name="rideshare_match_chat_pending_limit_hint">Tối đa 3 tin liên tiếp trước khi đối phương phản hồi.</string>
     <string name="rideshare_quick_on_my_way">Mình đang trên đường tới</string>
     <string name="rideshare_quick_meet_at_gate">Gặp nhau ở cổng trường nhé</string>
     <string name="rideshare_quick_i_pass_here">Mình đi ngang qua chỗ này</string>
@@ -1805,7 +1801,7 @@
     <string name="rideshare_activity_cancel_post_success">Đã hủy chuyến đi</string>
     <string name="rideshare_activity_role_incoming">Lời mời đến</string>
     <string name="rideshare_activity_role_outgoing">Bạn đã gửi</string>
-    <string name="rideshare_post_status_open">Đang mở</string>
+    <string name="rideshare_post_status_open">Đang tìm</string>
     <string name="rideshare_post_status_matched">Đã ghép</string>
     <string name="rideshare_post_status_completed">Hoàn thành</string>
     <string name="rideshare_post_status_cancelled">Đã hủy</string>
