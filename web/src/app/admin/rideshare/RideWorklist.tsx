@@ -14,7 +14,7 @@ const fieldClass = "min-h-11 max-w-full rounded-lg border border-slate-300 bg-wh
 const emptyFilters = { search: "", campus: "", day: "", status: "" };
 
 type Props = {
-  kind: Exclude<RideTab, "reports">;
+  kind: Extract<RideTab, "posts" | "matches">;
   refresh: number;
   onChanged: () => void;
 };

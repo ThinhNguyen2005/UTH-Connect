@@ -253,3 +253,10 @@ test("resolveAuthProviderError logs out only on 401 and keeps session with permi
   assert.match(authProviderSrc, /resolveAuthProviderError\(/);
   assert.doesNotMatch(authProviderSrc, /error\?\.status\s*===\s*403/);
 });
+
+test("trusted contacts can reach only the ride viewer without signing in", () => {
+  assert.equal(protectedAuthRedirect("/trip", null, null), null);
+  assert.equal(isProtectedAuthPath("/trip#token"), false);
+  assert.equal(protectedAuthRedirect("/admin/rideshare", null, null), "/login");
+  assert.equal(isProtectedAuthPath("/trip/private"), true);
+});

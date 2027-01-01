@@ -219,6 +219,7 @@ fun CreateRidePostScreen(
                 SeatsAndCostSection(
                     role = uiState.role,
                     seatsTotal = uiState.seatsTotal,
+                    bike = uiState.vehicle == RideVehicle.MOTORBIKE,
                     cost = uiState.cost,
                     onSeatsChange = { onAction(CreateRidePostAction.ChangeSeats(it)) },
                     onCostChange = { onAction(CreateRidePostAction.ChangeCost(it)) },
@@ -488,6 +489,7 @@ private fun TimingSection(
 private fun SeatsAndCostSection(
     role: RideRole,
     seatsTotal: Int,
+    bike: Boolean,
     cost: RideCost,
     onSeatsChange: (Int) -> Unit,
     onCostChange: (RideCost) -> Unit,
@@ -528,7 +530,7 @@ private fun SeatsAndCostSection(
             )
             FilledTonalIconButton(
                 onClick = { onSeatsChange(seatsTotal + 1) },
-                enabled = seatsTotal < RideShareRules.SEATS_MAX,
+                enabled = !bike && seatsTotal < RideShareRules.SEATS_MAX,
                 modifier = Modifier.size(UthDimens.RideShare.SeatButtonSize),
             ) {
                 Text(text = "+", style = MaterialTheme.typography.titleMedium)

@@ -36,7 +36,7 @@ data class RideMatchUiState(
         get() = revealedDetails?.zaloUrl?.takeIf { it.isNotBlank() && ZaloLink.isValid(it) }
 
     val canShareTrip: Boolean
-        get() = match?.status == RideMatchStatus.CONFIRMED || match?.status == RideMatchStatus.COMPLETED
+        get() = match?.status == RideMatchStatus.CONFIRMED
 
     val showRevealedDetails: Boolean
         get() = match?.status == RideMatchStatus.CONFIRMED || match?.status == RideMatchStatus.COMPLETED

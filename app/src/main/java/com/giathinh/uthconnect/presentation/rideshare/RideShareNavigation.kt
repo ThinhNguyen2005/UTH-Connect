@@ -9,6 +9,7 @@ import com.giathinh.uthconnect.presentation.rideshare.create.CreateRidePostRoute
 import com.giathinh.uthconnect.presentation.rideshare.map.RideShareMapRoute
 import com.giathinh.uthconnect.presentation.rideshare.match.RideMatchRoute
 import com.giathinh.uthconnect.presentation.rideshare.mine.MyRideActivityRoute
+import com.giathinh.uthconnect.presentation.rideshare.tracking.RideTrackingRoute
 import kotlinx.serialization.Serializable
 
 internal const val RIDE_POSTED = "ride_posted"
@@ -22,6 +23,9 @@ data class CreateRidePostDestination(val role: String? = null, val campus: Strin
 
 @Serializable
 data class RideMatchDestination(val matchId: String)
+
+@Serializable
+data class RideTrackingDestination(val matchId: String)
 
 @Serializable
 data object MyRideActivityDestination
@@ -62,11 +66,7 @@ fun NavGraphBuilder.rideShareGraph(
         )
     }
 
-    composable<RideMatchDestination> {
-        RideMatchRoute(
-            onNavigateBack = { navController.popBackStack() },
-        )
-    }
+    rideTrackingRoutes(navController)
 
     composable<MyRideActivityDestination> {
         MyRideActivityRoute(
@@ -78,6 +78,31 @@ fun NavGraphBuilder.rideShareGraph(
                     navController.navigate(RideShareDestination())
                 }
             },
+        )
+    }
+}
+
+private fun NavGraphBuilder.rideTrackingRoutes(navController: NavHostController) {
+    composable<RideTrackingDestination> {
+        RideTrackingRoute(
+            back = { navController.popBackStack() },
+            openMatch = { id ->
+                navController.popBackStack()
+                navController.navigate(RideMatchDestination(id)) { launchSingleTop = true }
+            },
+        )
+    }
+
+    composable<RideMatchDestination> { entry ->
+        RideMatchRoute(
+            onInvitationAccepted = { id ->
+                navController.popBackStack()
+                navController.navigate(RideMatchDestination(id))
+            },
+            onTrack = {
+                navController.navigate(RideTrackingDestination(entry.toRoute<RideMatchDestination>().matchId))
+            },
+            onNavigateBack = { navController.popBackStack() },
         )
     }
 }

@@ -311,7 +311,7 @@ private fun RideMatchContent(
 ) {
     val listState = rememberLazyListState()
     LaunchedEffect(uiState.messages.size) {
-        if (uiState.messages.isNotEmpty() && match.status != RideMatchStatus.COMPLETED) {
+        if (uiState.messages.isNotEmpty() && match.status == RideMatchStatus.PENDING) {
             val total = listState.layoutInfo.totalItemsCount
             if (total > 0) {
                 listState.animateScrollToItem(total - 1)
@@ -341,6 +341,13 @@ private fun RideMatchContent(
                 isSubmitting = uiState.isSubmittingAction,
                 onAction = onAction,
             )
+        }
+        if (match.status == RideMatchStatus.CONFIRMED) {
+            item(key = "tracking") {
+                Button(onClick = { onAction(RideMatchAction.ShareTrip) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.rt_title))
+                }
+            }
         }
         item(key = "rating") { ratingCard(match.status == RideMatchStatus.COMPLETED) }
         if (uiState.showRevealedDetails) {
@@ -614,33 +621,7 @@ private fun RevealedDetailsCard(
             horizontalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
             verticalArrangement = Arrangement.spacedBy(UthDimens.Spacing.Sm),
         ) {
-            OutlinedButton(
-                onClick = { onAction(RideMatchAction.ShareTrip) },
-                enabled = !isSubmitting,
-                shape = MaterialTheme.shapes.small,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_ride_share),
-                    contentDescription = null,
-                    modifier = Modifier.size(UthDimens.Size.IconCompact),
-                )
-                Spacer(Modifier.width(UthDimens.Spacing.Xs))
-                Text(stringResource(R.string.rideshare_match_action_share))
-            }
             if (match.status == RideMatchStatus.CONFIRMED) {
-                Button(
-                    onClick = { onAction(RideMatchAction.CompleteMatch) },
-                    enabled = !isSubmitting,
-                    shape = MaterialTheme.shapes.small,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_ride_check),
-                        contentDescription = null,
-                        modifier = Modifier.size(UthDimens.Size.IconCompact),
-                    )
-                    Spacer(Modifier.width(UthDimens.Spacing.Xs))
-                    Text(stringResource(R.string.rideshare_match_action_complete))
-                }
                 OutlinedButton(
                     onClick = { onAction(RideMatchAction.OpenCancelDialog) },
                     enabled = !isSubmitting,

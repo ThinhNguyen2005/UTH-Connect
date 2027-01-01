@@ -7,6 +7,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.giathinh.uthconnect.domain.model.UserRole
+import com.giathinh.uthconnect.presentation.rideshare.tracking.CurrentRidesRoute
 
 /**
  * Tầng nối của tab Trang chủ: chỗ **duy nhất** trong module lấy ViewModel ra khỏi Hilt.
@@ -23,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  */
 @Composable
 fun HomeRoute(
+    onTrack: (String) -> Unit = {},
     onOpenAnnouncement: (String) -> Unit,
     onOpenNotifications: () -> Unit = {},
     onOpenArchive: () -> Unit = {},
@@ -46,6 +49,9 @@ fun HomeRoute(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onHomeResumed() }
 
     HomeScreen(
+        currentTrips = {
+            if (uiState.userRole == UserRole.STUDENT && uiState.isVerified) CurrentRidesRoute(onTrack)
+        },
         uiState = uiState,
         unreadNotificationCount = unreadNotificationCount,
         onAction = { action ->

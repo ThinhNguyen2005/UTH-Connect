@@ -13,6 +13,8 @@
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
     <!-- Chọn vị trí phòng trọ: GPS chỉ dùng khi chủ tin bấm "Vị trí hiện tại";
          từ chối quyền vẫn chấm pin tay trên bản đồ được. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
@@ -38,6 +40,10 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_notification_brand" />
+        <service
+            android:name=".data.ride.RideLocationService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
         <service
             android:name=".data.push.UthFirebaseMessagingService"
             android:exported="false">

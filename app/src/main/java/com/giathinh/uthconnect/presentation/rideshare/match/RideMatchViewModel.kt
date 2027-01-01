@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.giathinh.uthconnect.domain.model.CampusReference
 import com.giathinh.uthconnect.domain.model.GeoPoint
-import com.giathinh.uthconnect.domain.model.RideMatchDetails
 import com.giathinh.uthconnect.domain.model.RideMatchEvent
 import com.giathinh.uthconnect.domain.model.RideMatchStatus
 import com.giathinh.uthconnect.domain.model.RideMatchSummary
@@ -17,7 +16,6 @@ import com.giathinh.uthconnect.domain.model.ZaloLink
 import com.giathinh.uthconnect.domain.repository.RideRouteEstimator
 import com.giathinh.uthconnect.domain.usecase.rideshare.BlockRideUserUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.CancelRideMatchUseCase
-import com.giathinh.uthconnect.domain.usecase.rideshare.CompleteRideMatchUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.GetMyRideActivityUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.GetRideMessagesUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.ObserveRideMatchUseCase
@@ -47,7 +45,6 @@ sealed interface RideMatchUiEvent {
     data class DialPhone(val phone: String) : RideMatchUiEvent
     data class OpenZalo(val url: String) : RideMatchUiEvent
     data class CopyAddress(val address: String) : RideMatchUiEvent
-    data class ShareTrip(val match: RideMatchSummary, val details: RideMatchDetails?) : RideMatchUiEvent
     data object ReportSubmitted : RideMatchUiEvent
     data object UserBlocked : RideMatchUiEvent
 }
@@ -62,7 +59,6 @@ class RideMatchViewModel internal constructor(
     private val revealMatch: RevealRideMatchUseCase,
     private val respondMatch: RespondRideMatchUseCase,
     private val cancelMatch: CancelRideMatchUseCase,
-    private val completeMatch: CompleteRideMatchUseCase,
     private val sendMessage: SendRideMessageUseCase,
     private val reportUser: ReportRideUserUseCase,
     private val blockUser: BlockRideUserUseCase,
@@ -79,7 +75,6 @@ class RideMatchViewModel internal constructor(
         revealMatch: RevealRideMatchUseCase,
         respondMatch: RespondRideMatchUseCase,
         cancelMatch: CancelRideMatchUseCase,
-        completeMatch: CompleteRideMatchUseCase,
         sendMessage: SendRideMessageUseCase,
         reportUser: ReportRideUserUseCase,
         blockUser: BlockRideUserUseCase,
@@ -92,7 +87,6 @@ class RideMatchViewModel internal constructor(
         revealMatch = revealMatch,
         respondMatch = respondMatch,
         cancelMatch = cancelMatch,
-        completeMatch = completeMatch,
         sendMessage = sendMessage,
         reportUser = reportUser,
         blockUser = blockUser,
@@ -163,11 +157,6 @@ class RideMatchViewModel internal constructor(
             true
         }
 
-        RideMatchAction.CompleteMatch -> {
-            complete()
-            true
-        }
-
         RideMatchAction.DismissReconnectedNotice -> {
             _uiState.update { it.copy(showReconnectedNotice = false) }
             true
@@ -199,11 +188,6 @@ class RideMatchViewModel internal constructor(
 
         RideMatchAction.CopyAddress -> {
             emitCopyAddress()
-            true
-        }
-
-        RideMatchAction.ShareTrip -> {
-            emitShare()
             true
         }
 
@@ -450,23 +434,6 @@ class RideMatchViewModel internal constructor(
         }
     }
 
-    private fun complete() {
-        if (_uiState.value.isSubmittingAction) return
-        _uiState.update { it.copy(isSubmittingAction = true) }
-        viewModelScope.launch {
-            completeMatch(matchId).fold(
-                onSuccess = {
-                    _uiState.update { it.copy(isSubmittingAction = false) }
-                    refreshMatchSummary()
-                },
-                onFailure = { error ->
-                    _uiState.update { it.copy(isSubmittingAction = false) }
-                    _events.send(RideMatchUiEvent.ShowFailure(error.toRideShareFailure()))
-                },
-            )
-        }
-    }
-
     private fun submitReport(reason: RideReportReason, details: String) {
         val reportedId = _uiState.value.match?.counterpartId?.takeIf { it.isNotBlank() } ?: return
         val postId = _uiState.value.match?.targetPostId
@@ -530,14 +497,6 @@ class RideMatchViewModel internal constructor(
     private fun emitCopyAddress() {
         val address = _uiState.value.revealedDetails?.exactAddress?.takeIf { it.isNotBlank() } ?: return
         viewModelScope.launch { _events.send(RideMatchUiEvent.CopyAddress(address)) }
-    }
-
-    private fun emitShare() {
-        val match = _uiState.value.match ?: return
-        if (!_uiState.value.canShareTrip) return
-        viewModelScope.launch {
-            _events.send(RideMatchUiEvent.ShareTrip(match, _uiState.value.revealedDetails))
-        }
     }
 
     private fun isChatClosed(match: RideMatchSummary): Boolean {

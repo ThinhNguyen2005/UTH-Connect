@@ -73,6 +73,7 @@ fun HomeScreen(
     onAction: (HomeAction) -> Unit,
     modifier: Modifier = Modifier,
     unreadNotificationCount: Int = 0,
+    currentTrips: @Composable () -> Unit = {},
 ) {
     val bottomBarPadding = LocalUthBottomBarPadding.current
     LazyColumn(
@@ -89,6 +90,7 @@ fun HomeScreen(
             )
         }
 
+        item(key = "current_trips") { currentTrips() }
         homeFeed(state = uiState, onAction = onAction)
     }
 }

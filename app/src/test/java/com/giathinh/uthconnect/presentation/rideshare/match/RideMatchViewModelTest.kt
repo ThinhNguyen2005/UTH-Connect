@@ -14,7 +14,6 @@ import com.giathinh.uthconnect.domain.model.UthCampus
 import com.giathinh.uthconnect.domain.repository.RideShareRepository
 import com.giathinh.uthconnect.domain.usecase.rideshare.BlockRideUserUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.CancelRideMatchUseCase
-import com.giathinh.uthconnect.domain.usecase.rideshare.CompleteRideMatchUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.GetMyRideActivityUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.GetRideMessagesUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.ObserveRideMatchUseCase
@@ -80,7 +79,6 @@ class RideMatchViewModelTest {
         revealMatch = RevealRideMatchUseCase(repo),
         respondMatch = RespondRideMatchUseCase(repo),
         cancelMatch = CancelRideMatchUseCase(repo),
-        completeMatch = CompleteRideMatchUseCase(repo),
         sendMessage = SendRideMessageUseCase(repo),
         reportUser = ReportRideUserUseCase(repo),
         blockUser = BlockRideUserUseCase(repo),

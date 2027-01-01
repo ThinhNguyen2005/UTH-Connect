@@ -13,6 +13,7 @@ import com.giathinh.uthconnect.domain.model.RideRole
 import com.giathinh.uthconnect.domain.model.RideShareFailure
 import com.giathinh.uthconnect.domain.model.RideShareRules
 import com.giathinh.uthconnect.domain.model.RideTiming
+import com.giathinh.uthconnect.domain.model.RideVehicle
 import com.giathinh.uthconnect.domain.model.UthCampus
 import com.giathinh.uthconnect.domain.usecase.AccessStudentSessionUseCase
 import com.giathinh.uthconnect.domain.usecase.rideshare.CreateRidePostUseCase
@@ -141,7 +142,8 @@ class CreateRidePostViewModel @Inject constructor(
             }
 
             is CreateRidePostAction.ChangeSeats -> updateField(RideInputField.SEATS) {
-                it.copy(seatsTotal = action.seats.coerceIn(RideShareRules.SEATS_MIN, RideShareRules.SEATS_MAX))
+                val max = if (it.vehicle == RideVehicle.MOTORBIKE) 1 else RideShareRules.SEATS_MAX
+                it.copy(seatsTotal = action.seats.coerceIn(RideShareRules.SEATS_MIN, max))
             }
 
             is CreateRidePostAction.ChangeCost -> _uiState.update { it.copy(cost = action.cost, submitError = null) }
@@ -162,7 +164,10 @@ class CreateRidePostViewModel @Inject constructor(
             }
 
             is CreateRidePostAction.ChangeVehicle -> updateField(RideInputField.VEHICLE) {
-                it.copy(vehicle = action.vehicle)
+                it.copy(
+                    vehicle = action.vehicle,
+                    seatsTotal = if (action.vehicle == RideVehicle.MOTORBIKE) 1 else it.seatsTotal,
+                )
             }
 
             is CreateRidePostAction.ChangeSpareHelmet -> _uiState.update {

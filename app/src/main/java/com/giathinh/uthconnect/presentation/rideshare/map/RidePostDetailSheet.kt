@@ -61,7 +61,8 @@ fun RidePostDetailSheet(
     modifier: Modifier = Modifier,
 ) {
     val post = candidate.post
-    val maxSeats = post.seatsLeft.coerceIn(0, RideShareRules.SEATS_MAX)
+    val groupRide = post.role == RideRole.DRIVER && post.vehicle == RideVehicle.CAR
+    val maxSeats = post.seatsLeft.coerceIn(0, if (groupRide) RideShareRules.SEATS_MAX else 1)
     val routeSummary = formatRideRouteSummary(
         areaLabel = post.areaLabel,
         direction = displayDirection,

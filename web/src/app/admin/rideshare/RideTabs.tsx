@@ -3,6 +3,9 @@ import type { KeyboardEvent } from "react";
 const tabs = [
   ["posts", "Chuyến xe"],
   ["matches", "Lượt ghép"],
+  ["live", "Đang đi"],
+  ["history", "Lịch sử"],
+  ["cases", "Sự cố chuyến đi"],
   ["reports", "Báo cáo vi phạm"],
 ] as const;
 
@@ -25,7 +28,7 @@ export function RideTabs({ active, onChange }: { active: RideTab; onChange: (tab
   }
 
   return (
-    <div role="tablist" aria-label="Quản lý ghép xe" className="inline-flex max-w-full gap-1 rounded-xl bg-slate-100 p-1">
+    <div role="tablist" aria-label="Quản lý ghép xe" className="inline-flex flex-wrap max-w-full gap-1 rounded-xl bg-slate-100 p-1">
       {tabs.map(([id, label], index) => (
         <button key={id} type="button" id={"tab-" + id} role="tab" aria-controls={"panel-" + id}
           aria-selected={active === id} tabIndex={active === id ? 0 : -1}

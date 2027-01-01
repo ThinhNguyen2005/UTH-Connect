@@ -175,3 +175,23 @@ test("formatRideTripSummary and formatVietnamTimestamp handle missing and valid 
   assert.equal(formatVietnamTimestamp("not-a-date"), "—");
   assert.match(formatVietnamTimestamp("2026-12-31T06:30:00Z"), /2026/);
 });
+
+test("shared trips only accept complete bearer fragments", () => {
+  const { tripToken } = loadRideShareAdmin();
+  const token = "f".repeat(64);
+  assert.equal(tripToken("#" + token), token);
+  for (const invalid of ["", "#", token, "?token=" + token, "#" + token + "&t", "#" + "g".repeat(64)]) {
+    assert.equal(tripToken(invalid), null);
+  }
+});
+
+test("an incident location is hidden at either expiry, after closure or for a different admin", () => {
+  const { incidentVisible } = loadRideShareAdmin();
+  const issue = { mine: true, until: "2027-01-01T00:15Z", consent: "2027-01-01T00:12Z" };
+  const now = Date.parse("2027-01-01T00:11Z");
+  assert.equal(incidentVisible(issue, now), true);
+  assert.equal(incidentVisible({ ...issue, closed: issue.until }, now), false);
+  assert.equal(incidentVisible({ ...issue, mine: false }, now), false);
+  assert.equal(incidentVisible(issue, Date.parse(issue.consent)), false);
+  assert.equal(incidentVisible({ ...issue, until: "invalid" }, now), false);
+});
